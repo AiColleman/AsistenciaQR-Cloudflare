@@ -34,9 +34,10 @@ Auditar el baseline documental v3, preparar el entorno técnico reproducible (Gi
   - *Criterio de aceptación:* Entorno arranca limpiamente, comandos de compilación/chequeo de tipos pasan, cero secretos expuestos.
   - *Evidencia:* [control/evidencias/T-FND-02.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-02.md). Estado: DONE.
 
-- [ ] **TASK-FND-06**: Verificar MCP Stitch y generar ST-00 para revisión humana (T-FND-06)
+- [x] **TASK-FND-06**: Verificar MCP Stitch y generar ST-00 para revisión humana (T-FND-06)
   - *Alcance:* Validar conexión y herramientas de Stitch MCP (`create_project`, `create_design_system`, `generate_screen_from_text`, etc.); crear o enlazar proyecto Stitch para el Sistema de Asistencia Escolar v3; generar diseño y estados obligatorios de ST-00 (Sistema visual y navegación); documentar prompt, proyecto, screen y revisión exacta; presentar revisión al usuario en `control/aprobaciones_stitch.md` para aprobación explícita antes de cualquier integración de UI.
   - *Criterio de aceptación:* ST-00 generado en Stitch MCP real con enlaces/IDs reales, estados de roles, responsive y errores presentes; gate de aprobación humana abierto sin asumir aprobación tácita.
+  - *Evidencia:* [control/evidencias/T-FND-06.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-06.md). Estado: DONE (diseño T-UX-00-D en REVIEW presentado al usuario).
 
 - [ ] **TASK-FND-03**: Establecer base PostgreSQL 18 y mecanismo de migraciones (T-FND-03)
   - *Alcance:* Conectar contra servicio PostgreSQL 18.6 local; crear base de datos aislada (`asistencia_escolar_v3`), esquema privado, roles de migración y aplicación; configurar herramienta de migraciones reproducible; aplicar migraciones base de identidad y escuela.

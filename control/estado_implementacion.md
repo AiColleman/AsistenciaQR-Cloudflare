@@ -9,7 +9,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-FND-03 | 1 | PENDING | — |
 | T-FND-04 | 1 | PENDING | — |
 | T-FND-05 | 1 | PENDING | — |
-| T-FND-06 | 1 | PENDING | — |
+| T-FND-06 | 1 | DONE | [evidencias/T-FND-06.md](evidencias/T-FND-06.md) |
 | T-IAM-01 | 1 | PENDING | — |
 | T-IAM-02 | 1 | PENDING | — |
 | T-IAM-03 | 1 | PENDING | — |
@@ -92,7 +92,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-03 | 2 | PENDING | — |
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
-| T-UX-00-D | 1 | PENDING | — |
+| T-UX-00-D | 1 | REVIEW | [aprobaciones_stitch.md](aprobaciones_stitch.md) (ST-00) |
 | T-UX-00-I | 1 | PENDING | — |
 | T-UX-01-D | 1 | PENDING | — |
 | T-UX-01-I | 1 | PENDING | — |

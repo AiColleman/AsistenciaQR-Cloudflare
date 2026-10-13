@@ -4,7 +4,7 @@ No se ha ejecutado Stitch ni aprobado una pantalla en la elaboración de este pa
 
 | Superficie | Estado | Proyecto/pantalla/revisión | Aprobación explícita | Implementación validada |
 |---|---|---|---|---|
-| ST-00 | SIN_DISENO | — | — | — |
+| ST-00 | REVISION_PRESENTADA | Project `1830632976657913360` / Screens: Desktop `259b624252d44270be6e5918ada45dda`, Mobile `6349987db7a74e539a5ca7b5dcb4ce47` | PENDIENTE (Presentada al usuario) | PENDIENTE DE APROBACIÓN |
 | ST-01 | SIN_DISENO | — | — | — |
 | ST-02 | SIN_DISENO | — | — | — |
 | ST-03 | SIN_DISENO | — | — | — |
