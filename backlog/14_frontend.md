@@ -1,0 +1,1858 @@
+# Backlog — 14 frontend
+
+Estado inicial de todas las tareas: PENDING. El orden por dependencias del índice prevalece sobre el orden visual de este archivo. No ejecutar fase 2 por terminar fase 1.
+
+## T-UX-00-D — Diseñar y aprobar Sistema visual y navegación
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RNF-04, RNF-10
+
+**Dependencias:** [T-FND-06](00_fundacion.md)
+
+**Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-00 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-00-I — Integrar y validar Sistema visual y navegación
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RNF-04, RNF-10
+
+**Dependencias:** [T-UX-00-D](14_frontend.md), [T-FND-04](00_fundacion.md)
+
+**Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Cambio de rol; móvil estrecho; teclado; sesión expirada; sin permisos.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-01-D — Diseñar y aprobar Inicio de sesión
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-IAM-01, RNF-02
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Acceso individual seguro con mensajes claros.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-01 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-01-I — Integrar y validar Inicio de sesión
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-IAM-01, RNF-02
+
+**Dependencias:** [T-UX-01-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-IAM-01](01_identidad.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Acceso individual seguro con mensajes claros.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Credencial inválida; bloqueo temporal; cuenta desactivada; red caída; carga.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-02-D — Diseñar y aprobar Invitación recuperación y MFA
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-IAM-02, RF-IAM-04
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Completar acceso verificado y proteger cuentas privilegiadas.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-02 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-02-I — Integrar y validar Invitación recuperación y MFA
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-IAM-02, RF-IAM-04
+
+**Dependencias:** [T-UX-02-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-IAM-02](01_identidad.md), [T-IAM-04](01_identidad.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Completar acceso verificado y proteger cuentas privilegiadas.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Token vencido/usado; código inválido; correo no recibido; respuesta genérica; recuperación asistida.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-03-D — Diseñar y aprobar Estructura escolar y configuración
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-SCH-01, RF-SCH-02
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Configurar grupos y aulas físicas sin confundirlos.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-03 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-03-I — Integrar y validar Estructura escolar y configuración
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-SCH-01, RF-SCH-02
+
+**Dependencias:** [T-UX-03-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-SCH-01](02_estructura.md), [T-SCH-02](02_estructura.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Configurar grupos y aulas físicas sin confundirlos.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Grupo duplicado; salón ocupado en mismo turno; año cerrado; datos usados; vacío.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-04-D — Diseñar y aprobar Horarios calendario y exenciones
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-SCH-03, RF-SCH-04, RF-COR-03
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Configurar obligación de asistencia por contexto y fecha.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-04 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-04-I — Integrar y validar Horarios calendario y exenciones
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-SCH-03, RF-SCH-04, RF-COR-03
+
+**Dependencias:** [T-UX-04-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-SCH-03](02_estructura.md), [T-SCH-04](02_estructura.md), [T-COR-03](08_correcciones.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Configurar obligación de asistencia por contexto y fecha.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Horario inválido; suspensión retroactiva; contexto aula/puerta/ambos; conflicto de versión.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-05-D — Diseñar y aprobar Estudiantes y fotografía
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-STU-01, RF-STU-02
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Administrar identidad institucional con fotografía privada.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-05 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-05-I — Integrar y validar Estudiantes y fotografía
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-STU-01, RF-STU-02
+
+**Dependencias:** [T-UX-05-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-STU-01](03_estudiantes.md), [T-STU-02](03_estudiantes.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Administrar identidad institucional con fotografía privada.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Sin foto; código duplicado; archivo rechazado; nombre largo; edición concurrente.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-06-D — Diseñar y aprobar Matrícula historial y promoción
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-STU-03, RF-STU-06
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Gestionar pertenencia al grupo y conservar historia anual.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-06 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-06-I — Integrar y validar Matrícula historial y promoción
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-STU-03, RF-STU-06
+
+**Dependencias:** [T-UX-06-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-STU-03](03_estudiantes.md), [T-STU-06](03_estudiantes.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Gestionar pertenencia al grupo y conservar historia anual.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Solapamiento; jornada ya abierta; alumno sin destino; año cerrado; cambios masivos.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-07-D — Diseñar y aprobar Importación y revisión por fila
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-STU-04, RF-STU-05
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Cargar datos con diagnóstico y confirmación explícita.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-07 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-07-I — Integrar y validar Importación y revisión por fila
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-STU-04, RF-STU-05
+
+**Dependencias:** [T-UX-07-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-STU-04](03_estudiantes.md), [T-STU-05](03_estudiantes.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Cargar datos con diagnóstico y confirmación explícita.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Archivo peligroso; contactos repetidos; fila cambiada desde preview; reintento; trabajo detenido.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-08-D — Diseñar y aprobar Usuarios roles y ámbitos
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-IAM-03
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Asignar capacidades con límites visibles.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-08 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-08-I — Integrar y validar Usuarios roles y ámbitos
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-IAM-03
+
+**Dependencias:** [T-UX-08-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-IAM-03](01_identidad.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Asignar capacidades con límites visibles.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Grant vencido; cuenta inactiva; rol incompatible; cambio concurrente; revocación confirmada.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-09-D — Diseñar y aprobar Docentes tutores y reemplazos
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-SCH-05
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Designar responsables previstos y suplencias.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-09 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-09-I — Integrar y validar Docentes tutores y reemplazos
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-SCH-05
+
+**Dependencias:** [T-UX-09-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-SCH-05](02_estructura.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Designar responsables previstos y suplencias.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Dos tutores titulares solapados; sustituto sin permiso; día sin responsable; vigencia terminada.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-10-D — Diseñar y aprobar Apoderados y vínculos
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-FAM-01, RF-FAM-02
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Verificar a quién se permite consultar a cada menor.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-10 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-10-I — Integrar y validar Apoderados y vínculos
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-FAM-01, RF-FAM-02
+
+**Dependencias:** [T-UX-10-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-FAM-01](04_familias.md), [T-FAM-02](04_familias.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Verificar a quién se permite consultar a cada menor.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Contacto sin cuenta; vínculo pendiente; hermanos; dos apoderados; intento de autovinculación.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-11-D — Diseñar y aprobar Carnets y credenciales
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-QR-01, RF-QR-02, RF-QR-03
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Emitir y reponer identificaciones recuperables.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-11 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-11-I — Integrar y validar Carnets y credenciales
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-QR-01, RF-QR-02, RF-QR-03
+
+**Dependencias:** [T-UX-11-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-QR-01](05_credenciales.md), [T-QR-02](05_credenciales.md), [T-QR-03](05_credenciales.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Emitir y reponer identificaciones recuperables.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: PDF fallido; credencial PENDING; carnet revocado; lote parcial; sin foto.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-12-D — Diseñar y aprobar Puerta contexto y cámara
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-GAT-01, RF-GAT-02
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Seleccionar punto/turno y preparar escaneo general.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-12 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-12-I — Integrar y validar Puerta contexto y cámara
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-GAT-01, RF-GAT-02
+
+**Dependencias:** [T-UX-12-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-GAT-01](06_puerta.md), [T-GAT-02](06_puerta.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Seleccionar punto/turno y preparar escaneo general.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Sin cámara; permiso denegado; turno equivocado; jornada cerrada/no lectiva; sesión expirada.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-13-D — Diseñar y aprobar Puerta ficha y confirmación
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-GAT-03, RF-GAT-04, RF-GAT-05
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Verificar identidad y confirmar llegada sin sustitución accidental.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-13 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-13-I — Integrar y validar Puerta ficha y confirmación
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-GAT-03, RF-GAT-04, RF-GAT-05
+
+**Dependencias:** [T-UX-13-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-GAT-03](06_puerta.md), [T-GAT-04](06_puerta.md), [T-GAT-05](06_puerta.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Verificar identidad y confirmar llegada sin sustitución accidental.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: QR ajeno/revocado; preview vencido; duplicado; timeout desconocido; identidad dudosa.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-14-D — Diseñar y aprobar Puerta consulta y excepciones
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-GAT-06, RF-GAT-07
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Revisar ingresos y tramitar situaciones fuera del registro ordinario.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-14 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-14-I — Integrar y validar Puerta consulta y excepciones
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-GAT-06, RF-GAT-07
+
+**Dependencias:** [T-UX-14-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-GAT-06](06_puerta.md), [T-GAT-07](06_puerta.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Revisar ingresos y tramitar situaciones fuera del registro ordinario.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Cierre con previews previos; incidencia de red; solicitud rechazada; registro ya existente.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-15-D — Diseñar y aprobar Selección de sección y sesión diaria
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-01, RF-CLA-02
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Iniciar el control correcto con un responsable identificado.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-15 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-15-I — Integrar y validar Selección de sección y sesión diaria
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-01, RF-CLA-02
+
+**Dependencias:** [T-UX-15-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-CLA-01](07_aula.md), [T-CLA-02](07_aula.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Iniciar el control correcto con un responsable identificado.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Sesión ya abierta por otro; sección finalizada; sin padrón; día no lectivo; autorización vencida.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-16-D — Diseñar y aprobar Aula escaneo y presencia
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-03, RF-CLA-04, RF-CLA-05
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Registrar presencia una vez al día con contexto estable.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-16 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-16-I — Integrar y validar Aula escaneo y presencia
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-03, RF-CLA-04, RF-CLA-05
+
+**Dependencias:** [T-UX-16-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-CLA-03](07_aula.md), [T-CLA-04](07_aula.md), [T-CLA-05](07_aula.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Registrar presencia una vez al día con contexto estable.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Alumno de otra sección; sin ingreso de puerta permitido; duplicado; dueño cambiado; cierre concurrente.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-17-D — Diseñar y aprobar Aula registro manual y rectificación abierta
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-06, RF-CLA-07
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Resolver carnet ausente u omisión antes de cerrar sin perder trazabilidad.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-17 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-17-I — Integrar y validar Aula registro manual y rectificación abierta
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-06, RF-CLA-07
+
+**Dependencias:** [T-UX-17-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-CLA-06](07_aula.md), [T-CLA-07](07_aula.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Resolver carnet ausente u omisión antes de cerrar sin perder trazabilidad.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Identidad dudosa; alumno fuera del padrón; sesión CLOSED; edición obsoleta; ya registrado.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-18-D — Diseñar y aprobar Revisión y cierre del aula
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-08, RF-CLA-09
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Hacer explícito quién quedará ausente antes de finalizar.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-18 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-18-I — Integrar y validar Revisión y cierre del aula
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-08, RF-CLA-09
+
+**Dependencias:** [T-UX-18-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-CLA-08](07_aula.md), [T-CLA-09](07_aula.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Hacer explícito quién quedará ausente antes de finalizar.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Preview QR pendiente; resumen obsoleto; incidencia abierta; timeout; cierre ya realizado.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-19-D — Diseñar y aprobar Sesión finalizada e historial
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-09, RF-CLA-11, RF-SUP-05
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Consultar cierre y responsables sin habilitar escaneo ordinario.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-19 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-19-I — Integrar y validar Sesión finalizada e historial
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-09, RF-CLA-11, RF-SUP-05
+
+**Dependencias:** [T-UX-19-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-CLA-09](07_aula.md), [T-CLA-11](07_aula.md), [T-SUP-05](09_supervision.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Consultar cierre y responsables sin habilitar escaneo ordinario.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Sesión incompleta histórica; reapertura señalada; datos en revisión; acceso revocado.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-20-D — Diseñar y aprobar Transferencia de responsable
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-10
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Entregar el control de sesión sin dos propietarios concurrentes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-20 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-20-I — Integrar y validar Transferencia de responsable
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-10
+
+**Dependencias:** [T-UX-20-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-CLA-10](07_aula.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Entregar el control de sesión sin dos propietarios concurrentes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Receptor sin permiso; transferencia cancelada; preview invalidado; dueño anterior bloqueado.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-21-D — Diseñar y aprobar Solicitudes y decisiones
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-COR-01, RF-COR-02, RF-COR-03
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Revisar llegadas posteriores y justificaciones con contexto y evidencia.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-21 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-21-I — Integrar y validar Solicitudes y decisiones
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-COR-01, RF-COR-02, RF-COR-03
+
+**Dependencias:** [T-UX-21-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-COR-01](08_correcciones.md), [T-COR-02](08_correcciones.md), [T-COR-03](08_correcciones.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Revisar llegadas posteriores y justificaciones con contexto y evidencia.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Autoaprobación bloqueada; tutor intenta puerta; evidencia vencida; solicitud ya decidida.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-22-D — Diseñar y aprobar Reapertura y enmienda de padrón
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-12, RF-COR-04
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Reservar a ADMIN cambios excepcionales con impacto explícito.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-22 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-22-I — Integrar y validar Reapertura y enmienda de padrón
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-CLA-12, RF-COR-04
+
+**Dependencias:** [T-UX-22-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-CLA-12](07_aula.md), [T-COR-04](08_correcciones.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Reservar a ADMIN cambios excepcionales con impacto explícito.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Datos cambiaron; alumno con resultado en otra sección; operación repetida; falta de permiso.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-23-D — Diseñar y aprobar Panel administrativo diario
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-SUP-01, RF-OPS-09
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Supervisar ambos turnos y distinguir pendientes de fallos.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-23 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-23-I — Integrar y validar Panel administrativo diario
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-SUP-01, RF-OPS-09
+
+**Dependencias:** [T-UX-23-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-SUP-01](09_supervision.md), [T-OPS-09](12_operacion.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Supervisar ambos turnos y distinguir pendientes de fallos.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Aula sin iniciar; sesión abierta al día siguiente; red caída; consulta fallida; cero real.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-24-D — Diseñar y aprobar Panel del tutor y discrepancias
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-SUP-02, RF-SUP-03, RF-SUP-04
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Supervisar el grupo y revisar diferencias entre controles.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-24 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-24-I — Integrar y validar Panel del tutor y discrepancias
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-SUP-02, RF-SUP-03, RF-SUP-04
+
+**Dependencias:** [T-UX-24-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-SUP-02](09_supervision.md), [T-SUP-03](09_supervision.md), [T-SUP-04](09_supervision.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Supervisar el grupo y revisar diferencias entre controles.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Asignación vencida; registro fuente corregido; aula pendiente; tutor sin permiso de edición de puerta.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-25-D — Diseñar y aprobar Reportes e indicadores
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-REP-01, RF-REP-02, RF-REP-03, RF-REP-04
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Mostrar resultados comprensibles y exportar con ámbito controlado.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-25 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-25-I — Integrar y validar Reportes e indicadores
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-REP-01, RF-REP-02, RF-REP-03, RF-REP-04
+
+**Dependencias:** [T-UX-25-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-REP-01](11_reportes.md), [T-REP-02](11_reportes.md), [T-REP-03](11_reportes.md), [T-REP-04](11_reportes.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Mostrar resultados comprensibles y exportar con ámbito controlado.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Denominador cero; revisión; exportación fallida; formato independiente; permiso revocado.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-26-D — Diseñar y aprobar Familia estudiantes y hoy
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-POR-01
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Ofrecer una lectura clara del día para cada hijo.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-26 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-26-I — Integrar y validar Familia estudiantes y hoy
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-POR-01
+
+**Dependencias:** [T-UX-26-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-POR-01](10_portal.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Ofrecer una lectura clara del día para cada hijo.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Sin hijos vinculados; matrícula futura; no lectivo; aula pendiente; ingreso faltante con presencia de aula.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-27-D — Diseñar y aprobar Familia resumen y calendario
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-POR-02, RF-POR-03
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Explorar el período sin mezclar controles ni ocultar pendientes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-27 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-27-I — Integrar y validar Familia resumen y calendario
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-POR-02, RF-POR-03
+
+**Dependencias:** [T-UX-27-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-POR-02](10_portal.md), [T-POR-03](10_portal.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Explorar el período sin mezclar controles ni ocultar pendientes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Futuro; exención; falta justificada; tardanza indeterminada; solo teclado; falla de carga.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-28-D — Diseñar y aprobar Familia historial y justificación
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-POR-04, RF-COR-01
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Consultar días concretos y presentar una petición sin editar datos.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-28 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-28-I — Integrar y validar Familia historial y justificación
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-POR-04, RF-COR-01
+
+**Dependencias:** [T-UX-28-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-POR-04](10_portal.md), [T-COR-01](08_correcciones.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Consultar días concretos y presentar una petición sin editar datos.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Vínculo revocado; solicitud pendiente/rechazada; archivo rechazado; información corregida.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-29-D — Diseñar y aprobar Perfil y contactos familiares
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-FAM-02
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Mantener acceso y contacto propios verificados.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-29 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-29-I — Integrar y validar Perfil y contactos familiares
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-FAM-02
+
+**Dependencias:** [T-UX-29-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-FAM-02](04_familias.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Mantener acceso y contacto propios verificados.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Token vencido; intento de cambiar vínculos/roles; contacto no verificado; sin correo usable.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-30-D — Diseñar y aprobar Auditoría e historial administrativo
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-OPS-01
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Investigar quién cambió qué con acceso mínimo.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-30 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-30-I — Integrar y validar Auditoría e historial administrativo
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-OPS-01
+
+**Dependencias:** [T-UX-30-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-OPS-01](12_operacion.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Investigar quién cambió qué con acceso mínimo.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Sin resultados; acceso denegado; PII restringida; evento no editable.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-31-D — Diseñar y aprobar Operación jobs y recuperación
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-OPS-05, RF-OPS-07, RF-OPS-08, RF-OPS-09
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Ver salud, trabajos y capacidad sin confundir infraestructura con asistencia.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-31 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-31-I — Integrar y validar Operación jobs y recuperación
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-OPS-05, RF-OPS-07, RF-OPS-08, RF-OPS-09
+
+**Dependencias:** [T-UX-31-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-OPS-05](12_operacion.md), [T-OPS-07](12_operacion.md), [T-OPS-08](12_operacion.md), [T-OPS-09](12_operacion.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Ver salud, trabajos y capacidad sin confundir infraestructura con asistencia.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Lease expirado; error de proveedor; cuota; backup incompleto; tarea pendiente.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-32-D — Diseñar y aprobar Plantillas de carnet y reportes
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-QR-02, RF-REP-04, RNF-10
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Producir artefactos impresos legibles y consistentes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-32 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-32-I — Integrar y validar Plantillas de carnet y reportes
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-QR-02, RF-REP-04, RNF-10
+
+**Dependencias:** [T-UX-32-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-QR-02](05_credenciales.md), [T-REP-04](11_reportes.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Producir artefactos impresos legibles y consistentes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Nombre largo; foto ausente; múltiples páginas; QR con margen insuficiente; cero registros.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-33-D — Diseñar y aprobar Estados transversales y ayuda
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RNF-04, RF-OPS-11
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Mantener recuperación comprensible ante fallos y tareas frecuentes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-33 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-33-I — Integrar y validar Estados transversales y ayuda
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RNF-04, RF-OPS-11
+
+**Dependencias:** [T-UX-33-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-OPS-11](12_operacion.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Mantener recuperación comprensible ante fallos y tareas frecuentes.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Sin éxito local; datos privados ocultos; enlaces de ayuda; foco y anuncios accesibles.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-34-D — Diseñar y aprobar Privacidad y conservación
+
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+
+**Requisitos:** RF-OPS-06
+
+**Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
+
+**Objetivo:** Revisar solicitudes y políticas con ejecución controlada.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
+2. Generar/refinar ST-34 y sus variantes de carga, error, permiso, móvil y escritorio.
+3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
+
+**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+
+**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+
+**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+## T-UX-34-I — Integrar y validar Privacidad y conservación
+
+**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+
+**Requisitos:** RF-OPS-06
+
+**Dependencias:** [T-UX-34-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-OPS-06](12_operacion.md), [T-UX-00-I](14_frontend.md)
+
+**Objetivo:** Revisar solicitudes y políticas con ejecución controlada.
+
+**Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
+
+**Pasos de implementación:**
+
+1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
+3. Cubrir estados específicos: Retención por controversia; política sin aprobación; solicitud ajena; resultado cambió desde simulación.
+4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+
+**Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
+
+**Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
+
+**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+
+**Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.

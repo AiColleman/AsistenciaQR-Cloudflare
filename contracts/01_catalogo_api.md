@@ -1,0 +1,136 @@
+# Catálogo API fase 1
+
+Generado desde el contrato; no sustituye reglas funcionales. Cada operación requiere pruebas positivas, negativas y autorización por objeto.
+
+| Operación | Método/ruta | Permiso | Requisitos | Entrada → salida |
+|---|---|---|---|---|
+| `login` | `POST /auth/login` | PUBLIC | RF-IAM-01 | LoginInput → SessionView |
+| `logout` | `POST /auth/logout` | SELF | RF-IAM-01 | — → Ack |
+| `getMe` | `GET /me` | AUTHENTICATED | RF-IAM-01 | — → SessionView |
+| `invite` | `POST /invitations` | ADMIN | RF-IAM-02 | InviteInput → Ack |
+| `acceptInvite` | `POST /invitations/accept` | PUBLIC | RF-IAM-02 | InviteAccept → Ack |
+| `requestRecovery` | `POST /auth/recovery` | PUBLIC | RF-IAM-02 | RecoveryInput → Ack |
+| `completeRecovery` | `POST /auth/recovery/complete` | PUBLIC | RF-IAM-02 | RecoveryComplete → Ack |
+| `setupMfa` | `POST /auth/mfa/setup` | SELF | RF-IAM-04 | — → MfaSetup |
+| `verifyMfa` | `POST /auth/mfa/verify` | SELF | RF-IAM-04 | MfaInput → Ack |
+| `listAccounts` | `GET /accounts` | ADMIN | RF-IAM-03 | — → AccountPage |
+| `updateAccount` | `PATCH /accounts/{id}` | ADMIN_MFA | RF-IAM-03 | AccountPatch → Account |
+| `grantScope` | `POST /scope-grants` | ADMIN_MFA | RF-IAM-03 | ScopeGrantInput → ScopeGrant |
+| `revokeScope` | `POST /scope-grants/{id}/revoke` | ADMIN_MFA | RF-IAM-03 | VersionedReason → Ack |
+| `getConfig` | `GET /school/config` | ADMIN | RF-SCH-01 | — → SchoolConfig |
+| `updateConfig` | `PATCH /school/config` | ADMIN_MFA | RF-SCH-01 | SchoolConfigInput → SchoolConfig |
+| `listYears` | `GET /academic-years` | AUTHENTICATED | RF-SCH-01 | — → YearPage |
+| `createYear` | `POST /academic-years` | ADMIN | RF-SCH-01 | YearInput → Year |
+| `closeYear` | `POST /academic-years/{id}/close` | ADMIN_MFA | RF-STU-06 | VersionedReason → Ack |
+| `listStructure` | `GET /structure` | SCOPED_READ | RF-SCH-01 | — → StructureItemPage |
+| `createStructure` | `POST /structure` | ADMIN | RF-SCH-01, RF-SCH-02 | StructureInput → StructureItem |
+| `assignRoom` | `POST /room-assignments` | ADMIN | RF-SCH-02 | RoomAssignmentInput → Ack |
+| `listAssignments` | `GET /assignments` | ADMIN_OR_SCOPED_TEACHER | RF-SCH-05 | — → AssignmentPage |
+| `createAssignment` | `POST /assignments` | ADMIN | RF-SCH-05 | AssignmentInput → Assignment |
+| `revokeAssignment` | `POST /assignments/{id}/revoke` | ADMIN | RF-SCH-05 | VersionedReason → Ack |
+| `createSchedule` | `POST /schedules` | ADMIN | RF-SCH-03 | ScheduleInput → Schedule |
+| `getSchedule` | `GET /schedules/{id}` | SCOPED_READ | RF-SCH-03 | — → Schedule |
+| `getCalendar` | `GET /calendar` | SCOPED_READ | RF-SCH-04 | — → CalendarDayPage |
+| `createCalendarOverride` | `POST /calendar/overrides` | ADMIN | RF-SCH-04 | CalendarInput → Ack |
+| `previewCalendarReconciliation` | `POST /calendar/reconciliation-preview` | ADMIN_MFA | RF-SCH-04 | CalendarReconcileInput → CalendarImpact |
+| `commitCalendarReconciliation` | `POST /calendar/reconciliations` | ADMIN_MFA | RF-SCH-04 | CalendarReconcileCommit → Job |
+| `listStudents` | `GET /students` | ADMIN_OR_SCOPED_READ | RF-STU-01 | — → StudentPage |
+| `createStudent` | `POST /students` | ADMIN | RF-STU-01 | StudentInput → Student |
+| `getStudent` | `GET /students/{id}` | OBJECT_READ | RF-STU-01 | — → Student |
+| `updateStudent` | `PATCH /students/{id}` | ADMIN | RF-STU-01 | StudentPatch → Student |
+| `deactivateStudent` | `POST /students/{id}/deactivate` | ADMIN | RF-STU-01 | VersionedReason → Ack |
+| `uploadPhoto` | `POST /students/{id}/photos` | ADMIN | RF-STU-02 | BINARY → PhotoView |
+| `getPhoto` | `GET /students/{id}/photo` | OBJECT_READ | RF-STU-02 | — → PhotoView |
+| `createEnrollment` | `POST /enrollments` | ADMIN | RF-STU-03 | EnrollmentInput → Enrollment |
+| `changeEnrollment` | `PATCH /enrollments/{id}` | ADMIN | RF-STU-03 | EnrollmentChange → Enrollment |
+| `listEnrollmentHistory` | `GET /students/{id}/enrollments` | OBJECT_READ | RF-STU-03 | — → EnrollmentPage |
+| `createUploadTicket` | `POST /uploads` | AUTHORIZED_PURPOSE | RF-STU-04, RF-COR-01 | UploadTicketInput → UploadTicket |
+| `previewImport` | `POST /imports/preview` | ADMIN | RF-STU-04 | ImportPreviewInput → ImportPreview |
+| `getImport` | `GET /imports/{id}` | ADMIN | RF-STU-04, RF-STU-05 | — → ImportPreview |
+| `commitImport` | `POST /imports/{id}/commit` | ADMIN | RF-STU-05 | ImportCommit → Job |
+| `previewPromotion` | `POST /promotions/preview` | ADMIN | RF-STU-06 | PromotionPreviewInput → ImportPreview |
+| `commitPromotion` | `POST /promotions/{id}/commit` | ADMIN | RF-STU-06 | ImportCommit → Job |
+| `listGuardians` | `GET /guardians` | ADMIN | RF-FAM-01 | — → GuardianPage |
+| `createGuardian` | `POST /guardians` | ADMIN | RF-FAM-01 | GuardianInput → Guardian |
+| `createGuardianLink` | `POST /guardian-links` | ADMIN | RF-FAM-01 | LinkInput → GuardianLink |
+| `revokeGuardianLink` | `POST /guardian-links/{id}/revoke` | ADMIN | RF-FAM-01 | VersionedReason → Ack |
+| `changeFamilyContact` | `PATCH /family/contact` | GUARDIAN_SELF | RF-FAM-02 | ContactChange → Ack |
+| `verifyFamilyContact` | `POST /family/contact/verify` | GUARDIAN_SELF | RF-FAM-02 | ContactVerify → Ack |
+| `issueCredential` | `POST /students/{id}/credentials` | ADMIN | RF-QR-01 | CredentialInput → Credential |
+| `revokeCredential` | `POST /credentials/{id}/revoke` | ADMIN | RF-QR-03 | VersionedReason → Ack |
+| `getCard` | `GET /credentials/{id}/card` | ADMIN | RF-QR-02 | — → FileView |
+| `createCardBatch` | `POST /card-batches` | ADMIN | RF-QR-02 | BatchCardsInput → Job |
+| `listGateDays` | `GET /gate/days` | GATE_SCOPE | RF-GAT-01 | — → GateDayPage |
+| `createScanContext` | `POST /scan-contexts` | SCAN_SCOPE | RF-GAT-02, RF-CLA-03 | ScanContextInput → ScanContext |
+| `endScanContext` | `POST /scan-contexts/{id}/end` | OWNER | RF-GAT-02 | — → Ack |
+| `previewQr` | `POST /scan-previews` | SCAN_OWNER | RF-GAT-03, RF-CLA-03 | QrPreviewInput → ScanPreview |
+| `previewManual` | `POST /manual-previews` | SCAN_OWNER | RF-GAT-05, RF-CLA-06 | ManualPreviewInput → ScanPreview |
+| `cancelPreview` | `POST /scan-previews/{id}/cancel` | OWNER | RF-GAT-03, RF-CLA-03 | — → Ack |
+| `confirmGate` | `POST /gate/confirm` | GATE_SCAN_OWNER | RF-GAT-04 | GateConfirmInput → AttendanceRecord |
+| `listGateEntries` | `GET /gate/entries` | GATE_OR_TUTOR_SCOPE | RF-GAT-04 | — → AttendanceRecordPage |
+| `getOperation` | `GET /operations/{operationKey}` | OWNER | RF-OPS-02 | — → Operation |
+| `listClassSessions` | `GET /class/sessions` | CLASS_SCOPE | RF-CLA-01 | — → ClassSessionPage |
+| `getClassSession` | `GET /class/sessions/{id}` | CLASS_SCOPE | RF-CLA-01 | — → ClassSession |
+| `startClassSession` | `POST /class/sessions/{id}/start` | CLASS_START_SCOPE | RF-CLA-02 | SessionStart → ClassSession |
+| `getClassRoster` | `GET /class/sessions/{id}/roster` | CLASS_SCOPE | RF-CLA-01 | — → StudentPage |
+| `getClassResults` | `GET /class/sessions/{id}/results` | CLASS_SCOPE | RF-CLA-04 | — → AttendanceRecordPage |
+| `confirmClass` | `POST /class/confirm` | CLASS_OWNER | RF-CLA-04, RF-CLA-05 | ConfirmInput → AttendanceRecord |
+| `invalidateOpenResult` | `POST /class/results/{id}/invalidate` | CLASS_OWNER | RF-CLA-07 | VersionedReason → Ack |
+| `previewClassClose` | `POST /class/sessions/{id}/close-preview` | CLASS_OWNER | RF-CLA-08 | SessionStart → ClosePreview |
+| `closeClassSession` | `POST /class/sessions/{id}/close` | CLASS_OWNER | RF-CLA-09 | CloseInput → ClassSession |
+| `requestTransfer` | `POST /class/sessions/{id}/transfers` | OWNER_OR_ADMIN | RF-CLA-10 | TransferInput → Transfer |
+| `acceptTransfer` | `POST /class/transfers/{id}/accept` | TRANSFER_RECIPIENT | RF-CLA-10 | SessionStart → ClassSession |
+| `takeOverSession` | `POST /class/sessions/{id}/takeover` | ADMIN_MFA | RF-CLA-10 | TransferInput → ClassSession |
+| `previewClassReopen` | `POST /class/sessions/{id}/reopen-preview` | ADMIN_MFA | RF-CLA-12 | ReopenPreviewInput → ReopenPreview |
+| `reopenClassSession` | `POST /class/sessions/{id}/reopen` | ADMIN_MFA | RF-CLA-12 | ReopenInput → ClassSession |
+| `listCorrections` | `GET /corrections` | REQUESTER_OR_REVIEW_SCOPE | RF-COR-01 | — → CorrectionPage |
+| `requestCorrection` | `POST /corrections` | SCOPED_REQUESTER | RF-COR-01, RF-GAT-07 | CorrectionInput → Correction |
+| `decideCorrection` | `POST /corrections/{id}/decision` | ADMIN_OR_CLASS_TUTOR | RF-COR-02 | DecisionInput → Correction |
+| `withdrawCorrection` | `POST /corrections/{id}/withdraw` | REQUESTER | RF-COR-01 | VersionedReason → Ack |
+| `createExemption` | `POST /exemptions` | ADMIN_OR_CLASS_TUTOR | RF-COR-03 | ExemptionInput → Ack |
+| `previewRosterAmendment` | `POST /class/sessions/{id}/roster-amendment-preview` | ADMIN_MFA | RF-COR-04 | RosterAmendmentInput → RosterAmendmentPreview |
+| `commitRosterAmendment` | `POST /class/sessions/{id}/roster-amendments` | ADMIN_MFA | RF-COR-04 | RosterAmendmentCommit → ClassSession |
+| `getSupervision` | `GET /supervision/sessions` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-01, RF-SUP-02 | — → ClassSessionPage |
+| `listDiscrepancies` | `GET /discrepancies` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-03 | — → DiscrepancyPage |
+| `updateDiscrepancy` | `PATCH /discrepancies/{id}` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-04 | DiscrepancyUpdate → Discrepancy |
+| `getSessionHistory` | `GET /class/sessions/{id}/history` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-05 | — → AuditEventPage |
+| `listFamilyStudents` | `GET /family/students` | GUARDIAN | RF-POR-01 | — → StudentPage |
+| `getFamilyToday` | `GET /family/students/{id}/today` | CURRENT_GUARDIAN_LINK | RF-POR-01 | — → DailyHistory |
+| `getFamilySummary` | `GET /family/students/{id}/summary` | CURRENT_GUARDIAN_LINK | RF-POR-02 | — → SummaryPage |
+| `getFamilyCalendar` | `GET /family/students/{id}/calendar` | CURRENT_GUARDIAN_LINK | RF-POR-03 | — → DailyHistoryPage |
+| `getFamilyHistory` | `GET /family/students/{id}/history` | CURRENT_GUARDIAN_LINK | RF-POR-04 | — → DailyHistoryPage |
+| `getReportSummary` | `GET /reports/summary` | ADMIN_OR_TUTOR_SCOPE | RF-REP-01, RF-REP-02 | — → SummaryPage |
+| `createExport` | `POST /exports` | AUTHORIZED_EXPORT_SCOPE | RF-REP-03, RF-REP-04, RF-POR-04 | ExportInput → Job |
+| `getExport` | `GET /exports/{id}` | CURRENT_EXPORT_SCOPE | RF-REP-03, RF-REP-04 | — → Job |
+| `downloadExport` | `GET /exports/{id}/file` | CURRENT_EXPORT_SCOPE | RF-REP-03, RF-REP-04 | — → FileView |
+| `listAudit` | `GET /audit-events` | ADMIN | RF-OPS-01 | — → AuditEventPage |
+| `listJobs` | `GET /jobs` | ADMIN | RF-OPS-05 | — → JobPage |
+| `retryJob` | `POST /jobs/{id}/retry` | ADMIN | RF-OPS-05 | VersionedReason → Job |
+| `createPrivacyRequest` | `POST /privacy-requests` | ADMIN_OR_CURRENT_GUARDIAN_LINK | RF-OPS-06 | PrivacyRequestInput → PrivacyRequest |
+| `decidePrivacyRequest` | `POST /privacy-requests/{id}/decision` | ADMIN_MFA | RF-OPS-06 | DecisionInput → PrivacyRequest |
+| `previewRetention` | `POST /retention/dry-run` | ADMIN_MFA | RF-OPS-06 | RetentionDryRunInput → RetentionDryRun |
+| `executeRetention` | `POST /retention/execute` | ADMIN_MFA | RF-OPS-06 | RetentionExecute → Job |
+| `createIncident` | `POST /incidents` | STAFF_SCOPED | RF-OPS-09 | IncidentInput → Ack |
+| `resolveIncident` | `POST /incidents/{id}/resolve` | ADMIN | RF-OPS-09 | VersionedReason → Ack |
+| `runInternalJob` | `POST /internal/jobs/{jobName}` | SERVICE | RF-OPS-05, RF-GAT-06, RF-CLA-11 | — → Job |
+| `liveness` | `GET /health/live` | PUBLIC | RF-OPS-09 | — → Health |
+| `readiness` | `GET /health/ready` | SERVICE | RF-OPS-09 | — → Health |
+| `updateYear` | `PATCH /academic-years/{id}` | ADMIN | RF-SCH-01 | YearPatch → Year |
+| `updateStructure` | `PATCH /structure/{id}` | ADMIN | RF-SCH-01, RF-SCH-02 | StructurePatch → StructureItem |
+| `endRoomAssignment` | `POST /room-assignments/{id}/end` | ADMIN | RF-SCH-02 | VersionedReason → Ack |
+| `listSchedules` | `GET /schedules` | SCOPED_READ | RF-SCH-03 | — → SchedulePage |
+| `supersedeSchedule` | `POST /schedules/{id}/supersede` | ADMIN | RF-SCH-03 | ScheduleSupersedeInput → Schedule |
+| `revokeCalendarOverride` | `POST /calendar/overrides/{id}/revoke` | ADMIN | RF-SCH-04 | VersionedReason → Ack |
+| `updateGuardian` | `PATCH /guardians/{id}` | ADMIN | RF-FAM-01 | GuardianPatch → Guardian |
+| `listGuardianLinks` | `GET /guardian-links` | ADMIN | RF-FAM-01 | — → GuardianLinkPage |
+| `getGateEntry` | `GET /gate/entries/{id}` | GATE_OR_TUTOR_OR_CURRENT_GUARDIAN_SCOPE | RF-GAT-04 | — → AttendanceRecord |
+| `getClassResult` | `GET /class/results/{id}` | CLASS_OR_CURRENT_GUARDIAN_SCOPE | RF-CLA-04 | — → AttendanceRecord |
+| `cancelTransfer` | `POST /class/transfers/{id}/cancel` | REQUESTER_OR_ADMIN | RF-CLA-10 | VersionedReason → Ack |
+| `listExemptions` | `GET /exemptions` | ADMIN_OR_CLASS_TUTOR | RF-COR-03 | — → ExemptionPage |
+| `revokeExemption` | `POST /exemptions/{id}/revoke` | ADMIN_OR_CLASS_TUTOR | RF-COR-03 | VersionedReason → Ack |
+| `getReportDetail` | `GET /reports/attendance` | ADMIN_OR_TUTOR_SCOPE | RF-REP-02 | — → DailyHistoryPage |
+| `listPrivacyRequests` | `GET /privacy-requests` | ADMIN_OR_REQUESTER | RF-OPS-06 | — → PrivacyRequestPage |
+| `listRetentionPolicies` | `GET /retention/policies` | ADMIN | RF-OPS-06 | — → RetentionPolicyPage |
+| `createRetentionPolicy` | `POST /retention/policies` | ADMIN_MFA | RF-OPS-06 | RetentionPolicyInput → RetentionPolicy |
+
+Las consultas de listas aplican paginación y filtro por ámbito aunque no se muestre school_id como parámetro. No permitir que omitir un filtro amplíe permisos. El listado de estructura resuelve niveles/grados/turnos/secciones/salones/puntos de control. Un catálogo utilizado se desactiva, no se elimina en cascada. Extensiones requieren actualizar contrato, tareas y pruebas antes de implementación.

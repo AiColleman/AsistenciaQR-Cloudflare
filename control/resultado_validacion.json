@@ -1,0 +1,27 @@
+{
+  "scope": "DOCUMENTATION_AND_CONTRACTS_ONLY",
+  "application_tested": false,
+  "baseline_mode": true,
+  "generated_at": "2026-10-13T22:23:02.310527+00:00",
+  "checks": 11245,
+  "errors": [],
+  "counts": {
+    "markdown_files": 106,
+    "local_links": 1751,
+    "requirements": 82,
+    "phase1_requirements": 77,
+    "tasks": 161,
+    "phase1_tasks": 156,
+    "screens": 35,
+    "planned_acceptance_cases": 200,
+    "openapi_operations": 128,
+    "component_schemas": 129,
+    "contract_fixtures": 15
+  },
+  "validators": {
+    "PyYAML": "6.0.3",
+    "jsonschema": "4.26.0",
+    "openapi-spec-validator": "0.8.5",
+    "markdown-it-py": "4.2.0"
+  }
+}
