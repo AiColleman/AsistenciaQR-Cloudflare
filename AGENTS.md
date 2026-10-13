@@ -18,18 +18,19 @@ Prioridad: instrucción posterior del propietario > DEC confirmadas > reglas v3 
 - Puntualidad ROLL_CALL no se deduce de la hora del escaneo.
 - No notificaciones de asistencia en fase 1; sí correo de identidad cuando se configure.
 - Sin datos reales de menores en pruebas, IA, Stitch, memoria externa, logs o capturas públicas.
+- Avance estrictamente tarea por tarea: ejecutar y cerrar cada tarea de forma individual y secuencial (por ejemplo, las 6 tareas de 00_fundacion.md se abordan una a una); prohibido agrupar, adelantar o dar por avanzadas tareas en paralelo sin verificación, evidencia y commit de la tarea previa.
 
 ## Ejecución por tarea
 
-1. Elegir tarea elegible en backlog y revisar dependencias/evidencia; estado inicial PENDING.
+1. Elegir una única tarea elegible en backlog por orden estricto de dependencias y revisar dependencias/evidencia; estado inicial PENDING. Prohibido ejecutar múltiples tareas simultáneamente.
 2. Leer requisitos, reglas, contrato API/eventos y modelo afectado; escribir intención y pruebas relevantes.
 3. Construir unidad verificable. Para reglas críticas escribir pruebas de comportamiento antes/junto al código. Usar PostgreSQL real en integridad/concurrencia/RLS.
 4. Implementar errores, permisos y recuperación, no solo recorrido feliz. Si hay UI, seguir el gate Stitch.
 5. Ejecutar verificaciones necesarias; corregir fallos y revisar exposición de datos/secretos.
 6. Registrar evidencia real, actualizar trazabilidad y estado. DONE solo con aceptación completa; si falta aprobación visual, REVIEW.
-7. Continuar otra tarea elegible dentro de lo autorizado. No pedir permiso por cada cambio técnico reversible; sí para cambio de alcance, diseño que requiere aprobación y gastos/despliegue no autorizados.
+7. Continuar con la siguiente tarea elegible dentro de lo autorizado, una por una. No pedir permiso por cada cambio técnico reversible; sí para cambio de alcance, diseño que requiere aprobación y gastos/despliegue no autorizados.
 
-No desarrollar todas las capas de todo el producto antes de validar un recorrido: integrar pantalla y backend de una capacidad cuando sus dependencias estén listas. No agrupar tareas para ocultar aceptación incumplida. Trabajo adicional no definido requiere requisito y trazabilidad.
+No desarrollar todas las capas de todo el producto antes de validar un recorrido: integrar pantalla y backend de una capacidad cuando sus dependencias estén listas. No agrupar tareas para ocultar aceptación incumplida; cada tarea se cierra con su propia evidencia y commit antes de iniciar la siguiente. Trabajo adicional no definido requiere requisito y trazabilidad.
 
 ## Stitch MCP
 
