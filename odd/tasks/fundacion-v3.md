@@ -39,9 +39,10 @@ Auditar el baseline documental v3, preparar el entorno técnico reproducible (Gi
   - *Criterio de aceptación:* ST-00 generado en Stitch MCP real con enlaces/IDs reales, estados de roles, responsive y errores presentes; gate de aprobación humana abierto sin asumir aprobación tácita.
   - *Evidencia:* [control/evidencias/T-FND-06.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-06.md). Estado: DONE (diseño T-UX-00-D en REVIEW presentado al usuario).
 
-- [ ] **TASK-FND-03**: Establecer base PostgreSQL 18 y mecanismo de migraciones (T-FND-03)
+- [x] **TASK-FND-03**: Establecer base PostgreSQL 18 y mecanismo de migraciones (T-FND-03)
   - *Alcance:* Conectar contra servicio PostgreSQL 18.6 local; crear base de datos aislada (`asistencia_escolar_v3`), esquema privado, roles de migración y aplicación; configurar herramienta de migraciones reproducible; aplicar migraciones base de identidad y escuela.
   - *Criterio de aceptación:* DB reproducible, rollback ensayado, roles diferenciados sin superusuario para la aplicación.
+  - *Evidencia:* [control/evidencias/T-FND-03.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-03.md). Estado: DONE (7/7 tests pasando en Vitest con PostgreSQL 18.6 real).
 
 - [ ] **TASK-FND-04**: Validar contratos OpenAPI 3.1.1, esquema de eventos y adaptadores base (T-FND-04)
   - *Alcance:* Validar `contracts/openapi.yaml` y `contracts/eventos.schema.json`; implementar tipos TypeScript generados/validados, DTOs con validación en runtime (Zod), mapeo de errores canónicos y Correlation ID.
