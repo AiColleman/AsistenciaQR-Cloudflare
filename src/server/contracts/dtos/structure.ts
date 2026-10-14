@@ -386,3 +386,62 @@ export const CalendarReconciliationPreviewSchema = z
 
 export type CalendarReconciliationPreview = z.infer<typeof CalendarReconciliationPreviewSchema>;
 
+export const StaffRoleTypeEnumSchema = z.enum(['TUTOR', 'FIRST_REGISTRAR', 'SUBSTITUTE']);
+export type StaffRoleType = z.infer<typeof StaffRoleTypeEnumSchema>;
+
+export const StaffAssignmentInputSchema = z
+  .object({
+    sectionId: z.string().uuid({ message: 'sectionId debe ser un UUID válido' }),
+    accountId: z.string().uuid({ message: 'accountId debe ser un UUID válido' }),
+    roleType: StaffRoleTypeEnumSchema,
+    weekdays: z.array(z.number().int().min(1).max(7)).nullable().optional(),
+    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validFrom debe tener formato YYYY-MM-DD' }),
+    validTo: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validTo debe tener formato YYYY-MM-DD' })
+      .nullable()
+      .optional(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en StaffAssignmentInput' })
+  .refine(
+    (data) => {
+      if (data.validTo) {
+        return data.validFrom <= data.validTo;
+      }
+      return true;
+    },
+    { message: 'validFrom no puede ser posterior a validTo', path: ['validTo'] }
+  );
+
+export type StaffAssignmentInput = z.infer<typeof StaffAssignmentInputSchema>;
+
+export const StaffAssignmentSchema = z
+  .object({
+    id: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    sectionId: z.string().uuid(),
+    accountId: z.string().uuid(),
+    roleType: StaffRoleTypeEnumSchema,
+    weekdays: z.array(z.number().int()).nullable(),
+    validFrom: z.string(),
+    validTo: z.string().nullable(),
+    assignedBy: z.string().uuid(),
+    status: z.enum(['ACTIVE', 'REVOKED']),
+    version: z.number().int().min(1),
+    createdAt: z.string().optional(),
+    revokedAt: z.string().nullable().optional(),
+    revokedReason: z.string().nullable().optional(),
+  })
+  .strict();
+
+export type StaffAssignment = z.infer<typeof StaffAssignmentSchema>;
+
+export const StaffAssignmentPageSchema = z
+  .object({
+    items: z.array(StaffAssignmentSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+
+export type StaffAssignmentPage = z.infer<typeof StaffAssignmentPageSchema>;
+

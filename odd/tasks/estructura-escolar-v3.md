@@ -2,7 +2,7 @@
 
 **Feature:** Estructura Escolar v3 (`estructura-escolar-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS  
+**Estado general:** COMPLETED (5/5 tareas cerradas y verificadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -41,10 +41,12 @@ Modelar y administrar la estructura institucional completa del colegio (~800 est
   - *Criterio de aceptación:* TC-SCH-04-P (día suspendido no aumenta faltas, conserva registros auditados, resolución jerárquica SECTION > SHIFT > LEVEL > SCHOOL) y TC-SCH-04-N (excepciones contradictorias de igual precedencia en el mismo ámbito rechazadas con ConflictError).
   - *Evidencia:* [control/evidencias/T-SCH-04.md](../../control/evidencias/T-SCH-04.md). (107 tests pasando acumulados). Estado: DONE.
 
-- [ ] **T-SCH-05**: Docentes, tutores y reemplazos (RF-SCH-05)
-  - *Alcance:* Asignación de tutores anuales por sección y asignación diaria de primer registrador (`app.section_staff_assignments`); gestión de reemplazos temporales. Operaciones `listAssignments`, `createAssignment`, `revokeAssignment`.
-  - *Criterio de aceptación:* TC-SCH-05-P (reemplazo obtiene acceso solo en fechas/sección autorizadas) y TC-SCH-05-N (docente sin asignación no puede operar sección ajena).
-  - *Estado:* PENDING.
+- [x] **T-SCH-05**: Docentes, tutores y reemplazos (RF-SCH-05)
+  - *Alcance:* Asignación de tutores anuales por sección y asignación diaria de primer registrador (`app.section_staff_assignments`); gestión de reemplazos temporales. Operaciones `listStaffAssignments`, `createStaffAssignment`, `revokeStaffAssignment`, `assertTeacherSectionAccess`.
+  - *Criterio de aceptación:* TC-SCH-05-P (reemplazo obtiene acceso solo en fechas/sección autorizadas) y TC-SCH-05-N (docente sin asignación no puede operar sección ajena, tutor único titular activo por sección como DT).
+  - *Evidencia:* [control/evidencias/T-SCH-05.md](../../control/evidencias/T-SCH-05.md). (116 tests pasando acumulados). Estado: DONE.
 
 ## Progreso y Cierre
 - 2026-10-13: Creación de documento de tracking ODD para Bloque 02 Estructura Escolar e inicio de T-SCH-01.
+- 2026-10-13: Cierre exitoso de las 5 tareas del Bloque 02 (T-SCH-01 a T-SCH-05) con 116 pruebas automatizadas pasando al 100 % en PostgreSQL 18.6 real.
+

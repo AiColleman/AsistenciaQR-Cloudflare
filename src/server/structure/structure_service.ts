@@ -38,6 +38,11 @@ import {
   CalendarDayView,
   CalendarView,
   CalendarReconciliationPreview,
+  StaffRoleType,
+  StaffAssignmentInput,
+  StaffAssignmentInputSchema,
+  StaffAssignment,
+  StaffAssignmentPage,
 } from '../contracts/dtos/structure.js';
 import { VersionedReason, VersionedReasonSchema } from '../contracts/dtos/common.js';
 import { Ack } from '../contracts/dtos/auth.js';
@@ -1758,6 +1763,303 @@ export class StructureService {
       precedence: Number(row.precedence),
       reason: row.reason,
       isSchoolDay: row.is_school_day,
+      status: row.status,
+      version: Number(row.version),
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+      revokedAt: row.revoked_at ? new Date(row.revoked_at).toISOString() : null,
+      revokedReason: row.revoked_reason ?? null,
+    };
+  }
+
+  /**
+   * Operación POST /staff-assignments (RF-SCH-05).
+   * Asigna un tutor titular, primer registrador o suplente a una sección anual.
+   */
+  async createStaffAssignment(
+    actorId: string,
+    schoolId: string,
+    rawInput: StaffAssignmentInput,
+    correlationId?: string
+  ): Promise<StaffAssignment> {
+    const parsed = StaffAssignmentInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.errors.map((e) => e.message).join(', '));
+    }
+    const input = parsed.data;
+    await this.assertAdmin(actorId, schoolId);
+
+    // 1. Validar que la sección exista en la escuela
+    const secCheck = await this.pool.query(
+      `SELECT id FROM app.sections WHERE id = $1 AND school_id = $2`,
+      [input.sectionId, schoolId]
+    );
+    if (secCheck.rows.length === 0) {
+      throw new NotFoundError('Sección no encontrada');
+    }
+
+    // 2. Validar que la cuenta asignada pertenezca a la escuela y tenga rol TEACHER
+    const teacherCheck = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'TEACHER'`,
+      [input.accountId, schoolId]
+    );
+    if (teacherCheck.rows.length === 0) {
+      throw new ValidationError('La cuenta asignada debe tener rol TEACHER activo en esta institución');
+    }
+
+    // 3. Regla crítica de tutor titular único por sección:
+    if (input.roleType === 'TUTOR') {
+      const tutorCheck = await this.pool.query(
+        `SELECT id FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND section_id = $2
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND (valid_to IS NULL OR valid_to >= $3)
+           AND ($4::date IS NULL OR valid_from <= $4::date)`,
+        [schoolId, input.sectionId, input.validFrom, input.validTo ?? null]
+      );
+      if (tutorCheck.rows.length > 0) {
+        throw new ConflictError(
+          'Conflicto de tutoría: ya existe un tutor titular activo para esta sección en el rango de fechas indicado'
+        );
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `INSERT INTO app.section_staff_assignments (
+           school_id, section_id, account_id, role_type, weekdays, valid_from, valid_to, assigned_by, status, version
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', 1)
+         RETURNING *`,
+        [
+          schoolId,
+          input.sectionId,
+          input.accountId,
+          input.roleType,
+          input.weekdays ?? null,
+          input.validFrom,
+          input.validTo ?? null,
+          actorId,
+        ]
+      );
+      const row = res.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'STAFF_ASSIGNED', 'STAFF_ASSIGNMENT', $3, $4, 'Asignación de personal docente a sección', $5)`,
+        [
+          schoolId,
+          actorId,
+          row.id,
+          correlationId || randomUUID(),
+          JSON.stringify({ sectionId: row.section_id, accountId: row.account_id, roleType: row.role_type }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return this.mapStaffAssignmentRow(row);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación GET /staff-assignments (RF-SCH-05).
+   * Lista asignaciones de personal docente filtradas por sección, cuenta o rol.
+   */
+  async listStaffAssignments(
+    actorId: string,
+    schoolId: string,
+    filter?: {
+      sectionId?: string;
+      accountId?: string;
+      roleType?: StaffRoleType;
+      activeOnly?: boolean;
+    }
+  ): Promise<StaffAssignmentPage> {
+    const roleCheck = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    if (roleCheck.rows.length === 0) {
+      throw new ForbiddenError('El usuario no pertenece a la escuela');
+    }
+
+    const conditions: string[] = ['school_id = $1'];
+    const params: any[] = [schoolId];
+
+    if (filter?.sectionId) {
+      params.push(filter.sectionId);
+      conditions.push(`section_id = $${params.length}`);
+    }
+    if (filter?.accountId) {
+      params.push(filter.accountId);
+      conditions.push(`account_id = $${params.length}`);
+    }
+    if (filter?.roleType) {
+      params.push(filter.roleType);
+      conditions.push(`role_type = $${params.length}`);
+    }
+    if (filter?.activeOnly) {
+      conditions.push(`status = 'ACTIVE'`);
+    }
+
+    const sql = `SELECT * FROM app.section_staff_assignments WHERE ${conditions.join(' AND ')} ORDER BY created_at ASC`;
+    const res = await this.pool.query(sql, params);
+    return {
+      items: res.rows.map((r) => this.mapStaffAssignmentRow(r)),
+      nextCursor: null,
+    };
+  }
+
+  /**
+   * Operación POST /staff-assignments/{id}/revoke (RF-SCH-05).
+   * Revoca una asignación docente con auditoría y control optimista de versión.
+   */
+  async revokeStaffAssignment(
+    actorId: string,
+    schoolId: string,
+    assignmentId: string,
+    rawInput: VersionedReason,
+    correlationId?: string
+  ): Promise<Ack> {
+    const parsed = VersionedReasonSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.errors.map((e) => e.message).join(', '));
+    }
+    const input = parsed.data;
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `SELECT * FROM app.section_staff_assignments WHERE id = $1 AND school_id = $2 FOR UPDATE`,
+        [assignmentId, schoolId]
+      );
+      if (res.rows.length === 0) {
+        throw new NotFoundError('Asignación de personal no encontrada');
+      }
+      const current = res.rows[0];
+
+      if (current.status === 'REVOKED') {
+        throw new ConflictError('La asignación de personal ya fue revocada previamente');
+      }
+
+      if (Number(current.version) !== input.expectedVersion) {
+        throw new ConflictError(
+          `Versión de asignación desactualizada. Esperada: ${input.expectedVersion}, actual: ${current.version}`
+        );
+      }
+
+      await client.query(
+        `UPDATE app.section_staff_assignments
+         SET status = 'REVOKED', revoked_at = $1, revoked_reason = $2, version = version + 1
+         WHERE id = $3`,
+        [this.clock.now(), input.reason, assignmentId]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'STAFF_ASSIGNMENT_REVOKED', 'STAFF_ASSIGNMENT', $3, $4, $5, '{}')`,
+        [schoolId, actorId, assignmentId, correlationId || randomUUID(), input.reason]
+      );
+
+      await client.query('COMMIT');
+      return { status: 'OK' };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Verificación de autorización de docente para operar una sección en fecha determinada (RF-SCH-05).
+   * Salvaguarda: Docente sin asignación no inicia una sección ajena; reemplazo solo en vigencia autorizada.
+   */
+  async assertTeacherSectionAccess(
+    actorId: string,
+    schoolId: string,
+    sectionId: string,
+    targetDate?: string
+  ): Promise<{ authorized: boolean; roleType: string }> {
+    const today = targetDate || this.clock.todaySchoolDay();
+
+    // 1. Si es ADMIN con rol activo en la institución, tiene acceso de control total
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    if (adminCheck.rows.length > 0) {
+      return { authorized: true, roleType: 'ADMIN' };
+    }
+
+    // 2. Si es TEACHER, verificar si posee una asignación activa y vigente en esa sección
+    const teacherRole = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'TEACHER'
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    if (teacherRole.rows.length === 0) {
+      throw new ForbiddenError('El usuario no posee rol activo de docente en esta institución');
+    }
+
+    const assignRes = await this.pool.query(
+      `SELECT role_type, valid_from, valid_to, weekdays
+       FROM app.section_staff_assignments
+       WHERE school_id = $1
+         AND section_id = $2
+         AND account_id = $3
+         AND status = 'ACTIVE'
+         AND valid_from <= $4
+         AND (valid_to IS NULL OR valid_to >= $4)
+       ORDER BY CASE WHEN role_type = 'TUTOR' THEN 1 WHEN role_type = 'SUBSTITUTE' THEN 2 ELSE 3 END ASC`,
+      [schoolId, sectionId, actorId, today]
+    );
+
+    if (assignRes.rows.length === 0) {
+      throw new ForbiddenError(
+        'Acceso denegado: el docente no posee asignación vigente para operar esta sección en la fecha solicitada'
+      );
+    }
+
+    return {
+      authorized: true,
+      roleType: assignRes.rows[0].role_type,
+    };
+  }
+
+  private mapStaffAssignmentRow(row: any): StaffAssignment {
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      sectionId: row.section_id,
+      accountId: row.account_id,
+      roleType: row.role_type,
+      weekdays: row.weekdays ?? null,
+      validFrom:
+        typeof row.valid_from === 'string'
+          ? row.valid_from.slice(0, 10)
+          : new Date(row.valid_from).toISOString().slice(0, 10),
+      validTo: row.valid_to
+        ? typeof row.valid_to === 'string'
+          ? row.valid_to.slice(0, 10)
+          : new Date(row.valid_to).toISOString().slice(0, 10)
+        : null,
+      assignedBy: row.assigned_by,
       status: row.status,
       version: Number(row.version),
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
