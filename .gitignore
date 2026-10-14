@@ -38,6 +38,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.sublime-workspace
+.atl/
 
 # Python virtual environment
 .venv/

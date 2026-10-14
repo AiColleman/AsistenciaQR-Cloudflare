@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
 import { StructureService } from '../structure/structure_service.js';
@@ -11,6 +11,13 @@ import {
   ClassRosterPage,
   SessionStartInput,
   SessionStartInputSchema,
+  CreateClassScanContextInput,
+  CreateClassScanContextInputSchema,
+  ScanContextView,
+  QrPreviewInput,
+  QrPreviewInputSchema,
+  ScanPreview,
+  Ack,
 } from '../contracts/dtos/index.js';
 import {
   ForbiddenError,
@@ -690,6 +697,389 @@ export class ClassroomService {
       items,
       nextCursor: null,
       total: items.length,
+    };
+  }
+
+  /**
+   * Abre un contexto de escaneo autenticado para una sesión de aula (RF-CLA-03).
+   * Cierra automáticamente cualquier contexto activo previo de este operador en contexto CLASS.
+   * Valida que la sesión esté en estado OPEN y que el operador sea el propietario vigente (owner_id).
+   */
+  async createScanContext(
+    actorId: string,
+    schoolId: string,
+    input: CreateClassScanContextInput
+  ): Promise<ScanContextView> {
+    const validated = CreateClassScanContextInputSchema.parse(input);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    // 1. Validar la sesión de aula
+    const sessionRes = await this.pool.query(
+      `SELECT id, school_id, section_id, school_day, state, owner_id, ownership_version, version
+       FROM app.class_sessions
+       WHERE id = $1 AND school_id = $2`,
+      [validated.classSessionId, schoolId]
+    );
+
+    if (sessionRes.rows.length === 0) {
+      throw new NotFoundError('Sesión de aula no encontrada');
+    }
+
+    const session = sessionRes.rows[0];
+
+    if (session.state !== 'OPEN') {
+      throw new ConflictError(
+        'La sesión de aula no se encuentra abierta para nuevos registros de escaneo',
+        'SESSION_CLOSED'
+      );
+    }
+
+    if (session.owner_id !== actorId && !isAdmin) {
+      throw new ForbiddenError(
+        'Acción rechazada: solo el docente propietario de la sesión abierta puede abrir un contexto de escaneo'
+      );
+    }
+
+    const now = this.clock.now();
+    const scanContextId = randomUUID();
+    const deviceInfo = validated.deviceInfo || {};
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Cerrar cualquier contexto activo previo de este operador en la escuela para contexto CLASS
+      await client.query(
+        `UPDATE app.scan_contexts
+         SET active = FALSE,
+             ended_at = $1,
+             updated_at = $1
+         WHERE school_id = $2 AND actor_id = $3 AND context = 'CLASS' AND active = TRUE`,
+        [now, schoolId, actorId]
+      );
+
+      // Crear nuevo contexto activo
+      await client.query(
+        `INSERT INTO app.scan_contexts (
+           id, school_id, actor_id, context, class_session_id, device_info, active, started_at, last_activity_at, created_at, updated_at
+         ) VALUES ($1, $2, $3, 'CLASS', $4, $5, TRUE, $6, $6, $6, $6)`,
+        [
+          scanContextId,
+          schoolId,
+          actorId,
+          validated.classSessionId,
+          JSON.stringify(deviceInfo),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        id: scanContextId,
+        context: 'CLASS',
+        targetId: session.id,
+        gatePointId: null,
+        version: 1,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Genera una vista previa temporal de escaneo de aula (ScanPreview) a partir de un token QR (RF-CLA-03).
+   * Congela la ficha mínima del estudiante durante 30s sin registrar aún presencia en BD.
+   * Valida token QR activo, pertenencia del estudiante a la nómina de la sección y propietario vigente de la sesión.
+   * Independencia estricta de puerta y aula: no exige registro previo de puerta.
+   */
+  async previewQr(
+    actorId: string,
+    schoolId: string,
+    input: QrPreviewInput
+  ): Promise<ScanPreview> {
+    const validated = QrPreviewInputSchema.parse(input);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    // 1. Obtener y validar el contexto de escaneo y la sesión de aula
+    const ctxRes = await this.pool.query(
+      `SELECT sc.*, cs.state as session_state, cs.owner_id, cs.ownership_version,
+              cs.schedule_version_id, cs.section_id, cs.school_day
+       FROM app.scan_contexts sc
+       JOIN app.class_sessions cs ON cs.id = sc.class_session_id
+       WHERE sc.id = $1 AND sc.school_id = $2 AND sc.context = 'CLASS'`,
+      [validated.scanContextId, schoolId]
+    );
+
+    if (ctxRes.rows.length === 0) {
+      throw new NotFoundError('Contexto de escaneo de aula no encontrado');
+    }
+
+    const scanContext = ctxRes.rows[0];
+
+    if (scanContext.actor_id !== actorId && !isAdmin) {
+      throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+    }
+
+    if (!scanContext.active) {
+      throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+    }
+
+    if (scanContext.session_state !== 'OPEN') {
+      throw new ConflictError(
+        'La sesión escolar no se encuentra abierta para nuevos registros',
+        'SESSION_CLOSED'
+      );
+    }
+
+    if (scanContext.owner_id !== actorId && !isAdmin) {
+      throw new ForbiddenError('El operador ya no es el propietario actual de la sesión de aula');
+    }
+
+    const now = this.clock.now();
+
+    // 2. Limpieza de fichas caducadas (TTL 30s)
+    await this.pool.query(
+      `UPDATE app.scan_previews
+       SET state = 'EXPIRED',
+           updated_at = $1
+       WHERE scan_context_id = $2
+         AND state = 'PENDING'
+         AND expires_at <= $1`,
+      [now, validated.scanContextId]
+    );
+
+    // 3. Verificar si queda alguna ficha PENDING vigente
+    const pendingRes = await this.pool.query(
+      `SELECT id, student_id, expires_at 
+       FROM app.scan_previews
+       WHERE scan_context_id = $1 AND state = 'PENDING'`,
+      [validated.scanContextId]
+    );
+
+    if (pendingRes.rows.length > 0) {
+      throw new ConflictError(
+        'Existe una ficha de vista previa pendiente de confirmación en este contexto',
+        'PENDING_SCAN_PREVIEW'
+      );
+    }
+
+    // 4. Resolución y validación del token QR
+    const tokenHash = createHash('sha256').update(validated.token).digest('hex');
+    const credRes = await this.pool.query(
+      `SELECT id, student_id, school_id, status, version
+       FROM app.student_qr_credentials
+       WHERE token_hash = $1 AND school_id = $2`,
+      [tokenHash, schoolId]
+    );
+
+    if (credRes.rows.length === 0) {
+      throw new NotFoundError('Credencial QR no encontrada o desconocida');
+    }
+
+    const cred = credRes.rows[0];
+    if (cred.status === 'REVOKED') {
+      throw new ConflictError(
+        'La credencial QR ha sido revocada y no es válida para el aula',
+        'QR_REVOKED'
+      );
+    }
+
+    if (cred.status !== 'ACTIVE') {
+      throw new ConflictError(
+        'La credencial QR no se encuentra activa',
+        'QR_INVALID'
+      );
+    }
+
+    // 5. Validar pertenencia del estudiante a la nómina snapshot de la sesión (app.class_roster)
+    const rosterRes = await this.pool.query(
+      `SELECT cr.student_id, cr.exempt, cr.exemption_reason,
+              stu.code as student_code, stu.given_names, stu.family_names,
+              sec.name as section_name, g.name as grade_name
+       FROM app.class_roster cr
+       JOIN app.students stu ON stu.id = cr.student_id
+       JOIN app.class_sessions cs ON cs.id = cr.session_id
+       JOIN app.sections sec ON sec.id = cs.section_id
+       JOIN app.grades g ON g.id = sec.grade_id
+       WHERE cr.session_id = $1 AND cr.student_id = $2`,
+      [scanContext.class_session_id, cred.student_id]
+    );
+
+    if (rosterRes.rows.length === 0) {
+      throw new ConflictError(
+        'El estudiante no pertenece a la sección de esta sesión de aula',
+        'WRONG_SECTION'
+      );
+    }
+
+    const studentRow = rosterRes.rows[0];
+
+    // 6. Obtener foto si existe
+    let photoUrl: string | null = null;
+    if (this.studentService) {
+      try {
+        const signedPhoto = await this.studentService.getSignedPhotoUrl(
+          actorId,
+          schoolId,
+          studentRow.student_id,
+          { ttlSeconds: 60, isThumbnail: true }
+        );
+        photoUrl = signedPhoto.thumbnailUrl || signedPhoto.url;
+      } catch {
+        photoUrl = null;
+      }
+    }
+
+    // 7. Modalidad de puntualidad y puntualidad sugerida
+    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'ROLL_CALL';
+    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
+
+    if (scanContext.schedule_version_id) {
+      const schRes = await this.pool.query(
+        `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
+        [scanContext.schedule_version_id]
+      );
+      if (schRes.rows.length > 0) {
+        punctualityMode = schRes.rows[0].punctuality_mode;
+        if (punctualityMode === 'AT_ARRIVAL') {
+          const lateFrom = String(schRes.rows[0].late_from);
+          const localTimeStr = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'America/Lima',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }).format(now);
+
+          if (localTimeStr < lateFrom) {
+            suggestedPunctuality = 'ON_TIME';
+          } else {
+            suggestedPunctuality = 'LATE';
+          }
+        } else {
+          // En ROLL_CALL nunca deducir tardanza solo por la hora de escaneo
+          suggestedPunctuality = 'UNDETERMINED';
+        }
+      }
+    }
+
+    // 8. Persistir preview con TTL estricto de 30 segundos
+    const previewId = randomUUID();
+    const ttlSeconds = 30;
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+
+    await this.pool.query(
+      `INSERT INTO app.scan_previews (
+         id, school_id, scan_context_id, context, target_id,
+         student_id, credential_id, credential_version, method,
+         observed_at, expires_at, punctuality_mode, suggested_punctuality,
+         state, ownership_version, version, created_at, updated_at
+       ) VALUES (
+         $1, $2, $3, 'CLASS', $4,
+         $5, $6, $7, 'QR',
+         $8, $9, $10, $11,
+         'PENDING', $12, 1, $8, $8
+       )`,
+      [
+        previewId,
+        schoolId,
+        validated.scanContextId,
+        scanContext.class_session_id,
+        studentRow.student_id,
+        cred.id,
+        cred.version,
+        now,
+        expiresAt,
+        punctualityMode,
+        suggestedPunctuality,
+        Number(scanContext.ownership_version),
+      ]
+    );
+
+    return {
+      id: previewId,
+      context: 'CLASS',
+      targetId: scanContext.class_session_id,
+      student: {
+        id: studentRow.student_id,
+        code: studentRow.student_code,
+        displayName: `${studentRow.family_names}, ${studentRow.given_names}`,
+        sectionLabel: `${studentRow.grade_name} "${studentRow.section_name}"`,
+        photoUrl,
+      },
+      observedAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      punctualityMode,
+      suggestedPunctuality,
+      version: 1,
+    };
+  }
+
+  /**
+   * Cancela una vista previa de escaneo activa en aula (RF-CLA-03).
+   * Libera el contexto de escaneo para permitir nuevas lecturas.
+   */
+  async cancelPreview(
+    actorId: string,
+    schoolId: string,
+    previewId: string
+  ): Promise<Ack> {
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    const prevRes = await this.pool.query(
+      `SELECT sp.*, sc.actor_id as context_actor_id
+       FROM app.scan_previews sp
+       JOIN app.scan_contexts sc ON sc.id = sp.scan_context_id
+       WHERE sp.id = $1 AND sp.school_id = $2 AND sp.context = 'CLASS'`,
+      [previewId, schoolId]
+    );
+
+    if (prevRes.rows.length === 0) {
+      throw new NotFoundError('Vista previa de escaneo de aula no encontrada');
+    }
+
+    const preview = prevRes.rows[0];
+
+    if (preview.context_actor_id !== actorId && !isAdmin) {
+      throw new ForbiddenError('No tiene autorización para cancelar esta vista previa');
+    }
+
+    if (preview.state === 'CONSUMED') {
+      throw new ConflictError(
+        'La vista previa ya ha sido confirmada y no puede cancelarse',
+        'CONFLICT'
+      );
+    }
+
+    if (preview.state === 'CANCELLED') {
+      return {
+        status: 'OK',
+        resourceId: preview.id,
+        version: Number(preview.version),
+      };
+    }
+
+    const now = this.clock.now();
+    const updateRes = await this.pool.query(
+      `UPDATE app.scan_previews
+       SET state = 'CANCELLED',
+           version = version + 1,
+           updated_at = $1
+       WHERE id = $2 AND state = 'PENDING'
+       RETURNING version`,
+      [now, previewId]
+    );
+
+    const newVersion = updateRes.rows.length > 0 ? updateRes.rows[0].version : Number(preview.version);
+
+    return {
+      status: 'OK',
+      resourceId: preview.id,
+      version: Number(newVersion),
     };
   }
 }

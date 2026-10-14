@@ -98,3 +98,26 @@ export const SessionStartInputSchema = z
 
 export type SessionStartInput = z.infer<typeof SessionStartInputSchema>;
 
+/**
+ * DTO para apertura de contexto de escaneo de aula (RF-CLA-03).
+ */
+export const CreateClassScanContextInputSchema = z
+  .object({
+    classSessionId: z.string().uuid({ message: 'classSessionId debe ser un UUID válido' }),
+    deviceInfo: z.record(z.unknown()).optional(),
+    deviceLabel: z.string().max(80).optional(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en CreateClassScanContextInput' });
+
+export type CreateClassScanContextInput = z.infer<typeof CreateClassScanContextInputSchema>;
+
+/**
+ * Resumen de contexto de escaneo de aula (docs/13, contracts/openapi.yaml).
+ */
+export interface ScanContextView {
+  id: string;
+  context: 'GATE' | 'CLASS';
+  targetId: string;
+  gatePointId: string | null;
+  version: number;
+}

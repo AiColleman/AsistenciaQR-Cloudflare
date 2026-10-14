@@ -2,7 +2,7 @@
 
 **Feature:** Control de Asistencia en Aula v3 (`control-asistencia-aula-v3`)  
 **Fecha de inicio:** 2026-10-14  
-**Estado general:** IN_PROGRESS (2/12 tareas completadas)  
+**Estado general:** IN_PROGRESS (3/12 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -31,10 +31,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-02-P (primer responsable autorizado obtiene sesión OPEN) / TC-CLA-02-N (dos inicios concurrentes no crean sesiones ni dueños duplicados).
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-02.test.ts` (10/10 tests, 280 acumulados en 33 suites al 100% GREEN).
 
-- [ ] **T-CLA-03**: Preview QR en aula (RF-CLA-03)
+- [x] **T-CLA-03**: Preview QR en aula (RF-CLA-03)
   - *Alcance:* Apertura de contexto de escaneo de aula y generación de preview temporal congelado (30s) al escanear QR (`scan_previews`), validando carnet, pertenencia a sección y propietario actual. Operaciones `createScanContext`, `previewQr`, `cancelPreview`.
   - *Criterio de aceptación:* TC-CLA-03-P (alumno sin ingreso de puerta obtiene preview de aula válido) / TC-CLA-03-N (alumno de otra sección y docente ajeno son rechazados).
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-03.test.ts` (9/9 tests, 289 acumulados en 34 suites al 100% GREEN).
 
 - [ ] **T-CLA-04**: Presencia confirmada en aula (RF-CLA-04)
   - *Alcance:* Confirmación atómica transaccional de presencia (`class_results`), consumo de preview, emisión de evento outbox e idempotencia total sin exigir registro de puerta. Operación `confirmClassPresence`.
@@ -85,3 +85,4 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
 - 2026-10-14: Creación de documento de tracking ODD para Bloque 07 Control de Asistencia en Aula (12 tareas) e inicio de T-CLA-01.
 - 2026-10-14: T-CLA-01 completada exitosamente. Migración 027 aplicada, DTOs y `ClassroomService` implementados, 7/7 pruebas de integración pasando, suite completa 270/270 tests en 32 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-01.md`.
 - 2026-10-14: T-CLA-02 completada exitosamente. `startClassSession` implementado en `ClassroomService`, DTOs creados, 10/10 pruebas de integración pasando, suite completa 280/280 tests en 33 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-02.md`.
+- 2026-10-14: T-CLA-03 completada exitosamente. Migración 028 aplicada, `createScanContext`, `previewQr` y `cancelPreview` implementados en `ClassroomService`, 9/9 pruebas de integración pasando, suite completa 289/289 tests en 34 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-03.md`.
