@@ -44,9 +44,21 @@ Auditar el baseline documental v3, preparar el entorno técnico reproducible (Gi
   - *Criterio de aceptación:* DB reproducible, rollback ensayado, roles diferenciados sin superusuario para la aplicación.
   - *Evidencia:* [control/evidencias/T-FND-03.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-03.md). Estado: DONE (7/7 tests pasando en Vitest con PostgreSQL 18.6 real).
 
-- [ ] **TASK-FND-04**: Validar contratos OpenAPI 3.1.1, esquema de eventos y adaptadores base (T-FND-04)
-  - *Alcance:* Validar `contracts/openapi.yaml` y `contracts/eventos.schema.json`; implementar tipos TypeScript generados/validados, DTOs con validación en runtime (Zod), mapeo de errores canónicos y Correlation ID.
-  - *Criterio de aceptación:* Contratos generan tipos válidos, validación runtime rechaza payloads inválidos con errores estructurados conformes al contrato.
+- [x] **TASK-FND-04**: Validar contratos OpenAPI 3.1.1, esquema de eventos y adaptadores base (T-FND-04)
+  - *Alcance:* Validar `contracts/openapi.yaml` y `contracts/eventos.schema.json`; implementar tipos TypeScript, DTOs estrictos con Zod (`GateConfirmInput`, `CloseInput`, `GuardianPatch`), validador canónico de eventos, mapeo de errores seguros conforme a docs/13, Correlation ID y Unidad de Trabajo (UnitOfWork) transaccional.
+  - *Criterio de aceptación:* Contratos validados, 15 vectores oficiales de prueba de `contracts/ejemplos_validacion.json` verificados al 100 %, errores canónicos seguros y rollback transaccional probado.
+  - *Evidencia:* [control/evidencias/T-FND-04.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-04.md). Estado: DONE (33/33 tests pasando en Vitest).
+
+- [ ] **TASK-FND-05**: Crear fixtures y reloj controlado de pruebas (T-FND-05)
+  - *Alcance:* Preparar datasets sintéticos de ~800 estudiantes, 40 secciones, hermanos y dos turnos; reloj de pruebas controlado sin confiar en la hora del cliente; escenarios temporales exactos.
+  - *Criterio de aceptación:* Fixtures reproducibles sin datos reales de menores, reloj inyectable para pruebas de puntualidad y ventanas temporales.
+  - *Estado:* Siguiente elegible.
 
 ## Progreso y Evidencia
 - 2026-10-13: Creación de documento de tracking ODD y espejo Engram. Inspección de entorno completada.
+- 2026-10-13: T-FND-01 completada (Auditoría baseline).
+- 2026-10-13: T-FND-02 completada (Entorno y scaffolding modular C4).
+- 2026-10-13: T-FND-06 completada (Verificación Stitch MCP y generación ST-00).
+- 2026-10-13: T-FND-03 completada (PostgreSQL 18, esquema app, migraciones reversibles, 7 tests pasando).
+- 2026-10-13: T-FND-04 completada (Contratos OpenAPI, eventos, DTOs Zod, errores seguros, Correlation ID, UnitOfWork, 33 tests pasando).
+

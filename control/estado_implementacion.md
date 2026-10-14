@@ -7,7 +7,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-FND-01 | 1 | DONE | [evidencias/T-FND-01.md](evidencias/T-FND-01.md) |
 | T-FND-02 | 1 | DONE | [evidencias/T-FND-02.md](evidencias/T-FND-02.md) |
 | T-FND-03 | 1 | DONE | [evidencias/T-FND-03.md](evidencias/T-FND-03.md) |
-| T-FND-04 | 1 | PENDING | — |
+| T-FND-04 | 1 | DONE | [evidencias/T-FND-04.md](evidencias/T-FND-04.md) |
 | T-FND-05 | 1 | PENDING | — |
 | T-FND-06 | 1 | DONE | [evidencias/T-FND-06.md](evidencias/T-FND-06.md) |
 | T-IAM-01 | 1 | PENDING | — |

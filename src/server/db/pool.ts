@@ -17,6 +17,14 @@ const migrationConfig: PoolConfig = {
 export const appPool = new Pool(appConfig);
 export const migrationPool = new Pool(migrationConfig);
 
+export function getAppPool(): Pool {
+  return appPool;
+}
+
+export function getMigrationPool(): Pool {
+  return migrationPool;
+}
+
 export async function checkConnection(pool: Pool = appPool): Promise<boolean> {
   const client = await pool.connect();
   try {
