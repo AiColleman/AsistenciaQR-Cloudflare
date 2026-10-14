@@ -31,10 +31,10 @@ Modelar y administrar la estructura institucional completa del colegio (~800 est
   - *Criterio de aceptación:* TC-SCH-02-P (salón admite grupos distintos mañana y tarde) y TC-SCH-02-N (colisión de dos secciones en el mismo salón durante el mismo turno y vigencia rechazada).
   - *Evidencia:* [control/evidencias/T-SCH-02.md](../../control/evidencias/T-SCH-02.md). (93 tests pasando acumulados). Estado: DONE.
 
-- [ ] **T-SCH-03**: Horarios versionados (RF-SCH-03)
-  - *Alcance:* Configuración versionada de horarios (`app.shift_schedules`) independientes para puerta y aula; cálculo de umbrales de apertura, puntualidad y cierre. Operaciones `createSchedule`, `getSchedule`, `listSchedules`, `supersedeSchedule`.
-  - *Criterio de aceptación:* TC-SCH-03-P (nueva versión entra en vigor en fecha futura) y TC-SCH-03-N (modificación no reescribe historia pasada ni permite apertura posterior a cierre).
-  - *Estado:* PENDING.
+- [x] **T-SCH-03**: Horarios versionados (RF-SCH-03)
+  - *Alcance:* Configuración versionada de horarios (`app.schedules`) independientes para puerta (`GATE`) y aula (`CLASS`); cálculo de umbrales de apertura, puntualidad y cierre (`openTime < lateFrom <= closeTime`). Operaciones `createSchedule`, `getSchedule`, `listSchedules`, `supersedeSchedule`.
+  - *Criterio de aceptación:* TC-SCH-03-P (horarios independientes puerta/aula, versionado hacia el futuro con versión incrementada a 2 sin alterar historia) y TC-SCH-03-N (rechazo de orden invertido de horas, incoherencia de contexto, desfasaje de versión optimista y falta de permisos ADMIN).
+  - *Evidencia:* [control/evidencias/T-SCH-03.md](../../control/evidencias/T-SCH-03.md). (100 tests pasando acumulados). Estado: DONE.
 
 - [ ] **T-SCH-04**: Calendario y suspensiones (RF-SCH-04)
   - *Alcance:* Días lectivos, feriados y excepciones con precedencia explícita (`app.calendar_days`, `app.calendar_overrides`). Operaciones `getCalendar`, `createCalendarOverride`, `previewCalendarReconciliation`, `commitCalendarReconciliation`, `revokeCalendarOverride`.

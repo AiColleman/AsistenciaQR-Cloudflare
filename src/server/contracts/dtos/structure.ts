@@ -180,3 +180,108 @@ export const RoomAssignmentSchema = z
 
 export type RoomAssignment = z.infer<typeof RoomAssignmentSchema>;
 
+export const ScheduleContextEnumSchema = z.enum(['GATE', 'CLASS']);
+export type ScheduleContext = z.infer<typeof ScheduleContextEnumSchema>;
+
+export const ScheduleScopeTypeEnumSchema = z.enum(['SHIFT', 'SECTION']);
+export type ScheduleScopeType = z.infer<typeof ScheduleScopeTypeEnumSchema>;
+
+export const SchedulePunctualityModeEnumSchema = z.enum(['AT_ARRIVAL', 'ROLL_CALL']);
+export type SchedulePunctualityMode = z.infer<typeof SchedulePunctualityModeEnumSchema>;
+
+const scheduleTimeRegex = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+export const ScheduleInputSchema = z
+  .object({
+    context: ScheduleContextEnumSchema,
+    scopeType: ScheduleScopeTypeEnumSchema,
+    scopeId: z.string().uuid({ message: 'scopeId debe ser un UUID válido' }),
+    effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'effectiveFrom debe tener formato YYYY-MM-DD' }),
+    effectiveTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'effectiveTo debe tener formato YYYY-MM-DD' }).nullable().optional(),
+    openTime: z.string().regex(scheduleTimeRegex, { message: 'openTime debe tener formato HH:mm o HH:mm:ss' }),
+    lateFrom: z.string().regex(scheduleTimeRegex, { message: 'lateFrom debe tener formato HH:mm o HH:mm:ss' }),
+    closeTime: z.string().regex(scheduleTimeRegex, { message: 'closeTime debe tener formato HH:mm o HH:mm:ss' }),
+    punctualityMode: SchedulePunctualityModeEnumSchema,
+  })
+  .strict({ message: 'No se permiten campos adicionales en ScheduleInput' })
+  .refine(
+    (data) => {
+      const norm = (t: string) => (t.length === 5 ? `${t}:00` : t);
+      const o = norm(data.openTime);
+      const l = norm(data.lateFrom);
+      const c = norm(data.closeTime);
+      return o < l && l <= c;
+    },
+    { message: 'Los tiempos deben cumplir: openTime < lateFrom <= closeTime', path: ['lateFrom'] }
+  )
+  .refine(
+    (data) => {
+      if (data.context === 'GATE') {
+        return data.scopeType === 'SHIFT' && data.punctualityMode === 'AT_ARRIVAL';
+      }
+      if (data.context === 'CLASS') {
+        return data.scopeType === 'SECTION' && data.punctualityMode === 'ROLL_CALL';
+      }
+      return true;
+    },
+    {
+      message: 'Incoherencia entre context, scopeType y punctualityMode (GATE requiere SHIFT + AT_ARRIVAL; CLASS requiere SECTION + ROLL_CALL)',
+      path: ['context'],
+    }
+  );
+
+export type ScheduleInput = z.infer<typeof ScheduleInputSchema>;
+
+export const ScheduleSupersedeInputSchema = z
+  .object({
+    effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'effectiveFrom debe tener formato YYYY-MM-DD' }),
+    openTime: z.string().regex(scheduleTimeRegex, { message: 'openTime debe tener formato HH:mm o HH:mm:ss' }),
+    lateFrom: z.string().regex(scheduleTimeRegex, { message: 'lateFrom debe tener formato HH:mm o HH:mm:ss' }),
+    closeTime: z.string().regex(scheduleTimeRegex, { message: 'closeTime debe tener formato HH:mm o HH:mm:ss' }),
+    expectedVersion: z.number().int().min(1),
+    reason: z.string().min(10, { message: 'El motivo debe tener al menos 10 caracteres' }).max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en ScheduleSupersedeInput' })
+  .refine(
+    (data) => {
+      const norm = (t: string) => (t.length === 5 ? `${t}:00` : t);
+      const o = norm(data.openTime);
+      const l = norm(data.lateFrom);
+      const c = norm(data.closeTime);
+      return o < l && l <= c;
+    },
+    { message: 'Los tiempos deben cumplir: openTime < lateFrom <= closeTime', path: ['lateFrom'] }
+  );
+
+export type ScheduleSupersedeInput = z.infer<typeof ScheduleSupersedeInputSchema>;
+
+export const ScheduleSchema = z
+  .object({
+    id: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    context: ScheduleContextEnumSchema,
+    scopeType: ScheduleScopeTypeEnumSchema,
+    scopeId: z.string().uuid(),
+    effectiveFrom: z.string(),
+    effectiveTo: z.string().nullable(),
+    openTime: z.string(),
+    lateFrom: z.string(),
+    closeTime: z.string(),
+    punctualityMode: SchedulePunctualityModeEnumSchema,
+    status: z.string(),
+    version: z.number().int().min(1),
+    createdAt: z.string().optional(),
+  })
+  .strict();
+
+export type Schedule = z.infer<typeof ScheduleSchema>;
+
+export const SchedulePageSchema = z
+  .object({
+    items: z.array(ScheduleSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+
+export type SchedulePage = z.infer<typeof SchedulePageSchema>;
+

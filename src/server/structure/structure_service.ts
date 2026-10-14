@@ -22,6 +22,14 @@ import {
   RoomAssignment,
   RoomAssignmentInput,
   RoomAssignmentInputSchema,
+  Schedule,
+  ScheduleInput,
+  ScheduleInputSchema,
+  ScheduleSupersedeInput,
+  ScheduleSupersedeInputSchema,
+  SchedulePage,
+  ScheduleContext,
+  ScheduleScopeType,
 } from '../contracts/dtos/structure.js';
 import { VersionedReason, VersionedReasonSchema } from '../contracts/dtos/common.js';
 import { Ack } from '../contracts/dtos/auth.js';
@@ -964,6 +972,297 @@ export class StructureService {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Operación POST /schedules (RF-SCH-03).
+   * Crea un nuevo horario independiente para puerta (GATE) o aula (CLASS).
+   */
+  async createSchedule(
+    actorId: string,
+    schoolId: string,
+    rawInput: ScheduleInput,
+    correlationId?: string
+  ): Promise<Schedule> {
+    const parsed = ScheduleInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.errors.map((e) => e.message).join(', '));
+    }
+    const input = parsed.data;
+    await this.assertAdmin(actorId, schoolId);
+
+    // Validar existencia del scope en la escuela
+    if (input.context === 'GATE') {
+      const shiftCheck = await this.pool.query(
+        `SELECT id FROM app.shifts WHERE id = $1 AND school_id = $2`,
+        [input.scopeId, schoolId]
+      );
+      if (shiftCheck.rows.length === 0) {
+        throw new NotFoundError('Turno no encontrado');
+      }
+    } else if (input.context === 'CLASS') {
+      const sectionCheck = await this.pool.query(
+        `SELECT id FROM app.sections WHERE id = $1 AND school_id = $2`,
+        [input.scopeId, schoolId]
+      );
+      if (sectionCheck.rows.length === 0) {
+        throw new NotFoundError('Sección no encontrada');
+      }
+    }
+
+    const normTime = (t: string) => (t.length === 5 ? `${t}:00` : t);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `INSERT INTO app.schedules (
+           school_id, context, scope_type, scope_id, effective_from, effective_to,
+           open_time, late_from, close_time, punctuality_mode, status, version
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'ACTIVE', 1)
+         RETURNING id, school_id, context, scope_type, scope_id, effective_from, effective_to,
+                   open_time, late_from, close_time, punctuality_mode, status, version, created_at`,
+        [
+          schoolId,
+          input.context,
+          input.scopeType,
+          input.scopeId,
+          input.effectiveFrom,
+          input.effectiveTo ?? null,
+          normTime(input.openTime),
+          normTime(input.lateFrom),
+          normTime(input.closeTime),
+          input.punctualityMode,
+        ]
+      );
+      const row = res.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'SCHEDULE_CREATED', 'SCHEDULE', $3, $4, 'Creación de horario versionado', $5)`,
+        [
+          schoolId,
+          actorId,
+          row.id,
+          correlationId || randomUUID(),
+          JSON.stringify({ context: row.context, scopeType: row.scope_type, scopeId: row.scope_id }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return this.mapScheduleRow(row);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación GET /schedules/{id} (RF-SCH-03).
+   * Obtiene un horario por ID.
+   */
+  async getSchedule(actorId: string, schoolId: string, scheduleId: string): Promise<Schedule> {
+    const roleCheck = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    if (roleCheck.rows.length === 0) {
+      throw new ForbiddenError('El usuario no pertenece a la escuela');
+    }
+
+    const res = await this.pool.query(
+      `SELECT * FROM app.schedules WHERE id = $1 AND school_id = $2`,
+      [scheduleId, schoolId]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Horario no encontrado');
+    }
+    return this.mapScheduleRow(res.rows[0]);
+  }
+
+  /**
+   * Operación GET /schedules (RF-SCH-03).
+   * Lista horarios con filtros opcionales por context, scopeType, scopeId y status.
+   */
+  async listSchedules(
+    actorId: string,
+    schoolId: string,
+    filter?: {
+      context?: ScheduleContext;
+      scopeType?: ScheduleScopeType;
+      scopeId?: string;
+      activeOnly?: boolean;
+    }
+  ): Promise<SchedulePage> {
+    const roleCheck = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    if (roleCheck.rows.length === 0) {
+      throw new ForbiddenError('El usuario no pertenece a la escuela');
+    }
+
+    const conditions: string[] = ['school_id = $1'];
+    const params: any[] = [schoolId];
+
+    if (filter?.context) {
+      params.push(filter.context);
+      conditions.push(`context = $${params.length}`);
+    }
+    if (filter?.scopeType) {
+      params.push(filter.scopeType);
+      conditions.push(`scope_type = $${params.length}`);
+    }
+    if (filter?.scopeId) {
+      params.push(filter.scopeId);
+      conditions.push(`scope_id = $${params.length}`);
+    }
+    if (filter?.activeOnly) {
+      conditions.push(`status = 'ACTIVE'`);
+    }
+
+    const sql = `SELECT * FROM app.schedules WHERE ${conditions.join(' AND ')} ORDER BY created_at ASC`;
+    const res = await this.pool.query(sql, params);
+    return {
+      items: res.rows.map((r) => this.mapScheduleRow(r)),
+      nextCursor: null,
+    };
+  }
+
+  /**
+   * Operación POST /schedules/{id}/supersede (RF-SCH-03).
+   * Reemplaza un horario hacia una fecha futura incrementando su versión,
+   * cerrando el horario anterior un día antes sin alterar la historia pasada.
+   */
+  async supersedeSchedule(
+    actorId: string,
+    schoolId: string,
+    scheduleId: string,
+    rawInput: ScheduleSupersedeInput,
+    correlationId?: string
+  ): Promise<Schedule> {
+    const parsed = ScheduleSupersedeInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.errors.map((e) => e.message).join(', '));
+    }
+    const input = parsed.data;
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const currentRes = await client.query(
+        `SELECT * FROM app.schedules WHERE id = $1 AND school_id = $2 FOR UPDATE`,
+        [scheduleId, schoolId]
+      );
+      if (currentRes.rows.length === 0) {
+        throw new NotFoundError('Horario no encontrado');
+      }
+      const current = currentRes.rows[0];
+
+      if (Number(current.version) !== input.expectedVersion) {
+        throw new ConflictError(
+          `Versión de horario desactualizada. Esperada: ${input.expectedVersion}, actual: ${current.version}`
+        );
+      }
+
+      const currentEffectiveFrom =
+        typeof current.effective_from === 'string'
+          ? current.effective_from.slice(0, 10)
+          : new Date(current.effective_from).toISOString().slice(0, 10);
+
+      if (input.effectiveFrom <= currentEffectiveFrom) {
+        throw new ValidationError(
+          `El nuevo horario debe entrar en vigencia en una fecha posterior al inicio del horario actual (${currentEffectiveFrom})`
+        );
+      }
+
+      // 1. Cerrar el horario anterior fijando effective_to en un día antes y status SUPERSEDED
+      await client.query(
+        `UPDATE app.schedules
+         SET effective_to = ($1::date - INTERVAL '1 day')::date,
+             status = 'SUPERSEDED'
+         WHERE id = $2`,
+        [input.effectiveFrom, scheduleId]
+      );
+
+      // 2. Insertar el nuevo horario con version = current.version + 1
+      const normTime = (t: string) => (t.length === 5 ? `${t}:00` : t);
+      const newVersion = Number(current.version) + 1;
+      const insertRes = await client.query(
+        `INSERT INTO app.schedules (
+           school_id, context, scope_type, scope_id, effective_from, effective_to,
+           open_time, late_from, close_time, punctuality_mode, status, version
+         ) VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8, $9, 'ACTIVE', $10)
+         RETURNING id, school_id, context, scope_type, scope_id, effective_from, effective_to,
+                   open_time, late_from, close_time, punctuality_mode, status, version, created_at`,
+        [
+          schoolId,
+          current.context,
+          current.scope_type,
+          current.scope_id,
+          input.effectiveFrom,
+          normTime(input.openTime),
+          normTime(input.lateFrom),
+          normTime(input.closeTime),
+          current.punctuality_mode,
+          newVersion,
+        ]
+      );
+      const newRow = insertRes.rows[0];
+
+      // 3. Auditoría
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'SCHEDULE_SUPERSEDED', 'SCHEDULE', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          newRow.id,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({ previousScheduleId: scheduleId, newVersion }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return this.mapScheduleRow(newRow);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  private mapScheduleRow(row: any): Schedule {
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      context: row.context,
+      scopeType: row.scope_type,
+      scopeId: row.scope_id,
+      effectiveFrom:
+        typeof row.effective_from === 'string'
+          ? row.effective_from.slice(0, 10)
+          : new Date(row.effective_from).toISOString().slice(0, 10),
+      effectiveTo: row.effective_to
+        ? typeof row.effective_to === 'string'
+          ? row.effective_to.slice(0, 10)
+          : new Date(row.effective_to).toISOString().slice(0, 10)
+        : null,
+      openTime: String(row.open_time),
+      lateFrom: String(row.late_from),
+      closeTime: String(row.close_time),
+      punctualityMode: row.punctuality_mode,
+      status: row.status,
+      version: Number(row.version),
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+    };
   }
 }
 
