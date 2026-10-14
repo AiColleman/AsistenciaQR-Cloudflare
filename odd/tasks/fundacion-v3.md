@@ -49,10 +49,10 @@ Auditar el baseline documental v3, preparar el entorno técnico reproducible (Gi
   - *Criterio de aceptación:* Contratos validados, 15 vectores oficiales de prueba de `contracts/ejemplos_validacion.json` verificados al 100 %, errores canónicos seguros y rollback transaccional probado.
   - *Evidencia:* [control/evidencias/T-FND-04.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-04.md). Estado: DONE (33/33 tests pasando en Vitest).
 
-- [ ] **TASK-FND-05**: Crear fixtures y reloj controlado de pruebas (T-FND-05)
+- [x] **TASK-FND-05**: Crear fixtures y reloj controlado de pruebas (T-FND-05)
   - *Alcance:* Preparar datasets sintéticos de ~800 estudiantes, 40 secciones, hermanos y dos turnos; reloj de pruebas controlado sin confiar en la hora del cliente; escenarios temporales exactos.
-  - *Criterio de aceptación:* Fixtures reproducibles sin datos reales de menores, reloj inyectable para pruebas de puntualidad y ventanas temporales.
-  - *Estado:* Siguiente elegible.
+  - *Criterio de aceptación:* Fixtures reproducibles sin datos reales de menores, reloj inyectable para pruebas de puntualidad y ventanas temporales, siembra idempotente en PostgreSQL probada.
+  - *Evidencia:* [control/evidencias/T-FND-05.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-FND-05.md). Estado: DONE (45/45 tests pasando en Vitest).
 
 ## Progreso y Evidencia
 - 2026-10-13: Creación de documento de tracking ODD y espejo Engram. Inspección de entorno completada.
@@ -61,4 +61,7 @@ Auditar el baseline documental v3, preparar el entorno técnico reproducible (Gi
 - 2026-10-13: T-FND-06 completada (Verificación Stitch MCP y generación ST-00).
 - 2026-10-13: T-FND-03 completada (PostgreSQL 18, esquema app, migraciones reversibles, 7 tests pasando).
 - 2026-10-13: T-FND-04 completada (Contratos OpenAPI, eventos, DTOs Zod, errores seguros, Correlation ID, UnitOfWork, 33 tests pasando).
+- 2026-10-13: T-FND-05 completada (Clock controlado America/Lima, dataset sintético de 800 estudiantes, 40 secciones, 45 tests pasando).
+- **Fase de Fundación (00_fundacion.md):** 6/6 tareas completadas (backend/arquitectura al 100 %, frontend ST-00 en revisión).
+
 
