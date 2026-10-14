@@ -77,6 +77,29 @@ export interface GateExpectedStudent {
   createdAt: string;
 }
 
+export interface CreateScanContextInput {
+  gatePointId: string;
+  gateDayId: string;
+  cameraGranted: boolean;
+  deviceInfo?: Record<string, any>;
+}
+
+export interface ScanContextSummary {
+  id: string;
+  schoolId: string;
+  actorId: string;
+  context: 'GATE' | 'CLASS';
+  gatePointId: string;
+  gatePointName: string;
+  gateDayId: string;
+  shiftName: string;
+  schoolDay: string;
+  deviceInfo: Record<string, any>;
+  active: boolean;
+  startedAt: string;
+  endedAt: string | null;
+}
+
 export class GateService {
   private pool: Pool;
   private clock: Clock;
@@ -112,6 +135,40 @@ export class GateService {
 
     if (res.rows.length === 0) {
       throw new ForbiddenError('Acción restringida: solo un administrador vigente puede gestionar puerta');
+    }
+  }
+
+  /**
+   * Verifica que el actor tenga rol ADMIN o CONTROL_STAFF vigente en la escuela (o permiso gate.scan).
+   */
+  private async assertGateScanner(actorId: string, schoolId: string): Promise<void> {
+    const today = this.clock.todaySchoolDay();
+    const roleRes = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role IN ('ADMIN', 'CONTROL_STAFF')
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+
+    if (roleRes.rows.length === 0) {
+      // Verificar si tiene grant específico
+      const grantRes = await this.pool.query(
+        `SELECT 1 FROM app.scope_grants
+         WHERE account_id = $1
+           AND permission = 'gate.scan'
+           AND valid_from <= $2
+           AND (valid_to IS NULL OR valid_to >= $2)
+           AND revoked_at IS NULL`,
+        [actorId, today]
+      );
+      if (grantRes.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acción restringida: el usuario no tiene permisos de operador de control de ingreso en esta institución'
+        );
+      }
     }
   }
 
@@ -579,5 +636,221 @@ export class GateService {
         : r.enrollment_snapshot,
       createdAt: new Date(r.created_at).toISOString(),
     }));
+  }
+
+  /**
+   * Abre un contexto de escaneo autenticado con cámara, punto físico y turno (RF-GAT-02).
+   * Cierra automáticamente cualquier contexto activo previo del mismo operador.
+   */
+  async createScanContext(
+    actorId: string,
+    schoolId: string,
+    input: CreateScanContextInput
+  ): Promise<ScanContextSummary> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    // 1. Validar que la cámara haya sido autorizada (sin permiso no hay registro ni modo anónimo)
+    if (!input.cameraGranted) {
+      throw new ValidationError(
+        'El permiso de acceso a la cámara es obligatorio para abrir el contexto de escaneo; no se permite modo anónimo'
+      );
+    }
+
+    // 2. Validar punto físico de ingreso
+    const ptRes = await this.pool.query(
+      `SELECT id, name, code, active FROM app.gate_points WHERE id = $1 AND school_id = $2`,
+      [input.gatePointId, schoolId]
+    );
+    if (ptRes.rows.length === 0) {
+      throw new NotFoundError('Punto de ingreso no encontrado en la institución');
+    }
+    if (!ptRes.rows[0].active) {
+      throw new ValidationError('El punto de ingreso seleccionado se encuentra inactivo');
+    }
+    const gatePoint = ptRes.rows[0];
+
+    // 3. Validar jornada de puerta
+    const gdRes = await this.pool.query(
+      `SELECT gd.id, gd.school_day, gd.state, sh.name as shift_name
+       FROM app.gate_days gd
+       JOIN app.shifts sh ON sh.id = gd.shift_id
+       WHERE gd.id = $1 AND gd.school_id = $2`,
+      [input.gateDayId, schoolId]
+    );
+    if (gdRes.rows.length === 0) {
+      throw new NotFoundError('Jornada de puerta no encontrada en la institución');
+    }
+    const gateDay = gdRes.rows[0];
+    if (gateDay.state === 'CLOSED' || gateDay.state === 'CANCELLED') {
+      throw new ConflictError(
+        'No se puede abrir contexto de escaneo para una jornada de puerta que ya se encuentra cerrada'
+      );
+    }
+
+    const now = this.clock.now();
+    const scanContextId = randomUUID();
+    const deviceInfo = input.deviceInfo || {};
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Cerrar cualquier contexto activo previo de este operador en la escuela
+      await client.query(
+        `UPDATE app.scan_contexts
+         SET active = FALSE,
+             ended_at = $1,
+             updated_at = $1
+         WHERE school_id = $2 AND actor_id = $3 AND active = TRUE`,
+        [now, schoolId, actorId]
+      );
+
+      // Crear nuevo contexto activo
+      await client.query(
+        `INSERT INTO app.scan_contexts (
+           id, school_id, actor_id, context, gate_day_id, gate_point_id, device_info, active, started_at, last_activity_at, created_at, updated_at
+         ) VALUES ($1, $2, $3, 'GATE', $4, $5, $6, TRUE, $7, $7, $7, $7)`,
+        [
+          scanContextId,
+          schoolId,
+          actorId,
+          input.gateDayId,
+          input.gatePointId,
+          JSON.stringify(deviceInfo),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const schoolDayStr = gateDay.school_day.toISOString
+        ? gateDay.school_day.toISOString().split('T')[0]
+        : String(gateDay.school_day).slice(0, 10);
+
+      return {
+        id: scanContextId,
+        schoolId,
+        actorId,
+        context: 'GATE',
+        gatePointId: input.gatePointId,
+        gatePointName: gatePoint.name,
+        gateDayId: input.gateDayId,
+        shiftName: gateDay.shift_name,
+        schoolDay: schoolDayStr,
+        deviceInfo,
+        active: true,
+        startedAt: now.toISOString(),
+        endedAt: null,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Finaliza ordenadamente un contexto de escaneo activo (RF-GAT-02).
+   */
+  async endScanContext(
+    actorId: string,
+    schoolId: string,
+    contextId: string
+  ): Promise<ScanContextSummary> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT sc.*, gp.name as gate_point_name, sh.name as shift_name, gd.school_day
+       FROM app.scan_contexts sc
+       LEFT JOIN app.gate_points gp ON gp.id = sc.gate_point_id
+       LEFT JOIN app.gate_days gd ON gd.id = sc.gate_day_id
+       LEFT JOIN app.shifts sh ON sh.id = gd.shift_id
+       WHERE sc.id = $1 AND sc.school_id = $2`,
+      [contextId, schoolId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Contexto de escaneo no encontrado');
+    }
+
+    const row = res.rows[0];
+    const now = this.clock.now();
+
+    await this.pool.query(
+      `UPDATE app.scan_contexts
+       SET active = FALSE,
+           ended_at = $1,
+           updated_at = $1
+       WHERE id = $2`,
+      [now, contextId]
+    );
+
+    const schoolDayStr = row.school_day
+      ? (row.school_day.toISOString ? row.school_day.toISOString().split('T')[0] : String(row.school_day).slice(0, 10))
+      : '';
+
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      actorId: row.actor_id,
+      context: row.context,
+      gatePointId: row.gate_point_id,
+      gatePointName: row.gate_point_name || '',
+      gateDayId: row.gate_day_id,
+      shiftName: row.shift_name || '',
+      schoolDay: schoolDayStr,
+      deviceInfo: typeof row.device_info === 'string' ? JSON.parse(row.device_info) : row.device_info,
+      active: false,
+      startedAt: new Date(row.started_at).toISOString(),
+      endedAt: now.toISOString(),
+    };
+  }
+
+  /**
+   * Obtiene el contexto de escaneo activo para un operador en la escuela.
+   */
+  async getActiveScanContext(
+    actorId: string,
+    schoolId: string
+  ): Promise<ScanContextSummary | null> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT sc.*, gp.name as gate_point_name, sh.name as shift_name, gd.school_day
+       FROM app.scan_contexts sc
+       LEFT JOIN app.gate_points gp ON gp.id = sc.gate_point_id
+       LEFT JOIN app.gate_days gd ON gd.id = sc.gate_day_id
+       LEFT JOIN app.shifts sh ON sh.id = gd.shift_id
+       WHERE sc.school_id = $1 AND sc.actor_id = $2 AND sc.active = TRUE
+       ORDER BY sc.started_at DESC
+       LIMIT 1`,
+      [schoolId, actorId]
+    );
+
+    if (res.rows.length === 0) {
+      return null;
+    }
+
+    const row = res.rows[0];
+    const schoolDayStr = row.school_day
+      ? (row.school_day.toISOString ? row.school_day.toISOString().split('T')[0] : String(row.school_day).slice(0, 10))
+      : '';
+
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      actorId: row.actor_id,
+      context: row.context,
+      gatePointId: row.gate_point_id,
+      gatePointName: row.gate_point_name || '',
+      gateDayId: row.gate_day_id,
+      shiftName: row.shift_name || '',
+      schoolDay: schoolDayStr,
+      deviceInfo: typeof row.device_info === 'string' ? JSON.parse(row.device_info) : row.device_info,
+      active: true,
+      startedAt: new Date(row.started_at).toISOString(),
+      endedAt: row.ended_at ? new Date(row.ended_at).toISOString() : null,
+    };
   }
 }

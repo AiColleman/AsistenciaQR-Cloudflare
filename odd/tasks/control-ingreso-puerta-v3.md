@@ -2,7 +2,7 @@
 
 **Feature:** Control de Ingreso y Puerta v3 (`control-ingreso-puerta-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (1/7 tareas completadas)  
+**Estado general:** IN_PROGRESS (2/7 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -27,10 +27,10 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
   - *Criterio de aceptación:* TC-GAT-01-P (turnos mañana/tarde tienen controles propios y padrón esperado fijado) y TC-GAT-01-N (día no lectivo o matrícula de otro turno no genera jornada/ingreso ordinario; aislamiento y permisos).
   - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-01.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-01.md).
 
-- [ ] **T-GAT-02**: Contexto de escaneo general (RF-GAT-02)
+- [x] **T-GAT-02**: Contexto de escaneo general (RF-GAT-02)
   - *Alcance:* Apertura de contexto autenticado de escaneo con cámara, punto físico y turno autorizado (`scan_contexts`).
   - *Criterio de aceptación:* TC-GAT-02-P / TC-GAT-02-N.
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-02.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-02.md).
 
 - [ ] **T-GAT-03**: Preview de ingreso (RF-GAT-03)
   - *Alcance:* Generación de ficha mínima temporal congelada (30s) al escanear QR (`scan_previews`).
@@ -60,3 +60,4 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
 ## Progreso y Cierre
 - 2026-10-13: Creación de documento de tracking ODD para Bloque 06 Control de Ingreso y Puerta e inicio de T-GAT-01.
 - 2026-10-13: T-GAT-01 implementada y verificada (8 tests pasando en suite tests/integration/gate-gat-01.test.ts, 210 tests acumulados en 25 suites). Estado: DONE.
+- 2026-10-14: T-GAT-02 implementada y verificada (8 tests pasando en suite tests/integration/gate-gat-02.test.ts, 218 tests acumulados en 26 suites). Estado: DONE.
