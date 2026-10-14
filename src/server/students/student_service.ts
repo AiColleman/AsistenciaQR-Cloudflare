@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash, createHmac } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
 import {
@@ -12,6 +12,8 @@ import {
   StudentDeactivateInputSchema,
   StudentPage,
   StudentStatus,
+  StudentPhotoMetadata,
+  SignedPhotoUrl,
 } from '../contracts/dtos/student.js';
 import {
   ForbiddenError,
@@ -19,16 +21,24 @@ import {
   ConflictError,
   ValidationError,
 } from '../contracts/errors.js';
+import { sanitizeAndStripExif } from './image_sanitizer.js';
 
 export class StudentService {
   private pool: Pool;
   private clock: Clock;
   private authService: AuthService;
+  private photoSigningSecret: string;
 
-  constructor(pool: Pool, clock: Clock, authService: AuthService) {
+  constructor(
+    pool: Pool,
+    clock: Clock,
+    authService: AuthService,
+    photoSigningSecret: string = 'default-photo-signing-secret-for-test-purposes-32-chars'
+  ) {
     this.pool = pool;
     this.clock = clock;
     this.authService = authService;
+    this.photoSigningSecret = photoSigningSecret;
   }
 
   /**
@@ -420,5 +430,277 @@ export class StudentService {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Sube una fotografía para un estudiante, purga metadatos EXIF, genera miniatura
+   * y la almacena de forma privada y versionada (RF-STU-02, T-STU-02).
+   */
+  async uploadPhoto(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    fileBuffer: Buffer,
+    declaredMimeType?: string,
+    correlationId?: string
+  ): Promise<StudentPhotoMetadata> {
+    await this.assertAdmin(actorId, schoolId);
+
+    // Verificar existencia del estudiante en la institución
+    const studentRes = await this.pool.query(
+      `SELECT id FROM app.students WHERE school_id = $1 AND id = $2`,
+      [schoolId, studentId]
+    );
+    if (studentRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+
+    // Sanitización, validación de magic bytes y eliminación de EXIF
+    const sanitized = sanitizeAndStripExif(fileBuffer, declaredMimeType);
+    const fileHash = createHash('sha256').update(sanitized.sanitizedBuffer).digest('hex');
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // 1. Marcar cualquier fotografía previa como SUPERSEDED
+      await client.query(
+        `UPDATE app.student_photos
+         SET status = 'SUPERSEDED'
+         WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+        [schoolId, studentId]
+      );
+
+      // 2. Determinar siguiente número de versión para el estudiante
+      const verRes = await client.query(
+        `SELECT COALESCE(MAX(version), 0) + 1 AS next_version
+         FROM app.student_photos
+         WHERE school_id = $1 AND student_id = $2`,
+        [schoolId, studentId]
+      );
+      const nextVersion = Number(verRes.rows[0].next_version);
+
+      // 3. Insertar nueva fotografía activa
+      const insertRes = await client.query(
+        `INSERT INTO app.student_photos (
+           school_id, student_id, file_hash, mime_type, byte_size,
+           image_data, thumbnail_data, status, version, created_by
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, $9)
+         RETURNING id, school_id, student_id, file_hash, mime_type, byte_size, status, version, created_at`,
+        [
+          schoolId,
+          studentId,
+          fileHash,
+          sanitized.mimeType,
+          sanitized.byteSize,
+          sanitized.sanitizedBuffer,
+          sanitized.thumbnailBuffer,
+          nextVersion,
+          actorId,
+        ]
+      );
+
+      const row = insertRes.rows[0];
+
+      // 4. Auditoría append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'STUDENT_PHOTO_UPLOADED', 'STUDENT_PHOTO', $3, $4, 'Actualización de fotografía oficial', $5)`,
+        [
+          schoolId,
+          actorId,
+          row.id,
+          correlationId || randomUUID(),
+          JSON.stringify({
+            studentId,
+            fileHash: row.file_hash,
+            byteSize: row.byte_size,
+            version: row.version,
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        id: row.id,
+        schoolId: row.school_id,
+        studentId: row.student_id,
+        fileHash: row.file_hash,
+        mimeType: row.mime_type,
+        byteSize: Number(row.byte_size),
+        status: row.status,
+        version: Number(row.version),
+        createdAt: new Date(row.created_at).toISOString(),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Genera una URL de visualización firmada de corta duración (TTL breve)
+   * accesible exclusivamente para actores autorizados en la escuela (RF-STU-02, T-STU-02).
+   */
+  async getSignedPhotoUrl(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    options?: { isThumbnail?: boolean; ttlSeconds?: number }
+  ): Promise<SignedPhotoUrl> {
+    await this.assertSchoolAccess(actorId, schoolId);
+
+    // Verificar que el estudiante pertenece a la escuela
+    const studentRes = await this.pool.query(
+      `SELECT id FROM app.students WHERE school_id = $1 AND id = $2`,
+      [schoolId, studentId]
+    );
+    if (studentRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+
+    // Obtener fotografía activa
+    const photoRes = await this.pool.query(
+      `SELECT id FROM app.student_photos
+       WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+      [schoolId, studentId]
+    );
+    if (photoRes.rows.length === 0) {
+      throw new NotFoundError('El estudiante no tiene una fotografía activa registrada');
+    }
+
+    const photoId = photoRes.rows[0].id;
+    const ttl = Math.min(Math.max(options?.ttlSeconds || 300, 30), 3600); // Entre 30 seg y 1 hora (defecto 5 min)
+    const expiresAtMs = this.clock.now().getTime() + ttl * 1000;
+
+    // Firmar token principal
+    const payload = {
+      photoId,
+      schoolId,
+      studentId,
+      isThumbnail: options?.isThumbnail ?? false,
+      expiresAt: expiresAtMs,
+    };
+    const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const signature = createHmac('sha256', this.photoSigningSecret)
+      .update(payloadB64)
+      .digest('base64url');
+    const token = `${payloadB64}.${signature}`;
+
+    // Firmar token de miniatura
+    const thumbPayload = { ...payload, isThumbnail: true };
+    const thumbPayloadB64 = Buffer.from(JSON.stringify(thumbPayload)).toString('base64url');
+    const thumbSig = createHmac('sha256', this.photoSigningSecret)
+      .update(thumbPayloadB64)
+      .digest('base64url');
+    const thumbToken = `${thumbPayloadB64}.${thumbSig}`;
+
+    return {
+      photoId,
+      studentId,
+      url: `/api/students/${studentId}/photo?token=${token}`,
+      token,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      thumbnailUrl: `/api/students/${studentId}/photo?token=${thumbToken}`,
+    };
+  }
+
+  /**
+   * Resuelve y valida el token firmado para entregar el buffer binario seguro de la fotografía
+   * (RF-STU-02, T-STU-02).
+   */
+  async getPhotoByToken(
+    token: string
+  ): Promise<{ buffer: Buffer; mimeType: string; isThumbnail: boolean }> {
+    if (!token || typeof token !== 'string') {
+      throw new ForbiddenError('Token de acceso a fotografía no proporcionado');
+    }
+
+    const parts = token.split('.');
+    if (parts.length !== 2) {
+      throw new ForbiddenError('Formato de token de fotografía inválido');
+    }
+
+    const [payloadB64, signature] = parts;
+    const expectedSig = createHmac('sha256', this.photoSigningSecret)
+      .update(payloadB64)
+      .digest('base64url');
+
+    if (signature !== expectedSig) {
+      throw new ForbiddenError('Firma del token de fotografía alterada o inválida');
+    }
+
+    let payload: { photoId: string; schoolId: string; studentId: string; isThumbnail: boolean; expiresAt: number };
+    try {
+      payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    } catch {
+      throw new ForbiddenError('Cuerpo de token de fotografía corrupto');
+    }
+
+    if (this.clock.now().getTime() > payload.expiresAt) {
+      throw new ForbiddenError('El enlace firmado de la fotografía ha expirado');
+    }
+
+    const res = await this.pool.query(
+      `SELECT mime_type, image_data, thumbnail_data
+       FROM app.student_photos
+       WHERE id = $1 AND school_id = $2 AND student_id = $3`,
+      [payload.photoId, payload.schoolId, payload.studentId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Fotografía no encontrada o eliminada');
+    }
+
+    const row = res.rows[0];
+    const buffer =
+      payload.isThumbnail && row.thumbnail_data
+        ? (row.thumbnail_data as Buffer)
+        : (row.image_data as Buffer);
+
+    return {
+      buffer,
+      mimeType: row.mime_type,
+      isThumbnail: payload.isThumbnail,
+    };
+  }
+
+  /**
+   * Consulta los metadatos de la fotografía activa de un estudiante sin exponer los bytes (RF-STU-02).
+   */
+  async getPhotoMetadata(
+    actorId: string,
+    schoolId: string,
+    studentId: string
+  ): Promise<StudentPhotoMetadata | null> {
+    await this.assertSchoolAccess(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT id, school_id, student_id, file_hash, mime_type, byte_size, status, version, created_at
+       FROM app.student_photos
+       WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+      [schoolId, studentId]
+    );
+
+    if (res.rows.length === 0) {
+      return null;
+    }
+
+    const row = res.rows[0];
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      studentId: row.student_id,
+      fileHash: row.file_hash,
+      mimeType: row.mime_type,
+      byteSize: Number(row.byte_size),
+      status: row.status,
+      version: Number(row.version),
+      createdAt: new Date(row.created_at).toISOString(),
+    };
   }
 }

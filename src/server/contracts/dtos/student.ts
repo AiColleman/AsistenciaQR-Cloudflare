@@ -79,3 +79,35 @@ export const StudentPageSchema = z
   .strict();
 
 export type StudentPage = z.infer<typeof StudentPageSchema>;
+
+export const StudentPhotoStatusEnumSchema = z.enum(['ACTIVE', 'SUPERSEDED']);
+export type StudentPhotoStatus = z.infer<typeof StudentPhotoStatusEnumSchema>;
+
+export const StudentPhotoMetadataSchema = z
+  .object({
+    id: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    studentId: z.string().uuid(),
+    fileHash: z.string(),
+    mimeType: z.string(),
+    byteSize: z.number().int(),
+    status: StudentPhotoStatusEnumSchema,
+    version: z.number().int(),
+    createdAt: z.string().optional(),
+  })
+  .strict();
+
+export type StudentPhotoMetadata = z.infer<typeof StudentPhotoMetadataSchema>;
+
+export const SignedPhotoUrlSchema = z
+  .object({
+    photoId: z.string().uuid(),
+    studentId: z.string().uuid(),
+    url: z.string(),
+    token: z.string(),
+    expiresAt: z.string(),
+    thumbnailUrl: z.string(),
+  })
+  .strict();
+
+export type SignedPhotoUrl = z.infer<typeof SignedPhotoUrlSchema>;

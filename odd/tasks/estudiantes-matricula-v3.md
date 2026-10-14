@@ -2,7 +2,7 @@
 
 **Feature:** Estudiantes y Matrícula v3 (`estudiantes-matricula-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (1/6 tareas completadas)  
+**Estado general:** IN_PROGRESS (2/6 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -27,10 +27,11 @@ Gestionar el padrón oficial de estudiantes (~800 alumnos), ciclo de vida, priva
   - *Evidencia:* [control/evidencias/T-STU-01.md](../../control/evidencias/T-STU-01.md)
   - *Estado:* DONE.
 
-- [ ] **T-STU-02**: Fotografía privada (RF-STU-02)
-  - *Alcance:* Tabla `app.student_photos`, subida segura, eliminación de EXIF, recodificación a thumbnail/objeto privado, URLs firmadas de vida corta. Operaciones `uploadPhoto`, `getPhoto`.
+- [x] **T-STU-02**: Fotografía privada (RF-STU-02)
+  - *Alcance:* Tabla `app.student_photos`, subida segura, eliminación de EXIF, recodificación a thumbnail/objeto privado, URLs firmadas de vida corta. Operaciones `uploadPhoto`, `getSignedPhotoUrl`, `getPhotoByToken`, `getPhotoMetadata`.
   - *Criterio de aceptación:* TC-STU-02-P (foto visible solo por actor autorizado con URL breve) y TC-STU-02-N (rechazo de archivo malicioso, foto ajena o URL vencida).
-  - *Estado:* PENDING.
+  - *Evidencia:* [control/evidencias/T-STU-02.md](../../control/evidencias/T-STU-02.md)
+  - *Estado:* DONE.
 
 - [ ] **T-STU-03**: Matrícula histórica (RF-STU-03)
   - *Alcance:* Tabla `app.enrollments` con rangos `valid_from` a `valid_to` sin solapamiento por alumno. Operaciones `createEnrollment`, `changeEnrollment`, `listEnrollmentHistory`.

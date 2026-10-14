@@ -20,7 +20,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-SCH-04 | 1 | DONE | [evidencias/T-SCH-04.md](evidencias/T-SCH-04.md) |
 | T-SCH-05 | 1 | DONE | [evidencias/T-SCH-05.md](evidencias/T-SCH-05.md) |
 | T-STU-01 | 1 | DONE | [evidencias/T-STU-01.md](evidencias/T-STU-01.md) |
-| T-STU-02 | 1 | PENDING | — |
+| T-STU-02 | 1 | DONE | [evidencias/T-STU-02.md](evidencias/T-STU-02.md) |
 | T-STU-03 | 1 | PENDING | — |
 | T-STU-04 | 1 | PENDING | — |
 | T-STU-05 | 1 | PENDING | — |
