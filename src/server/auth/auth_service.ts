@@ -21,6 +21,10 @@ import {
   ScopeGrantInput,
   ScopeGrantInputSchema,
   AccountPatchSchema,
+  MfaInput,
+  MfaInputSchema,
+  MfaSetup,
+  MfaSetupSchema,
 } from '../contracts/dtos/auth.js';
 import { VersionedReason, VersionedReasonSchema } from '../contracts/dtos/common.js';
 import {
@@ -35,6 +39,7 @@ export interface SessionTokenPayload {
   accountId: string;
   epoch: number;
   expiresAt: number; // Timestamp en ms
+  mfaVerified?: boolean;
 }
 
 export class AuthService {
@@ -157,10 +162,18 @@ export class AuthService {
     const expiresTimestamp = nowTime + 8 * 60 * 60 * 1000;
     const expiresAt = new Date(expiresTimestamp).toISOString();
 
+    const isAdmin = roles.includes('ADMIN');
+    const mfaRes = await this.pool.query(
+      `SELECT 1 FROM app.account_mfa WHERE account_id = $1`,
+      [account.id]
+    );
+    const mfaRequired = isAdmin || mfaRes.rows.length > 0;
+
     const tokenPayload: SessionTokenPayload = {
       accountId: account.id,
       epoch: Number(account.session_epoch),
       expiresAt: expiresTimestamp,
+      mfaVerified: false,
     };
 
     const sessionToken = this.createSessionToken(tokenPayload);
@@ -168,7 +181,7 @@ export class AuthService {
     const sessionView: SessionView = {
       accountId: account.id,
       roles,
-      mfaRequired: false,
+      mfaRequired,
       mfaVerified: false,
       expiresAt,
     };
@@ -229,11 +242,18 @@ export class AuthService {
 
     const roles: RoleEnum[] = rolesRes.rows.map((r: { role: RoleEnum }) => r.role);
 
+    const isAdmin = roles.includes('ADMIN');
+    const mfaRes = await this.pool.query(
+      `SELECT 1 FROM app.account_mfa WHERE account_id = $1`,
+      [account.id]
+    );
+    const mfaRequired = isAdmin || mfaRes.rows.length > 0;
+
     return {
       accountId: account.id,
       roles,
-      mfaRequired: false,
-      mfaVerified: false,
+      mfaRequired,
+      mfaVerified: payload.mfaVerified ?? false,
       expiresAt: new Date(payload.expiresAt).toISOString(),
     };
   }
@@ -684,10 +704,23 @@ export class AuthService {
     targetAccountId: string,
     rawInput: AccountPatch,
     schoolId?: string,
-    correlationId?: string
+    correlationId?: string,
+    sessionToken?: string
   ): Promise<Account> {
     const input = AccountPatchSchema.parse(rawInput);
     const today = this.clock.todaySchoolDay();
+
+    if (sessionToken) {
+      const tokenPayload = this.parseSessionToken(sessionToken);
+      if (!tokenPayload) {
+        throw new AuthenticationError('Sesión inválida o firma adulterada');
+      }
+      if (input.roles !== undefined && !tokenPayload.mfaVerified) {
+        throw new ForbiddenError(
+          'Acción administrativa sensible: la modificación de roles requiere autenticación reforzada con segundo factor (MFA)'
+        );
+      }
+    }
 
     if (schoolId) {
       const adminCheck = await this.pool.query(
@@ -1058,6 +1091,230 @@ export class AuthService {
 
     const grantCheck = await this.pool.query(query, params);
     return grantCheck.rows.length > 0;
+  }
+
+  /**
+   * Genera un secreto aleatorio de 160 bits codificado en Base32 (RFC 4648).
+   */
+  private generateBase32Secret(): string {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const bytes = randomBytes(20);
+    let bits = 0;
+    let value = 0;
+    let output = '';
+    for (let i = 0; i < bytes.length; i++) {
+      value = (value << 8) | bytes[i];
+      bits += 8;
+      while (bits >= 5) {
+        output += alphabet[(value >>> (bits - 5)) & 31];
+        bits -= 5;
+      }
+    }
+    if (bits > 0) {
+      output += alphabet[(value << (5 - bits)) & 31];
+    }
+    return output;
+  }
+
+  /**
+   * Genera el código numérico TOTP de 6 dígitos según RFC 6238 / RFC 4226.
+   */
+  generateTotpCode(secret: string, timestamp?: number): string {
+    const time = timestamp ?? this.clock.now().getTime();
+    const counter = Math.floor(time / 30000);
+    const buf = Buffer.alloc(8);
+    buf.writeBigInt64BE(BigInt(counter));
+
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const cleanStr = secret.toUpperCase().replace(/=+$/, '');
+    let bits = 0;
+    let value = 0;
+    const bytes: number[] = [];
+    for (let i = 0; i < cleanStr.length; i++) {
+      const idx = alphabet.indexOf(cleanStr[i]);
+      if (idx === -1) continue;
+      value = (value << 5) | idx;
+      bits += 5;
+      if (bits >= 8) {
+        bytes.push((value >>> (bits - 8)) & 255);
+        bits -= 8;
+      }
+    }
+    const secretBuf = Buffer.from(bytes);
+
+    const hmac = createHmac('sha1', secretBuf).update(buf).digest();
+    const offset = hmac[hmac.length - 1] & 0x0f;
+    const codeInt =
+      ((hmac[offset] & 0x7f) << 24) |
+      ((hmac[offset + 1] & 0xff) << 16) |
+      ((hmac[offset + 2] & 0xff) << 8) |
+      (hmac[offset + 3] & 0xff);
+    return (codeInt % 1000000).toString().padStart(6, '0');
+  }
+
+  /**
+   * Operación POST /auth/mfa/setup (RF-IAM-04, T-IAM-04).
+   * Inicia el enrolamiento TOTP generando un secreto temporal con TTL de 10 minutos.
+   */
+  async setupMfa(sessionToken: string): Promise<MfaSetup> {
+    const payload = this.parseSessionToken(sessionToken);
+    if (!payload) {
+      throw new AuthenticationError('Sesión inválida');
+    }
+    if (payload.expiresAt <= this.clock.now().getTime()) {
+      throw new AuthenticationError('La sesión ha expirado');
+    }
+
+    const accRes = await this.pool.query(
+      `SELECT id, email, active FROM app.accounts WHERE id = $1`,
+      [payload.accountId]
+    );
+    if (accRes.rows.length === 0 || !accRes.rows[0].active) {
+      throw new ForbiddenError('Cuenta inactiva o no autorizada');
+    }
+    const account = accRes.rows[0];
+
+    const secret = this.generateBase32Secret();
+    const expiresAtDate = new Date(this.clock.now().getTime() + 10 * 60 * 1000);
+
+    const enrollRes = await this.pool.query(
+      `INSERT INTO app.mfa_enrollments (account_id, secret, expires_at)
+       VALUES ($1, $2, $3)
+       RETURNING id, expires_at`,
+      [account.id, secret, expiresAtDate.toISOString()]
+    );
+
+    const enrollment = enrollRes.rows[0];
+    const provisioningUri = `otpauth://totp/AsistenciaEscolar:${encodeURIComponent(
+      account.email
+    )}?secret=${secret}&issuer=AsistenciaEscolar`;
+
+    return {
+      enrollmentId: enrollment.id,
+      provisioningUri,
+      expiresAt: new Date(enrollment.expires_at).toISOString(),
+    };
+  }
+
+  /**
+   * Genera el código TOTP para un enrolamiento (útil para verificación o pruebas).
+   */
+  async generateTotpCodeForEnrollment(enrollmentId: string, timestamp?: number): Promise<string> {
+    const res = await this.pool.query(
+      `SELECT secret FROM app.mfa_enrollments WHERE id = $1`,
+      [enrollmentId]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Enrolamiento MFA no encontrado');
+    }
+    return this.generateTotpCode(res.rows[0].secret, timestamp);
+  }
+
+  /**
+   * Operación POST /auth/mfa/verify (RF-IAM-04, T-IAM-04).
+   * Valida el código TOTP de 6 dígitos y emite un token de sesión con mfaVerified: true.
+   */
+  async verifyMfa(
+    sessionToken: string,
+    rawInput: MfaInput,
+    correlationId?: string
+  ): Promise<{ ack: Ack; sessionToken: string }> {
+    const input = MfaInputSchema.parse(rawInput);
+    const payload = this.parseSessionToken(sessionToken);
+    if (!payload) {
+      throw new AuthenticationError('Sesión inválida');
+    }
+    if (payload.expiresAt <= this.clock.now().getTime()) {
+      throw new AuthenticationError('La sesión ha expirado');
+    }
+
+    const accRes = await this.pool.query(
+      `SELECT id, active, session_epoch FROM app.accounts WHERE id = $1`,
+      [payload.accountId]
+    );
+    if (accRes.rows.length === 0) {
+      throw new AuthenticationError('Cuenta no encontrada');
+    }
+    const account = accRes.rows[0];
+    if (!account.active) {
+      throw new ForbiddenError('La cuenta ha sido desactivada');
+    }
+    if (Number(account.session_epoch) !== payload.epoch) {
+      throw new AuthenticationError('La sesión ha sido revocada (cambio de epoch)');
+    }
+
+    // 1. Comprobar si hay un enrolamiento pendiente en app.mfa_enrollments
+    const enrollRes = await this.pool.query(
+      `SELECT id, secret, expires_at FROM app.mfa_enrollments
+       WHERE account_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [account.id]
+    );
+
+    if (enrollRes.rows.length > 0) {
+      const enrollment = enrollRes.rows[0];
+      if (new Date(enrollment.expires_at).getTime() <= this.clock.now().getTime()) {
+        throw new ValidationError('El proceso de enrolamiento MFA ha expirado. Inicie uno nuevo.');
+      }
+      const expectedCode = this.generateTotpCode(enrollment.secret);
+      if (input.code !== expectedCode) {
+        throw new AuthenticationError('Código MFA incorrecto o inválido');
+      }
+
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO app.account_mfa (account_id, secret, enrolled_at)
+           VALUES ($1, $2, NOW())
+           ON CONFLICT (account_id) DO UPDATE SET secret = EXCLUDED.secret, enrolled_at = NOW()`,
+          [account.id, enrollment.secret]
+        );
+        await client.query(
+          `DELETE FROM app.mfa_enrollments WHERE account_id = $1`,
+          [account.id]
+        );
+        await client.query(
+          `INSERT INTO app.audit_events (
+             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+           ) VALUES (NULL, $1, 'AUTH_MFA_ENROLLED', 'ACCOUNT', $2, $3, 'Enrolamiento TOTP completado y verificado', '{}')`,
+          [account.id, account.id, correlationId || randomUUID()]
+        );
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    } else {
+      // 2. Comprobar si ya está enrolado en app.account_mfa
+      const mfaRes = await this.pool.query(
+        `SELECT secret FROM app.account_mfa WHERE account_id = $1`,
+        [account.id]
+      );
+      if (mfaRes.rows.length === 0) {
+        throw new ValidationError('No existe enrolamiento MFA previo o pendiente para esta cuenta');
+      }
+      const storedSecret = mfaRes.rows[0].secret;
+      const expectedCode = this.generateTotpCode(storedSecret);
+      if (input.code !== expectedCode) {
+        throw new AuthenticationError('Código MFA incorrecto o inválido');
+      }
+    }
+
+    // 3. Emitir nuevo token con mfaVerified = true
+    const newPayload: SessionTokenPayload = {
+      ...payload,
+      mfaVerified: true,
+    };
+    const newSessionToken = this.createSessionToken(newPayload);
+
+    return {
+      ack: { status: 'OK' },
+      sessionToken: newSessionToken,
+    };
   }
 }
 

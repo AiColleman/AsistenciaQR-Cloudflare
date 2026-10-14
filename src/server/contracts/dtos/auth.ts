@@ -137,4 +137,23 @@ export const ScopeGrantSchema = z
 
 export type ScopeGrant = z.infer<typeof ScopeGrantSchema>;
 
+export const MfaInputSchema = z
+  .object({
+    code: z.string().regex(/^[0-9]{6}$/, { message: 'El código MFA debe contener exactamente 6 dígitos numéricos' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en MfaInput' });
+
+export type MfaInput = z.infer<typeof MfaInputSchema>;
+
+export const MfaSetupSchema = z
+  .object({
+    enrollmentId: z.string().uuid(),
+    provisioningUri: z.string(),
+    expiresAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+
+export type MfaSetup = z.infer<typeof MfaSetupSchema>;
+
+
 
