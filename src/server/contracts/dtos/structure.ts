@@ -285,3 +285,104 @@ export const SchedulePageSchema = z
 
 export type SchedulePage = z.infer<typeof SchedulePageSchema>;
 
+export const CalendarScopeTypeEnumSchema = z.enum(['SCHOOL', 'LEVEL', 'SHIFT', 'SECTION']);
+export type CalendarScopeType = z.infer<typeof CalendarScopeTypeEnumSchema>;
+
+export const CalendarOverrideKindEnumSchema = z.enum(['SUSPENSION', 'HOLIDAY', 'NON_SCHOOL_DAY', 'MAKEUP_DAY']);
+export type CalendarOverrideKind = z.infer<typeof CalendarOverrideKindEnumSchema>;
+
+export const CalendarOverrideInputSchema = z
+  .object({
+    academicYearId: z.string().uuid({ message: 'academicYearId debe ser un UUID válido' }),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'startDate debe tener formato YYYY-MM-DD' }),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'endDate debe tener formato YYYY-MM-DD' }),
+    scopeType: CalendarScopeTypeEnumSchema,
+    scopeId: z.string().uuid({ message: 'scopeId debe ser un UUID válido' }).nullable().optional(),
+    kind: CalendarOverrideKindEnumSchema,
+    reason: z.string().min(10, { message: 'El motivo debe tener al menos 10 caracteres' }).max(255),
+    isSchoolDay: z.boolean().optional(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en CalendarOverrideInput' })
+  .refine((data) => data.startDate <= data.endDate, {
+    message: 'startDate no puede ser posterior a endDate',
+    path: ['endDate'],
+  })
+  .refine(
+    (data) => {
+      if (data.scopeType !== 'SCHOOL' && !data.scopeId) {
+        return false;
+      }
+      return true;
+    },
+    { message: 'scopeId es requerido para ámbitos LEVEL, SHIFT o SECTION', path: ['scopeId'] }
+  );
+
+export type CalendarOverrideInput = z.infer<typeof CalendarOverrideInputSchema>;
+
+export const CalendarOverrideSchema = z
+  .object({
+    id: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    academicYearId: z.string().uuid(),
+    startDate: z.string(),
+    endDate: z.string(),
+    scopeType: CalendarScopeTypeEnumSchema,
+    scopeId: z.string().uuid().nullable(),
+    kind: CalendarOverrideKindEnumSchema,
+    precedence: z.number().int().min(1).max(4),
+    reason: z.string(),
+    isSchoolDay: z.boolean(),
+    status: z.enum(['ACTIVE', 'REVOKED']),
+    version: z.number().int().min(1),
+    createdAt: z.string().optional(),
+    revokedAt: z.string().nullable().optional(),
+    revokedReason: z.string().nullable().optional(),
+  })
+  .strict();
+
+export type CalendarOverride = z.infer<typeof CalendarOverrideSchema>;
+
+export const CalendarDayViewSchema = z
+  .object({
+    date: z.string(),
+    isSchoolDay: z.boolean(),
+    dayType: z.string(),
+    reason: z.string().nullable(),
+    overrideId: z.string().uuid().nullable(),
+    precedence: z.number().int().nullable(),
+  })
+  .strict();
+
+export type CalendarDayView = z.infer<typeof CalendarDayViewSchema>;
+
+export const CalendarViewSchema = z
+  .object({
+    schoolId: z.string().uuid(),
+    academicYearId: z.string().uuid(),
+    days: z.array(CalendarDayViewSchema),
+  })
+  .strict();
+
+export type CalendarView = z.infer<typeof CalendarViewSchema>;
+
+export const CalendarReconciliationPreviewSchema = z
+  .object({
+    id: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    overrideId: z.string().uuid(),
+    action: z.enum(['APPLY_SUSPENSION', 'REVOKE_SUSPENSION']),
+    impactSummary: z.object({
+      affectedDates: z.array(z.string()),
+      affectedSessionsCount: z.number().int().min(0),
+      affectedEntriesCount: z.number().int().min(0),
+      details: z.string().optional(),
+    }),
+    state: z.enum(['PREVIEW', 'COMMITTED', 'CANCELLED', 'EXPIRED']),
+    expiresAt: z.string(),
+    committedAt: z.string().nullable().optional(),
+    version: z.number().int().min(1),
+  })
+  .strict();
+
+export type CalendarReconciliationPreview = z.infer<typeof CalendarReconciliationPreviewSchema>;
+

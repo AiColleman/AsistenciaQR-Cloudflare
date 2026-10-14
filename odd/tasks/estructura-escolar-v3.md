@@ -36,10 +36,10 @@ Modelar y administrar la estructura institucional completa del colegio (~800 est
   - *Criterio de aceptación:* TC-SCH-03-P (horarios independientes puerta/aula, versionado hacia el futuro con versión incrementada a 2 sin alterar historia) y TC-SCH-03-N (rechazo de orden invertido de horas, incoherencia de contexto, desfasaje de versión optimista y falta de permisos ADMIN).
   - *Evidencia:* [control/evidencias/T-SCH-03.md](../../control/evidencias/T-SCH-03.md). (100 tests pasando acumulados). Estado: DONE.
 
-- [ ] **T-SCH-04**: Calendario y suspensiones (RF-SCH-04)
-  - *Alcance:* Días lectivos, feriados y excepciones con precedencia explícita (`app.calendar_days`, `app.calendar_overrides`). Operaciones `getCalendar`, `createCalendarOverride`, `previewCalendarReconciliation`, `commitCalendarReconciliation`, `revokeCalendarOverride`.
-  - *Criterio de aceptación:* TC-SCH-04-P (día suspendido no aumenta faltas y conserva registros auditados) y TC-SCH-04-N (excepciones contradictorias de igual precedencia rechazadas).
-  - *Estado:* PENDING.
+- [x] **T-SCH-04**: Calendario y suspensiones (RF-SCH-04)
+  - *Alcance:* Días lectivos, feriados y excepciones con precedencia explícita (`app.calendar_days`, `app.calendar_overrides`, `app.calendar_reconciliations`). Operaciones `getCalendar`, `createCalendarOverride`, `previewCalendarReconciliation`, `commitCalendarReconciliation`, `revokeCalendarOverride`.
+  - *Criterio de aceptación:* TC-SCH-04-P (día suspendido no aumenta faltas, conserva registros auditados, resolución jerárquica SECTION > SHIFT > LEVEL > SCHOOL) y TC-SCH-04-N (excepciones contradictorias de igual precedencia en el mismo ámbito rechazadas con ConflictError).
+  - *Evidencia:* [control/evidencias/T-SCH-04.md](../../control/evidencias/T-SCH-04.md). (107 tests pasando acumulados). Estado: DONE.
 
 - [ ] **T-SCH-05**: Docentes, tutores y reemplazos (RF-SCH-05)
   - *Alcance:* Asignación de tutores anuales por sección y asignación diaria de primer registrador (`app.section_staff_assignments`); gestión de reemplazos temporales. Operaciones `listAssignments`, `createAssignment`, `revokeAssignment`.

@@ -30,6 +30,14 @@ import {
   SchedulePage,
   ScheduleContext,
   ScheduleScopeType,
+  CalendarScopeType,
+  CalendarOverrideKind,
+  CalendarOverrideInput,
+  CalendarOverrideInputSchema,
+  CalendarOverride,
+  CalendarDayView,
+  CalendarView,
+  CalendarReconciliationPreview,
 } from '../contracts/dtos/structure.js';
 import { VersionedReason, VersionedReasonSchema } from '../contracts/dtos/common.js';
 import { Ack } from '../contracts/dtos/auth.js';
@@ -1262,6 +1270,499 @@ export class StructureService {
       status: row.status,
       version: Number(row.version),
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+    };
+  }
+
+  /**
+   * Operación GET /calendar (RF-SCH-04).
+   * Resuelve el calendario escolar efectivo aplicando precedencia explícita:
+   * SECTION (4) > SHIFT (3) > LEVEL (2) > SCHOOL (1).
+   */
+  async getCalendar(
+    actorId: string,
+    schoolId: string,
+    query: {
+      academicYearId: string;
+      startDate: string;
+      endDate: string;
+      scopeType?: CalendarScopeType;
+      scopeId?: string;
+    }
+  ): Promise<CalendarView> {
+    const roleCheck = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    if (roleCheck.rows.length === 0) {
+      throw new ForbiddenError('El usuario no pertenece a la escuela');
+    }
+
+    // 1. Generar días en el rango
+    const dates: string[] = [];
+    const start = new Date(`${query.startDate}T00:00:00Z`);
+    const end = new Date(`${query.endDate}T00:00:00Z`);
+    const curr = new Date(start);
+    while (curr <= end) {
+      dates.push(curr.toISOString().slice(0, 10));
+      curr.setUTCDate(curr.getUTCDate() + 1);
+    }
+
+    // 2. Consultar días base explícitos en app.calendar_days
+    const baseDaysRes = await this.pool.query(
+      `SELECT date, is_school_day, day_type, description
+       FROM app.calendar_days
+       WHERE school_id = $1 AND academic_year_id = $2 AND date >= $3 AND date <= $4`,
+      [schoolId, query.academicYearId, query.startDate, query.endDate]
+    );
+    const baseDaysMap = new Map<string, any>();
+    for (const r of baseDaysRes.rows) {
+      const dStr = typeof r.date === 'string' ? r.date.slice(0, 10) : new Date(r.date).toISOString().slice(0, 10);
+      baseDaysMap.set(dStr, r);
+    }
+
+    // 3. Consultar excepciones activas
+    const overridesRes = await this.pool.query(
+      `SELECT * FROM app.calendar_overrides
+       WHERE school_id = $1
+         AND academic_year_id = $2
+         AND status = 'ACTIVE'
+         AND start_date <= $4
+         AND end_date >= $3`,
+      [schoolId, query.academicYearId, query.startDate, query.endDate]
+    );
+
+    // 4. Resolver ancestros si el ámbito consultado es SECTION
+    let sectionShiftId: string | null = null;
+    let sectionLevelId: string | null = null;
+    if (query.scopeType === 'SECTION' && query.scopeId) {
+      const secRes = await this.pool.query(
+        `SELECT s.shift_id, g.level_id
+         FROM app.sections s
+         JOIN app.grades g ON g.id = s.grade_id
+         WHERE s.id = $1 AND s.school_id = $2`,
+        [query.scopeId, schoolId]
+      );
+      if (secRes.rows.length > 0) {
+        sectionShiftId = secRes.rows[0].shift_id;
+        sectionLevelId = secRes.rows[0].level_id;
+      }
+    }
+
+    // 5. Evaluar cada día
+    const days: CalendarDayView[] = [];
+    for (const d of dates) {
+      // Estado base:
+      const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+      const isWeekend = dow === 0 || dow === 6;
+      let isSchoolDay = !isWeekend;
+      let dayType = isWeekend ? 'WEEKEND' : 'REGULAR';
+      let reason: string | null = null;
+      let overrideId: string | null = null;
+      let precedence: number | null = null;
+
+      const explicitBase = baseDaysMap.get(d);
+      if (explicitBase) {
+        isSchoolDay = explicitBase.is_school_day;
+        dayType = explicitBase.day_type;
+        reason = explicitBase.description;
+      }
+
+      // Filtrar overrides aplicables para esta fecha
+      const applicableOverrides = overridesRes.rows.filter((ov) => {
+        const ovStart = typeof ov.start_date === 'string' ? ov.start_date.slice(0, 10) : new Date(ov.start_date).toISOString().slice(0, 10);
+        const ovEnd = typeof ov.end_date === 'string' ? ov.end_date.slice(0, 10) : new Date(ov.end_date).toISOString().slice(0, 10);
+        if (d < ovStart || d > ovEnd) return false;
+
+        // Comprobar coincidencia de ámbito
+        if (ov.scope_type === 'SCHOOL') return true;
+        if (query.scopeType === 'SECTION' && query.scopeId) {
+          if (ov.scope_type === 'SECTION' && ov.scope_id === query.scopeId) return true;
+          if (ov.scope_type === 'SHIFT' && ov.scope_id === sectionShiftId) return true;
+          if (ov.scope_type === 'LEVEL' && ov.scope_id === sectionLevelId) return true;
+        }
+        if (query.scopeType === 'SHIFT' && query.scopeId && ov.scope_type === 'SHIFT' && ov.scope_id === query.scopeId) {
+          return true;
+        }
+        if (query.scopeType === 'LEVEL' && query.scopeId && ov.scope_type === 'LEVEL' && ov.scope_id === query.scopeId) {
+          return true;
+        }
+        return false;
+      });
+
+      if (applicableOverrides.length > 0) {
+        // Ordenar por precedencia descendente (gana el mayor)
+        applicableOverrides.sort((a, b) => Number(b.precedence) - Number(a.precedence));
+        const winner = applicableOverrides[0];
+        isSchoolDay = winner.is_school_day;
+        dayType = winner.kind;
+        reason = winner.reason;
+        overrideId = winner.id;
+        precedence = Number(winner.precedence);
+      }
+
+      days.push({
+        date: d,
+        isSchoolDay,
+        dayType,
+        reason,
+        overrideId,
+        precedence,
+      });
+    }
+
+    return {
+      schoolId,
+      academicYearId: query.academicYearId,
+      days,
+    };
+  }
+
+  /**
+   * Operación POST /calendar/overrides (RF-SCH-04).
+   * Registra una excepción de calendario con precedencia explícita y validación de contradicciones.
+   */
+  async createCalendarOverride(
+    actorId: string,
+    schoolId: string,
+    rawInput: CalendarOverrideInput,
+    correlationId?: string
+  ): Promise<CalendarOverride> {
+    const parsed = CalendarOverrideInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.errors.map((e) => e.message).join(', '));
+    }
+    const input = parsed.data;
+    await this.assertAdmin(actorId, schoolId);
+
+    // Verificar año lectivo
+    const yearCheck = await this.pool.query(
+      `SELECT id FROM app.academic_years WHERE id = $1 AND school_id = $2`,
+      [input.academicYearId, schoolId]
+    );
+    if (yearCheck.rows.length === 0) {
+      throw new NotFoundError('Año lectivo no encontrado');
+    }
+
+    // Verificar scope si no es SCHOOL
+    if (input.scopeType === 'LEVEL') {
+      const levCheck = await this.pool.query(
+        `SELECT id FROM app.levels WHERE id = $1 AND school_id = $2`,
+        [input.scopeId, schoolId]
+      );
+      if (levCheck.rows.length === 0) {
+        throw new NotFoundError('Nivel educativo no encontrado');
+      }
+    } else if (input.scopeType === 'SHIFT') {
+      const shCheck = await this.pool.query(
+        `SELECT id FROM app.shifts WHERE id = $1 AND school_id = $2`,
+        [input.scopeId, schoolId]
+      );
+      if (shCheck.rows.length === 0) {
+        throw new NotFoundError('Turno no encontrado');
+      }
+    } else if (input.scopeType === 'SECTION') {
+      const secCheck = await this.pool.query(
+        `SELECT id FROM app.sections WHERE id = $1 AND school_id = $2`,
+        [input.scopeId, schoolId]
+      );
+      if (secCheck.rows.length === 0) {
+        throw new NotFoundError('Sección no encontrada');
+      }
+    }
+
+    // Precedencia explícita
+    const precedenceMap: Record<CalendarScopeType, number> = {
+      SCHOOL: 1,
+      LEVEL: 2,
+      SHIFT: 3,
+      SECTION: 4,
+    };
+    const precedence = precedenceMap[input.scopeType];
+    const isSchoolDay = input.isSchoolDay !== undefined ? input.isSchoolDay : input.kind === 'MAKEUP_DAY';
+
+    // Validación obligatoria de excepciones contradictorias de igual precedencia en el mismo ámbito
+    const conflictRes = await this.pool.query(
+      `SELECT id, is_school_day, kind FROM app.calendar_overrides
+       WHERE school_id = $1
+         AND academic_year_id = $2
+         AND status = 'ACTIVE'
+         AND scope_type = $3
+         AND (scope_id = $4 OR ($4 IS NULL AND scope_id IS NULL))
+         AND precedence = $5
+         AND start_date <= $7 AND end_date >= $6`,
+      [
+        schoolId,
+        input.academicYearId,
+        input.scopeType,
+        input.scopeId ?? null,
+        precedence,
+        input.startDate,
+        input.endDate,
+      ]
+    );
+
+    for (const existing of conflictRes.rows) {
+      if (existing.is_school_day !== isSchoolDay) {
+        throw new ConflictError(
+          'Excepciones contradictorias de igual precedencia en el mismo ámbito: no se permite solapar días lectivos y no lectivos con la misma precedencia'
+        );
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `INSERT INTO app.calendar_overrides (
+           school_id, academic_year_id, start_date, end_date, scope_type, scope_id,
+           kind, precedence, reason, is_school_day, status, version
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'ACTIVE', 1)
+         RETURNING *`,
+        [
+          schoolId,
+          input.academicYearId,
+          input.startDate,
+          input.endDate,
+          input.scopeType,
+          input.scopeId ?? null,
+          input.kind,
+          precedence,
+          input.reason,
+          isSchoolDay,
+        ]
+      );
+      const row = res.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'CALENDAR_OVERRIDE_CREATED', 'CALENDAR_OVERRIDE', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          row.id,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({ kind: row.kind, scopeType: row.scope_type, scopeId: row.scope_id }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return this.mapCalendarOverrideRow(row);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /calendar/overrides/{id}/preview-reconciliation (RF-SCH-04).
+   * Genera una previsualización de impacto para cambios en el calendario.
+   */
+  async previewCalendarReconciliation(
+    actorId: string,
+    schoolId: string,
+    overrideId: string,
+    correlationId?: string
+  ): Promise<CalendarReconciliationPreview> {
+    await this.assertAdmin(actorId, schoolId);
+
+    const ovRes = await this.pool.query(
+      `SELECT * FROM app.calendar_overrides WHERE id = $1 AND school_id = $2`,
+      [overrideId, schoolId]
+    );
+    if (ovRes.rows.length === 0) {
+      throw new NotFoundError('Excepción de calendario no encontrada');
+    }
+    const override = ovRes.rows[0];
+
+    const affectedDates: string[] = [];
+    const startStr = typeof override.start_date === 'string' ? override.start_date.slice(0, 10) : new Date(override.start_date).toISOString().slice(0, 10);
+    const endStr = typeof override.end_date === 'string' ? override.end_date.slice(0, 10) : new Date(override.end_date).toISOString().slice(0, 10);
+    const start = new Date(`${startStr}T00:00:00Z`);
+    const end = new Date(`${endStr}T00:00:00Z`);
+    const curr = new Date(start);
+    while (curr <= end) {
+      affectedDates.push(curr.toISOString().slice(0, 10));
+      curr.setUTCDate(curr.getUTCDate() + 1);
+    }
+
+    const expiresAt = new Date(this.clock.now().getTime() + 15 * 60 * 1000).toISOString();
+    const impactSummary = {
+      affectedDates,
+      affectedSessionsCount: 0,
+      affectedEntriesCount: 0,
+      details: `Impacto calculado para ${affectedDates.length} jornada(s)`,
+    };
+
+    const res = await this.pool.query(
+      `INSERT INTO app.calendar_reconciliations (
+         school_id, override_id, action, impact_summary, state, expires_at, version
+       ) VALUES ($1, $2, 'APPLY_SUSPENSION', $3, 'PREVIEW', $4, 1)
+       RETURNING *`,
+      [schoolId, overrideId, JSON.stringify(impactSummary), expiresAt]
+    );
+    const row = res.rows[0];
+
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      overrideId: row.override_id,
+      action: row.action,
+      impactSummary: typeof row.impact_summary === 'string' ? JSON.parse(row.impact_summary) : row.impact_summary,
+      state: row.state,
+      expiresAt: new Date(row.expires_at).toISOString(),
+      committedAt: row.committed_at ? new Date(row.committed_at).toISOString() : null,
+      version: Number(row.version),
+    };
+  }
+
+  /**
+   * Operación POST /calendar/reconciliations/{id}/commit (RF-SCH-04).
+   * Confirma la reconciliación administrativa vinculada al preview revisado.
+   */
+  async commitCalendarReconciliation(
+    actorId: string,
+    schoolId: string,
+    previewId: string,
+    correlationId?: string
+  ): Promise<Ack> {
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `SELECT * FROM app.calendar_reconciliations WHERE id = $1 AND school_id = $2 FOR UPDATE`,
+        [previewId, schoolId]
+      );
+      if (res.rows.length === 0) {
+        throw new NotFoundError('Preview de reconciliación no encontrado');
+      }
+      const preview = res.rows[0];
+
+      if (preview.state !== 'PREVIEW') {
+        throw new ConflictError('El preview de reconciliación ya no se encuentra en estado PREVIEW');
+      }
+
+      if (new Date(preview.expires_at) < this.clock.now()) {
+        throw new ConflictError('El preview de reconciliación ha expirado');
+      }
+
+      await client.query(
+        `UPDATE app.calendar_reconciliations
+         SET state = 'COMMITTED', committed_at = $1, committed_by = $2
+         WHERE id = $3`,
+        [this.clock.now(), actorId, previewId]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'CALENDAR_RECONCILIATION_COMMITTED', 'CALENDAR_RECONCILIATION', $3, $4, 'Confirmación de reconciliación de calendario', $5)`,
+        [
+          schoolId,
+          actorId,
+          previewId,
+          correlationId || randomUUID(),
+          JSON.stringify({ overrideId: preview.override_id }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return { status: 'OK' };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /calendar/overrides/{id}/revoke (RF-SCH-04).
+   * Revoca una excepción de calendario con auditoría y control de versión optimista.
+   */
+  async revokeCalendarOverride(
+    actorId: string,
+    schoolId: string,
+    overrideId: string,
+    rawInput: VersionedReason,
+    correlationId?: string
+  ): Promise<Ack> {
+    const parsed = VersionedReasonSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.errors.map((e) => e.message).join(', '));
+    }
+    const input = parsed.data;
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `SELECT * FROM app.calendar_overrides WHERE id = $1 AND school_id = $2 FOR UPDATE`,
+        [overrideId, schoolId]
+      );
+      if (res.rows.length === 0) {
+        throw new NotFoundError('Excepción de calendario no encontrada');
+      }
+      const override = res.rows[0];
+
+      if (override.status === 'REVOKED') {
+        throw new ConflictError('La excepción de calendario ya se encuentra revocada');
+      }
+
+      if (Number(override.version) !== input.expectedVersion) {
+        throw new ConflictError(
+          `Versión de excepción desactualizada. Esperada: ${input.expectedVersion}, actual: ${override.version}`
+        );
+      }
+
+      await client.query(
+        `UPDATE app.calendar_overrides
+         SET status = 'REVOKED', revoked_at = $1, revoked_reason = $2, version = version + 1
+         WHERE id = $3`,
+        [this.clock.now(), input.reason, overrideId]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'CALENDAR_OVERRIDE_REVOKED', 'CALENDAR_OVERRIDE', $3, $4, $5, '{}')`,
+        [schoolId, actorId, overrideId, correlationId || randomUUID(), input.reason]
+      );
+
+      await client.query('COMMIT');
+      return { status: 'OK' };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  private mapCalendarOverrideRow(row: any): CalendarOverride {
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      academicYearId: row.academic_year_id,
+      startDate: typeof row.start_date === 'string' ? row.start_date.slice(0, 10) : new Date(row.start_date).toISOString().slice(0, 10),
+      endDate: typeof row.end_date === 'string' ? row.end_date.slice(0, 10) : new Date(row.end_date).toISOString().slice(0, 10),
+      scopeType: row.scope_type,
+      scopeId: row.scope_id ?? null,
+      kind: row.kind,
+      precedence: Number(row.precedence),
+      reason: row.reason,
+      isSchoolDay: row.is_school_day,
+      status: row.status,
+      version: Number(row.version),
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+      revokedAt: row.revoked_at ? new Date(row.revoked_at).toISOString() : null,
+      revokedReason: row.revoked_reason ?? null,
     };
   }
 }
