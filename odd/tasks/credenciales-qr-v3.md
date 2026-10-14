@@ -2,7 +2,7 @@
 
 **Feature:** Credenciales y Carnets QR v3 (`credenciales-qr-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (1/3 tareas completadas)  
+**Estado general:** IN_PROGRESS (2/3 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -26,10 +26,10 @@ Gestionar el ciclo de vida de los carnets escolares y credenciales QR opacas de 
   - *Criterio de aceptación:* TC-QR-01-P (solo se activa credencial cuyo PDF utilizable existe) y TC-QR-01-N (fallo al generar PDF no deja al alumno sin carnet previo por accidente; aislamiento multitenant y permisos ADMIN).
   - *Estado:* DONE. Evidencia en [control/evidencias/T-QR-01.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-QR-01.md).
 
-- [ ] **T-QR-02**: Carnets individuales y lotes (RF-QR-02)
+- [x] **T-QR-02**: Carnets individuales y lotes (RF-QR-02)
   - *Alcance:* Generación y reimpresión de PDFs privados individuales y en lote por sección.
   - *Criterio de aceptación:* TC-QR-02-P (carnet legible para puerta y aula) y TC-QR-02-N (descarga no autorizada o lote duplicado no genera credenciales extras).
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Evidencia en [control/evidencias/T-QR-02.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-QR-02.md).
 
 - [ ] **T-QR-03**: Revocación y reposición (RF-QR-03)
   - *Alcance:* Revocación inmediata con motivo formal y emisión de reposición con nuevo token opaco.
@@ -39,3 +39,4 @@ Gestionar el ciclo de vida de los carnets escolares y credenciales QR opacas de 
 ## Progreso y Cierre
 - 2026-10-13: Creación de documento de tracking ODD para Bloque 05 Credenciales y Carnets QR e inicio de T-QR-01.
 - 2026-10-13: T-QR-01 implementada y verificada (5 tests pasando en suite tests/integration/qr-cred-01.test.ts, 188 tests acumulados en 22 suites). Estado: DONE.
+- 2026-10-13: T-QR-02 implementada y verificada (6 tests pasando en suite tests/integration/qr-cred-02.test.ts, 194 tests acumulados en 23 suites). Estado: DONE.

@@ -21,8 +21,21 @@ export interface PdfCardArtifact {
   checksum: string;
 }
 
+export interface PdfBatchItemParam {
+  studentId: string;
+  credentialId: string;
+}
+
+export interface PdfBatchGeneratorParams {
+  schoolId: string;
+  batchId: string;
+  sectionId?: string;
+  items: PdfBatchItemParam[];
+}
+
 export interface PdfCardGenerator {
   generateCardPdf(params: PdfCardGeneratorParams): Promise<PdfCardArtifact>;
+  generateBatchPdf?(params: PdfBatchGeneratorParams): Promise<PdfCardArtifact>;
 }
 
 export interface IssueCredentialInput {
@@ -63,12 +76,57 @@ export interface TokenLookupResult {
   status: 'ACTIVE';
 }
 
+export interface GetCardInput {
+  studentId: string;
+}
+
+export interface CardArtifactResult {
+  credentialId: string;
+  studentId: string;
+  status: 'ACTIVE';
+  pdfArtifactPath: string;
+  pdfChecksum: string;
+  issuedAt: string;
+}
+
+export interface CreateCardBatchInput {
+  sectionId: string;
+  reason?: string;
+  forceReissue?: boolean;
+}
+
+export interface BatchItemResult {
+  studentId: string;
+  credentialId: string;
+  reissued: boolean;
+}
+
+export interface CardBatchResult {
+  batchId: string;
+  schoolId: string;
+  sectionId: string;
+  totalStudents: number;
+  status: 'COMPLETED' | 'FAILED';
+  pdfArtifactPath: string;
+  pdfChecksum: string;
+  items: BatchItemResult[];
+  createdAt: string;
+}
+
 const defaultPdfGenerator: PdfCardGenerator = {
   async generateCardPdf(params) {
     const fakeContent = `PDF_CARD_CONTENT_${params.studentId}_${params.token}`;
     const checksum = createHash('sha256').update(fakeContent).digest('hex');
     return {
       artifactPath: `/storage/schools/${params.schoolId}/cards/${params.credentialId}.pdf`,
+      checksum,
+    };
+  },
+  async generateBatchPdf(params) {
+    const fakeContent = `BATCH_PDF_${params.batchId}_COUNT_${params.items.length}`;
+    const checksum = createHash('sha256').update(fakeContent).digest('hex');
+    return {
+      artifactPath: `/storage/schools/${params.schoolId}/batches/${params.batchId}.pdf`,
       checksum,
     };
   },
@@ -284,6 +342,233 @@ export class CredentialService {
       schoolId: row.school_id,
       status: 'ACTIVE',
     };
+  }
+
+  /**
+   * Obtiene y permite descargar/reimprimir el carnet vigente de un estudiante (RF-QR-02).
+   * No rota el token ni altera el estado activo. Registra auditoría inmutable.
+   */
+  async getCard(
+    actorId: string,
+    schoolId: string,
+    input: GetCardInput
+  ): Promise<CardArtifactResult> {
+    await this.assertAdmin(actorId, schoolId);
+
+    // 1. Validar existencia del estudiante en la escuela
+    const stuRes = await this.pool.query(
+      `SELECT id, status FROM app.students WHERE id = $1 AND school_id = $2`,
+      [input.studentId, schoolId]
+    );
+    if (stuRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+
+    // 2. Obtener credencial activa con su artefacto PDF
+    const credRes = await this.pool.query(
+      `SELECT id, student_id, pdf_artifact_path, pdf_checksum, issued_at, status
+       FROM app.student_qr_credentials
+       WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+      [schoolId, input.studentId]
+    );
+
+    if (credRes.rows.length === 0) {
+      throw new NotFoundError('No se encontró carnet activo para este estudiante');
+    }
+
+    const cred = credRes.rows[0];
+    if (!cred.pdf_artifact_path || !cred.pdf_checksum) {
+      throw new NotFoundError('El carnet activo no cuenta con archivo PDF disponible');
+    }
+
+    const now = this.clock.now();
+
+    // 3. Auditoría inmutable de descarga / reimpresión
+    await this.pool.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+       ) VALUES ($1, $2, 'CARD_DOWNLOADED', 'STUDENT_QR_CREDENTIAL', $3, $4, 'Descarga/reimpresión de carnet escolar', $5, $6)`,
+      [
+        schoolId,
+        actorId,
+        cred.id,
+        randomUUID(),
+        JSON.stringify({ studentId: input.studentId, credentialId: cred.id }),
+        now,
+      ]
+    );
+
+    return {
+      credentialId: cred.id,
+      studentId: cred.student_id,
+      status: 'ACTIVE',
+      pdfArtifactPath: cred.pdf_artifact_path,
+      pdfChecksum: cred.pdf_checksum,
+      issuedAt: new Date(cred.issued_at).toISOString(),
+    };
+  }
+
+  /**
+   * Genera un lote consolidado de carnets para una sección completa (RF-QR-02).
+   * Si un estudiante ya posee una credencial ACTIVE y no se fuerza reemisión (forceReissue = false),
+   * se compila su carnet vigente sin rotar el token. Solo emite para estudiantes sin carnet.
+   */
+  async createCardBatch(
+    actorId: string,
+    schoolId: string,
+    input: CreateCardBatchInput
+  ): Promise<CardBatchResult> {
+    await this.assertAdmin(actorId, schoolId);
+
+    // 1. Validar que la sección exista en la institución
+    const secRes = await this.pool.query(
+      `SELECT id, academic_year_id FROM app.sections WHERE id = $1 AND school_id = $2`,
+      [input.sectionId, schoolId]
+    );
+    if (secRes.rows.length === 0) {
+      throw new NotFoundError('Sección no encontrada en la institución');
+    }
+
+    // 2. Obtener estudiantes activamente matriculados en la sección
+    const enrRes = await this.pool.query(
+      `SELECT e.student_id 
+       FROM app.enrollments e
+       JOIN app.students s ON s.id = e.student_id
+       WHERE e.school_id = $1 
+         AND e.section_id = $2 
+         AND e.status = 'ACTIVE'
+         AND s.status = 'ACTIVE'
+       ORDER BY s.family_names ASC, s.given_names ASC`,
+      [schoolId, input.sectionId]
+    );
+
+    if (enrRes.rows.length === 0) {
+      throw new ValidationError('La sección no tiene estudiantes activos matriculados para generar carnets');
+    }
+
+    const batchId = randomUUID();
+    const batchItems: BatchItemResult[] = [];
+
+    // 3. Procesar cada estudiante: reutilizar credencial activa o emitir nueva
+    for (const row of enrRes.rows) {
+      const studentId = row.student_id;
+
+      // Buscar credencial activa existente
+      const activeRes = await this.pool.query(
+        `SELECT id FROM app.student_qr_credentials 
+         WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+        [schoolId, studentId]
+      );
+
+      const hadExisting = activeRes.rows.length > 0;
+
+      if (hadExisting && !input.forceReissue) {
+        // Reutilizar credencial activa sin rotar token
+        batchItems.push({
+          studentId,
+          credentialId: activeRes.rows[0].id,
+          reissued: false,
+        });
+      } else {
+        // Emitir nueva credencial (o rotar por forceReissue)
+        const issued = await this.issueCredential(actorId, schoolId, { studentId });
+        batchItems.push({
+          studentId,
+          credentialId: issued.credentialId,
+          reissued: Boolean(hadExisting && input.forceReissue),
+        });
+      }
+    }
+
+    // 4. Generar el PDF consolidado del lote
+    let pdfArtifact: PdfCardArtifact;
+    if (this.pdfGenerator.generateBatchPdf) {
+      pdfArtifact = await this.pdfGenerator.generateBatchPdf({
+        schoolId,
+        batchId,
+        sectionId: input.sectionId,
+        items: batchItems.map(b => ({ studentId: b.studentId, credentialId: b.credentialId })),
+      });
+    } else {
+      const fakeContent = `BATCH_PDF_${batchId}_COUNT_${batchItems.length}`;
+      const checksum = createHash('sha256').update(fakeContent).digest('hex');
+      pdfArtifact = {
+        artifactPath: `/storage/schools/${schoolId}/batches/${batchId}.pdf`,
+        checksum,
+      };
+    }
+
+    const now = this.clock.now();
+
+    // 5. Persistir lote y sus ítems dentro de una transacción
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      await client.query(
+        `INSERT INTO app.card_batches (
+           id, school_id, batch_type, section_id, total_students, pdf_artifact_path, pdf_checksum, status, created_at, created_by
+         ) VALUES ($1, $2, 'SECTION', $3, $4, $5, $6, 'COMPLETED', $7, $8)`,
+        [
+          batchId,
+          schoolId,
+          input.sectionId,
+          batchItems.length,
+          pdfArtifact.artifactPath,
+          pdfArtifact.checksum,
+          now,
+          actorId,
+        ]
+      );
+
+      for (const item of batchItems) {
+        await client.query(
+          `INSERT INTO app.card_batch_items (
+             batch_id, student_id, credential_id, reissued, created_at
+           ) VALUES ($1, $2, $3, $4, $5)`,
+          [batchId, item.studentId, item.credentialId, item.reissued, now]
+        );
+      }
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CARD_BATCH_CREATED', 'CARD_BATCH', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          batchId,
+          randomUUID(),
+          input.reason || 'Generación de lote de carnets por sección',
+          JSON.stringify({
+            sectionId: input.sectionId,
+            totalStudents: batchItems.length,
+            pdfArtifactPath: pdfArtifact.artifactPath,
+            pdfChecksum: pdfArtifact.checksum,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        batchId,
+        schoolId,
+        sectionId: input.sectionId,
+        totalStudents: batchItems.length,
+        status: 'COMPLETED',
+        pdfArtifactPath: pdfArtifact.artifactPath,
+        pdfChecksum: pdfArtifact.checksum,
+        items: batchItems,
+        createdAt: now.toISOString(),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   private mapRow(r: any): CredentialSummary {

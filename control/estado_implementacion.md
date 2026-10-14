@@ -28,7 +28,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-FAM-01 | 1 | DONE | [evidencias/T-FAM-01.md](evidencias/T-FAM-01.md) |
 | T-FAM-02 | 1 | DONE | [evidencias/T-FAM-02.md](evidencias/T-FAM-02.md) |
 | T-QR-01 | 1 | DONE | [evidencias/T-QR-01.md](evidencias/T-QR-01.md) |
-| T-QR-02 | 1 | PENDING | — |
+| T-QR-02 | 1 | DONE | [evidencias/T-QR-02.md](evidencias/T-QR-02.md) |
 | T-QR-03 | 1 | PENDING | — |
 | T-GAT-01 | 1 | PENDING | — |
 | T-GAT-02 | 1 | PENDING | — |
