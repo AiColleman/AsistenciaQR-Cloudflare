@@ -83,3 +83,18 @@ export const CloseInputSchema = z
   .strict({ message: 'No se permiten campos adicionales en CloseInput' });
 
 export type CloseInput = z.infer<typeof CloseInputSchema>;
+
+/**
+ * DTO para inicio exclusivo de sesión de aula (RF-CLA-02).
+ */
+export const SessionStartInputSchema = z
+  .object({
+    expectedVersion: z
+      .number()
+      .int({ message: 'expectedVersion debe ser un entero' })
+      .min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en SessionStartInput' });
+
+export type SessionStartInput = z.infer<typeof SessionStartInputSchema>;
+
