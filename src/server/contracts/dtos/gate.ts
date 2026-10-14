@@ -11,3 +11,59 @@ export const GateConfirmInputSchema = z
   .strict({ message: 'No se permiten campos adicionales en GateConfirmInput' });
 
 export type GateConfirmInput = z.infer<typeof GateConfirmInputSchema>;
+
+/**
+ * DTO para generación de vista previa por escaneo de QR (RF-GAT-03, RF-CLA-03).
+ */
+export const QrPreviewInputSchema = z
+  .object({
+    scanContextId: z.string().uuid({ message: 'scanContextId debe ser un UUID válido' }),
+    token: z.string().min(20).max(256, { message: 'token debe tener entre 20 y 256 caracteres' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en QrPreviewInput' });
+
+export type QrPreviewInput = z.infer<typeof QrPreviewInputSchema>;
+
+/**
+ * DTO para generación de vista previa manual (RF-GAT-05, RF-CLA-06).
+ */
+export const ManualPreviewInputSchema = z
+  .object({
+    scanContextId: z.string().uuid({ message: 'scanContextId debe ser un UUID válido' }),
+    studentId: z.string().uuid({ message: 'studentId debe ser un UUID válido' }),
+    identityVerified: z.literal(true, {
+      errorMap: () => ({ message: 'identityVerified debe ser true' }),
+    }),
+    reason: z.string().min(5).max(500, { message: 'reason debe tener entre 5 y 500 caracteres' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en ManualPreviewInput' });
+
+export type ManualPreviewInput = z.infer<typeof ManualPreviewInputSchema>;
+
+/**
+ * Ficha mínima de estudiante para vista previa de escaneo.
+ */
+export interface StudentMini {
+  id: string;
+  code: string;
+  displayName: string;
+  sectionLabel: string;
+  photoUrl: string | null;
+}
+
+/**
+ * Ficha congelada de vista previa de escaneo (ScanPreview).
+ */
+export interface ScanPreview {
+  id: string;
+  context: 'GATE' | 'CLASS';
+  targetId: string;
+  student: StudentMini;
+  observedAt: string;
+  expiresAt: string;
+  punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL';
+  suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED';
+  version: number;
+}
+
+export type { Ack } from './auth.js';
