@@ -2,7 +2,7 @@
 
 **Feature:** Control de Ingreso y Puerta v3 (`control-ingreso-puerta-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (4/7 tareas completadas)  
+**Estado general:** IN_PROGRESS (5/7 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -42,10 +42,10 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
   - *Criterio de aceptación:* TC-GAT-04-P (confirmación válida conserva hora observada y devuelve éxito tras commit) / TC-GAT-04-N (rechazo por preview expirado, credencial revocada entre preview y confirmación, turno incorrecto o entrada duplicada).
   - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-04.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-04.md).
 
-- [ ] **T-GAT-05**: Ingreso manual controlado (RF-GAT-05)
-  - *Alcance:* Registro de ingreso sin carnet para estudiantes identificados, con foto verificada y motivo obligatorio.
-  - *Criterio de aceptación:* TC-GAT-05-P / TC-GAT-05-N.
-  - *Estado:* PENDING.
+- [x] **T-GAT-05**: Ingreso manual controlado (RF-GAT-05)
+  - *Alcance:* Registro de ingreso sin carnet para estudiantes identificados dentro del ámbito del turno lectivo (`app.gate_expected`), búsqueda por ámbito (`searchExpectedStudents`), verificación obligatoria de identidad (`identityVerified: true`), motivo registrado (`reason`), congelamiento de ficha temporal con foto firmada y confirmación transaccional con método `'MANUAL'` y responsable auditado.
+  - *Criterio de aceptación:* TC-GAT-05-P (sin carnet registra método MANUAL y responsable tras verificación explícita) / TC-GAT-05-N (identidad dudosa `identityVerified: false`, motivo insuficiente, alumno ajeno al turno lectivo o duplicado no se confirman ordinariamente).
+  - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-05.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-05.md).
 
 - [ ] **T-GAT-06**: Cierre y calidad de puerta (RF-GAT-06)
   - *Alcance:* Transición OPEN -> CLOSING -> CLOSED, expiración de previews, cálculo de NO_ENTRY y auditoría de calidad.
@@ -63,3 +63,4 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
 - 2026-10-14: T-GAT-02 implementada y verificada (8 tests pasando en suite tests/integration/gate-gat-02.test.ts, 218 tests acumulados en 26 suites). Estado: DONE.
 - 2026-10-14: T-GAT-03 implementada y verificada (10 tests pasando en suite tests/integration/gate-gat-03.test.ts, 228 tests acumulados en 27 suites). Estado: DONE.
 - 2026-10-14: T-GAT-04 implementada y verificada (10 tests pasando en suite tests/integration/gate-gat-04.test.ts, 238 tests acumulados en 28 suites). Estado: DONE.
+- 2026-10-14: T-GAT-05 implementada y verificada (11 tests pasando en suite tests/integration/gate-gat-05.test.ts, 249 tests acumulados en 29 suites). Estado: DONE.

@@ -1224,6 +1224,300 @@ export class GateService {
   }
 
   /**
+   * Busca estudiantes dentro del padrón esperado del turno lectivo de la jornada (RF-GAT-05).
+   * Valida contexto activo y pertenencia del operador, filtrando por búsqueda de texto opcional.
+   */
+  async searchExpectedStudents(
+    actorId: string,
+    schoolId: string,
+    scanContextId: string,
+    query?: { search?: string; limit?: number }
+  ): Promise<
+    Array<{
+      studentId: string;
+      code: string;
+      displayName: string;
+      sectionLabel: string;
+      hasEntry: boolean;
+    }>
+  > {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const ctxRes = await this.pool.query(
+      `SELECT sc.*, gd.state as gate_day_state, gd.shift_id
+       FROM app.scan_contexts sc
+       JOIN app.gate_days gd ON gd.id = sc.gate_day_id
+       WHERE sc.id = $1 AND sc.school_id = $2`,
+      [scanContextId, schoolId]
+    );
+
+    if (ctxRes.rows.length === 0) {
+      throw new NotFoundError('Contexto de escaneo no encontrado');
+    }
+
+    const scanContext = ctxRes.rows[0];
+    if (scanContext.actor_id !== actorId) {
+      throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+    }
+    if (!scanContext.active) {
+      throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+    }
+
+    const limit = Math.min(Math.max(query?.limit || 50, 1), 200);
+    const params: any[] = [scanContext.gate_day_id, schoolId];
+    let whereClause = '';
+
+    if (query?.search && query.search.trim().length > 0) {
+      params.push(`%${query.search.trim()}%`);
+      const sIdx = params.length;
+      whereClause = `AND (stu.code ILIKE $${sIdx} OR stu.given_names ILIKE $${sIdx} OR stu.family_names ILIKE $${sIdx} OR (stu.document_number IS NOT NULL AND stu.document_number ILIKE $${sIdx}))`;
+    }
+
+    params.push(limit);
+
+    const res = await this.pool.query(
+      `SELECT ge.student_id, stu.code as student_code, stu.given_names, stu.family_names,
+              sec.name as section_name, g.name as grade_name,
+              EXISTS (
+                SELECT 1 FROM app.gate_entries e
+                WHERE e.gate_day_id = ge.gate_day_id
+                  AND e.student_id = ge.student_id
+                  AND e.status = 'ACTIVE'
+              ) as has_entry
+       FROM app.gate_expected ge
+       JOIN app.students stu ON stu.id = ge.student_id
+       JOIN app.sections sec ON sec.id = ge.section_id
+       JOIN app.grades g ON g.id = sec.grade_id
+       WHERE ge.gate_day_id = $1 AND ge.school_id = $2 ${whereClause}
+       ORDER BY stu.family_names ASC, stu.given_names ASC
+       LIMIT $${params.length}`,
+      params
+    );
+
+    return res.rows.map((r) => ({
+      studentId: r.student_id,
+      code: r.student_code,
+      displayName: `${r.family_names}, ${r.given_names}`,
+      sectionLabel: `${r.grade_name || ''} "${r.section_name || ''}"`.trim(),
+      hasEntry: Boolean(r.has_entry),
+    }));
+  }
+
+  /**
+   * Genera una vista previa manual controlada de escaneo para un estudiante sin carnet (RF-GAT-05).
+   * Requiere verificación explícita de identidad (identityVerified: true) y motivo obligatorio.
+   * Valida pertenencia al turno, congelando la ficha con foto y TTL de 30s.
+   */
+  async previewManual(
+    actorId: string,
+    schoolId: string,
+    input: ManualPreviewInput
+  ): Promise<ScanPreview> {
+    const validated = ManualPreviewInputSchema.parse(input);
+    await this.assertGateScanner(actorId, schoolId);
+
+    // 1. Obtener y validar el contexto de escaneo y la jornada de puerta
+    const ctxRes = await this.pool.query(
+      `SELECT sc.*, gd.state as gate_day_state, gd.shift_id, gd.school_day, gd.schedule_version_id
+       FROM app.scan_contexts sc
+       JOIN app.gate_days gd ON gd.id = sc.gate_day_id
+       WHERE sc.id = $1 AND sc.school_id = $2`,
+      [validated.scanContextId, schoolId]
+    );
+
+    if (ctxRes.rows.length === 0) {
+      throw new NotFoundError('Contexto de escaneo no encontrado');
+    }
+
+    const scanContext = ctxRes.rows[0];
+
+    if (scanContext.actor_id !== actorId) {
+      throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+    }
+
+    if (!scanContext.active) {
+      throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+    }
+
+    if (scanContext.gate_day_state !== 'OPEN') {
+      throw new ConflictError(
+        'La jornada escolar no se encuentra abierta para nuevos registros',
+        'SESSION_CLOSED'
+      );
+    }
+
+    const now = this.clock.now();
+
+    // 2. Comprobación y expiración de fichas pendientes (TC-GAT-05-N)
+    await this.pool.query(
+      `UPDATE app.scan_previews
+       SET state = 'EXPIRED',
+           updated_at = $1
+       WHERE scan_context_id = $2
+         AND state = 'PENDING'
+         AND expires_at <= $1`,
+      [now, validated.scanContextId]
+    );
+
+    const pendingRes = await this.pool.query(
+      `SELECT id, student_id, expires_at 
+       FROM app.scan_previews
+       WHERE scan_context_id = $1 AND state = 'PENDING'`,
+      [validated.scanContextId]
+    );
+
+    if (pendingRes.rows.length > 0) {
+      throw new ConflictError(
+        'Existe una ficha de vista previa pendiente de confirmación en este contexto',
+        'PENDING_SCAN_PREVIEW'
+      );
+    }
+
+    // 3. Validar existencia y estado del estudiante
+    const stuRes = await this.pool.query(
+      `SELECT id, code, given_names, family_names, status 
+       FROM app.students 
+       WHERE id = $1 AND school_id = $2`,
+      [validated.studentId, schoolId]
+    );
+
+    if (stuRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+
+    if (stuRes.rows[0].status !== 'ACTIVE') {
+      throw new ConflictError('El estudiante no se encuentra en estado activo');
+    }
+
+    // 4. Validar pertenencia del estudiante al turno escolar de esta jornada (WRONG_SHIFT)
+    const expRes = await this.pool.query(
+      `SELECT ge.student_id, ge.section_id, ge.exempt, ge.exemption_reason,
+              stu.code as student_code, stu.given_names, stu.family_names,
+              sec.name as section_name, g.name as grade_name
+       FROM app.gate_expected ge
+       JOIN app.students stu ON stu.id = ge.student_id
+       JOIN app.sections sec ON sec.id = ge.section_id
+       JOIN app.grades g ON g.id = sec.grade_id
+       WHERE ge.gate_day_id = $1 AND ge.student_id = $2`,
+      [scanContext.gate_day_id, validated.studentId]
+    );
+
+    if (expRes.rows.length === 0) {
+      throw new ConflictError(
+        'El estudiante no pertenece al turno o sección de esta jornada de puerta',
+        'WRONG_SHIFT'
+      );
+    }
+
+    const studentRow = expRes.rows[0];
+
+    // 5. Validar unicidad (rechazar si ya tiene un ingreso confirmado activo en la jornada)
+    const dupRes = await this.pool.query(
+      `SELECT id FROM app.gate_entries
+       WHERE gate_day_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+      [scanContext.gate_day_id, validated.studentId]
+    );
+
+    if (dupRes.rows.length > 0) {
+      throw new ConflictError(
+        'El estudiante ya cuenta con un ingreso confirmado en esta jornada',
+        'ALREADY_REGISTERED'
+      );
+    }
+
+    // 6. Obtener foto firmada si existe
+    let photoUrl: string | null = null;
+    try {
+      const signedPhoto = await this.studentService.getSignedPhotoUrl(
+        actorId,
+        schoolId,
+        studentRow.student_id,
+        { ttlSeconds: 60, isThumbnail: true }
+      );
+      photoUrl = signedPhoto.thumbnailUrl || signedPhoto.url;
+    } catch {
+      photoUrl = null;
+    }
+
+    // 7. Evaluación de puntualidad sugerida según horario versionado
+    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
+    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'AT_ARRIVAL';
+
+    if (scanContext.schedule_version_id) {
+      const schRes = await this.pool.query(
+        `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
+        [scanContext.schedule_version_id]
+      );
+      if (schRes.rows.length > 0) {
+        punctualityMode = schRes.rows[0].punctuality_mode;
+        const lateFrom = String(schRes.rows[0].late_from);
+        const localTimeStr = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'America/Lima',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        }).format(now);
+
+        if (localTimeStr < lateFrom) {
+          suggestedPunctuality = 'ON_TIME';
+        } else {
+          suggestedPunctuality = 'LATE';
+        }
+      }
+    }
+
+    // 8. Persistir preview manual con TTL estricto de 30 segundos
+    const previewId = randomUUID();
+    const ttlSeconds = 30;
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+
+    await this.pool.query(
+      `INSERT INTO app.scan_previews (
+         id, school_id, scan_context_id, context, target_id,
+         student_id, credential_id, credential_version, method, manual_reason,
+         observed_at, expires_at, punctuality_mode, suggested_punctuality,
+         state, version, created_at, updated_at
+       ) VALUES (
+         $1, $2, $3, 'GATE', $4,
+         $5, NULL, NULL, 'MANUAL', $6,
+         $7, $8, $9, $10,
+         'PENDING', 1, $7, $7
+       )`,
+      [
+        previewId,
+        schoolId,
+        validated.scanContextId,
+        scanContext.gate_day_id,
+        studentRow.student_id,
+        validated.reason.trim(),
+        now,
+        expiresAt,
+        punctualityMode,
+        suggestedPunctuality,
+      ]
+    );
+
+    return {
+      id: previewId,
+      context: 'GATE',
+      targetId: scanContext.gate_day_id,
+      student: {
+        id: studentRow.student_id,
+        code: studentRow.student_code,
+        displayName: `${studentRow.family_names}, ${studentRow.given_names}`,
+        sectionLabel: `${studentRow.grade_name || ''} "${studentRow.section_name || ''}"`.trim(),
+        photoUrl,
+      },
+      observedAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      punctualityMode,
+      suggestedPunctuality,
+      version: 1,
+    };
+  }
+
+  /**
    * Mapea una fila de app.gate_entries a AttendanceRecord (docs/13).
    */
   private mapGateEntryRow(row: any, schoolDay?: any): AttendanceRecord {
