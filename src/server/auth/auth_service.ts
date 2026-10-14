@@ -1,8 +1,21 @@
 import { Pool } from 'pg';
-import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual, createHmac, createHash, randomUUID } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
-import { LoginInput, SessionView, Ack, RoleEnum } from '../contracts/dtos/auth.js';
-import { AuthenticationError, ForbiddenError } from '../contracts/errors.js';
+import {
+  LoginInput,
+  SessionView,
+  Ack,
+  RoleEnum,
+  InviteInput,
+  InviteAccept,
+  RecoveryInput,
+  RecoveryComplete,
+  InviteInputSchema,
+  InviteAcceptSchema,
+  RecoveryInputSchema,
+  RecoveryCompleteSchema,
+} from '../contracts/dtos/auth.js';
+import { AuthenticationError, ForbiddenError, ValidationError } from '../contracts/errors.js';
 
 export interface SessionTokenPayload {
   accountId: string;
@@ -230,4 +243,360 @@ export class AuthService {
       status: 'OK',
     };
   }
+
+  /**
+   * Operación POST /invitations (RF-IAM-02, T-IAM-02).
+   * Exclusivo para rol ADMIN. Genera token de un solo uso con hash seguro SHA-256 y TTL de 72 horas.
+   */
+  async invite(
+    adminAccountId: string,
+    schoolId: string,
+    rawInput: InviteInput,
+    correlationId?: string
+  ): Promise<{ ack: Ack; rawToken: string }> {
+    const input = InviteInputSchema.parse(rawInput);
+
+    // 1. Verificar que el actor tenga rol ADMIN vigente
+    const today = this.clock.todaySchoolDay();
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [adminAccountId, schoolId, today]
+    );
+
+    if (adminCheck.rows.length === 0) {
+      throw new ForbiddenError('Acción restringida: solo un administrador vigente puede emitir invitaciones');
+    }
+
+    // 2. Generar token criptográficamente seguro (nunca se persiste en texto plano)
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const expiresAt = new Date(this.clock.now().getTime() + 72 * 60 * 60 * 1000);
+    const corrId = correlationId || randomUUID();
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const invRes = await client.query(
+        `INSERT INTO app.invitations (
+           school_id, email, roles, guardian_id, token_hash, invited_by, expires_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id`,
+        [schoolId, input.email, input.roles, input.guardianId || null, tokenHash, adminAccountId, expiresAt]
+      );
+      const invitationId = invRes.rows[0].id;
+
+      // Registrar auditoría append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          schoolId,
+          adminAccountId,
+          'AUTH_INVITATION_CREATED',
+          'INVITATION',
+          invitationId,
+          corrId,
+          'Emisión de invitación institucional de un solo uso',
+          JSON.stringify({ email: input.email, roles: input.roles, guardianId: input.guardianId }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        ack: {
+          status: 'ACCEPTED',
+          resourceId: invitationId,
+          version: 1,
+        },
+        rawToken,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /invitations/accept (RF-IAM-02, T-IAM-02).
+   * Consume invitación de un solo uso, crea/activa la cuenta y asigna roles.
+   */
+  async acceptInvite(rawInput: InviteAccept, correlationId?: string): Promise<Ack> {
+    const input = InviteAcceptSchema.parse(rawInput);
+    const tokenHash = createHash('sha256').update(input.token).digest('hex');
+
+    const invRes = await this.pool.query(
+      `SELECT id, school_id, email, roles, guardian_id, expires_at, consumed_at
+       FROM app.invitations
+       WHERE token_hash = $1`,
+      [tokenHash]
+    );
+
+    if (invRes.rows.length === 0) {
+      throw new ValidationError('Invitación no encontrada o token inválido');
+    }
+
+    const invitation = invRes.rows[0];
+
+    if (invitation.consumed_at !== null) {
+      throw new ValidationError('La invitación ya ha sido consumida');
+    }
+
+    if (new Date(invitation.expires_at).getTime() < this.clock.now().getTime()) {
+      throw new ValidationError('La invitación ha expirado');
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const hashedPassword = this.hashPassword(input.password);
+      const today = this.clock.todaySchoolDay();
+      const corrId = correlationId || randomUUID();
+
+      // Verificar si ya existe una cuenta con este email
+      const accRes = await client.query(
+        `SELECT id FROM app.accounts WHERE email = $1`,
+        [invitation.email]
+      );
+
+      let accountId: string;
+      if (accRes.rows.length === 0) {
+        const newAcc = await client.query(
+          `INSERT INTO app.accounts (
+             auth_provider, auth_subject, email, given_names, family_names, active, session_epoch, password_hash
+           ) VALUES ('LOCAL', $1, $1, 'Usuario', 'Invitado', TRUE, 1, $2)
+           RETURNING id`,
+          [invitation.email, hashedPassword]
+        );
+        accountId = newAcc.rows[0].id;
+      } else {
+        accountId = accRes.rows[0].id;
+        await client.query(
+          `UPDATE app.accounts
+           SET password_hash = $1, active = TRUE, session_epoch = session_epoch + 1, updated_at = NOW()
+           WHERE id = $2`,
+          [hashedPassword, accountId]
+        );
+      }
+
+      // Asignar roles vigentes
+      for (const role of invitation.roles) {
+        await client.query(
+          `INSERT INTO app.account_roles (account_id, school_id, role, valid_from)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT DO NOTHING`,
+          [accountId, invitation.school_id, role, today]
+        );
+      }
+
+      // Marcar invitación como consumida
+      await client.query(
+        `UPDATE app.invitations
+         SET consumed_at = $1
+         WHERE id = $2`,
+        [this.clock.now(), invitation.id]
+      );
+
+      // Evento de auditoría
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          invitation.school_id,
+          accountId,
+          'AUTH_INVITATION_ACCEPTED',
+          'INVITATION',
+          invitation.id,
+          corrId,
+          'Invitación consumida y cuenta activada',
+          JSON.stringify({ email: invitation.email, roles: invitation.roles }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        status: 'OK',
+        resourceId: accountId,
+        version: 1,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /auth/recovery (RF-IAM-02, T-IAM-02).
+   * Genera token institucional de recuperación con TTL de 24 horas.
+   * Anti-enumeración: siempre responde ACCEPTED.
+   */
+  async requestRecovery(
+    rawInput: RecoveryInput,
+    schoolId?: string,
+    correlationId?: string
+  ): Promise<{ ack: Ack; rawToken?: string }> {
+    const input = RecoveryInputSchema.parse(rawInput);
+
+    const accRes = await this.pool.query(
+      `SELECT id, version, active FROM app.accounts WHERE email = $1`,
+      [input.email]
+    );
+
+    if (accRes.rows.length === 0 || !accRes.rows[0].active) {
+      // Protección contra enumeración
+      return {
+        ack: { status: 'ACCEPTED' },
+      };
+    }
+
+    const account = accRes.rows[0];
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const expiresAt = new Date(this.clock.now().getTime() + 24 * 60 * 60 * 1000);
+    const corrId = correlationId || randomUUID();
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      await client.query(
+        `INSERT INTO app.account_recovery_tokens (account_id, token_hash, expires_at)
+         VALUES ($1, $2, $3)`,
+        [account.id, tokenHash, expiresAt]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          schoolId || null,
+          account.id,
+          'AUTH_RECOVERY_REQUESTED',
+          'ACCOUNT',
+          account.id,
+          corrId,
+          'Solicitud de recuperación de cuenta institucional',
+          JSON.stringify({ email: input.email }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        ack: {
+          status: 'ACCEPTED',
+          resourceId: account.id,
+          version: account.version,
+        },
+        rawToken,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /auth/recovery/complete (RF-IAM-02, T-IAM-02).
+   * Restablece contraseña e incrementa session_epoch para revocar cualquier sesión activa previa.
+   */
+  async completeRecovery(rawInput: RecoveryComplete, correlationId?: string): Promise<Ack> {
+    const input = RecoveryCompleteSchema.parse(rawInput);
+    const tokenHash = createHash('sha256').update(input.token).digest('hex');
+
+    const tokenRes = await this.pool.query(
+      `SELECT id, account_id, expires_at, consumed_at
+       FROM app.account_recovery_tokens
+       WHERE token_hash = $1`,
+      [tokenHash]
+    );
+
+    if (tokenRes.rows.length === 0) {
+      throw new ValidationError('Token de recuperación inválido o inexistente');
+    }
+
+    const tokenRecord = tokenRes.rows[0];
+
+    if (tokenRecord.consumed_at !== null) {
+      throw new ValidationError('El token de recuperación ya ha sido utilizado');
+    }
+
+    if (new Date(tokenRecord.expires_at).getTime() < this.clock.now().getTime()) {
+      throw new ValidationError('El token de recuperación ha expirado');
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const hashedPassword = this.hashPassword(input.newPassword);
+      const corrId = correlationId || randomUUID();
+
+      // Actualizar contraseña e incrementar epoch para invalidar cualquier sesión previa en cualquier dispositivo
+      const updateRes = await client.query(
+        `UPDATE app.accounts
+         SET password_hash = $1, session_epoch = session_epoch + 1, updated_at = NOW(), version = version + 1
+         WHERE id = $2
+         RETURNING version`,
+        [hashedPassword, tokenRecord.account_id]
+      );
+
+      const newVersion = updateRes.rows[0].version;
+
+      // Marcar token como consumido
+      await client.query(
+        `UPDATE app.account_recovery_tokens
+         SET consumed_at = $1
+         WHERE id = $2`,
+        [this.clock.now(), tokenRecord.id]
+      );
+
+      // Evento de auditoría
+      await client.query(
+        `INSERT INTO app.audit_events (
+           actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          tokenRecord.account_id,
+          'AUTH_RECOVERY_COMPLETED',
+          'ACCOUNT',
+          tokenRecord.account_id,
+          corrId,
+          'Recuperación de contraseña completada y epoch incrementado',
+          JSON.stringify({ accountId: tokenRecord.account_id }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        status: 'OK',
+        resourceId: tokenRecord.account_id,
+        version: newVersion,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
 }
+
