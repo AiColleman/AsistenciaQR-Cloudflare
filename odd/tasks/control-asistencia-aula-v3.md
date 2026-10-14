@@ -56,10 +56,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-07-P / TC-CLA-07-N.
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-07.test.ts` (11/11 tests al 100% GREEN).
 
-- [ ] **T-CLA-08**: Resumen de cierre (RF-CLA-08)
-  - *Alcance:* Generación de resumen transaccional de cierre con `closePreviewId`, conteos, lista nominativa de futuros ausentes y TTL de 60s. Operación `previewClassClosure`.
+- [x] **T-CLA-08**: Resumen de cierre (RF-CLA-08)
+  - *Alcance:* Generación de resumen transaccional de cierre con `closePreviewId`, conteos, lista nominativa de futuros ausentes y TTL de 60s. Operación `previewClassClose` / `previewClassClosure`.
   - *Criterio de aceptación:* TC-CLA-08-P / TC-CLA-08-N.
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-08.test.ts` (11/11 tests al 100% GREEN).
 
 - [ ] **T-CLA-09**: Cierre atómico del aula (RF-CLA-09)
   - *Alcance:* Transición `OPEN` -> `CLOSING` -> `CLOSED` con commit atómico, convirtiendo únicamente `PENDING` en `ABSENT`, preservando `PRESENT` y `EXEMPT`. Operación `closeClassSession`.

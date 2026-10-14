@@ -28,6 +28,9 @@ import {
   Ack,
   VersionedReason,
   VersionedReasonSchema,
+  CloseCounts,
+  ClosePreview,
+  StudentMini,
 } from '../contracts/dtos/index.js';
 import {
   AppError,
@@ -2256,6 +2259,274 @@ export class ClassroomService {
     options?: { idempotencyKey?: string; correlationId?: string }
   ): Promise<Ack> {
     return this.invalidateOpenResult(actorId, schoolId, resultId, rawInput, options);
+  }
+
+  /**
+   * Genera el resumen transaccional previo al cierre de una sesión diaria de aula (RF-CLA-08, TC-CLA-08-P/N).
+   * - Solo el docente titular/responsable de la sesión o ADMIN pueden solicitar el resumen.
+   * - Valida que la sesión se encuentre en estado OPEN (ConflictError con SESSION_NOT_OPEN si no).
+   * - Valida concordancia de versión optimista de la sesión (input.expectedVersion === session.version).
+   * - Deshabilita el cierre si existe algún preview QR o manual PENDING para esta sesión (ConflictError con PENDING_SCAN_PREVIEW).
+   * - Deshabilita el cierre si existe alguna incidencia operativa activa en aula (ConflictError con REVIEW_REQUIRED).
+   * - Calcula los conteos consolidados: present, absent, pending, exempt.
+   * - Identifica a los estudiantes que quedarían ausentes (wouldBeAbsent), extrayendo sus datos (StudentMini).
+   * - Persiste un registro en app.close_previews con TTL de 60 segundos (expiresAt = now + 60s).
+   * - Soporta Idempotency-Key.
+   */
+  async previewClassClose(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: SessionStartInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<ClosePreview> {
+    const input = SessionStartInputSchema.parse(rawInput);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ sessionId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'previewClassClose',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as ClosePreview;
+      }
+    }
+
+    const sessionRes = await this.pool.query(
+      `SELECT cs.*, sec.name AS section_name, gr.name AS grade_name
+       FROM app.class_sessions cs
+       JOIN app.sections sec ON sec.id = cs.section_id
+       JOIN app.grades gr ON gr.id = sec.grade_id
+       WHERE cs.id = $1 AND cs.school_id = $2`,
+      [sessionId, schoolId]
+    );
+
+    if (sessionRes.rows.length === 0) {
+      throw new NotFoundError('Sesión de aula no encontrada');
+    }
+
+    const session = sessionRes.rows[0];
+
+    if (session.state !== 'OPEN') {
+      throw new ConflictError(
+        'No se puede generar resumen de cierre para una sesión que no se encuentra abierta',
+        'SESSION_NOT_OPEN'
+      );
+    }
+
+    if (!isAdmin) {
+      if (session.owner_id !== actorId) {
+        throw new ForbiddenError(
+          'Solo el docente responsable de la sesión puede solicitar el resumen de cierre'
+        );
+      }
+    }
+
+    if (session.version !== input.expectedVersion) {
+      throw new ConflictError(
+        `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
+        'VERSION_CONFLICT'
+      );
+    }
+
+    const now = this.clock.now();
+
+    // 1. Deshabilitar cierre si hay preview QR o manual pendiente de confirmación
+    const pendingScanRes = await this.pool.query(
+      `SELECT id FROM app.scan_previews
+       WHERE target_id = $1 AND school_id = $2 AND context = 'CLASS'
+         AND state = 'PENDING' AND expires_at > $3
+       LIMIT 1`,
+      [sessionId, schoolId, now]
+    );
+
+    if (pendingScanRes.rows.length > 0) {
+      throw new ConflictError(
+        'No se puede preparar el cierre mientras exista un escaneo o registro pendiente de confirmación',
+        'PENDING_SCAN_PREVIEW'
+      );
+    }
+
+    // 2. Deshabilitar cierre si hay incidencia operativa activa en aula
+    const activeIncidentRes = await this.pool.query(
+      `SELECT id FROM app.operational_incidents
+       WHERE school_id = $1 AND context IN ('CLASS', 'BOTH')
+         AND scope_id = $2 AND status = 'ACTIVE'
+       LIMIT 1`,
+      [schoolId, sessionId]
+    );
+
+    if (activeIncidentRes.rows.length > 0) {
+      throw new ConflictError(
+        'Existe una incidencia operativa activa que bloquea la preparación del cierre',
+        'REVIEW_REQUIRED'
+      );
+    }
+
+    // 3. Padrón esperado inmutable de la sesión
+    const rosterRes = await this.pool.query(
+      `SELECT cr.student_id, cr.exempt, cr.exemption_reason,
+              stu.id, stu.code, stu.given_names, stu.family_names
+       FROM app.class_roster cr
+       JOIN app.students stu ON stu.id = cr.student_id
+       WHERE cr.session_id = $1 AND cr.school_id = $2
+       ORDER BY stu.family_names ASC, stu.given_names ASC`,
+      [sessionId, schoolId]
+    );
+
+    // 4. Resultados de asistencia activos
+    const resultsRes = await this.pool.query(
+      `SELECT student_id, presence, punctuality, status
+       FROM app.class_results
+       WHERE session_id = $1 AND school_id = $2 AND status = 'ACTIVE'`,
+      [sessionId, schoolId]
+    );
+
+    const resultsByStudent = new Map<string, any>(
+      resultsRes.rows.map((r) => [r.student_id, r])
+    );
+
+    let presentCount = 0;
+    let absentCount = 0;
+    let pendingCount = 0;
+    let exemptCount = 0;
+
+    const wouldBeAbsent: StudentMini[] = [];
+    const absentStudentIds: string[] = [];
+
+    for (const rStudent of rosterRes.rows) {
+      const studentId = rStudent.student_id;
+      const result = resultsByStudent.get(studentId);
+
+      if (rStudent.exempt) {
+        exemptCount++;
+      } else if (result) {
+        if (result.presence === 'PRESENT') {
+          presentCount++;
+        } else if (result.presence === 'EXEMPT') {
+          exemptCount++;
+        } else if (result.presence === 'ABSENT') {
+          absentCount++;
+        } else {
+          pendingCount++;
+          absentStudentIds.push(studentId);
+          wouldBeAbsent.push({
+            id: studentId,
+            code: rStudent.code,
+            displayName: `${rStudent.family_names}, ${rStudent.given_names}`,
+            sectionLabel: `${session.grade_name} "${session.section_name}"`,
+            photoUrl: null,
+          });
+        }
+      } else {
+        pendingCount++;
+        absentStudentIds.push(studentId);
+        wouldBeAbsent.push({
+          id: studentId,
+          code: rStudent.code,
+          displayName: `${rStudent.family_names}, ${rStudent.given_names}`,
+          sectionLabel: `${session.grade_name} "${session.section_name}"`,
+          photoUrl: null,
+        });
+      }
+    }
+
+    if (this.studentService) {
+      for (const item of wouldBeAbsent) {
+        try {
+          const photo = await this.studentService.getSignedPhotoUrl(actorId, schoolId, item.id, {
+            ttlSeconds: 60,
+            isThumbnail: true,
+          });
+          item.photoUrl = photo.thumbnailUrl || photo.url;
+        } catch {
+          item.photoUrl = null;
+        }
+      }
+    }
+
+    absentStudentIds.sort();
+    const absentIdsHash = createHash('sha256')
+      .update(JSON.stringify(absentStudentIds))
+      .digest('hex');
+
+    const previewId = randomUUID();
+    const expiresAt = new Date(now.getTime() + 60 * 1000);
+
+    const counts: CloseCounts = {
+      present: presentCount,
+      absent: absentCount,
+      pending: pendingCount,
+      exempt: exemptCount,
+    };
+
+    await this.pool.query(
+      `INSERT INTO app.close_previews (
+         id, school_id, session_id, session_version, roster_version,
+         counts, absent_student_ids, absent_ids_hash, created_by,
+         created_at, expires_at, state, version
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PENDING', 1)`,
+      [
+        previewId,
+        schoolId,
+        sessionId,
+        session.version,
+        session.roster_version,
+        JSON.stringify(counts),
+        JSON.stringify(absentStudentIds),
+        absentIdsHash,
+        actorId,
+        now,
+        expiresAt,
+      ]
+    );
+
+    const closePreview: ClosePreview = {
+      id: previewId,
+      sessionId,
+      sessionVersion: session.version,
+      rosterVersion: session.roster_version,
+      counts,
+      wouldBeAbsent,
+      expiresAt: expiresAt.toISOString(),
+    };
+
+    if (options?.idempotencyKey) {
+      await this.operationService.completeOperation(this.pool, {
+        actorId,
+        operationName: 'previewClassClose',
+        idempotencyKey: options.idempotencyKey,
+        httpStatus: 201,
+        resourceId: previewId,
+        responseBody: closePreview,
+      });
+    }
+
+    return closePreview;
+  }
+
+  /**
+   * Alias de resumen de cierre de aula (RF-CLA-08).
+   */
+  async previewClassClosure(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: SessionStartInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<ClosePreview> {
+    return this.previewClassClose(actorId, schoolId, sessionId, rawInput, options);
   }
 }
 

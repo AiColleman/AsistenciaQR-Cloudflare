@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { StudentMini } from './gate.js';
 
 /**
  * Estados permitidos de una sesión diaria de asistencia en aula (RF-CLA-01, RF-CLA-02, RF-CLA-09).
@@ -152,4 +153,27 @@ export const DeclarePunctualityInputSchema = z
   .strict({ message: 'No se permiten campos adicionales en DeclarePunctualityInput' });
 
 export type DeclarePunctualityInput = z.infer<typeof DeclarePunctualityInputSchema>;
+ 
+/**
+ * Conteo de estados para resumen de cierre (contracts/openapi.yaml Counts).
+ */
+export interface CloseCounts {
+  present: number;
+  absent: number;
+  pending: number;
+  exempt: number;
+}
+
+/**
+ * Resumen transaccional previo al cierre de sesión de aula (RF-CLA-08, contracts/openapi.yaml ClosePreview).
+ */
+export interface ClosePreview {
+  id: string;
+  sessionId: string;
+  sessionVersion: number;
+  rosterVersion: number;
+  counts: CloseCounts;
+  wouldBeAbsent: StudentMini[];
+  expiresAt: string;
+}
 
