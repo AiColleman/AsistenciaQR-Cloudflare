@@ -51,10 +51,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-06-P (registro manual exitoso en padrón snapshot, guarda method = MANUAL, actor y motivo sin alterar pertenencia) / TC-CLA-06-N (nombre libre o alumno fuera de padrón snapshot rechazado; motivo insuficiente o identidad no verificada rechazados).
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-06.test.ts` (11/11 tests al 100% GREEN).
 
-- [ ] **T-CLA-07**: Rectificación antes de cierre (RF-CLA-07)
-  - *Alcance:* Retiro o corrección de registro erróneo mientras la sesión permanece `OPEN`, volviendo a `PENDING` con auditoría append-only sin borrar eventos previos. Operación `rectifyClassPresence`.
+- [x] **T-CLA-07**: Rectificación antes de cierre (RF-CLA-07)
+  - *Alcance:* Retiro o corrección de registro erróneo mientras la sesión permanece `OPEN`, volviendo a `PENDING` con auditoría append-only sin borrar eventos previos. Operación `rectifyClassPresence` / `invalidateOpenResult`.
   - *Criterio de aceptación:* TC-CLA-07-P / TC-CLA-07-N.
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-07.test.ts` (11/11 tests al 100% GREEN).
 
 - [ ] **T-CLA-08**: Resumen de cierre (RF-CLA-08)
   - *Alcance:* Generación de resumen transaccional de cierre con `closePreviewId`, conteos, lista nominativa de futuros ausentes y TTL de 60s. Operación `previewClassClosure`.

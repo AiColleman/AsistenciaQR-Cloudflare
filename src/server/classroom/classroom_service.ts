@@ -26,6 +26,8 @@ import {
   AttendanceRecord,
   AttendanceRecordPage,
   Ack,
+  VersionedReason,
+  VersionedReasonSchema,
 } from '../contracts/dtos/index.js';
 import {
   AppError,
@@ -2054,6 +2056,206 @@ export class ClassroomService {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Invalida un registro de asistencia en aula en una sesión abierta (RF-CLA-07, TC-CLA-07-P/N).
+   * - Permite corregir o retirar un registro erróneo mientras la sesión permanece en estado OPEN.
+   * - Requiere concordancia optimista de versión (expectedVersion === row.version); de lo contrario lanza ConflictError.
+   * - Requiere sesión en estado OPEN; si la sesión está CLOSED lanza ConflictError.
+   * - Exige motivo obligatorio (min 10 caracteres por VersionedReasonSchema).
+   * - Solo el propietario actual de la sesión o ADMIN pueden invalidar (ForbiddenError en caso contrario).
+   * - Si el registro ya fue invalidado previamente, lanza ConflictError.
+   * - Marca status = 'INVALIDATED', presence = 'INVALIDATED', observation = reason, version = version + 1.
+   * - Al quedar status = 'INVALIDATED', libera el índice único parcial (status = 'ACTIVE'), regresando al alumno a PENDING.
+   * - Registra evento de auditoría append-only CLASSROOM_RESULT_INVALIDATED.
+   * - Emite evento de dominio outbox ClassroomAttendanceCorrected.v1.
+   * - Soporta idempotencia vía Idempotency-Key.
+   */
+  async invalidateOpenResult(
+    actorId: string,
+    schoolId: string,
+    resultId: string,
+    rawInput: VersionedReason,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<Ack> {
+    const parsed = VersionedReasonSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ValidationError(
+        parsed.error.errors[0]?.message || 'Datos de rectificación inválidos'
+      );
+    }
+    const input = parsed.data;
+
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ resultId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'invalidateOpenResult',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as Ack;
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const resResult = await client.query(
+        `SELECT cr.*, cs.state AS session_state, cs.owner_id AS session_owner_id, 
+                cs.section_id, cs.school_day AS session_school_day
+         FROM app.class_results cr
+         JOIN app.class_sessions cs ON cs.id = cr.session_id
+         WHERE cr.id = $1 AND cr.school_id = $2
+         FOR UPDATE OF cr`,
+        [resultId, schoolId]
+      );
+
+      if (resResult.rows.length === 0) {
+        throw new NotFoundError('Resultado de asistencia en aula no encontrado');
+      }
+
+      const row = resResult.rows[0];
+
+      if (row.session_state !== 'OPEN') {
+        throw new ConflictError(
+          'No se puede rectificar un registro en una sesión que se encuentra cerrada'
+        );
+      }
+
+      if (!isAdmin) {
+        if (row.session_owner_id !== actorId) {
+          throw new ForbiddenError(
+            'Solo el docente responsable de la sesión puede invalidar un registro'
+          );
+        }
+      }
+
+      if (row.status === 'INVALIDATED') {
+        throw new ConflictError('El registro de asistencia ya fue invalidado previamente');
+      }
+
+      if (row.version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión del registro es ${row.version}, se esperaba ${input.expectedVersion}`
+        );
+      }
+
+      const now = this.clock.now();
+      const nextVersion = row.version + 1;
+
+      await client.query(
+        `UPDATE app.class_results
+         SET status = 'INVALIDATED',
+             presence = 'INVALIDATED',
+             observation = $1,
+             version = $2,
+             updated_at = $3
+         WHERE id = $4 AND school_id = $5`,
+        [input.reason, nextVersion, now, resultId, schoolId]
+      );
+
+      const correlationId = options?.correlationId || randomUUID();
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_RESULT_INVALIDATED', 'CLASS_RESULT', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          resultId,
+          correlationId,
+          input.reason,
+          JSON.stringify({
+            previousStatus: row.status,
+            previousPresence: row.presence,
+            previousPunctuality: row.punctuality,
+            sessionId: row.session_id,
+            studentId: row.student_id,
+            reason: input.reason,
+            previousVersion: row.version,
+            newVersion: nextVersion,
+          }),
+          now,
+        ]
+      );
+
+      const schoolDayStr =
+        typeof row.school_day === 'string'
+          ? row.school_day.slice(0, 10)
+          : new Date(row.school_day).toISOString().slice(0, 10);
+
+      const domainEvent: DomainEvent = {
+        eventId: randomUUID(),
+        eventType: 'ClassroomAttendanceCorrected.v1',
+        schemaVersion: 1,
+        occurredAt: now.toISOString(),
+        schoolId,
+        aggregateType: 'CLASS_RESULT',
+        aggregateId: resultId,
+        aggregateVersion: nextVersion,
+        correlationId,
+        payload: {
+          studentId: row.student_id,
+          schoolDay: schoolDayStr,
+          context: 'CLASS',
+        },
+      };
+
+      await this.outboxService.publishEvent(client, domainEvent);
+
+      await client.query('COMMIT');
+
+      const ack: Ack = {
+        status: 'OK',
+        resourceId: resultId,
+        version: nextVersion,
+      };
+
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(this.pool, {
+          actorId,
+          operationName: 'invalidateOpenResult',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 200,
+          resourceId: resultId,
+          responseBody: ack,
+        });
+      }
+
+      return ack;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Alias de rectificación de asistencia de aula antes de cierre (RF-CLA-07).
+   */
+  async rectifyClassPresence(
+    actorId: string,
+    schoolId: string,
+    resultId: string,
+    rawInput: VersionedReason,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<Ack> {
+    return this.invalidateOpenResult(actorId, schoolId, resultId, rawInput, options);
   }
 }
 
