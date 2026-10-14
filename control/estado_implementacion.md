@@ -66,7 +66,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-REP-02 | 1 | PENDING | — |
 | T-REP-03 | 1 | PENDING | — |
 | T-REP-04 | 1 | PENDING | — |
-| T-OPS-01 | 1 | PENDING | — |
+| T-OPS-01 | 1 | DONE | [evidencias/T-OPS-01.md](evidencias/T-OPS-01.md) |
 | T-OPS-02 | 1 | PENDING | — |
 | T-OPS-03 | 1 | PENDING | — |
 | T-OPS-04 | 1 | PENDING | — |
