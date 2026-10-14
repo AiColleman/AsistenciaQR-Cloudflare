@@ -36,6 +36,7 @@ import {
   TransferInput,
   TransferInputSchema,
   TransferView,
+  Job,
 } from '../contracts/dtos/index.js';
 import {
   AppError,
@@ -90,6 +91,28 @@ export class ClassroomService {
     }
 
     return roleRes.rows.some((r) => r.role === 'ADMIN');
+  }
+
+  /**
+   * Verifica que el usuario tenga rol ADMIN vigente en la institución o a nivel global.
+   */
+  private async assertAdmin(actorId: string, schoolId?: string): Promise<boolean> {
+    const today = this.clock.todaySchoolDay();
+    const query = schoolId
+      ? `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1 AND role = 'ADMIN' AND school_id = $2
+           AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`
+      : `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1 AND role = 'ADMIN'
+           AND valid_from <= $2 AND (valid_to IS NULL OR valid_to >= $2)`;
+    const params = schoolId ? [actorId, schoolId, today] : [actorId, today];
+    const res = await this.pool.query(query, params);
+    if (res.rows.length === 0) {
+      throw new ForbiddenError(
+        'Acción restringida: solo un administrador vigente puede ejecutar esta operación'
+      );
+    }
+    return true;
   }
 
   /**
@@ -3608,6 +3631,157 @@ export class ClassroomService {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Inspecciona y señala sesiones incompletas o no iniciadas de fechas escolares pasadas (RF-CLA-11).
+   * - Solo administradores o identidades de servicio pueden invocar la auditoría.
+   * - Detecta sesiones donde school_day < todaySchoolDay() con state IN ('PLANNED', 'OPEN').
+   * - Invariante crítico (TC-CLA-11-N): NO cierra las sesiones automáticamente (conserva state PLANNED u OPEN).
+   * - Invariante crítico (TC-CLA-11-N): NO fabrica ni inserta ausencias automáticas (ABSENT) en class_results.
+   * - Actualiza quality_status = 'REQUIRES_REVIEW' e incrementa versión.
+   * - Registra auditoría inmutable CLASSROOM_SESSION_FLAGGED_INCOMPLETE.
+   */
+  async auditIncompleteSessions(
+    actorId: string,
+    options?: { schoolId?: string }
+  ): Promise<{ flaggedCount: number; sessionIds: string[] }> {
+    await this.assertAdmin(actorId, options?.schoolId);
+
+    const today = this.clock.todaySchoolDay();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const query = options?.schoolId
+        ? `SELECT id, school_id, section_id, school_day, state, quality_status, version
+           FROM app.class_sessions
+           WHERE school_id = $1 AND school_day < $2 AND state IN ('PLANNED', 'OPEN')
+           FOR UPDATE`
+        : `SELECT id, school_id, section_id, school_day, state, quality_status, version
+           FROM app.class_sessions
+           WHERE school_day < $1 AND state IN ('PLANNED', 'OPEN')
+           FOR UPDATE`;
+      const params = options?.schoolId ? [options.schoolId, today] : [today];
+      const res = await client.query(query, params);
+
+      const now = this.clock.now();
+      const flaggedSessionIds: string[] = [];
+
+      for (const row of res.rows) {
+        if (row.quality_status !== 'REQUIRES_REVIEW') {
+          const nextVersion = row.version + 1;
+          await client.query(
+            `UPDATE app.class_sessions
+             SET quality_status = 'REQUIRES_REVIEW',
+                 version = $1,
+                 updated_at = $2
+             WHERE id = $3`,
+            [nextVersion, now, row.id]
+          );
+
+          await client.query(
+            `INSERT INTO app.audit_events (
+               school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+             ) VALUES ($1, $2, 'CLASSROOM_SESSION_FLAGGED_INCOMPLETE', 'CLASS_SESSION', $3, $4, $5, $6, $7)`,
+            [
+              row.school_id,
+              actorId,
+              row.id,
+              randomUUID(),
+              'Sesión histórica no cerrada o no iniciada señalada para revisión y supervisión',
+              JSON.stringify({
+                sessionId: row.id,
+                sectionId: row.section_id,
+                schoolDay: row.school_day,
+                state: row.state,
+                previousQualityStatus: row.quality_status,
+                newQualityStatus: 'REQUIRES_REVIEW',
+              }),
+              now,
+            ]
+          );
+        }
+        flaggedSessionIds.push(row.id);
+      }
+
+      await client.query('COMMIT');
+      return {
+        flaggedCount: flaggedSessionIds.length,
+        sessionIds: flaggedSessionIds,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Ejecuta un trabajo interno por lotes en el ámbito de aula (RF-OPS-05, RF-CLA-11).
+   * - Permite allowlist: ['class-pending-check', 'gate-closure', 'sync-outbox'].
+   * - Inicia y actualiza la ejecución en app.job_runs.
+   * - Para 'class-pending-check', delega en auditIncompleteSessions.
+   */
+  async runInternalJob(
+    actorId: string,
+    jobName: string,
+    options?: { schoolId?: string }
+  ): Promise<Job> {
+    await this.assertAdmin(actorId, options?.schoolId);
+
+    const ALLOWED_INTERNAL_JOBS = ['class-pending-check', 'gate-closure', 'sync-outbox'];
+    if (!ALLOWED_INTERNAL_JOBS.includes(jobName)) {
+      throw new NotFoundError(`Trabajo interno '${jobName}' no reconocido en el allowlist del sistema`);
+    }
+
+    const now = this.clock.now();
+    const jobId = randomUUID();
+
+    await this.pool.query(
+      `INSERT INTO app.job_runs (
+         id, school_id, job_name, kind, state, processed, total, started_at, version, created_at, updated_at
+       ) VALUES ($1, $2, $3, $4, 'RUNNING', 0, 0, $5, 1, $5, $5)`,
+      [
+        jobId,
+        options?.schoolId || null,
+        jobName,
+        jobName,
+        now,
+      ]
+    );
+
+    let processed = 0;
+    let total = 0;
+
+    if (jobName === 'class-pending-check') {
+      const result = await this.auditIncompleteSessions(actorId, options);
+      processed = result.flaggedCount;
+      total = result.flaggedCount;
+    }
+
+    const completedAt = this.clock.now();
+    await this.pool.query(
+      `UPDATE app.job_runs
+       SET state = 'SUCCEEDED',
+           processed = $1,
+           total = $2,
+           completed_at = $3,
+           updated_at = $3,
+           version = version + 1
+       WHERE id = $4`,
+      [processed, total, completedAt, jobId]
+    );
+
+    return {
+      id: jobId,
+      kind: jobName,
+      status: 'SUCCEEDED',
+      processed,
+      total,
+      version: 2,
+    };
   }
 }
 

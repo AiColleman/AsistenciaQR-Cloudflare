@@ -71,10 +71,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-10-P / TC-CLA-10-N.
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-10.test.ts` (12/12 tests al 100% GREEN).
 
-- [ ] **T-CLA-11**: Recuperación de sesión incompleta (RF-CLA-11)
+- [x] **T-CLA-11**: Recuperación de sesión incompleta (RF-CLA-11)
   - *Alcance:* Job de supervisión e inspección que detecta sesiones no iniciadas o incompletas sin cerrarlas como ausentes automáticamente; alerta de calidad. Operación `auditIncompleteSessions`.
   - *Criterio de aceptación:* TC-CLA-11-P / TC-CLA-11-N.
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-11.test.ts` (5/5 tests al 100% GREEN).
 
 - [ ] **T-CLA-12**: Reapertura administrativa (RF-CLA-12)
   - *Alcance:* Reapertura excepcional de sesión cerrada exclusivamente por `ADMIN` con motivo y auditoría, preservando registros individuales y retornando ausencias automáticas a `PENDING`. Operación `reopenClassSession`.
@@ -89,3 +89,4 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
 - 2026-10-14: T-CLA-08 completada exitosamente. Migración 033 (`app.close_previews`), `previewClassClose` con TTL de 60s y lista nominativa de ausentes, 11/11 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-08.md`.
 - 2026-10-14: T-CLA-09 completada exitosamente. `closeClassSession` con atomicidad en PostgreSQL, conversión de PENDING a ABSENT sin hora ficticia, outbox y auditoría, 9/9 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-09.md`.
 - 2026-10-14: T-CLA-10 completada exitosamente. Migración 034 (`app.session_transfers`), operaciones `requestTransfer`, `acceptTransfer`, `takeOverSession` y `cancelTransfer` con invalidación de previews del dueño anterior, 12/12 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-10.md`.
+- 2026-10-14: T-CLA-11 completada exitosamente. Métodos auditIncompleteSessions y runInternalJob implementados en ClassroomService, reconexión de cliente verificada con persistencia intacta, sesiones pasadas OPEN/PLANNED marcadas con REQUIRES_REVIEW sin generar faltas automáticas, 5/5 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-11.md`.

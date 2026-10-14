@@ -2297,6 +2297,29 @@ export class GateService {
         await this.closeGateDay(actorId, row.school_id, row.id);
         processed++;
       }
+    } else if (jobName === 'class-pending-check') {
+      const today = this.clock.todaySchoolDay();
+      const csQuery = options?.schoolId
+        ? `SELECT id, school_id, section_id, school_day, state, quality_status, version
+           FROM app.class_sessions
+           WHERE school_id = $1 AND school_day < $2 AND state IN ('PLANNED', 'OPEN')`
+        : `SELECT id, school_id, section_id, school_day, state, quality_status, version
+           FROM app.class_sessions
+           WHERE school_day < $1 AND state IN ('PLANNED', 'OPEN')`;
+      const csParams = options?.schoolId ? [options.schoolId, today] : [today];
+      const csList = await this.pool.query(csQuery, csParams);
+      total = csList.rows.length;
+      for (const row of csList.rows) {
+        if (row.quality_status !== 'REQUIRES_REVIEW') {
+          await this.pool.query(
+            `UPDATE app.class_sessions
+             SET quality_status = 'REQUIRES_REVIEW', version = version + 1, updated_at = $1
+             WHERE id = $2`,
+            [now, row.id]
+          );
+        }
+        processed++;
+      }
     }
 
     const completedAt = this.clock.now();
