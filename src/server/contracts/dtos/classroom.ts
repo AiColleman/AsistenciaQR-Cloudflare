@@ -177,3 +177,44 @@ export interface ClosePreview {
   expiresAt: string;
 }
 
+/**
+ * DTO para propuesta o toma de transferencia de sesión de aula (RF-CLA-10, contracts/openapi.yaml TransferInput).
+ */
+export const TransferInputSchema = z
+  .object({
+    toAccountId: z.string().uuid({ message: 'toAccountId debe ser un UUID válido' }),
+    expectedVersion: z
+      .number()
+      .int({ message: 'expectedVersion debe ser un entero' })
+      .min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+    reason: z
+      .string()
+      .trim()
+      .min(1, { message: 'reason es obligatorio' })
+      .max(1000, { message: 'reason no puede exceder 1000 caracteres' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en TransferInput' });
+
+export type TransferInput = z.infer<typeof TransferInputSchema>;
+
+/**
+ * Estados permitidos para una transferencia de sesión (RF-CLA-10).
+ */
+export const TransferStateSchema = z.enum(['PENDING', 'ACCEPTED', 'CANCELLED']);
+export type TransferState = z.infer<typeof TransferStateSchema>;
+
+/**
+ * Vista de transferencia de sesión de aula (RF-CLA-10, contracts/openapi.yaml Transfer).
+ */
+export interface TransferView {
+  id: string;
+  sessionId: string;
+  fromAccountId: string;
+  toAccountId: string;
+  state: TransferState;
+  reason?: string;
+  cancellationReason?: string | null;
+  version: number;
+}
+
+

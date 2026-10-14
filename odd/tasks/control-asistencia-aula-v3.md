@@ -66,10 +66,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-09-P / TC-CLA-09-N.
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-09.test.ts` (9/9 tests al 100% GREEN).
 
-- [ ] **T-CLA-10**: Transferencia y toma de control (RF-CLA-10)
-  - *Alcance:* Transferencia ordenada o toma de control administrativa de sesión abierta (`owner_id`, `ownership_version`), invalidando previews pendientes del dueño anterior. Operaciones `transferClassSession`, `claimClassSession`.
+- [x] **T-CLA-10**: Transferencia y toma de control (RF-CLA-10)
+  - *Alcance:* Transferencia ordenada o toma de control administrativa de sesión abierta (`owner_id`, `ownership_version`), invalidando previews pendientes del dueño anterior. Operaciones `requestTransfer`, `acceptTransfer`, `takeOverSession`, `cancelTransfer`.
   - *Criterio de aceptación:* TC-CLA-10-P / TC-CLA-10-N.
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-10.test.ts` (12/12 tests al 100% GREEN).
 
 - [ ] **T-CLA-11**: Recuperación de sesión incompleta (RF-CLA-11)
   - *Alcance:* Job de supervisión e inspección que detecta sesiones no iniciadas o incompletas sin cerrarlas como ausentes automáticamente; alerta de calidad. Operación `auditIncompleteSessions`.
@@ -88,3 +88,4 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
 - 2026-10-14: T-CLA-03 completada exitosamente. Migración 028 aplicada, `createScanContext`, `previewQr` y `cancelPreview` implementados en `ClassroomService`, 9/9 pruebas de integración pasando, suite completa 289/289 tests en 34 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-03.md`.
 - 2026-10-14: T-CLA-08 completada exitosamente. Migración 033 (`app.close_previews`), `previewClassClose` con TTL de 60s y lista nominativa de ausentes, 11/11 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-08.md`.
 - 2026-10-14: T-CLA-09 completada exitosamente. `closeClassSession` con atomicidad en PostgreSQL, conversión de PENDING a ABSENT sin hora ficticia, outbox y auditoría, 9/9 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-09.md`.
+- 2026-10-14: T-CLA-10 completada exitosamente. Migración 034 (`app.session_transfers`), operaciones `requestTransfer`, `acceptTransfer`, `takeOverSession` y `cancelTransfer` con invalidación de previews del dueño anterior, 12/12 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-10.md`.

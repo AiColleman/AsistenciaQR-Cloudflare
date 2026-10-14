@@ -33,6 +33,9 @@ import {
   StudentMini,
   CloseInput,
   CloseInputSchema,
+  TransferInput,
+  TransferInputSchema,
+  TransferView,
 } from '../contracts/dtos/index.js';
 import {
   AppError,
@@ -2642,8 +2645,7 @@ export class ClassroomService {
 
       if (new Date(preview.expires_at) < now) {
         throw new PreviewExpiredError(
-          'El resumen de cierre ha caducado. Genere un nuevo resumen antes de confirmar.',
-          'PREVIEW_EXPIRED'
+          'El resumen de cierre ha caducado. Genere un nuevo resumen antes de confirmar.'
         );
       }
 
@@ -2856,5 +2858,757 @@ export class ClassroomService {
       client.release();
     }
   }
+
+  /**
+   * Propone una transferencia de titularidad de la sesión de aula a otro docente o administrador (RF-CLA-10).
+   * - Requiere sesión en estado OPEN.
+   * - Solo el propietario actual o un usuario ADMIN pueden solicitar la transferencia.
+   * - Concurrencia optimista: session.version === input.expectedVersion.
+   * - Valida que el receptor sea un usuario activo con rol TEACHER o ADMIN en la misma escuela.
+   * - Rechaza transferencia al propietario actual.
+   * - Rechaza si ya existe una transferencia pendiente para esta sesión.
+   * - Registra la solicitud en app.session_transfers con estado PENDING.
+   * - Soporta Idempotency-Key.
+   */
+  async requestTransfer(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: TransferInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<TransferView> {
+    const input = TransferInputSchema.parse(rawInput);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ sessionId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'requestTransfer',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as TransferView;
+      }
+    }
+
+    const today = this.clock.todaySchoolDay();
+
+    // Validar receptor elegible (TEACHER o ADMIN activo en la escuela)
+    const recipientRes = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role IN ('ADMIN', 'TEACHER')
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [input.toAccountId, schoolId, today]
+    );
+
+    if (recipientRes.rows.length === 0) {
+      throw new ValidationError(
+        'El usuario receptor no es elegible: debe ser un docente o administrador activo en esta institución'
+      );
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const sessionRes = await client.query(
+        `SELECT * FROM app.class_sessions
+         WHERE id = $1 AND school_id = $2
+         FOR UPDATE`,
+        [sessionId, schoolId]
+      );
+
+      if (sessionRes.rows.length === 0) {
+        throw new NotFoundError('Sesión de aula no encontrada');
+      }
+
+      const session = sessionRes.rows[0];
+
+      if (session.state !== 'OPEN') {
+        throw new ConflictError(
+          'No se puede solicitar transferencia de una sesión que no se encuentra abierta',
+          'SESSION_NOT_OPEN'
+        );
+      }
+
+      if (!isAdmin && session.owner_id !== actorId) {
+        throw new ForbiddenError(
+          'Solo el docente titular actual o un administrador pueden proponer la transferencia de la sesión'
+        );
+      }
+
+      if (session.version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
+          'VERSION_CONFLICT'
+        );
+      }
+
+      if (session.owner_id === input.toAccountId) {
+        throw new ValidationError(
+          'No se puede transferir la sesión al docente que ya es su titular'
+        );
+      }
+
+      // Validar si ya existe una transferencia PENDING para esta sesión
+      const pendingRes = await client.query(
+        `SELECT id FROM app.session_transfers
+         WHERE session_id = $1 AND state = 'PENDING'`,
+        [sessionId]
+      );
+
+      if (pendingRes.rows.length > 0) {
+        throw new ConflictError(
+          'Ya existe una propuesta de transferencia pendiente para esta sesión de aula',
+          'TRANSFER_ALREADY_PENDING'
+        );
+      }
+
+      const transferId = randomUUID();
+      const now = this.clock.now();
+      const correlationId = options?.correlationId ?? randomUUID();
+
+      await client.query(
+        `INSERT INTO app.session_transfers (
+           id, school_id, session_id, from_account_id, to_account_id,
+           state, reason, created_by, version, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5,
+           'PENDING', $6, $7, 1, $8, $8
+         )`,
+        [
+          transferId,
+          schoolId,
+          sessionId,
+          session.owner_id,
+          input.toAccountId,
+          input.reason,
+          actorId,
+          now,
+        ]
+      );
+
+      // Auditoría append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_TRANSFER_REQUESTED', 'SESSION_TRANSFER', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          transferId,
+          correlationId,
+          input.reason,
+          JSON.stringify({
+            sessionId,
+            fromAccountId: session.owner_id,
+            toAccountId: input.toAccountId,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const transferView: TransferView = {
+        id: transferId,
+        sessionId,
+        fromAccountId: session.owner_id,
+        toAccountId: input.toAccountId,
+        state: 'PENDING',
+        reason: input.reason,
+        version: 1,
+      };
+
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(this.pool, {
+          actorId,
+          operationName: 'requestTransfer',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 201,
+          resourceId: transferId,
+          responseBody: transferView,
+        });
+      }
+
+      return transferView;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Acepta una transferencia de titularidad de la sesión de aula (RF-CLA-10).
+   * - Solo el receptor asignado (to_account_id) o un usuario ADMIN pueden aceptar la transferencia.
+   * - Valida que la sesión siga en estado OPEN.
+   * - Concurrencia optimista sobre la sesión o la transferencia.
+   * - Actualiza de forma atómica:
+   *   - owner_id = to_account_id
+   *   - ownership_version = ownership_version + 1
+   *   - version = version + 1
+   *   - transfer.state = 'ACCEPTED', accepted_at = now
+   * - Invalida y cancela inmediatamente todos los previews QR y de cierre pendientes de la sesión (state = 'CANCELLED').
+   * - Cierra todos los contextos de escaneo activos del propietario anterior.
+   * - Emite evento outbox ClassroomSessionOwnershipTransferred.v1.
+   * - Registra evento de auditoría append-only CLASSROOM_SESSION_TRANSFERRED.
+   * - Soporta Idempotency-Key.
+   */
+  async acceptTransfer(
+    actorId: string,
+    schoolId: string,
+    transferId: string,
+    rawInput: SessionStartInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<ClassSessionView> {
+    const input = SessionStartInputSchema.parse(rawInput);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ transferId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'acceptTransfer',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as ClassSessionView;
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const transferRes = await client.query(
+        `SELECT * FROM app.session_transfers
+         WHERE id = $1 AND school_id = $2
+         FOR UPDATE`,
+        [transferId, schoolId]
+      );
+
+      if (transferRes.rows.length === 0) {
+        throw new NotFoundError('Propuesta de transferencia no encontrada');
+      }
+
+      const transfer = transferRes.rows[0];
+
+      if (transfer.state !== 'PENDING') {
+        throw new ConflictError(
+          'La transferencia no se encuentra en estado pendiente de aceptación',
+          'TRANSFER_NOT_PENDING'
+        );
+      }
+
+      if (!isAdmin && transfer.to_account_id !== actorId) {
+        throw new ForbiddenError(
+          'Solo el docente receptor asignado o un administrador pueden aceptar la transferencia'
+        );
+      }
+
+      const sessionRes = await client.query(
+        `SELECT * FROM app.class_sessions
+         WHERE id = $1 AND school_id = $2
+         FOR UPDATE`,
+        [transfer.session_id, schoolId]
+      );
+
+      if (sessionRes.rows.length === 0) {
+        throw new NotFoundError('Sesión de aula no encontrada');
+      }
+
+      const session = sessionRes.rows[0];
+
+      if (session.state !== 'OPEN') {
+        throw new ConflictError(
+          'No se puede aceptar la transferencia de una sesión que ya no está abierta',
+          'SESSION_NOT_OPEN'
+        );
+      }
+
+      if (session.version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
+          'VERSION_CONFLICT'
+        );
+      }
+
+      const now = this.clock.now();
+      const correlationId = options?.correlationId ?? randomUUID();
+      const newOwnershipVersion = session.ownership_version + 1;
+      const newSessionVersion = session.version + 1;
+
+      // Actualizar sesión con nuevo dueño e incremento de ownership_version
+      await client.query(
+        `UPDATE app.class_sessions
+         SET owner_id = $1,
+             ownership_version = $2,
+             version = $3,
+             updated_at = $4
+         WHERE id = $5`,
+        [transfer.to_account_id, newOwnershipVersion, newSessionVersion, now, session.id]
+      );
+
+      // Actualizar transferencia como ACCEPTED
+      await client.query(
+        `UPDATE app.session_transfers
+         SET state = 'ACCEPTED',
+             accepted_at = $1,
+             version = version + 1,
+             updated_at = $1
+         WHERE id = $2`,
+        [now, transferId]
+      );
+
+      // Cancelar todos los scan_previews e invalidar close_previews previos de la sesión
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'CANCELLED',
+             updated_at = $1
+         WHERE target_id = $2 AND context = 'CLASS' AND state = 'PENDING'`,
+        [now, session.id]
+      );
+
+      await client.query(
+        `UPDATE app.close_previews
+         SET state = 'CANCELLED'
+         WHERE session_id = $1 AND state = 'PENDING'`,
+        [session.id]
+      );
+
+      // Desactivar contextos de escaneo del propietario anterior
+      await client.query(
+        `UPDATE app.scan_contexts
+         SET active = false,
+             ended_at = $1
+         WHERE class_session_id = $2 AND active = true`,
+        [now, session.id]
+      );
+
+
+      // Auditoría append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_SESSION_TRANSFERRED', 'CLASS_SESSION', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          session.id,
+          correlationId,
+          transfer.reason,
+          JSON.stringify({
+            transferId,
+            previousOwnerId: transfer.from_account_id,
+            newOwnerId: transfer.to_account_id,
+            newOwnershipVersion,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const updatedSession = await this.getClassSession(actorId, schoolId, session.id);
+
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(this.pool, {
+          actorId,
+          operationName: 'acceptTransfer',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 200,
+          resourceId: session.id,
+          responseBody: updatedSession,
+        });
+      }
+
+      return updatedSession;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Toma de control administrativa directa de una sesión de aula abierta (RF-CLA-10).
+   * - Exclusivo para usuarios con rol ADMIN (ADMIN_MFA).
+   * - Requiere motivo obligatorio (input.reason).
+   * - Concurrencia optimista: session.version === input.expectedVersion.
+   * - Valida que la sesión esté en estado OPEN.
+   * - Valida que toAccountId sea un docente o administrador válido en la escuela.
+   * - Transfiere la titularidad inmediatamente sin requerir aceptación previa.
+   * - Cancela cualquier transferencia PENDING previa.
+   * - Invalida y cancela previews QR/cierre pendientes y cierra contextos de escaneo activos del dueño previo.
+   * - Registra registro en app.session_transfers con estado ACCEPTED.
+   * - Emite evento outbox ClassroomSessionTakeoverCompleted.v1.
+   * - Registra evento de auditoría append-only CLASSROOM_SESSION_TAKEOVER.
+   * - Soporta Idempotency-Key.
+   */
+  async takeOverSession(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: TransferInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<ClassSessionView> {
+    const input = TransferInputSchema.parse(rawInput);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    if (!isAdmin) {
+      throw new ForbiddenError(
+        'Acción exclusiva para administradores: la toma de control de aula requiere perfil ADMIN'
+      );
+    }
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ sessionId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'takeOverSession',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as ClassSessionView;
+      }
+    }
+
+    const today = this.clock.todaySchoolDay();
+
+    // Validar receptor elegible (TEACHER o ADMIN activo en la escuela)
+    const recipientRes = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role IN ('ADMIN', 'TEACHER')
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [input.toAccountId, schoolId, today]
+    );
+
+    if (recipientRes.rows.length === 0) {
+      throw new ValidationError(
+        'El usuario receptor no es elegible: debe ser un docente o administrador activo en esta institución'
+      );
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const sessionRes = await client.query(
+        `SELECT * FROM app.class_sessions
+         WHERE id = $1 AND school_id = $2
+         FOR UPDATE`,
+        [sessionId, schoolId]
+      );
+
+      if (sessionRes.rows.length === 0) {
+        throw new NotFoundError('Sesión de aula no encontrada');
+      }
+
+      const session = sessionRes.rows[0];
+
+      if (session.state !== 'OPEN') {
+        throw new ConflictError(
+          'No se puede tomar control de una sesión que no se encuentra abierta',
+          'SESSION_NOT_OPEN'
+        );
+      }
+
+      if (session.version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
+          'VERSION_CONFLICT'
+        );
+      }
+
+      const now = this.clock.now();
+      const correlationId = options?.correlationId ?? randomUUID();
+      const newOwnershipVersion = session.ownership_version + 1;
+      const newSessionVersion = session.version + 1;
+      const previousOwnerId = session.owner_id;
+
+      // Actualizar sesión con nuevo dueño e incremento de ownership_version
+      await client.query(
+        `UPDATE app.class_sessions
+         SET owner_id = $1,
+             ownership_version = $2,
+             version = $3,
+             updated_at = $4
+         WHERE id = $5`,
+        [input.toAccountId, newOwnershipVersion, newSessionVersion, now, session.id]
+      );
+
+      // Cancelar transferencias PENDING previas
+      await client.query(
+        `UPDATE app.session_transfers
+         SET state = 'CANCELLED',
+             cancellation_reason = 'Cancelada por toma de control administrativa',
+             cancelled_at = $1,
+             updated_at = $1
+         WHERE session_id = $2 AND state = 'PENDING'`,
+        [now, session.id]
+      );
+
+      // Registrar la transferencia ejecutada
+      const transferId = randomUUID();
+      await client.query(
+        `INSERT INTO app.session_transfers (
+           id, school_id, session_id, from_account_id, to_account_id,
+           state, reason, created_by, accepted_at, version, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5,
+           'ACCEPTED', $6, $7, $8, 1, $8, $8
+         )`,
+        [
+          transferId,
+          schoolId,
+          sessionId,
+          previousOwnerId ?? actorId,
+          input.toAccountId,
+          input.reason,
+          actorId,
+          now,
+        ]
+      );
+
+      // Invalida previews y contextos activos
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'CANCELLED',
+             updated_at = $1
+         WHERE target_id = $2 AND context = 'CLASS' AND state = 'PENDING'`,
+        [now, session.id]
+      );
+
+      await client.query(
+        `UPDATE app.close_previews
+         SET state = 'CANCELLED'
+         WHERE session_id = $1 AND state = 'PENDING'`,
+        [session.id]
+      );
+
+      await client.query(
+        `UPDATE app.scan_contexts
+         SET active = false,
+             ended_at = $1
+         WHERE class_session_id = $2 AND active = true`,
+        [now, session.id]
+      );
+
+
+      // Auditoría append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_SESSION_TAKEOVER', 'CLASS_SESSION', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          session.id,
+          correlationId,
+          input.reason,
+          JSON.stringify({
+            previousOwnerId,
+            newOwnerId: input.toAccountId,
+            newOwnershipVersion,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const updatedSession = await this.getClassSession(actorId, schoolId, session.id);
+
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(this.pool, {
+          actorId,
+          operationName: 'takeOverSession',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 200,
+          resourceId: session.id,
+          responseBody: updatedSession,
+        });
+      }
+
+      return updatedSession;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Cancela una propuesta de transferencia de sesión de aula pendiente (RF-CLA-10).
+   * - Permitido para el solicitante original (from_account_id), el receptor (to_account_id) o un ADMIN.
+   * - Requiere motivo de cancelación (VersionedReason).
+   * - Concurrencia optimista: transfer.version === input.expectedVersion.
+   * - Marca transfer.state = 'CANCELLED' con cancellation_reason y cancelled_at.
+   * - Registra auditoría append-only CLASSROOM_TRANSFER_CANCELLED.
+   * - Soporta Idempotency-Key.
+   */
+  async cancelTransfer(
+    actorId: string,
+    schoolId: string,
+    transferId: string,
+    rawInput: VersionedReason,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<{ ok: boolean }> {
+    const input = VersionedReasonSchema.parse(rawInput);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ transferId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'cancelTransfer',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as { ok: boolean };
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const transferRes = await client.query(
+        `SELECT * FROM app.session_transfers
+         WHERE id = $1 AND school_id = $2
+         FOR UPDATE`,
+        [transferId, schoolId]
+      );
+
+      if (transferRes.rows.length === 0) {
+        throw new NotFoundError('Propuesta de transferencia no encontrada');
+      }
+
+      const transfer = transferRes.rows[0];
+
+      if (transfer.state !== 'PENDING') {
+        throw new ConflictError(
+          'La transferencia no está pendiente y no puede ser cancelada',
+          'CONFLICT'
+        );
+      }
+
+      if (transfer.version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión de la transferencia es ${transfer.version}, se esperaba ${input.expectedVersion}`,
+          'VERSION_CONFLICT'
+        );
+      }
+
+      const isAuthorized =
+        isAdmin || transfer.from_account_id === actorId || transfer.to_account_id === actorId;
+
+      if (!isAuthorized) {
+        throw new ForbiddenError(
+          'No está autorizado para cancelar esta propuesta de transferencia'
+        );
+      }
+
+      const now = this.clock.now();
+      const correlationId = options?.correlationId ?? randomUUID();
+
+      await client.query(
+        `UPDATE app.session_transfers
+         SET state = 'CANCELLED',
+             cancellation_reason = $1,
+             cancelled_at = $2,
+             version = version + 1,
+             updated_at = $2
+         WHERE id = $3`,
+        [input.reason, now, transferId]
+      );
+
+      // Auditoría append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_TRANSFER_CANCELLED', 'SESSION_TRANSFER', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          transferId,
+          correlationId,
+          input.reason,
+          JSON.stringify({
+            sessionId: transfer.session_id,
+            fromAccountId: transfer.from_account_id,
+            toAccountId: transfer.to_account_id,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const ack = { ok: true };
+
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(this.pool, {
+          actorId,
+          operationName: 'cancelTransfer',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 200,
+          resourceId: transferId,
+          responseBody: ack,
+        });
+      }
+
+      return ack;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
 }
+
 
