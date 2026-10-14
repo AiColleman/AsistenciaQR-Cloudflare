@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
 import {
@@ -71,6 +71,40 @@ export interface GuardianLinkCreateInput {
   isPrimaryContact?: boolean;
   validFrom: string;
   validTo?: string | null;
+}
+
+export interface ChangeFamilyContactInput {
+  guardianId: string;
+  contactType: 'PHONE' | 'EMAIL';
+  newValue: string;
+  assistanceReason?: string;
+}
+
+export interface ChangeFamilyContactResult {
+  verificationId: string;
+  guardianId: string;
+  contactType: 'PHONE' | 'EMAIL';
+  newValue: string;
+  verificationCode: string;
+  verificationToken: string;
+  expiresAt: string;
+  status: 'PENDING';
+}
+
+export interface VerifyFamilyContactInput {
+  verificationId: string;
+  verificationCode?: string;
+  verificationToken?: string;
+  assistanceReason?: string;
+}
+
+export interface VerifyFamilyContactResult {
+  verificationId: string;
+  guardianId: string;
+  contactType: 'PHONE' | 'EMAIL';
+  verifiedValue: string;
+  verifiedAt: string;
+  status: 'VERIFIED';
 }
 
 export class FamilyService {
@@ -532,4 +566,271 @@ export class FamilyService {
       updatedAt: new Date(r.updated_at).toISOString(),
     };
   }
+
+  /**
+   * Inicia solicitud de cambio de teléfono o email de un apoderado (RF-FAM-02).
+   */
+  async changeFamilyContact(
+    actorId: string,
+    schoolId: string,
+    input: ChangeFamilyContactInput
+  ): Promise<ChangeFamilyContactResult> {
+    const today = this.clock.todaySchoolDay();
+    const roleRes = await this.pool.query(
+      `SELECT role FROM app.account_roles 
+       WHERE account_id = $1 AND school_id = $2 
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    const roles = roleRes.rows.map((r: { role: string }) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isGuardian = roles.includes('GUARDIAN');
+
+    if (!isAdmin && !isGuardian) {
+      throw new ForbiddenError('No autorizado para modificar contactos de apoderados');
+    }
+
+    const guardianRes = await this.pool.query(
+      `SELECT * FROM app.guardians WHERE id = $1 AND school_id = $2`,
+      [input.guardianId, schoolId]
+    );
+    if (guardianRes.rows.length === 0) {
+      throw new NotFoundError('Apoderado no encontrado en la institución');
+    }
+    const guardian = guardianRes.rows[0];
+
+    if (!isAdmin && guardian.account_id !== actorId) {
+      throw new ForbiddenError('No autorizado para modificar los datos de otro apoderado');
+    }
+
+    if (isAdmin && input.assistanceReason !== undefined) {
+      if (input.assistanceReason.trim().length < 10) {
+        throw new ValidationError('El motivo de asistencia institucional debe tener al menos 10 caracteres');
+      }
+    }
+
+    if (!['PHONE', 'EMAIL'].includes(input.contactType)) {
+      throw new ValidationError(`Tipo de contacto inválido: ${input.contactType}`);
+    }
+
+    const trimmedValue = (input.newValue || '').trim();
+    if (!trimmedValue) {
+      throw new ValidationError('El valor del nuevo contacto no puede estar vacío');
+    }
+
+    if (input.contactType === 'PHONE') {
+      if (trimmedValue.length < 6 || trimmedValue.length > 30) {
+        throw new ValidationError('El número de teléfono debe tener entre 6 y 30 caracteres');
+      }
+    } else if (input.contactType === 'EMAIL') {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(trimmedValue)) {
+        throw new ValidationError('Formato de correo electrónico inválido');
+      }
+    }
+
+    const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const verificationToken = randomUUID().replace(/-/g, '');
+    const verificationTokenHash = createHash('sha256').update(verificationToken).digest('hex');
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+
+    const verifRes = await this.pool.query(
+      `INSERT INTO app.guardian_contact_verifications (
+         school_id, guardian_id, contact_type, new_value, verification_code, verification_token_hash,
+         status, assisted_by, assistance_reason, expires_at, created_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', $7, $8, $9, $10)
+       RETURNING id`,
+      [
+        schoolId,
+        input.guardianId,
+        input.contactType,
+        trimmedValue,
+        verificationCode,
+        verificationTokenHash,
+        isAdmin && input.assistanceReason ? actorId : null,
+        input.assistanceReason ? input.assistanceReason.trim() : null,
+        expiresAt,
+        now,
+      ]
+    );
+
+    const verificationId = verifRes.rows[0].id;
+
+    await this.pool.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+       ) VALUES ($1, $2, 'FAMILY_CONTACT_CHANGE_REQUESTED', 'GUARDIAN_CONTACT_VERIFICATION', $3, $4, $5, $6, $7)`,
+      [
+        schoolId,
+        actorId,
+        verificationId,
+        randomUUID(),
+        input.assistanceReason ? input.assistanceReason.trim() : 'Solicitud de cambio de contacto familiar',
+        JSON.stringify({
+          guardianId: input.guardianId,
+          contactType: input.contactType,
+          newValue: trimmedValue,
+          expiresAt: expiresAt.toISOString(),
+        }),
+        now,
+      ]
+    );
+
+    return {
+      verificationId,
+      guardianId: input.guardianId,
+      contactType: input.contactType,
+      newValue: trimmedValue,
+      verificationCode,
+      verificationToken,
+      expiresAt: expiresAt.toISOString(),
+      status: 'PENDING',
+    };
+  }
+
+  /**
+   * Confirma y activa el nuevo contacto tras verificación exitosa (RF-FAM-02).
+   */
+  async verifyFamilyContact(
+    actorId: string,
+    schoolId: string,
+    input: VerifyFamilyContactInput
+  ): Promise<VerifyFamilyContactResult> {
+    const verifRes = await this.pool.query(
+      `SELECT * FROM app.guardian_contact_verifications 
+       WHERE id = $1 AND school_id = $2`,
+      [input.verificationId, schoolId]
+    );
+    if (verifRes.rows.length === 0) {
+      throw new NotFoundError('Solicitud de verificación no encontrada en la institución');
+    }
+    const verif = verifRes.rows[0];
+
+    if (verif.status !== 'PENDING') {
+      throw new ConflictError(`La solicitud de verificación ya fue procesada (estado actual: ${verif.status})`);
+    }
+
+    const now = this.clock.now();
+    if (new Date(verif.expires_at) < now) {
+      await this.pool.query(
+        `UPDATE app.guardian_contact_verifications SET status = 'EXPIRED' WHERE id = $1`,
+        [input.verificationId]
+      );
+      throw new ValidationError('El código o token de verificación ha expirado');
+    }
+
+    const guardianRes = await this.pool.query(
+      `SELECT * FROM app.guardians WHERE id = $1 AND school_id = $2`,
+      [verif.guardian_id, schoolId]
+    );
+    if (guardianRes.rows.length === 0) {
+      throw new NotFoundError('Apoderado no encontrado');
+    }
+    const guardian = guardianRes.rows[0];
+
+    const today = this.clock.todaySchoolDay();
+    const roleRes = await this.pool.query(
+      `SELECT role FROM app.account_roles 
+       WHERE account_id = $1 AND school_id = $2 
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    const roles = roleRes.rows.map((r: { role: string }) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isGuardian = roles.includes('GUARDIAN');
+
+    if (!isAdmin && !isGuardian) {
+      throw new ForbiddenError('No autorizado para verificar contactos');
+    }
+
+    if (!isAdmin && guardian.account_id !== actorId) {
+      throw new ForbiddenError('No autorizado para verificar contacto de otro apoderado');
+    }
+
+    const isAssisted = isAdmin && input.assistanceReason && input.assistanceReason.trim().length >= 10;
+    let codeMatched = false;
+
+    if (input.verificationCode && input.verificationCode === verif.verification_code) {
+      codeMatched = true;
+    }
+
+    if (!codeMatched && input.verificationToken) {
+      const hashed = createHash('sha256').update(input.verificationToken).digest('hex');
+      if (hashed === verif.verification_token_hash) {
+        codeMatched = true;
+      }
+    }
+
+    if (!codeMatched && !isAssisted) {
+      throw new ValidationError('Código o token de verificación inválido');
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      await client.query(
+        `UPDATE app.guardian_contact_verifications
+         SET status = 'VERIFIED',
+             verified_at = $1,
+             assisted_by = COALESCE($2, assisted_by),
+             assistance_reason = COALESCE($3, assistance_reason)
+         WHERE id = $4`,
+        [
+          now,
+          isAdmin ? actorId : null,
+          isAssisted ? input.assistanceReason?.trim() : null,
+          input.verificationId,
+        ]
+      );
+
+      const field = verif.contact_type === 'PHONE' ? 'phone' : 'email';
+      await client.query(
+        `UPDATE app.guardians
+         SET ${field} = $1,
+             version = version + 1,
+             updated_at = $2
+         WHERE id = $3 AND school_id = $4`,
+        [verif.new_value, now, verif.guardian_id, schoolId]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'FAMILY_CONTACT_VERIFIED', 'GUARDIAN', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          verif.guardian_id,
+          randomUUID(),
+          isAssisted ? input.assistanceReason?.trim() : 'Verificación de contacto completada exitosamente',
+          JSON.stringify({
+            verificationId: input.verificationId,
+            contactType: verif.contact_type,
+            newValue: verif.new_value,
+            assistedBy: isAdmin ? actorId : null,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        verificationId: input.verificationId,
+        guardianId: verif.guardian_id,
+        contactType: verif.contact_type,
+        verifiedValue: verif.new_value,
+        verifiedAt: now.toISOString(),
+        status: 'VERIFIED',
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
 }
+
