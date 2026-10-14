@@ -19,6 +19,7 @@ Prioridad: instrucción posterior del propietario > DEC confirmadas > reglas v3 
 - No notificaciones de asistencia en fase 1; sí correo de identidad cuando se configure.
 - Sin datos reales de menores en pruebas, IA, Stitch, memoria externa, logs o capturas públicas.
 - Avance estrictamente tarea por tarea: ejecutar y cerrar cada tarea de forma individual y secuencial (por ejemplo, las 6 tareas de 00_fundacion.md se abordan una a una); prohibido agrupar, adelantar o dar por avanzadas tareas en paralelo sin verificación, evidencia y commit de la tarea previa.
+- Pruebas rápidas y enfocadas por tarea: durante la ejecución tarea por tarea, correr únicamente la prueba enfocada del módulo correspondiente (1 a 2 segundos). Prohibido correr en cada tarea pruebas pesadas que levantan servidores web completos (como audit-http-ops-01.test.ts de 35s); la suite global completa se ejecuta únicamente al cerrar un bloque o hito completo de producto.
 
 ## Ejecución por tarea
 
@@ -26,7 +27,7 @@ Prioridad: instrucción posterior del propietario > DEC confirmadas > reglas v3 
 2. Leer requisitos, reglas, contrato API/eventos y modelo afectado; escribir intención y pruebas relevantes.
 3. Construir unidad verificable. Para reglas críticas escribir pruebas de comportamiento antes/junto al código. Usar PostgreSQL real en integridad/concurrencia/RLS.
 4. Implementar errores, permisos y recuperación, no solo recorrido feliz. Si hay UI, seguir el gate Stitch.
-5. Ejecutar verificaciones necesarias; corregir fallos y revisar exposición de datos/secretos.
+5. Ejecutar verificaciones necesarias (usando la prueba enfocada del módulo, 1–2 segundos; no levantar suites pesadas de servidor HTTP en cada paso); corregir fallos y revisar exposición de datos/secretos.
 6. Registrar evidencia real, actualizar trazabilidad y estado. DONE solo con aceptación completa; si falta aprobación visual, REVIEW.
 7. Continuar con la siguiente tarea elegible dentro de lo autorizado, una por una. No pedir permiso por cada cambio técnico reversible; sí para cambio de alcance, diseño que requiere aprobación y gastos/despliegue no autorizados.
 
