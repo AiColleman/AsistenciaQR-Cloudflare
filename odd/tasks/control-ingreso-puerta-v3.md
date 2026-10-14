@@ -2,7 +2,7 @@
 
 **Feature:** Control de Ingreso y Puerta v3 (`control-ingreso-puerta-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (6/7 tareas completadas)  
+**Estado general:** COMPLETED (7/7 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -52,10 +52,10 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
   - *Criterio de aceptación:* TC-GAT-06-P (cierre por horario o manual expira previews, calcula NO_ENTRY en padrón esperado, job repetido cierra una vez y no crea ausencias de aula) / TC-GAT-06-N (caída general marca REQUIRES_REVIEW sin conclusiones falsas; usuario no administrativo no invoca scheduler interno).
   - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-06.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-06.md).
 
-- [ ] **T-GAT-07**: Ingreso excepcional y contingencia (RF-GAT-07)
-  - *Alcance:* Ingreso extemporáneo tras cierre y registro auditado de contingencias.
-  - *Criterio de aceptación:* TC-GAT-07-P / TC-GAT-07-N.
-  - *Estado:* PENDING.
+- [x] **T-GAT-07**: Ingreso excepcional y contingencia (RF-GAT-07)
+  - *Alcance:* Ingreso extemporáneo tras cierre de jornada y registro auditado de contingencias (`requestCorrection`, `decideCorrection`), prohibición de auto-aprobación, decisión exclusiva por `ADMIN` para contexto puerta, conservación de hora declarada y fecha de aprobación, y aislamiento estricto respecto al aula.
+  - *Criterio de aceptación:* TC-GAT-07-P (ingreso aprobado conserva hora declarada y fecha de aprobación en app.gate_entries con method EXCEPTIONAL) / TC-GAT-07-N (personal de control no aprueba su propia solicitud ni altera aula; rechazo si no es ADMIN).
+  - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-07.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-07.md).
 
 ## Progreso y Cierre
 - 2026-10-13: Creación de documento de tracking ODD para Bloque 06 Control de Ingreso y Puerta e inicio de T-GAT-01.
@@ -65,3 +65,4 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
 - 2026-10-14: T-GAT-04 implementada y verificada (10 tests pasando en suite tests/integration/gate-gat-04.test.ts, 238 tests acumulados en 28 suites). Estado: DONE.
 - 2026-10-14: T-GAT-05 implementada y verificada (11 tests pasando en suite tests/integration/gate-gat-05.test.ts, 249 tests acumulados en 29 suites). Estado: DONE.
 - 2026-10-14: T-GAT-06 implementada y verificada (7 tests pasando en suite tests/integration/gate-gat-06.test.ts, 256 tests acumulados en 30 suites). Estado: DONE.
+- 2026-10-14: T-GAT-07 implementada y verificada (7 tests pasando en suite tests/integration/gate-gat-07.test.ts, 263 tests acumulados en 31 suites). Bloque 06 Puerta 100% completado. Estado: DONE.
