@@ -2,7 +2,7 @@
 
 **Feature:** Estudiantes y Matrícula v3 (`estudiantes-matricula-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (4/6 tareas completadas)  
+**Estado general:** IN_PROGRESS (5/6 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -45,10 +45,11 @@ Gestionar el padrón oficial de estudiantes (~800 alumnos), ciclo de vida, priva
   - *Evidencia:* [control/evidencias/T-STU-04.md](../../control/evidencias/T-STU-04.md)
   - *Estado:* DONE.
 
-- [ ] **T-STU-05**: Commit de importación masiva (RF-STU-05)
+- [x] **T-STU-05**: Commit de importación masiva (RF-STU-05)
   - *Alcance:* Confirmación del preview con inserción por lotes idempotente y revalidación de cambios concurrentes. Operaciones `commitImport`.
   - *Criterio de aceptación:* TC-STU-05-P (reintento idempotente no duplica alumnos) y TC-STU-05-N (bloqueo ante cambios posteriores al preview).
-  - *Estado:* PENDING.
+  - *Evidencia:* [control/evidencias/T-STU-05.md](../../control/evidencias/T-STU-05.md)
+  - *Estado:* DONE.
 
 - [ ] **T-STU-06**: Promoción y cierre anual (RF-STU-06)
   - *Alcance:* Cierre de año lectivo y promoción masiva al siguiente año escolar con simulación y aprobación. Operaciones `closeYear`, `previewPromotion`, `commitPromotion`.

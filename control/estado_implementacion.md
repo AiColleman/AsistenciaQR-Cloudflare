@@ -23,7 +23,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-STU-02 | 1 | DONE | [evidencias/T-STU-02.md](evidencias/T-STU-02.md) |
 | T-STU-03 | 1 | DONE | [evidencias/T-STU-03.md](evidencias/T-STU-03.md) |
 | T-STU-04 | 1 | DONE | [evidencias/T-STU-04.md](evidencias/T-STU-04.md) |
-| T-STU-05 | 1 | PENDING | — |
+| T-STU-05 | 1 | DONE | [evidencias/T-STU-05.md](evidencias/T-STU-05.md) |
 | T-STU-06 | 1 | PENDING | — |
 | T-FAM-01 | 1 | PENDING | — |
 | T-FAM-02 | 1 | PENDING | — |
