@@ -35,7 +35,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-GAT-03 | 1 | DONE | [evidencias/T-GAT-03.md](evidencias/T-GAT-03.md) |
 | T-GAT-04 | 1 | DONE | [evidencias/T-GAT-04.md](evidencias/T-GAT-04.md) |
 | T-GAT-05 | 1 | DONE | [evidencias/T-GAT-05.md](evidencias/T-GAT-05.md) |
-| T-GAT-06 | 1 | PENDING | — |
+| T-GAT-06 | 1 | DONE | [evidencias/T-GAT-06.md](evidencias/T-GAT-06.md) |
 | T-GAT-07 | 1 | PENDING | — |
 | T-CLA-01 | 1 | PENDING | — |
 | T-CLA-02 | 1 | PENDING | — |

@@ -94,3 +94,37 @@ export interface AttendanceRecordPage {
   total?: number;
 }
 
+/**
+ * Estado calculado de un estudiante en el padrón de la jornada de puerta (RF-GAT-06).
+ */
+export interface GateRosterStatusItem {
+  studentId: string;
+  code: string;
+  displayName: string;
+  sectionLabel: string;
+  status: 'ENTRY' | 'NO_ENTRY' | 'EXEMPT';
+  punctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null;
+  method: 'QR' | 'MANUAL' | 'EXCEPTIONAL' | 'CONTINGENCY' | null;
+  arrivalTime: string | null;
+  exempt: boolean;
+  exemptionReason: string | null;
+}
+
+/**
+ * Resumen consolidado del cierre de jornada escolar de puerta (RF-GAT-06).
+ */
+export interface GateDayClosureSummary {
+  id: string;
+  schoolId: string;
+  schoolDay: string;
+  shiftId: string;
+  state: 'OPEN' | 'CLOSING' | 'CLOSED' | 'CANCELLED';
+  qualityStatus: 'NORMAL' | 'REQUIRES_REVIEW' | 'CONTINGENCY';
+  totalExpected: number;
+  totalEntries: number;
+  totalNoEntry: number;
+  totalExempt: number;
+  closedAt: string;
+  closedBy: string | null;
+  version: number;
+}

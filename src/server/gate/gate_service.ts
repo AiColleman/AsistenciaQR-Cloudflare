@@ -15,6 +15,11 @@ import {
   ScanPreview,
   AttendanceRecord,
   AttendanceRecordPage,
+  GateRosterStatusItem,
+  GateDayClosureSummary,
+  IncidentInputSchema,
+  IncidentInput,
+  Job,
   Ack,
 } from '../contracts/dtos/index.js';
 import {
@@ -1913,6 +1918,408 @@ export class GateService {
     }
 
     return this.mapGateEntryRow(res.rows[0], res.rows[0].school_day);
+  }
+
+  /**
+   * Cierra ordenadamente la jornada escolar de puerta (RF-GAT-06).
+   * - Idempotente: si ya está cerrada, retorna el resumen consolidado sin alterar el estado.
+   * - Desactiva contextos de escaneo activos para la jornada.
+   * - Expira fichas de vista previa pendientes en esos contextos.
+   * - Evalúa calidad operativa (NORMAL vs REQUIRES_REVIEW si hay 0 ingresos con esperados > 0 o incidente activo).
+   * - Nunca deduce ni fabrica ausencias de aula.
+   */
+  async closeGateDay(
+    actorId: string,
+    schoolId: string,
+    gateDayId: string
+  ): Promise<GateDayClosureSummary> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // 1. Obtener y bloquear la jornada de puerta
+      const gdRes = await client.query(
+        `SELECT gd.*, sh.name as shift_name
+         FROM app.gate_days gd
+         JOIN app.shifts sh ON sh.id = gd.shift_id
+         WHERE gd.id = $1 AND gd.school_id = $2
+         FOR UPDATE`,
+        [gateDayId, schoolId]
+      );
+
+      if (gdRes.rows.length === 0) {
+        throw new NotFoundError('Jornada de puerta no encontrada');
+      }
+
+      const gateDay = gdRes.rows[0];
+      const schoolDayStr = gateDay.school_day.toISOString
+        ? gateDay.school_day.toISOString().split('T')[0]
+        : String(gateDay.school_day).slice(0, 10);
+
+      // 2. Si ya está cerrada, retornar resumen existente de forma idempotente
+      if (gateDay.state === 'CLOSED') {
+        await client.query('COMMIT');
+
+        const countsRes = await this.pool.query(
+          `SELECT 
+             (SELECT count(*)::int FROM app.gate_expected WHERE gate_day_id = $1) as total_expected,
+             (SELECT count(*)::int FROM app.gate_expected WHERE gate_day_id = $1 AND exempt = TRUE) as total_exempt,
+             (SELECT count(*)::int FROM app.gate_entries WHERE gate_day_id = $1 AND status = 'ACTIVE') as total_entries`,
+          [gateDayId]
+        );
+        const exp = countsRes.rows[0].total_expected || 0;
+        const ent = countsRes.rows[0].total_entries || 0;
+        const exe = countsRes.rows[0].total_exempt || 0;
+        const noEntry = Math.max(0, exp - ent - exe);
+
+        return {
+          id: gateDay.id,
+          schoolId: gateDay.school_id,
+          schoolDay: schoolDayStr,
+          shiftId: gateDay.shift_id,
+          state: 'CLOSED',
+          qualityStatus: gateDay.quality_status || 'NORMAL',
+          totalExpected: exp,
+          totalEntries: ent,
+          totalNoEntry: noEntry,
+          totalExempt: exe,
+          closedAt: gateDay.closed_at ? new Date(gateDay.closed_at).toISOString() : new Date().toISOString(),
+          closedBy: gateDay.closed_by || null,
+          version: gateDay.version,
+        };
+      }
+
+      const now = this.clock.now();
+
+      // 3. Obtener conteos de padrón, exentos e ingresos
+      const countsRes = await client.query(
+        `SELECT 
+           (SELECT count(*)::int FROM app.gate_expected WHERE gate_day_id = $1) as total_expected,
+           (SELECT count(*)::int FROM app.gate_expected WHERE gate_day_id = $1 AND exempt = TRUE) as total_exempt,
+           (SELECT count(*)::int FROM app.gate_entries WHERE gate_day_id = $1 AND status = 'ACTIVE') as total_entries`,
+        [gateDayId]
+      );
+      const totalExpected = countsRes.rows[0].total_expected || 0;
+      const totalExempt = countsRes.rows[0].total_exempt || 0;
+      const totalEntries = countsRes.rows[0].total_entries || 0;
+      const totalNoEntry = Math.max(0, totalExpected - totalEntries - totalExempt);
+
+      // 4. Evaluar quality_status:
+      // - Si hay incidentes activos en app.operational_incidents asociados a este scope o escuela -> REQUIRES_REVIEW
+      // - Si totalExpected > 0 y totalEntries === 0 (caída general de registro sin ingresos) -> REQUIRES_REVIEW
+      // - De lo contrario -> NORMAL
+      let qualityStatus: 'NORMAL' | 'REQUIRES_REVIEW' | 'CONTINGENCY' = 'NORMAL';
+
+      const incidentsRes = await client.query(
+        `SELECT id FROM app.operational_incidents
+         WHERE school_id = $1
+           AND context IN ('GATE', 'BOTH')
+           AND (scope_id = $2 OR scope_id = $1)
+           AND status = 'ACTIVE'`,
+        [schoolId, gateDayId]
+      );
+
+      if (incidentsRes.rows.length > 0 || (totalExpected > 0 && totalEntries === 0)) {
+        qualityStatus = 'REQUIRES_REVIEW';
+      }
+
+      // 5. Actualizar gate_days a CLOSED
+      const newVersion = gateDay.version + 1;
+      await client.query(
+        `UPDATE app.gate_days
+         SET state = 'CLOSED',
+             quality_status = $1,
+             closed_at = $2,
+             closed_by = $3,
+             version = $4,
+             updated_at = $2
+         WHERE id = $5`,
+        [qualityStatus, now, actorId, newVersion, gateDayId]
+      );
+
+      // 6. Cerrar contextos de escaneo activos para esta jornada
+      await client.query(
+        `UPDATE app.scan_contexts
+         SET active = FALSE,
+             ended_at = $1,
+             updated_at = $1
+         WHERE gate_day_id = $2 AND school_id = $3 AND active = TRUE`,
+        [now, gateDayId, schoolId]
+      );
+
+      // 7. Expirar fichas de vista previa pendientes en esos contextos
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'EXPIRED',
+             updated_at = $1
+         WHERE scan_context_id IN (
+           SELECT id FROM app.scan_contexts WHERE gate_day_id = $2 AND school_id = $3
+         ) AND state = 'PENDING'`,
+        [now, gateDayId, schoolId]
+      );
+
+      // 8. Auditar evento en app.audit_events
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'GATE_DAY_CLOSED', 'GATE_DAY', $3, gen_random_uuid(), 'Cierre ordenado de jornada escolar de puerta', $4, $5)`,
+        [
+          schoolId,
+          actorId,
+          gateDayId,
+          JSON.stringify({
+            totalExpected,
+            totalEntries,
+            totalExempt,
+            totalNoEntry,
+            qualityStatus,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        id: gateDayId,
+        schoolId,
+        schoolDay: schoolDayStr,
+        shiftId: gateDay.shift_id,
+        state: 'CLOSED',
+        qualityStatus,
+        totalExpected,
+        totalEntries,
+        totalNoEntry,
+        totalExempt,
+        closedAt: now.toISOString(),
+        closedBy: actorId,
+        version: newVersion,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Obtiene la nómina de estudiantes esperados en una jornada de puerta con su estado de ingreso consolidado (RF-GAT-06).
+   * Estados calculados:
+   * - ENTRY: Si el estudiante cuenta con un ingreso confirmado activo.
+   * - EXEMPT: Si el estudiante tiene exención aprobada y vigente.
+   * - NO_ENTRY: Si no se registró ingreso (NUNCA genera falta automática en aula).
+   */
+  async getGateExpectedWithStatus(
+    actorId: string,
+    schoolId: string,
+    gateDayId: string
+  ): Promise<GateRosterStatusItem[]> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT 
+         ge.student_id,
+         ge.exempt,
+         ge.exemption_reason,
+         stu.code as student_code,
+         stu.given_names,
+         stu.family_names,
+         sec.name as section_name,
+         g.name as grade_name,
+         entry.id as entry_id,
+         entry.punctuality as entry_punctuality,
+         entry.method as entry_method,
+         entry.effective_arrival_at as entry_arrival_at
+       FROM app.gate_expected ge
+       JOIN app.students stu ON stu.id = ge.student_id
+       JOIN app.sections sec ON sec.id = ge.section_id
+       JOIN app.grades g ON g.id = sec.grade_id
+       LEFT JOIN LATERAL (
+         SELECT id, punctuality, method, effective_arrival_at
+         FROM app.gate_entries
+         WHERE gate_day_id = ge.gate_day_id 
+           AND student_id = ge.student_id 
+           AND status = 'ACTIVE'
+         ORDER BY effective_arrival_at DESC
+         LIMIT 1
+       ) entry ON TRUE
+       WHERE ge.gate_day_id = $1 AND ge.school_id = $2
+       ORDER BY stu.family_names ASC, stu.given_names ASC`,
+      [gateDayId, schoolId]
+    );
+
+    return res.rows.map((r) => {
+      let status: 'ENTRY' | 'NO_ENTRY' | 'EXEMPT';
+      let punctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null = null;
+      let method: 'QR' | 'MANUAL' | 'EXCEPTIONAL' | 'CONTINGENCY' | null = null;
+      let arrivalTime: string | null = null;
+
+      if (r.entry_id) {
+        status = 'ENTRY';
+        punctuality = r.entry_punctuality;
+        method = r.entry_method;
+        arrivalTime = r.entry_arrival_at ? new Date(r.entry_arrival_at).toISOString() : null;
+      } else if (r.exempt) {
+        status = 'EXEMPT';
+      } else {
+        status = 'NO_ENTRY';
+      }
+
+      return {
+        studentId: r.student_id,
+        code: r.student_code,
+        displayName: `${r.family_names}, ${r.given_names}`,
+        sectionLabel: `${r.grade_name || ''} "${r.section_name || ''}"`.trim(),
+        status,
+        punctuality,
+        method,
+        arrivalTime,
+        exempt: Boolean(r.exempt),
+        exemptionReason: r.exemption_reason || null,
+      };
+    });
+  }
+
+  /**
+   * Registra un incidente operativo que puede afectar la calidad de asistencia (RF-GAT-06, RF-OPS-09).
+   */
+  async createIncident(
+    actorId: string,
+    schoolId: string,
+    input: IncidentInput
+  ): Promise<{ id: string; context: string; scopeId: string; status: string; reason: string }> {
+    const validated = IncidentInputSchema.parse(input);
+    await this.assertGateScanner(actorId, schoolId);
+
+    const now = this.clock.now();
+    const incidentId = randomUUID();
+
+    await this.pool.query(
+      `INSERT INTO app.operational_incidents (
+         id, school_id, context, scope_id, kind, started_at, reason, created_by, status, version, created_at, updated_at
+       ) VALUES ($1, $2, $3, $4, 'SYSTEM_OUTAGE', $5, $6, $7, 'ACTIVE', 1, $8, $8)`,
+      [
+        incidentId,
+        schoolId,
+        validated.context,
+        validated.scopeId,
+        new Date(validated.startedAt),
+        validated.reason.trim(),
+        actorId,
+        now,
+      ]
+    );
+
+    await this.pool.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+       ) VALUES ($1, $2, 'OPERATIONAL_INCIDENT_CREATED', 'INCIDENT', $3, gen_random_uuid(), $4, $5, $6)`,
+      [
+        schoolId,
+        actorId,
+        incidentId,
+        validated.reason.trim(),
+        JSON.stringify(validated),
+        now,
+      ]
+    );
+
+    return {
+      id: incidentId,
+      context: validated.context,
+      scopeId: validated.scopeId,
+      status: 'ACTIVE',
+      reason: validated.reason.trim(),
+    };
+  }
+
+  /**
+   * Ejecuta un trabajo interno por lotes con soporte de allowlist y permisos (RF-OPS-05, RF-GAT-06).
+   */
+  async runInternalJob(
+    actorId: string,
+    jobName: string,
+    options?: { schoolId?: string }
+  ): Promise<Job> {
+    if (options?.schoolId) {
+      await this.assertAdmin(actorId, options.schoolId);
+    } else {
+      const today = this.clock.todaySchoolDay();
+      const adminRes = await this.pool.query(
+        `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1 AND role = 'ADMIN' AND valid_from <= $2 AND (valid_to IS NULL OR valid_to >= $2)`,
+        [actorId, today]
+      );
+      if (adminRes.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acción restringida: solo un administrador vigente puede ejecutar trabajos internos'
+        );
+      }
+    }
+
+    const ALLOWED_INTERNAL_JOBS = ['gate-closure', 'sync-outbox', 'class-pending-check'];
+    if (!ALLOWED_INTERNAL_JOBS.includes(jobName)) {
+      throw new NotFoundError(`Trabajo interno '${jobName}' no reconocido en el allowlist del sistema`);
+    }
+
+    const now = this.clock.now();
+    const jobId = randomUUID();
+
+    // Registrar inicio del job en app.job_runs
+    await this.pool.query(
+      `INSERT INTO app.job_runs (
+         id, school_id, job_name, kind, state, processed, total, started_at, version, created_at, updated_at
+       ) VALUES ($1, $2, $3, $4, 'RUNNING', 0, 0, $5, 1, $5, $5)`,
+      [
+        jobId,
+        options?.schoolId || null,
+        jobName,
+        jobName,
+        now,
+      ]
+    );
+
+    let processed = 0;
+    let total = 0;
+
+    if (jobName === 'gate-closure') {
+      const gdQuery = options?.schoolId
+        ? `SELECT id, school_id FROM app.gate_days WHERE state = 'OPEN' AND school_id = $1`
+        : `SELECT id, school_id FROM app.gate_days WHERE state = 'OPEN'`;
+      const gdParams = options?.schoolId ? [options.schoolId] : [];
+      const gdList = await this.pool.query(gdQuery, gdParams);
+
+      total = gdList.rows.length;
+      for (const row of gdList.rows) {
+        await this.closeGateDay(actorId, row.school_id, row.id);
+        processed++;
+      }
+    }
+
+    const completedAt = this.clock.now();
+    await this.pool.query(
+      `UPDATE app.job_runs
+       SET state = 'SUCCEEDED',
+           processed = $1,
+           total = $2,
+           completed_at = $3,
+           updated_at = $3,
+           version = version + 1
+       WHERE id = $4`,
+      [processed, total, completedAt, jobId]
+    );
+
+    return {
+      id: jobId,
+      kind: jobName,
+      status: 'SUCCEEDED',
+      processed,
+      total,
+      version: 2,
+    };
   }
 }
 

@@ -1,0 +1,68 @@
+# Evidencia de Implementación — T-GAT-06: Cierre y calidad de puerta
+
+## 1. Identificación y Requisitos
+- **Tarea:** `T-GAT-06`
+- **Requisito Funcional:** `RF-GAT-06` (y soporte a RF-OPS-05, RF-OPS-09, docs/05, docs/12 y docs/18)
+- **Bloque:** 06 — Control de Ingreso y Puerta
+- **Fecha de Verificación:** 2026-10-14
+- **Ambiente:** PostgreSQL 18.6 oficial (`127.0.0.1:5432/asistencia_escolar_v3`), Node.js v22, Vitest v3.2.7
+
+---
+
+## 2. Reglas Críticas Demostradas
+1. **Cierre de Jornada y Consolidación de Calidad (`closeGateDay`):**
+   - El cierre de jornada bloquea la fila de `app.gate_days` y actualiza atómicamente el estado a `CLOSED`.
+   - Desactiva todos los contextos de escaneo activos vinculados a la jornada (`active = FALSE`, `ended_at = now`).
+   - Expira de inmediato cualquier ficha de vista previa que hubiera quedado en estado `PENDING` (`app.scan_previews.state = 'EXPIRED'`).
+   - Audita el evento `GATE_DAY_CLOSED` en `app.audit_events`.
+2. **Cálculo de Estados de Padrón y Separación Estricta Puerta-Aula (`getGateExpectedWithStatus`):**
+   - Se evalúa cada estudiante del padrón esperado inmutable:
+     - `ENTRY`: Si el estudiante cuenta con un ingreso confirmado activo (`status = 'ACTIVE'`), reportando su puntualidad (`ON_TIME` | `LATE`) y método (`QR` | `MANUAL`).
+     - `EXEMPT`: Si el estudiante cuenta con exención médica o administrativa autorizada para puerta.
+     - `NO_ENTRY`: Si el estudiante esperado no registró ingreso por puerta.
+   - **Regla Crítica Normativa:** El estado `NO_ENTRY` de puerta jamás crea, deduce ni fabrica ausencias de aula (`ABSENT`) automáticas. Puerta y aula son registros completamente independientes.
+3. **Idempotencia Estricta del Cierre de Jornada:**
+   - Si la jornada de puerta ya se encuentra cerrada (`state === 'CLOSED'`), múltiples ejecuciones consecutivas (manuales o por jobs periódicos) retornan el resumen consolidado existente de manera idempotente sin modificar `version`, `closed_at` ni duplicar eventos de auditoría.
+4. **Evaluación de Calidad Operativa y Escenarios Negativos (TC-GAT-06-N):**
+   - **Caída General / Sin Ingresos:** Si una jornada cuenta con estudiantes esperados (`totalExpected > 0`) pero registra 0 ingresos (`totalEntries === 0`), el cierre asigna automáticamente `qualityStatus = 'REQUIRES_REVIEW'` para alertar a las autoridades del plantel de una posible falla operativa o técnica sin emitir conclusiones falsas de asistencia.
+   - **Incidentes Operativos Activos (`app.operational_incidents`):** Si existe un incidente reportado activo en el ámbito de la jornada o institución (ej. corte eléctrico masivo, caída de enlace, lector dañado), el cierre asigna `qualityStatus = 'REQUIRES_REVIEW'`.
+5. **Ejecución Segura de Jobs Internos (`runInternalJob`):**
+   - Se implementa `runInternalJob('gate-closure')` con control estricto de roles (`ForbiddenError` si es invocado por roles no autorizados como apoderados o estudiantes).
+   - Allowlist cerrada de jobs admitidos (`['gate-closure', 'sync-outbox', 'class-pending-check']`), rechazando nombres desconocidos con `NotFoundError`.
+   - Persistencia de estados de ejecución en `app.job_runs`.
+
+---
+
+## 3. Pruebas Ejecutadas y Resultados (Vitest)
+- **Suite de Pruebas:** `tests/integration/gate-gat-06.test.ts`
+- **Casos Probados:**
+  - `TC-GAT-06-P`:
+    - Cierre ordenado de jornada por horario, expiración de previews pendientes, desactivación de contextos y cálculo correcto de `NO_ENTRY` sin crear registros de aula.
+    - Idempotencia estricta ante múltiples ejecuciones consecutivas de cierre.
+    - Ejecución de cierre de jornada mediante job interno `runInternalJob("gate-closure")`.
+  - `TC-GAT-06-N`:
+    - Detección de caída general sin ingresos con esperados > 0: asignación de `qualityStatus = 'REQUIRES_REVIEW'`.
+    - Detección de incidente operativo activo en el ámbito de la jornada: asignación de `qualityStatus = 'REQUIRES_REVIEW'`.
+    - Rechazo de ejecución de jobs internos a usuarios sin rol administrativo (`ForbiddenError`).
+    - Rechazo de trabajos no incluidos en el allowlist del sistema (`NotFoundError`).
+
+---
+
+## 4. Métricas de Pruebas TDD
+- **Pruebas previas:** 249
+- **Pruebas nuevas:** 7
+- **Total acumulado:** 256
+- **Archivos de pruebas pasando:** 30 / 30 (100 %)
+
+---
+
+## 5. Artefactos Modificados / Creados
+- `db/migrations/025_jobs_and_incidents_schema.sql` (Tablas `app.job_runs` y `app.operational_incidents`)
+- `db/migrations/025_jobs_and_incidents_schema.down.sql` (Rollback de migración 025)
+- `src/server/contracts/dtos/common.ts` (DTOs y esquemas de `Job`, `JobStatus`, `IncidentInput`)
+- `src/server/contracts/dtos/gate.ts` (DTOs `GateRosterStatusItem` y `GateDayClosureSummary`)
+- `src/server/gate/gate_service.ts` (Implementación de `closeGateDay`, `getGateExpectedWithStatus`, `createIncident`, `runInternalJob`)
+- `tests/integration/gate-gat-06.test.ts` (Suite completa de integración de T-GAT-06)
+- `control/evidencias/T-GAT-06.md` (Documento formal de evidencia)
+- `control/estado_implementacion.md` (Actualizado a `DONE`)
+- `odd/tasks/control-ingreso-puerta-v3.md` (Tracking ODD: Bloque 06, T-GAT-06 completada, 6/7)

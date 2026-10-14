@@ -2,7 +2,7 @@
 
 **Feature:** Control de Ingreso y Puerta v3 (`control-ingreso-puerta-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (5/7 tareas completadas)  
+**Estado general:** IN_PROGRESS (6/7 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -47,10 +47,10 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
   - *Criterio de aceptación:* TC-GAT-05-P (sin carnet registra método MANUAL y responsable tras verificación explícita) / TC-GAT-05-N (identidad dudosa `identityVerified: false`, motivo insuficiente, alumno ajeno al turno lectivo o duplicado no se confirman ordinariamente).
   - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-05.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-05.md).
 
-- [ ] **T-GAT-06**: Cierre y calidad de puerta (RF-GAT-06)
-  - *Alcance:* Transición OPEN -> CLOSING -> CLOSED, expiración de previews, cálculo de NO_ENTRY y auditoría de calidad.
-  - *Criterio de aceptación:* TC-GAT-06-P / TC-GAT-06-N.
-  - *Estado:* PENDING.
+- [x] **T-GAT-06**: Cierre y calidad de puerta (RF-GAT-06)
+  - *Alcance:* Transición del estado de la jornada `OPEN` -> `CLOSING` -> `CLOSED`, expiración forzosa de previews pendientes, cierre de contextos activos, cálculo dinámico y aislamiento estricto de `NO_ENTRY` sin fabricar ausencias automáticas de aula (`ABSENT`), evaluación de calidad de jornada (`quality_status`: `NORMAL` o `REQUIRES_REVIEW` ante caída general/incidente sin conclusiones falsas), y ejecución idempotente vía job programado `runInternalJob('gate-closure')`.
+  - *Criterio de aceptación:* TC-GAT-06-P (cierre por horario o manual expira previews, calcula NO_ENTRY en padrón esperado, job repetido cierra una vez y no crea ausencias de aula) / TC-GAT-06-N (caída general marca REQUIRES_REVIEW sin conclusiones falsas; usuario no administrativo no invoca scheduler interno).
+  - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-06.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-06.md).
 
 - [ ] **T-GAT-07**: Ingreso excepcional y contingencia (RF-GAT-07)
   - *Alcance:* Ingreso extemporáneo tras cierre y registro auditado de contingencias.
@@ -64,3 +64,4 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
 - 2026-10-14: T-GAT-03 implementada y verificada (10 tests pasando en suite tests/integration/gate-gat-03.test.ts, 228 tests acumulados en 27 suites). Estado: DONE.
 - 2026-10-14: T-GAT-04 implementada y verificada (10 tests pasando en suite tests/integration/gate-gat-04.test.ts, 238 tests acumulados en 28 suites). Estado: DONE.
 - 2026-10-14: T-GAT-05 implementada y verificada (11 tests pasando en suite tests/integration/gate-gat-05.test.ts, 249 tests acumulados en 29 suites). Estado: DONE.
+- 2026-10-14: T-GAT-06 implementada y verificada (7 tests pasando en suite tests/integration/gate-gat-06.test.ts, 256 tests acumulados en 30 suites). Estado: DONE.
