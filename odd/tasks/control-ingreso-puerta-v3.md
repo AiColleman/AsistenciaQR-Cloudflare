@@ -1,0 +1,62 @@
+# Tareas de Control de Ingreso y Puerta v3 — Sistema de Asistencia Escolar
+
+**Feature:** Control de Ingreso y Puerta v3 (`control-ingreso-puerta-v3`)  
+**Fecha de inicio:** 2026-10-13  
+**Estado general:** IN_PROGRESS (1/7 tareas completadas)  
+**Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
+**Ruta de implementación:** Direct / Organic Driven Development  
+
+## Objetivo
+Implementar el subsistema de control de ingreso y puerta independiente, garantizando registro ordenado de llegadas por turno escolar (mañana / tarde), padrón esperado fijado en snapshot inmutable, prevención de registros en días no lectivos o turnos ajenos, flujo seguro de escaneo QR (contexto, preview con TTL de 30s y confirmación atómica), ingreso manual con justificación obligatoria, cierre general y gestión de contingencias/excepciones auditadas.
+
+## Restricciones y Reglas No Negociables
+- **Independencia absoluta de puerta y aula:** No se exige ni fabrica el registro del otro; falta de registro en puerta es `NO_ENTRY`, nunca ausencia automática de aula (`ABSENT`).
+- **Turnos escolares reales:** Primaria mañana / secundaria tarde con horarios reales configurables; turnos mañana y tarde tienen controles y padrones propios.
+- **Unicidad de ingreso ordinario:** Máximo un ingreso ordinario por `(school_id, student_id, school_day, shift_id)`; cinco dispositivos concurrentes no crean cinco ingresos.
+- **Preview y confirmación:** El escaneo genera preview temporal (TTL 30s) congelado; éxito visible solo después de la confirmación atómica en BD.
+- **Tokens opacos:** El QR transmite un token opaco mediante POST; el servidor verifica vigencia de credencial activa y matrícula.
+- **Padrón esperado (Snapshot):** Padrón fijado inmutable por jornada de puerta; exenciones y suspensiones respetadas según calendario.
+- **Trazabilidad inmutable:** Append-only en `app.audit_events` y registros de auditoría.
+- **Sin datos reales de menores:** Fixtures sintéticos estrictos en pruebas y código.
+- **Avance estrictamente tarea por tarea:** Prohibido agrupar tareas o avanzar en paralelo.
+
+## Lista de Tareas
+
+- [x] **T-GAT-01**: Jornadas y padrón de puerta (RF-GAT-01)
+  - *Alcance:* Creación de tablas de puerta (`gate_points`, `gate_days`, `gate_expected`), generación de jornada por turno y fecha lectiva con snapshot esperado de matriculados activos, exenciones y validación de días lectivos según calendario.
+  - *Criterio de aceptación:* TC-GAT-01-P (turnos mañana/tarde tienen controles propios y padrón esperado fijado) y TC-GAT-01-N (día no lectivo o matrícula de otro turno no genera jornada/ingreso ordinario; aislamiento y permisos).
+  - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-01.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-01.md).
+
+- [ ] **T-GAT-02**: Contexto de escaneo general (RF-GAT-02)
+  - *Alcance:* Apertura de contexto autenticado de escaneo con cámara, punto físico y turno autorizado (`scan_contexts`).
+  - *Criterio de aceptación:* TC-GAT-02-P / TC-GAT-02-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-GAT-03**: Preview de ingreso (RF-GAT-03)
+  - *Alcance:* Generación de ficha mínima temporal congelada (30s) al escanear QR (`scan_previews`).
+  - *Criterio de aceptación:* TC-GAT-03-P / TC-GAT-03-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-GAT-04**: Confirmación de ingreso (RF-GAT-04)
+  - *Alcance:* Confirmación atómica transaccional de ingreso ordinario (`gate_entries`), cálculo de puntualidad por servidor e idempotencia.
+  - *Criterio de aceptación:* TC-GAT-04-P / TC-GAT-04-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-GAT-05**: Ingreso manual controlado (RF-GAT-05)
+  - *Alcance:* Registro de ingreso sin carnet para estudiantes identificados, con foto verificada y motivo obligatorio.
+  - *Criterio de aceptación:* TC-GAT-05-P / TC-GAT-05-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-GAT-06**: Cierre y calidad de puerta (RF-GAT-06)
+  - *Alcance:* Transición OPEN -> CLOSING -> CLOSED, expiración de previews, cálculo de NO_ENTRY y auditoría de calidad.
+  - *Criterio de aceptación:* TC-GAT-06-P / TC-GAT-06-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-GAT-07**: Ingreso excepcional y contingencia (RF-GAT-07)
+  - *Alcance:* Ingreso extemporáneo tras cierre y registro auditado de contingencias.
+  - *Criterio de aceptación:* TC-GAT-07-P / TC-GAT-07-N.
+  - *Estado:* PENDING.
+
+## Progreso y Cierre
+- 2026-10-13: Creación de documento de tracking ODD para Bloque 06 Control de Ingreso y Puerta e inicio de T-GAT-01.
+- 2026-10-13: T-GAT-01 implementada y verificada (8 tests pasando en suite tests/integration/gate-gat-01.test.ts, 210 tests acumulados en 25 suites). Estado: DONE.

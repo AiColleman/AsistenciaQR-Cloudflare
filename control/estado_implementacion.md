@@ -30,7 +30,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-QR-01 | 1 | DONE | [evidencias/T-QR-01.md](evidencias/T-QR-01.md) |
 | T-QR-02 | 1 | DONE | [evidencias/T-QR-02.md](evidencias/T-QR-02.md) |
 | T-QR-03 | 1 | DONE | [evidencias/T-QR-03.md](evidencias/T-QR-03.md) |
-| T-GAT-01 | 1 | PENDING | — |
+| T-GAT-01 | 1 | DONE | [evidencias/T-GAT-01.md](evidencias/T-GAT-01.md) |
 | T-GAT-02 | 1 | PENDING | — |
 | T-GAT-03 | 1 | PENDING | — |
 | T-GAT-04 | 1 | PENDING | — |
