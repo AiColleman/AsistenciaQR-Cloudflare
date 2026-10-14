@@ -121,3 +121,19 @@ export interface ScanContextView {
   gatePointId: string | null;
   version: number;
 }
+
+/**
+ * DTO para confirmación de presencia en aula (RF-CLA-04, RF-CLA-05).
+ * Conforme a contracts/openapi.yaml (ConfirmInput).
+ */
+export const ConfirmInputSchema = z
+  .object({
+    previewId: z.string().uuid({ message: 'previewId debe ser un UUID válido' }),
+    declaredPunctuality: z.enum(['ON_TIME', 'LATE', 'UNDETERMINED']).optional(),
+    observation: z.string().max(1000, { message: 'observation no puede exceder 1000 caracteres' }).optional(),
+    declaredArrivalAt: z.string().datetime({ message: 'declaredArrivalAt debe ser ISO-8601' }).optional(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en ConfirmInput' });
+
+export type ConfirmInput = z.infer<typeof ConfirmInputSchema>;
+

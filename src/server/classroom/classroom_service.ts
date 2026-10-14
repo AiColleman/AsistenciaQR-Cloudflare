@@ -17,23 +17,42 @@ import {
   QrPreviewInput,
   QrPreviewInputSchema,
   ScanPreview,
+  ConfirmInput,
+  ConfirmInputSchema,
+  AttendanceRecord,
+  AttendanceRecordPage,
   Ack,
 } from '../contracts/dtos/index.js';
 import {
+  AppError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
   ConflictError,
+  PreviewExpiredError,
+  IdempotencyMismatchError,
 } from '../contracts/errors.js';
+import { DomainEvent } from '../contracts/events.js';
+import { OperationService, canonicalStringify } from '../operations/operation_service.js';
+import { OutboxService } from '../operations/outbox_service.js';
 
 export class ClassroomService {
+  private readonly operationService: OperationService;
+  private readonly outboxService: OutboxService;
+
   constructor(
     private readonly pool: Pool,
     private readonly clock: Clock,
     private readonly authService: AuthService,
     private readonly structureService?: StructureService,
-    private readonly studentService?: StudentService
-  ) {}
+    private readonly studentService?: StudentService,
+    operationService?: OperationService,
+    outboxService?: OutboxService
+  ) {
+    this.operationService = operationService ?? new OperationService(pool, clock, authService);
+    this.outboxService = outboxService ?? new OutboxService(pool);
+  }
+
 
   /**
    * Verifica que el usuario tenga rol de personal autorizado en la escuela (ADMIN o TEACHER) o permiso de aula.
@@ -1082,4 +1101,460 @@ export class ClassroomService {
       version: Number(newVersion),
     };
   }
+
+  /**
+   * Mapea una fila de app.class_results a un DTO AttendanceRecord conforme a contracts/openapi.yaml.
+   */
+  private mapClassResultRow(row: any): AttendanceRecord {
+    const schoolDayStr =
+      typeof row.school_day === 'string'
+        ? row.school_day.slice(0, 10)
+        : new Date(row.school_day).toISOString().slice(0, 10);
+
+    return {
+      id: row.id,
+      context: 'CLASS',
+      studentId: row.student_id,
+      schoolDay: schoolDayStr,
+      state: row.presence,
+      punctuality: row.punctuality ?? null,
+      justification: row.justification ?? 'NONE',
+      recordedAt: row.recorded_at ? new Date(row.recorded_at).toISOString() : null,
+      effectiveArrivalAt: row.effective_arrival_at
+        ? new Date(row.effective_arrival_at).toISOString()
+        : null,
+      timeSource: row.time_source ?? 'NONE',
+      version: Number(row.version ?? 1),
+    };
+  }
+
+  /**
+   * Confirma atómicamente la presencia de un estudiante en aula (RF-CLA-04, T-CLA-04).
+   * Valida sesión OPEN, pertenencia a sección (snapshot roster), propietario actual,
+   * consume el preview, emite evento outbox e implementa idempotencia total.
+   * Regla crítica: Total independencia de puerta (no exige ni altera ingreso de puerta).
+   */
+  async confirmClass(
+    actorId: string,
+    schoolId: string,
+    input: ConfirmInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<AttendanceRecord> {
+    const validated = ConfirmInputSchema.parse(input);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    // 1. Idempotencia previa si se envía Idempotency-Key
+    const requestHash = createHash('sha256')
+      .update(
+        canonicalStringify({
+          previewId: validated.previewId,
+          declaredPunctuality: validated.declaredPunctuality,
+          observation: validated.observation,
+          declaredArrivalAt: validated.declaredArrivalAt,
+        })
+      )
+      .digest('hex');
+
+    if (options?.idempotencyKey) {
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'confirmClass',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as AttendanceRecord;
+      }
+    }
+
+    // 2. Transacción y bloqueos ordenados (docs/12)
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Bloquear y releer scan_preview y sesión asociada
+      const prevRes = await client.query(
+        `SELECT sp.*, sc.actor_id as context_actor_id, sc.active as context_active,
+                cs.state as session_state, cs.owner_id as session_owner_id,
+                cs.ownership_version as session_ownership_version,
+                cs.section_id, cs.school_day, cs.schedule_version_id
+         FROM app.scan_previews sp
+         JOIN app.scan_contexts sc ON sc.id = sp.scan_context_id
+         JOIN app.class_sessions cs ON cs.id = sp.target_id
+         WHERE sp.id = $1 AND sp.school_id = $2
+         FOR UPDATE OF sp, cs`,
+        [validated.previewId, schoolId]
+      );
+
+      if (prevRes.rows.length === 0) {
+        throw new NotFoundError('Vista previa de escaneo de aula no encontrada');
+      }
+
+      const preview = prevRes.rows[0];
+
+      if (preview.context !== 'CLASS') {
+        throw new ValidationError('La confirmación de aula no acepta vistas previas de puerta');
+      }
+
+      if (preview.context_actor_id !== actorId && !isAdmin) {
+        throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+      }
+
+      if (!preview.context_active) {
+        throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+      }
+
+      if (preview.session_state !== 'OPEN') {
+        throw new ConflictError(
+          'La sesión escolar no se encuentra abierta para confirmaciones',
+          'SESSION_CLOSED'
+        );
+      }
+
+      if (preview.session_owner_id !== actorId && !isAdmin) {
+        throw new ForbiddenError('El operador no es el propietario actual de la sesión de aula');
+      }
+
+      if (preview.state === 'CANCELLED') {
+        throw new ConflictError(
+          'La vista previa fue cancelada y no puede ser confirmada',
+          'CONFLICT'
+        );
+      }
+
+      if (preview.state === 'CONSUMED') {
+        const existingRes = await client.query(
+          `SELECT * FROM app.class_results WHERE scan_preview_id = $1 OR id = $2`,
+          [preview.id, preview.result_id]
+        );
+        if (existingRes.rows.length > 0) {
+          const rec = this.mapClassResultRow(existingRes.rows[0]);
+          await client.query('COMMIT');
+          return rec;
+        }
+        throw new ConflictError('La vista previa ya ha sido confirmada y consumida', 'CONFLICT');
+      }
+
+      // Validar TTL estricto (30s)
+      const now = this.clock.now();
+      const expiresAt = new Date(preview.expires_at);
+
+      if (now.getTime() >= expiresAt.getTime() || preview.state === 'EXPIRED') {
+        await client.query(
+          `UPDATE app.scan_previews SET state = 'EXPIRED', updated_at = $1 WHERE id = $2`,
+          [now, preview.id]
+        );
+        throw new PreviewExpiredError();
+      }
+
+      // Validar pertenencia del estudiante a la nómina snapshot de la sesión (app.class_roster)
+      const rosterRes = await client.query(
+        `SELECT student_id, exempt FROM app.class_roster WHERE session_id = $1 AND student_id = $2`,
+        [preview.target_id, preview.student_id]
+      );
+      if (rosterRes.rows.length === 0) {
+        throw new ConflictError(
+          'El estudiante no pertenece al padrón snapshot de esta sesión de aula',
+          'WRONG_SECTION'
+        );
+      }
+
+      // Revalidar vigencia de credencial QR activa si aplica
+      if (preview.credential_id) {
+        const credRes = await client.query(
+          `SELECT status FROM app.student_qr_credentials WHERE id = $1`,
+          [preview.credential_id]
+        );
+        if (credRes.rows.length === 0 || credRes.rows[0].status !== 'ACTIVE') {
+          throw new ConflictError(
+            'La credencial QR fue revocada o no se encuentra activa',
+            'QR_REVOKED'
+          );
+        }
+      }
+
+      // Revalidar unicidad (máximo un resultado activo por estudiante en la sesión y en la jornada)
+      const dupRes = await client.query(
+        `SELECT id FROM app.class_results 
+         WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+        [preview.target_id, preview.student_id]
+      );
+      if (dupRes.rows.length > 0) {
+        throw new ConflictError(
+          'El estudiante ya cuenta con un registro de asistencia confirmado en esta sesión',
+          'ALREADY_REGISTERED'
+        );
+      }
+
+      const dupDayRes = await client.query(
+        `SELECT id FROM app.class_results 
+         WHERE school_id = $1 AND student_id = $2 AND school_day = $3 AND status = 'ACTIVE'`,
+        [schoolId, preview.student_id, preview.school_day]
+      );
+      if (dupDayRes.rows.length > 0) {
+        throw new ConflictError(
+          'El estudiante ya cuenta con un registro de asistencia en esta jornada escolar',
+          'ALREADY_REGISTERED'
+        );
+      }
+
+      // 3. Determinar puntualidad y tiempo
+      const punctuality =
+        validated.declaredPunctuality || preview.suggested_punctuality || 'UNDETERMINED';
+      const effectiveArrivalAt = validated.declaredArrivalAt
+        ? new Date(validated.declaredArrivalAt)
+        : new Date(preview.observed_at);
+      const timeSource =
+        validated.declaredArrivalAt || validated.declaredPunctuality
+          ? 'DECLARED'
+          : 'SERVER_OBSERVED';
+      const resultId = randomUUID();
+
+      // 4. Insertar en app.class_results
+      await client.query(
+        `INSERT INTO app.class_results (
+           id, school_id, session_id, scan_context_id, scan_preview_id,
+           student_id, school_day, presence, punctuality, justification,
+           recorded_at, effective_arrival_at, time_source, method,
+           actor_id, observation, status, version, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5,
+           $6, $7, 'PRESENT', $8, 'NONE',
+           $9, $10, $11, $12,
+           $13, $14, 'ACTIVE', 1, $9, $9
+         )`,
+        [
+          resultId,
+          schoolId,
+          preview.target_id,
+          preview.scan_context_id,
+          preview.id,
+          preview.student_id,
+          preview.school_day,
+          punctuality,
+          now,
+          effectiveArrivalAt,
+          timeSource,
+          preview.method || 'QR',
+          actorId,
+          validated.observation || null,
+        ]
+      );
+
+      // 5. Marcar preview como CONSUMED
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'CONSUMED',
+             result_id = $1,
+             version = version + 1,
+             updated_at = $2
+         WHERE id = $3`,
+        [resultId, now, preview.id]
+      );
+
+      // 6. Emitir evento outbox ClassroomAttendanceRecorded.v1
+      const schoolDayStr =
+        typeof preview.school_day === 'string'
+          ? preview.school_day.slice(0, 10)
+          : new Date(preview.school_day).toISOString().slice(0, 10);
+      const correlationId = options?.correlationId || randomUUID();
+      const eventId = randomUUID();
+
+      const domainEvent: DomainEvent = {
+        eventId,
+        eventType: 'ClassroomAttendanceRecorded.v1',
+        schemaVersion: 1,
+        occurredAt: now.toISOString(),
+        schoolId,
+        aggregateType: 'CLASS_RESULT',
+        aggregateId: resultId,
+        aggregateVersion: 1,
+        correlationId,
+        payload: {
+          studentId: preview.student_id,
+          schoolDay: schoolDayStr,
+          context: 'CLASS',
+        },
+      };
+
+      await this.outboxService.publishEvent(client, domainEvent);
+
+      // 7. Auditoría inmutable append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_ATTENDANCE_CONFIRMED', 'CLASS_RESULT', $3, $4, 'Confirmación ordinaria de presencia en aula', $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          resultId,
+          correlationId,
+          JSON.stringify({
+            previewId: preview.id,
+            sessionId: preview.target_id,
+            studentId: preview.student_id,
+            punctuality,
+            observedAt: preview.observed_at,
+          }),
+          now,
+        ]
+      );
+
+      const record: AttendanceRecord = {
+        id: resultId,
+        context: 'CLASS',
+        studentId: preview.student_id,
+        schoolDay: schoolDayStr,
+        state: 'PRESENT',
+        punctuality: punctuality as any,
+        justification: 'NONE',
+        recordedAt: now.toISOString(),
+        effectiveArrivalAt: effectiveArrivalAt.toISOString(),
+        timeSource,
+        version: 1,
+      };
+
+      // 8. Guardar idempotencia si se proporcionó Idempotency-Key
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(client, {
+          actorId,
+          operationName: 'confirmClass',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 201,
+          resourceId: resultId,
+          responseBody: record,
+        });
+      }
+
+      await client.query('COMMIT');
+      return record;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (err instanceof PreviewExpiredError) {
+        await this.pool
+          .query(
+            `UPDATE app.scan_previews SET state = 'EXPIRED', updated_at = $1 WHERE id = $2`,
+            [this.clock.now(), validated.previewId]
+          )
+          .catch(() => {});
+      }
+      if (options?.idempotencyKey) {
+        await this.operationService
+          .failOperation(this.pool, {
+            actorId,
+            operationName: 'confirmClass',
+            idempotencyKey: options.idempotencyKey,
+            httpStatus: err instanceof AppError ? err.statusCode : 500,
+            errorResponse: { message: (err as any)?.message },
+          })
+          .catch(() => {});
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Alias de conveniencia para confirmClass (RF-CLA-04).
+   */
+  async confirmClassPresence(
+    actorId: string,
+    schoolId: string,
+    input: ConfirmInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<AttendanceRecord> {
+    return this.confirmClass(actorId, schoolId, input, options);
+  }
+
+  /**
+   * Obtiene los resultados de asistencia de una sesión de aula (RF-CLA-04, contracts/openapi.yaml).
+   */
+  async getClassResults(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    options?: { limit?: number; cursor?: string }
+  ): Promise<AttendanceRecordPage> {
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    const sessionRes = await this.pool.query(
+      `SELECT id, section_id FROM app.class_sessions WHERE id = $1 AND school_id = $2`,
+      [sessionId, schoolId]
+    );
+
+    if (sessionRes.rows.length === 0) {
+      throw new NotFoundError('Sesión de aula no encontrada');
+    }
+
+    const session = sessionRes.rows[0];
+
+    if (!isAdmin) {
+      const authorizedSections = await this.getAuthorizedSectionIds(actorId, schoolId, false);
+      if (!authorizedSections.includes(session.section_id)) {
+        throw new ForbiddenError(
+          'No tiene autorización para consultar los resultados de esta sección'
+        );
+      }
+    }
+
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 100);
+
+    const resultsRes = await this.pool.query(
+      `SELECT * FROM app.class_results
+       WHERE session_id = $1 AND school_id = $2 AND status = 'ACTIVE'
+       ORDER BY recorded_at ASC, id ASC
+       LIMIT $3`,
+      [sessionId, schoolId, limit]
+    );
+
+    const items = resultsRes.rows.map((r) => this.mapClassResultRow(r));
+
+    return {
+      items,
+      total: items.length,
+      nextCursor: undefined,
+    };
+  }
+
+  /**
+   * Obtiene un registro individual de asistencia de aula por su ID (RF-CLA-04).
+   */
+  async getClassResult(
+    actorId: string,
+    schoolId: string,
+    resultId: string
+  ): Promise<AttendanceRecord> {
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT cr.*, cs.section_id 
+       FROM app.class_results cr
+       JOIN app.class_sessions cs ON cs.id = cr.session_id
+       WHERE cr.id = $1 AND cr.school_id = $2`,
+      [resultId, schoolId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Resultado de asistencia en aula no encontrado');
+    }
+
+    const row = res.rows[0];
+
+    if (!isAdmin) {
+      const authorizedSections = await this.getAuthorizedSectionIds(actorId, schoolId, false);
+      if (!authorizedSections.includes(row.section_id)) {
+        throw new ForbiddenError(
+          'No tiene autorización para consultar este resultado de asistencia'
+        );
+      }
+    }
+
+    return this.mapClassResultRow(row);
+  }
 }
+

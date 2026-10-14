@@ -2,7 +2,7 @@
 
 **Feature:** Control de Asistencia en Aula v3 (`control-asistencia-aula-v3`)  
 **Fecha de inicio:** 2026-10-14  
-**Estado general:** IN_PROGRESS (3/12 tareas completadas)  
+**Estado general:** IN_PROGRESS (4/12 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -36,10 +36,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-03-P (alumno sin ingreso de puerta obtiene preview de aula válido) / TC-CLA-03-N (alumno de otra sección y docente ajeno son rechazados).
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-03.test.ts` (9/9 tests, 289 acumulados en 34 suites al 100% GREEN).
 
-- [ ] **T-CLA-04**: Presencia confirmada en aula (RF-CLA-04)
-  - *Alcance:* Confirmación atómica transaccional de presencia (`class_results`), consumo de preview, emisión de evento outbox e idempotencia total sin exigir registro de puerta. Operación `confirmClassPresence`.
-  - *Criterio de aceptación:* TC-CLA-04-P / TC-CLA-04-N.
-  - *Estado:* PENDING.
+- [x] **T-CLA-04**: Presencia confirmada en aula (RF-CLA-04)
+  - *Alcance:* Confirmación atómica transaccional de presencia (`class_results`), consumo de preview, emisión de evento outbox (`ClassroomAttendanceRecorded.v1`), auditoría append-only e idempotencia total con `Idempotency-Key` sin exigir registro de puerta. Operaciones `confirmClass`, `confirmClassPresence`, `getClassResults`, `getClassResult`.
+  - *Criterio de aceptación:* TC-CLA-04-P (escaneo confirmado se recupera al recargar y no crea ingreso general) / TC-CLA-04-N (doble clic o segunda lectura no suma otro día asistido; rechazo por TTL expirado, no propietario o sección ajena).
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-04.test.ts` (9/9 tests, 340 acumulados en 41 suites al 100% GREEN).
 
 - [ ] **T-CLA-05**: Puntualidad por procedimiento (RF-CLA-05)
   - *Alcance:* Modalidades `AT_ARRIVAL` (umbral horario) y `ROLL_CALL` (declarada o `UNDETERMINED`), sin deducir tardanza por hora de escaneo en lista. Operación `declarePunctuality`.
