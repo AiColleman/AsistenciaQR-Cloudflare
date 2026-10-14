@@ -111,6 +111,18 @@ export class IdempotencyMismatchError extends AppError {
   }
 }
 
+export class OperationInProgressError extends AppError {
+  readonly statusCode = 409;
+  readonly code = 'OPERATION_IN_PROGRESS';
+
+  constructor(
+    message: string = 'La operación aún se encuentra en procesamiento. Reintente más tarde.',
+    details?: { retryAfter?: number }
+  ) {
+    super(message, details, true);
+  }
+}
+
 export class PreviewExpiredError extends AppError {
   readonly statusCode = 410;
   readonly code = 'PREVIEW_EXPIRED';
