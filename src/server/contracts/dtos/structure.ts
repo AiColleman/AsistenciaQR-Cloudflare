@@ -141,3 +141,42 @@ export const StructureItemPageSchema = z
   .strict();
 
 export type StructureItemPage = z.infer<typeof StructureItemPageSchema>;
+
+export const RoomAssignmentInputSchema = z
+  .object({
+    sectionId: z.string().uuid({ message: 'sectionId debe ser un UUID válido' }),
+    roomId: z.string().uuid({ message: 'roomId debe ser un UUID válido' }),
+    shiftId: z.string().uuid({ message: 'shiftId debe ser un UUID válido' }),
+    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validFrom debe tener formato YYYY-MM-DD' }),
+    validTo: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validTo debe tener formato YYYY-MM-DD' })
+      .nullable(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en RoomAssignmentInput' })
+  .refine(
+    (data) => {
+      if (data.validTo) {
+        return data.validFrom <= data.validTo;
+      }
+      return true;
+    },
+    { message: 'validFrom no puede ser posterior a validTo', path: ['validTo'] }
+  );
+
+export type RoomAssignmentInput = z.infer<typeof RoomAssignmentInputSchema>;
+
+export const RoomAssignmentSchema = z
+  .object({
+    id: z.string().uuid(),
+    sectionId: z.string().uuid(),
+    roomId: z.string().uuid(),
+    shiftId: z.string().uuid(),
+    validFrom: z.string(),
+    validTo: z.string().nullable(),
+    version: z.number().int().min(1),
+  })
+  .strict();
+
+export type RoomAssignment = z.infer<typeof RoomAssignmentSchema>;
+

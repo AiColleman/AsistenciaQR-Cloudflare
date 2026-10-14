@@ -26,10 +26,10 @@ Modelar y administrar la estructura institucional completa del colegio (~800 est
   - *Criterio de aceptación:* TC-SCH-01-P (catálogos separados por nivel/turno, secciones anuales con claves estables) y TC-SCH-01-N (rechazo de año duplicado o solapado, sección duplicada en mismo grado/año, o nivel incompatible con turno).
   - *Evidencia:* [control/evidencias/T-SCH-01.md](../../control/evidencias/T-SCH-01.md). (88 tests pasando acumulados). Estado: DONE.
 
-- [ ] **T-SCH-02**: Aulas físicas y uso (RF-SCH-02)
+- [x] **T-SCH-02**: Aulas físicas y uso (RF-SCH-02)
   - *Alcance:* Administrar espacios físicos (`app.physical_rooms`) y asignación temporal a secciones por turno/vigencia (`app.room_assignments`). Operaciones `createRoom`, `listRooms`, `assignRoom`, `endRoomAssignment`.
   - *Criterio de aceptación:* TC-SCH-02-P (salón admite grupos distintos mañana y tarde) y TC-SCH-02-N (colisión de dos secciones en el mismo salón durante el mismo turno y vigencia rechazada).
-  - *Estado:* PENDING.
+  - *Evidencia:* [control/evidencias/T-SCH-02.md](../../control/evidencias/T-SCH-02.md). (93 tests pasando acumulados). Estado: DONE.
 
 - [ ] **T-SCH-03**: Horarios versionados (RF-SCH-03)
   - *Alcance:* Configuración versionada de horarios (`app.shift_schedules`) independientes para puerta y aula; cálculo de umbrales de apertura, puntualidad y cierre. Operaciones `createSchedule`, `getSchedule`, `listSchedules`, `supersedeSchedule`.

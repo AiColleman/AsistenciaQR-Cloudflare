@@ -19,7 +19,12 @@ import {
   StructurePatch,
   StructurePatchSchema,
   StructureKindEnum,
+  RoomAssignment,
+  RoomAssignmentInput,
+  RoomAssignmentInputSchema,
 } from '../contracts/dtos/structure.js';
+import { VersionedReason, VersionedReasonSchema } from '../contracts/dtos/common.js';
+import { Ack } from '../contracts/dtos/auth.js';
 import {
   ForbiddenError,
   NotFoundError,
@@ -794,4 +799,171 @@ export class StructureService {
 
     throw new NotFoundError('Elemento de estructura no encontrado');
   }
+
+  /**
+   * Operación POST /room-assignments (RF-SCH-02).
+   * Asigna un aula física a una sección por turno y vigencia.
+   */
+  async assignRoom(
+    actorId: string,
+    schoolId: string,
+    rawInput: RoomAssignmentInput,
+    correlationId?: string
+  ): Promise<RoomAssignment> {
+    const input = RoomAssignmentInputSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    // 1. Validar que la sección exista y que su turno coincida con input.shiftId
+    const secRes = await this.pool.query(
+      `SELECT id, shift_id FROM app.sections WHERE id = $1 AND school_id = $2`,
+      [input.sectionId, schoolId]
+    );
+    if (secRes.rows.length === 0) {
+      throw new NotFoundError('Sección no encontrada');
+    }
+    const section = secRes.rows[0];
+    if (section.shift_id !== input.shiftId) {
+      throw new ValidationError(
+        'Incompatibilidad de turno: el turno especificado no coincide con el turno de la sección'
+      );
+    }
+
+    // 2. Validar que el salón exista
+    const roomRes = await this.pool.query(
+      `SELECT id FROM app.physical_rooms WHERE id = $1 AND school_id = $2`,
+      [input.roomId, schoolId]
+    );
+    if (roomRes.rows.length === 0) {
+      throw new NotFoundError('Aula física no encontrada');
+    }
+
+    // 3. Validar solapamiento: el mismo salón no puede ser ocupado en el mismo turno durante fechas solapadas
+    const overlapSql = `
+      SELECT id FROM app.room_assignments
+      WHERE school_id = $1
+        AND room_id = $2
+        AND shift_id = $3
+        AND ended_at IS NULL
+        AND valid_from <= COALESCE($5::date, '9999-12-31'::date)
+        AND COALESCE(valid_to, '9999-12-31'::date) >= $4::date
+    `;
+    const overlapRes = await this.pool.query(overlapSql, [
+      schoolId,
+      input.roomId,
+      input.shiftId,
+      input.validFrom,
+      input.validTo,
+    ]);
+
+    if (overlapRes.rows.length > 0) {
+      throw new ConflictError(
+        'Conflicto de asignación: el salón físico ya se encuentra asignado a otra sección en el mismo turno y rango de fechas'
+      );
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `INSERT INTO app.room_assignments (
+           school_id, section_id, room_id, shift_id, valid_from, valid_to, version
+         ) VALUES ($1, $2, $3, $4, $5, $6, 1)
+         RETURNING id, section_id, room_id, shift_id, valid_from, valid_to, version`,
+        [schoolId, input.sectionId, input.roomId, input.shiftId, input.validFrom, input.validTo]
+      );
+      const row = res.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'ROOM_ASSIGNED', 'ROOM_ASSIGNMENT', $3, $4, 'Asignación de aula física a sección', $5)`,
+        [
+          schoolId,
+          actorId,
+          row.id,
+          correlationId || randomUUID(),
+          JSON.stringify({ sectionId: row.section_id, roomId: row.room_id, shiftId: row.shift_id }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        id: row.id,
+        sectionId: row.section_id,
+        roomId: row.room_id,
+        shiftId: row.shift_id,
+        validFrom: new Date(row.valid_from).toISOString().slice(0, 10),
+        validTo: row.valid_to ? new Date(row.valid_to).toISOString().slice(0, 10) : null,
+        version: Number(row.version),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /room-assignments/{id}/end (RF-SCH-02).
+   * Finaliza una asignación de aula física con control optimista de versión.
+   */
+  async endRoomAssignment(
+    actorId: string,
+    schoolId: string,
+    assignmentId: string,
+    rawInput: VersionedReason,
+    correlationId?: string
+  ): Promise<Ack> {
+    const input = VersionedReasonSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    const assignRes = await this.pool.query(
+      `SELECT id, version, ended_at FROM app.room_assignments WHERE id = $1 AND school_id = $2`,
+      [assignmentId, schoolId]
+    );
+    if (assignRes.rows.length === 0) {
+      throw new NotFoundError('Asignación de aula no encontrada');
+    }
+
+    const current = assignRes.rows[0];
+    if (current.ended_at) {
+      throw new ConflictError('La asignación de aula ya fue finalizada previamente');
+    }
+    if (Number(current.version) !== input.expectedVersion) {
+      throw new ConflictError(
+        `Versión de asignación desactualizada. Esperada: ${input.expectedVersion}, actual: ${current.version}`
+      );
+    }
+
+    const today = this.clock.todaySchoolDay();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE app.room_assignments
+         SET ended_at = $1,
+             valid_to = LEAST(COALESCE(valid_to, $2::date), $2::date),
+             version = version + 1
+         WHERE id = $3 AND school_id = $4`,
+        [this.clock.now(), today, assignmentId, schoolId]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'ROOM_ASSIGNMENT_ENDED', 'ROOM_ASSIGNMENT', $3, $4, $5, '{}')`,
+        [schoolId, actorId, assignmentId, correlationId || randomUUID(), input.reason]
+      );
+
+      await client.query('COMMIT');
+      return { status: 'OK' };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
 }
+
