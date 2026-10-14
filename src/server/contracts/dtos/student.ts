@@ -1,0 +1,81 @@
+import { z } from 'zod';
+
+export const StudentStatusEnumSchema = z.enum(['ACTIVE', 'INACTIVE']);
+export type StudentStatus = z.infer<typeof StudentStatusEnumSchema>;
+
+export const StudentInputSchema = z
+  .object({
+    code: z
+      .string()
+      .min(3, { message: 'El código de estudiante debe tener al menos 3 caracteres' })
+      .max(50, { message: 'El código no puede exceder 50 caracteres' })
+      .regex(/^[A-Za-z0-9\-_]+$/, { message: 'El código solo puede contener caracteres alfanuméricos, guiones y guiones bajos' }),
+    givenNames: z
+      .string()
+      .min(1, { message: 'Los nombres son obligatorios' })
+      .max(100, { message: 'Los nombres no pueden exceder 100 caracteres' }),
+    familyNames: z
+      .string()
+      .min(1, { message: 'Los apellidos son obligatorios' })
+      .max(100, { message: 'Los apellidos no pueden exceder 100 caracteres' }),
+    documentType: z.string().max(20).optional().default('DNI'),
+    documentNumber: z.string().max(30).nullable().optional(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en StudentInput' });
+
+export type StudentInput = z.input<typeof StudentInputSchema>;
+
+export const StudentUpdateInputSchema = z
+  .object({
+    givenNames: z.string().min(1).max(100).optional(),
+    familyNames: z.string().min(1).max(100).optional(),
+    documentType: z.string().max(20).optional(),
+    documentNumber: z.string().max(30).nullable().optional(),
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion es requerido' }),
+    reason: z
+      .string()
+      .min(10, { message: 'El motivo de edición debe tener al menos 10 caracteres' })
+      .max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en StudentUpdateInput' });
+
+export type StudentUpdateInput = z.infer<typeof StudentUpdateInputSchema>;
+
+export const StudentDeactivateInputSchema = z
+  .object({
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion es requerido' }),
+    reason: z
+      .string()
+      .min(10, { message: 'El motivo de desactivación debe tener al menos 10 caracteres' })
+      .max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en StudentDeactivateInput' });
+
+export type StudentDeactivateInput = z.infer<typeof StudentDeactivateInputSchema>;
+
+export const StudentSchema = z
+  .object({
+    id: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    code: z.string(),
+    givenNames: z.string(),
+    familyNames: z.string(),
+    documentType: z.string().nullable(),
+    documentNumber: z.string().nullable(),
+    status: StudentStatusEnumSchema,
+    version: z.number().int().min(1),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .strict();
+
+export type Student = z.infer<typeof StudentSchema>;
+
+export const StudentPageSchema = z
+  .object({
+    items: z.array(StudentSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+
+export type StudentPage = z.infer<typeof StudentPageSchema>;
