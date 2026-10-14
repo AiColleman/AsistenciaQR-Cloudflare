@@ -1,6 +1,73 @@
 import { z } from 'zod';
 
 /**
+ * Estados permitidos de una sesión diaria de asistencia en aula (RF-CLA-01, RF-CLA-02, RF-CLA-09).
+ */
+export const ClassSessionStateSchema = z.enum(['PLANNED', 'OPEN', 'CLOSING', 'CLOSED']);
+export type ClassSessionState = z.infer<typeof ClassSessionStateSchema>;
+
+/**
+ * Estados de calidad de una sesión de aula.
+ */
+export const ClassSessionQualityStatusSchema = z.enum(['NORMAL', 'REQUIRES_REVIEW']);
+export type ClassSessionQualityStatus = z.infer<typeof ClassSessionQualityStatusSchema>;
+
+/**
+ * Vista de sesión diaria de asistencia en aula (docs/13, contracts/openapi.yaml).
+ */
+export interface ClassSessionView {
+  id: string;
+  schoolId: string;
+  sectionId: string;
+  sectionName?: string;
+  gradeName?: string;
+  shiftName?: string;
+  schoolDay: string;
+  state: ClassSessionState;
+  qualityStatus: ClassSessionQualityStatus;
+  ownerId: string | null;
+  ownerName?: string | null;
+  ownershipVersion: number;
+  openedAt: string | null;
+  closedAt: string | null;
+  scheduleVersionId: string | null;
+  rosterVersion: number;
+  version: number;
+}
+
+/**
+ * Paginación de sesiones de aula.
+ */
+export interface ClassSessionPage {
+  items: ClassSessionView[];
+  nextCursor: string | null;
+  total?: number;
+}
+
+/**
+ * Item del padrón esperado de una sesión de aula (RF-CLA-01).
+ */
+export interface ClassRosterStudentItem {
+  studentId: string;
+  code: string;
+  givenNames: string;
+  familyNames: string;
+  displayName: string;
+  exempt: boolean;
+  exemptionReason: string | null;
+  status: string;
+}
+
+/**
+ * Paginación del padrón esperado de aula.
+ */
+export interface ClassRosterPage {
+  items: ClassRosterStudentItem[];
+  nextCursor: string | null;
+  total?: number;
+}
+
+/**
  * DTO para cierre de sesión diaria en aula (RF-CLA-09).
  * Requiere closePreviewId y expectedVersion >= 1.
  * Rechaza estrictamente listas libres de ausentes o campos adicionales.

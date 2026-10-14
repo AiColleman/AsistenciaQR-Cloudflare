@@ -1,0 +1,86 @@
+# Tareas de Control de Asistencia en Aula v3 — Sistema de Asistencia Escolar
+
+**Feature:** Control de Asistencia en Aula v3 (`control-asistencia-aula-v3`)  
+**Fecha de inicio:** 2026-10-14  
+**Estado general:** IN_PROGRESS (1/12 tareas completadas)  
+**Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
+**Ruta de implementación:** Direct / Organic Driven Development  
+
+## Objetivo
+Implementar el subsistema de control de asistencia diaria en aula independiente, garantizando registro ordenado y trazable de presencia por sección anual (`school_id, section_id, school_day`), ciclo de vida de sesiones (`PLANNED` -> `OPEN` -> `CLOSING` -> `CLOSED`), inicio exclusivo de sesión con snapshot de padrón inmutable, flujo disciplinado de escaneo QR y registro manual, soporte de modalidades de puntualidad (`AT_ARRIVAL` y `ROLL_CALL`), rectificación previa al cierre, resumen de cierre no destructivo, cierre atómico con conversión exclusiva de pendientes a ausentes, y transferencia/reapertura controlada.
+
+## Restricciones y Reglas No Negociables
+- **Independencia absoluta de puerta y aula:** No se exige ni fabrica el registro del otro; falta en puerta es `NO_ENTRY`, nunca ausencia automática de aula (`ABSENT`). Alumno sin ingreso de puerta obtiene preview y presencia de aula válida.
+- **Unicidad de sesión diaria:** Exactamente una sesión por `(school_id, section_id, school_day)`. Salón físico o curso no identifica al grupo.
+- **Sesión no iniciada = PENDING:** Una sesión no iniciada o en curso jamás publica ausencias parciales ni automáticas por job. Faltas solo al cerrar.
+- **Responsable y propietario único:** Solo un responsable autorizado asume la propiedad de la sesión abierta (`owner_id`, `ownership_version`). Dos inicios concurrentes no crean sesiones ni dueños duplicados.
+- **Padrón esperado (Snapshot):** Padrón fijado inmutable de alumnos matriculados al iniciar sesión; exenciones respetadas.
+- **Puntualidad por procedimiento:** En `ROLL_CALL` nunca deducir tardanza solo por la hora de escaneo; puntualidad declarada o `UNDETERMINED`.
+- **Sin datos reales de menores:** Fixtures sintéticos estrictos en pruebas y código.
+- **Avance estrictamente tarea por tarea:** Prohibido agrupar tareas o avanzar en paralelo.
+
+## Lista de Tareas
+
+- [x] **T-CLA-01**: Sesiones diarias esperadas (RF-CLA-01)
+  - *Alcance:* Listar y materializar una sesión por sección/día con estado `PLANNED` y padrón aplicable (`class_sessions`, `class_roster`). Docente ve sus secciones autorizadas (filtros pendientes/abiertas/finalizadas). Operaciones `listClassSessions`, `getClassSession`, `getClassRoster`.
+  - *Criterio de aceptación:* TC-CLA-01-P (docente ve sus secciones pendientes/abiertas/finalizadas) / TC-CLA-01-N (sesión no iniciada nunca aparece como lista de ausentes; restricciones de acceso).
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-01.test.ts` (7/7 tests, 270 acumulados en 32 suites al 100% GREEN).
+
+- [ ] **T-CLA-02**: Inicio exclusivo de sesión (RF-CLA-02)
+  - *Alcance:* Iniciar atómicamente, fijar propietario (`owner_id`), `ownership_version`, horario, modalidad y snapshot de padrón esperado inmutable. Control de concurrencia. Operación `startClassSession`.
+  - *Criterio de aceptación:* TC-CLA-02-P (primer responsable autorizado obtiene sesión OPEN) / TC-CLA-02-N (dos inicios concurrentes no crean sesiones ni dueños duplicados).
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-03**: Preview QR en aula (RF-CLA-03)
+  - *Alcance:* Apertura de contexto de escaneo de aula y generación de preview temporal congelado (30s) al escanear QR (`scan_previews`), validando carnet, pertenencia a sección y propietario actual. Operaciones `createScanContext`, `previewQr`, `cancelPreview`.
+  - *Criterio de aceptación:* TC-CLA-03-P (alumno sin ingreso de puerta obtiene preview de aula válido) / TC-CLA-03-N (alumno de otra sección y docente ajeno son rechazados).
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-04**: Presencia confirmada en aula (RF-CLA-04)
+  - *Alcance:* Confirmación atómica transaccional de presencia (`class_results`), consumo de preview, emisión de evento outbox e idempotencia total sin exigir registro de puerta. Operación `confirmClassPresence`.
+  - *Criterio de aceptación:* TC-CLA-04-P / TC-CLA-04-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-05**: Puntualidad por procedimiento (RF-CLA-05)
+  - *Alcance:* Modalidades `AT_ARRIVAL` (umbral horario) y `ROLL_CALL` (declarada o `UNDETERMINED`), sin deducir tardanza por hora de escaneo en lista. Operación `declarePunctuality`.
+  - *Criterio de aceptación:* TC-CLA-05-P / TC-CLA-05-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-06**: Registro manual de aula (RF-CLA-06)
+  - *Alcance:* Registro de presencia sin carnet restringido al padrón de la sección, con verificación de identidad y motivo obligatorio. Operación `registerManualClassPresence`.
+  - *Criterio de aceptación:* TC-CLA-06-P / TC-CLA-06-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-07**: Rectificación antes de cierre (RF-CLA-07)
+  - *Alcance:* Retiro o corrección de registro erróneo mientras la sesión permanece `OPEN`, volviendo a `PENDING` con auditoría append-only sin borrar eventos previos. Operación `rectifyClassPresence`.
+  - *Criterio de aceptación:* TC-CLA-07-P / TC-CLA-07-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-08**: Resumen de cierre (RF-CLA-08)
+  - *Alcance:* Generación de resumen transaccional de cierre con `closePreviewId`, conteos, lista nominativa de futuros ausentes y TTL de 60s. Operación `previewClassClosure`.
+  - *Criterio de aceptación:* TC-CLA-08-P / TC-CLA-08-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-09**: Cierre atómico del aula (RF-CLA-09)
+  - *Alcance:* Transición `OPEN` -> `CLOSING` -> `CLOSED` con commit atómico, convirtiendo únicamente `PENDING` en `ABSENT`, preservando `PRESENT` y `EXEMPT`. Operación `closeClassSession`.
+  - *Criterio de aceptación:* TC-CLA-09-P / TC-CLA-09-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-10**: Transferencia y toma de control (RF-CLA-10)
+  - *Alcance:* Transferencia ordenada o toma de control administrativa de sesión abierta (`owner_id`, `ownership_version`), invalidando previews pendientes del dueño anterior. Operaciones `transferClassSession`, `claimClassSession`.
+  - *Criterio de aceptación:* TC-CLA-10-P / TC-CLA-10-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-11**: Recuperación de sesión incompleta (RF-CLA-11)
+  - *Alcance:* Job de supervisión e inspección que detecta sesiones no iniciadas o incompletas sin cerrarlas como ausentes automáticamente; alerta de calidad. Operación `auditIncompleteSessions`.
+  - *Criterio de aceptación:* TC-CLA-11-P / TC-CLA-11-N.
+  - *Estado:* PENDING.
+
+- [ ] **T-CLA-12**: Reapertura administrativa (RF-CLA-12)
+  - *Alcance:* Reapertura excepcional de sesión cerrada exclusivamente por `ADMIN` con motivo y auditoría, preservando registros individuales y retornando ausencias automáticas a `PENDING`. Operación `reopenClassSession`.
+  - *Criterio de aceptación:* TC-CLA-12-P / TC-CLA-12-N.
+  - *Estado:* PENDING.
+
+## Progreso y Cierre
+- 2026-10-14: Creación de documento de tracking ODD para Bloque 07 Control de Asistencia en Aula (12 tareas) e inicio de T-CLA-01.
+- 2026-10-14: T-CLA-01 completada exitosamente. Migración 027 aplicada, DTOs y `ClassroomService` implementados, 7/7 pruebas de integración pasando, suite completa 270/270 tests en 32 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-01.md`.
