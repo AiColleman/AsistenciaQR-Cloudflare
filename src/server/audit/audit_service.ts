@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AuthService } from '../auth/auth_service.js';
 import { Clock } from '../utils/clock.js';
 import { AuditEventPage, AuditEventSchema, AuditQuerySchema } from '../contracts/dtos/audit.js';
-import { DependencyUnavailableError, ForbiddenError, ValidationError } from '../contracts/errors.js';
+import { AppError, ConflictError, DependencyUnavailableError, ForbiddenError, ValidationError } from '../contracts/errors.js';
 
 const CursorSchema = z.object({
   scope: z.string(),
@@ -14,6 +14,31 @@ const CursorSchema = z.object({
 /** ADMIN-only school audit, implementing the existing listAudit contract. */
 export class AuditService {
   constructor(private pool: Pool, private clock: Clock, private auth: AuthService) {}
+
+  /** Resolve the school from validated identity; never accept client-selected authority. */
+  async listAuditForSession(sessionToken: string, rawQuery: unknown = {}): Promise<AuditEventPage> {
+    try {
+      const session = await this.auth.getMe(sessionToken);
+      if (!session.mfaVerified) throw new ForbiddenError('Se requiere verificación MFA para consultar auditoría');
+      const schools = await this.pool.query(
+        `SELECT DISTINCT s.id FROM app.schools s
+         JOIN app.account_roles r ON r.school_id = s.id
+         JOIN app.accounts a ON a.id = r.account_id
+         WHERE a.id = $1 AND a.active AND r.role = 'ADMIN'
+           AND r.valid_from <= ($2::timestamptz AT TIME ZONE s.timezone)::date
+           AND (r.valid_to IS NULL OR r.valid_to >= ($2::timestamptz AT TIME ZONE s.timezone)::date)`,
+        [session.accountId, this.clock.nowUtc()],
+      );
+      if (!schools.rows.length) throw new ForbiddenError('Se requiere un rol ADMIN vigente en el colegio');
+      if (schools.rows.length !== 1) throw new ConflictError(
+        'La sesión requiere un contexto de colegio inequívoco', 'SCHOOL_CONTEXT_REQUIRED',
+      );
+      return await this.listAudit(sessionToken, schools.rows[0].id, rawQuery);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new DependencyUnavailableError('El almacenamiento de auditoría no está disponible temporalmente');
+    }
+  }
 
   async listAudit(sessionToken: string, schoolId: string, rawQuery: unknown = {}): Promise<AuditEventPage> {
     const session = await this.auth.getMe(sessionToken);

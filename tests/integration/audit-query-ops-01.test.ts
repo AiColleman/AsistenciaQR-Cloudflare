@@ -101,6 +101,7 @@ describe('T-OPS-01: listAudit contract and school authorization', () => {
   it('TC-OPS-01-N: rejects absent/tampered sessions, missing MFA and non-ADMIN roles', async () => {
     for (const invalid of ['', 'tampered-session']) await expect(audit.listAudit(invalid, schoolId)).rejects.toBeInstanceOf(AuthenticationError);
     for (const unauthorized of [unverified, teacherToken]) await expect(audit.listAudit(unauthorized, schoolId)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(audit.listAudit(unverified, schoolId)).rejects.toThrow('MFA verification is required to read audit events');
   });
 
   it('does not infer global-event visibility from current membership or reveal another school', async () => {

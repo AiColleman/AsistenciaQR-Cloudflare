@@ -1,6 +1,8 @@
 # T-OPS-01 — Auditoría de negocio y seguridad
 
-Estado: DONE. Fecha: 2026-10-14. Alcance exclusivo: RF-OPS-01; no se inicia otra tarea.
+Estado: IN_PROGRESS (reabierta). Fecha: 2026-10-14. Alcance exclusivo: RF-OPS-01; no se inicia otra tarea.
+
+Corrección de cierre: `c7f61b6` acredita servicio/DB, no la API HTTP completa. Se conserva su evidencia histórica; el cierre depende ahora de la ruta real, sus peticiones de prueba y la verificación independiente. Seguimiento: `odd/tasks/operacion-seguridad-v3.md`, T-OPS-01, S1–S4.
 
 ## Intención y fuentes
 
@@ -28,7 +30,7 @@ La migración 029 añade saneamiento recursivo antes de cada INSERT, también en
 - La revisión automática rechazó una prueba inicial que intentaba TRUNCATE/desactivar el trigger. Antes de reintentar se sustituyó por consultas de privilegios sin esas operaciones; UPDATE/DELETE se prueban solo contra filas nuevas sintéticas.
 - `npm run db:migrate`: aplicó `029_audit_protection`, código 0, sin reescribir filas existentes.
 - GREEN final: `vitest run tests/integration/audit-ops-01.test.ts tests/integration/audit-query-ops-01.test.ts --reporter=dot`: **12/12 pruebas**, 2 archivos, código 0.
-- Regresión final: `vitest run --reporter=dot`: **301/301 pruebas**, **36/36 archivos**, código 0. Vitest 3.2.7; PostgreSQL local real; todos los nuevos fixtures son sintéticos y tienen UUID propios.
+- Regresión del baseline `c7f61b6`: `vitest run --reporter=dot`: **301/301 pruebas**, **36/36 archivos**, código 0. Vitest 3.2.7; PostgreSQL local real; todos los nuevos fixtures son sintéticos y tienen UUID propios.
 - Tipos: `tsc --noEmit --incremental false`, código 0 después de los cambios.
 - Verificación independiente: PASS sin bloqueos reproducidos desde copia aislada; 11 pruebas focalizadas y 2 probes adicionales pasando. Probes: saneamiento/metadata, estado persistido idéntico tras rechazo y rollback, migración up/down en esquema aislado. El padre repitió los 2 probes con resultado 2/2. Se incorporaron sus invariantes como regresión y se reforzó una aserción de rollback que usaba una acción saneada.
 - RDD: `gentle-ai review mode status`, consulta exitosa: desactivado por preferencia global. No se inició revisión nativa ni se cambió esa preferencia.
@@ -45,11 +47,24 @@ Unidad de commit: `feat(audit): implement school-scoped business and security au
 ## Aprobaciones y límites
 
 - Autorización del propietario: avanzar únicamente T-OPS-01, tarea por tarea. No requiere aprobación visual: es trabajo backend; no hay cambio de UI ni uso de Stitch.
-- No se implementa un adaptador HTTP nuevo: la operación se verifica en el servicio, como los casos de uso existentes. Al integrar HTTP aplica `private, no-store` (docs/14).
+- El baseline `c7f61b6` carecía de adaptador HTTP; esta limitación causó la reapertura. La corrección incorpora `/api/v1/audit-events` con `school_session`, ámbito derivado de sesión, JSON canónico y `private, no-store`. No se entrega UI.
 - Los eventos históricos sin colegio no se asignan ni se exponen por pertenencia actual. Una fila incompatible con el DTO falla de forma explícita; no se omite ni se inventa una identidad.
 - El saneamiento reconoce claves y formatos documentados; los productores siguen obligados a no incluir secretos en metadata arbitraria. No es una clasificación semántica universal de contenido.
-- Riesgo: ítem 2 (autorización y saneamiento de auditoría compartida). Verificación independiente aplicada. No hay despliegue, datos reales ni publicación.
+- Riesgos: ítem 2 (autorización/sesión y saneamiento) e ítem 5 (resolución de módulos de Next para integración real). Verificación independiente aplicada. No hay despliegue, datos reales ni publicación.
 
 ## Continuación
 
-T-OPS-01 cerrada. Próximo ID backend elegible: T-OPS-02, que permanece PENDING y no fue iniciado. El trabajo de aula continúa después de cerrar también su dependencia T-OPS-03.
+T-OPS-01 reabierta: completar integración HTTP antes del cierre. T-OPS-02 permanece PENDING y no fue iniciada.
+
+## Corrección de integración HTTP y ODD
+
+- ODD: `odd/tasks/operacion-seguridad-v3.md`, mismos 11 IDs del backlog y espejo íntegro Engram bajo `odd/operacion-seguridad-v3/tasks`. Solo T-OPS-01 se ejecuta.
+- RED HTTP real: 6/6 pruebas fallaron con 404 antes de añadir la ruta. Un segundo intento detectó 500 de compilación por los imports `.js`; `next.config.ts` configura la resolución a TypeScript para el backend existente. No se añadieron dependencias.
+- GREEN HTTP: 6/6 pruebas pasando en `tests/integration/audit-http-ops-01.test.ts`, con Next 15.5.27 en copia temporal y peticiones `fetch` reales. El servidor de prueba se detiene al finalizar; no se publica ni se despliega.
+- La sesión deriva el colegio a partir de roles ADMIN vigentes: cero ámbitos →403; varios →409 `SCHOOL_CONTEXT_REQUIRED`. No se elige colegio arbitrariamente ni se toma autoridad de un ID enviado por el cliente.
+- Casos HTTP: respuesta exacta/paginación, cookie contractual y MFA, cuentas/roles/epoch revocados, filtros duplicados/inesperados y estado persistido idéntico ante rechazo, ambigüedad escolar, 503 saneado con correlación. Éxitos y errores no se cachean.
+- Regresión completa aislada: `vitest run --reporter=dot`, **307/307 pruebas, 37/37 archivos**, código 0; ejecutada por el verificador independiente antes de la única corrección acotada de mensajes. Tipos: código 0.
+- Verificador: un bloqueo de compatibilidad resuelto; siete mensajes del servicio anterior preservados exactamente. Traducción únicamente en el nuevo adaptador HTTP. Probes de vigencia futura, evidencia real ajena, correlación inválida y filtros/estado persistido incorporados como regresión.
+- Recheck posterior a la corrección: `vitest run tests/integration/audit-query-ops-01.test.ts tests/integration/audit-http-ops-01.test.ts --reporter=dot`, **14/14 pruebas**, código 0, tanto en copia aislada del verificador como en la repetición del padre. Resultado independiente PASS; sin nueva revisión completa.
+- Tipos y comprobación de espacios finales: código 0. RDD OFF global confirmado sin modificarlo. Único pendiente: commit de corrección y cierre documental coherente; el estado no vuelve a DONE antes de registrar ese commit.
+- Nuevos archivos: `src/app/api/v1/audit-events/route.ts`, `next.config.ts`, `tests/integration/audit-http-ops-01.test.ts`, `odd/tasks/operacion-seguridad-v3.md`. El test HTTP aísla la aplicación en sistema temporal y detiene solo su proceso; no modifica compilaciones del workspace.
