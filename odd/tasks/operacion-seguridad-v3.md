@@ -11,11 +11,11 @@ Entrega: `ask-on-risk`, sin PR autorizado; corrección prevista ~350 líneas des
 
 ## Tasks
 
-Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. Solo T-OPS-01 está activa.
+Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-01.
 
 | ID | Specs | Ruta | Estado | Commit/evidencia |
 |---|---|---|---|---|
-| T-OPS-01 | S1–S4 | inline; mapping delegado, verificación independiente por riesgo 2 | IN_PROGRESS (reabierta) | `c7f61b6` parcial; control/evidencias/T-OPS-01.md |
+| T-OPS-01 | S1–S4 | inline; mapping delegado, verificación independiente por riesgos 2/5 | DONE | `c7f61b6` parcial + `51f73dc` corrección HTTP; control/evidencias/T-OPS-01.md |
 | T-OPS-02 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-03 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-04 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
@@ -40,3 +40,4 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 - **L9 — 2026-10-14, GREEN HTTP:** `vitest run tests/integration/audit-http-ops-01.test.ts --reporter=dot`: 6/6 pruebas pasando mediante peticiones a Next real en copia temporal. `tsc --noEmit --incremental false` y comprobación de espacios pasan. Resta regresión completa, verificación independiente S1–S4 y commit de corrección.
 - **L10 — 2026-10-14, verificación independiente:** suite aislada 307/307 pruebas, 37/37 archivos y tipos pasan; 2 probes HTTP independientes pasan. Un bloqueo de compatibilidad: se habían traducido siete mensajes de `listAudit` preexistente. Única corrección: conservar esos mensajes y traducir únicamente la respuesta del nuevo adaptador HTTP. Probes incorporados como aserciones de regresión; recheck acotado, sin nueva revisión completa.
 - **L11 — 2026-10-14, recheck final:** PASS del verificador; siete mensajes comparados con `c7f61b6`, cero diferencias. Comando focalizado `vitest run tests/integration/audit-query-ops-01.test.ts tests/integration/audit-http-ops-01.test.ts --reporter=dot`: 14/14 pruebas pasando en copia aislada y repetición del padre 14/14. S1/S2/S4 comprobados; S3 pendiente únicamente de commit y cierre documental. RDD confirmado OFF global, sin cambio de preferencia.
+- **L12 — 2026-10-14, cierre:** commit de corrección `51f73dc` (`fix(audit): complete the verified audit HTTP endpoint`), 302 adiciones + 8 eliminaciones = 310 líneas de esta entrega desde `c7f61b6`. S1–S4 completos; T-OPS-01 DONE después de ese commit. Solo cierre documental posterior, sin nuevos cambios de comportamiento. Central, evidencia y espejo Engram se concilian; T-OPS-02–11 siguen PENDING. No se inicia otra tarea ni se publica el repositorio.

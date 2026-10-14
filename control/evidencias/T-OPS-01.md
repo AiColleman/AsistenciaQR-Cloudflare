@@ -1,8 +1,8 @@
 # T-OPS-01 — Auditoría de negocio y seguridad
 
-Estado: IN_PROGRESS (reabierta). Fecha: 2026-10-14. Alcance exclusivo: RF-OPS-01; no se inicia otra tarea.
+Estado: DONE (cierre corregido). Fecha: 2026-10-14. Alcance exclusivo: RF-OPS-01; no se inicia otra tarea.
 
-Corrección de cierre: `c7f61b6` acredita servicio/DB, no la API HTTP completa. Se conserva su evidencia histórica; el cierre depende ahora de la ruta real, sus peticiones de prueba y la verificación independiente. Seguimiento: `odd/tasks/operacion-seguridad-v3.md`, T-OPS-01, S1–S4.
+Corrección de cierre: `c7f61b6` acredita servicio/DB, no la API HTTP completa. Se conserva su evidencia histórica; `51f73dc` completa la ruta real, sus peticiones de prueba y la verificación independiente. Seguimiento: `odd/tasks/operacion-seguridad-v3.md`, T-OPS-01, S1–S4.
 
 ## Intención y fuentes
 
@@ -54,7 +54,7 @@ Unidad de commit: `feat(audit): implement school-scoped business and security au
 
 ## Continuación
 
-T-OPS-01 reabierta: completar integración HTTP antes del cierre. T-OPS-02 permanece PENDING y no fue iniciada.
+T-OPS-01 cerrada con servicio, persistencia y HTTP comprobados. Próximo ID: T-OPS-02, que permanece PENDING y no fue iniciada; requiere una nueva continuación autorizada.
 
 ## Corrección de integración HTTP y ODD
 
@@ -66,5 +66,5 @@ T-OPS-01 reabierta: completar integración HTTP antes del cierre. T-OPS-02 perma
 - Regresión completa aislada: `vitest run --reporter=dot`, **307/307 pruebas, 37/37 archivos**, código 0; ejecutada por el verificador independiente antes de la única corrección acotada de mensajes. Tipos: código 0.
 - Verificador: un bloqueo de compatibilidad resuelto; siete mensajes del servicio anterior preservados exactamente. Traducción únicamente en el nuevo adaptador HTTP. Probes de vigencia futura, evidencia real ajena, correlación inválida y filtros/estado persistido incorporados como regresión.
 - Recheck posterior a la corrección: `vitest run tests/integration/audit-query-ops-01.test.ts tests/integration/audit-http-ops-01.test.ts --reporter=dot`, **14/14 pruebas**, código 0, tanto en copia aislada del verificador como en la repetición del padre. Resultado independiente PASS; sin nueva revisión completa.
-- Tipos y comprobación de espacios finales: código 0. RDD OFF global confirmado sin modificarlo. Único pendiente: commit de corrección y cierre documental coherente; el estado no vuelve a DONE antes de registrar ese commit.
+- Tipos y comprobación de espacios finales: código 0. RDD OFF global confirmado sin modificarlo. Commit de corrección: **`51f73dc`**, `fix(audit): complete the verified audit HTTP endpoint`; 302 adiciones y 8 eliminaciones. Estado, evidencia y ODD se cierran después de registrar ese commit, con espejo Engram leído de vuelta y comparado.
 - Nuevos archivos: `src/app/api/v1/audit-events/route.ts`, `next.config.ts`, `tests/integration/audit-http-ops-01.test.ts`, `odd/tasks/operacion-seguridad-v3.md`. El test HTTP aísla la aplicación en sistema temporal y detiene solo su proceso; no modifica compilaciones del workspace.
