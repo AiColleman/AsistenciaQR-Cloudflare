@@ -2,7 +2,7 @@
 
 **Feature:** Estudiantes y Matrícula v3 (`estudiantes-matricula-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (3/6 tareas completadas)  
+**Estado general:** IN_PROGRESS (4/6 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -39,10 +39,11 @@ Gestionar el padrón oficial de estudiantes (~800 alumnos), ciclo de vida, priva
   - *Evidencia:* [control/evidencias/T-STU-03.md](../../control/evidencias/T-STU-03.md)
   - *Estado:* DONE.
 
-- [ ] **T-STU-04**: Preview de importación masiva (RF-STU-04)
-  - *Alcance:* Tabla `app.import_jobs`, subida de nómina CSV/XLSX, parseo seguro sin fórmulas/macros, validación fila por fila. Operaciones `createUploadTicket`, `previewImport`, `getImport`.
+- [x] **T-STU-04**: Preview de importación masiva (RF-STU-04)
+  - *Alcance:* Tabla `app.import_jobs` y `app.import_rows`, subida de nómina CSV/XLSX, parseo seguro sin fórmulas/macros, validación fila por fila. Operaciones `createUploadTicket`, `previewImport`, `getImport`.
   - *Criterio de aceptación:* TC-STU-04-P (reporte reproducible de altas, cambios y rechazos por fila) y TC-STU-04-N (rechazo de macros, encabezados corruptos y cruces de escuela).
-  - *Estado:* PENDING.
+  - *Evidencia:* [control/evidencias/T-STU-04.md](../../control/evidencias/T-STU-04.md)
+  - *Estado:* DONE.
 
 - [ ] **T-STU-05**: Commit de importación masiva (RF-STU-05)
   - *Alcance:* Confirmación del preview con inserción por lotes idempotente y revalidación de cambios concurrentes. Operaciones `commitImport`.
