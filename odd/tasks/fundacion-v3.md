@@ -63,10 +63,6 @@ Auditar el baseline documental v3, preparar el entorno técnico reproducible (Gi
 - 2026-10-13: T-FND-04 completada (Contratos OpenAPI, eventos, DTOs Zod, errores seguros, Correlation ID, UnitOfWork, 33 tests pasando).
 - 2026-10-13: T-FND-05 completada (Clock controlado America/Lima, dataset sintético de 800 estudiantes, 40 secciones, 45 tests pasando).
 - **Fase de Fundación (00_fundacion.md):** 6/6 tareas completadas (backend/arquitectura al 100 %, frontend ST-00 en revisión).
-- 2026-10-13: T-IAM-01 completada (Autenticación y sesión individual, 55 tests pasando).
-- 2026-10-13: T-IAM-02 completada (Invitación y recuperación segura, 65 tests pasando).
-- 2026-10-13: T-IAM-03 completada (Roles, grants y revocación inmediata, 73 tests pasando).
-- 2026-10-13: T-IAM-04 completada (MFA TOTP RFC 6238 y recuperación privilegiada, 80 tests pasando).
-- **Bloque 01 Identidad (01_identidad.md):** 4/4 tareas completadas al 100 %.
+- **Siguiente bloque (01_identidad.md):** Gestionado de forma segregada en [identidad-v3.md](identidad-v3.md) (4/4 tareas completadas).
 
 
