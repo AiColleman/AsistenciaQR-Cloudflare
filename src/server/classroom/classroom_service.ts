@@ -31,6 +31,8 @@ import {
   CloseCounts,
   ClosePreview,
   StudentMini,
+  CloseInput,
+  CloseInputSchema,
 } from '../contracts/dtos/index.js';
 import {
   AppError,
@@ -2527,6 +2529,332 @@ export class ClassroomService {
     options?: { idempotencyKey?: string; correlationId?: string }
   ): Promise<ClosePreview> {
     return this.previewClassClose(actorId, schoolId, sessionId, rawInput, options);
+  }
+
+  /**
+   * Cierra atómicamente la sesión diaria de asistencia en aula (RF-CLA-09, TC-CLA-09-P/N).
+   * - Requiere closePreviewId válido y expectedVersion correspondiente al snapshot revisado.
+   * - Serializa cierre mediante SELECT FOR UPDATE de la fila de sesión.
+   * - Rechaza si la sesión no está en estado OPEN (SESSION_NOT_OPEN).
+   * - Rechaza si el resumen de cierre ha caducado (PREVIEW_EXPIRED) o ya fue consumido (CLOSE_PREVIEW_STALE).
+   * - Rechaza si la sesión o el padrón cambiaron de versión tras emitir el resumen (CLOSE_PREVIEW_STALE).
+   * - Convierte atómicamente todos los alumnos esperados en estado PENDING a ABSENT (sin hora ficticia de llegada).
+   * - Preserva intactos los registros PRESENT y EXEMPT previamente comprometidos.
+   * - Transiciona el estado de la sesión a CLOSED, registrando closed_by y closed_at.
+   * - Marca el close_preview como CONSUMED.
+   * - Emite eventos outbox ClassroomAttendanceRecorded.v1 por cada ausencia registrada.
+   * - Emite evento outbox ClassroomSessionClosed.v1.
+   * - Registra evento de auditoría append-only CLASSROOM_SESSION_CLOSED.
+   * - Soporta Idempotency-Key.
+   */
+  async closeClassSession(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: CloseInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<ClassSessionView> {
+    const input = CloseInputSchema.parse(rawInput);
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ sessionId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'closeClassSession',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as ClassSessionView;
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // 1. Bloqueo de fila de sesión para serializar el cierre
+      const sessionRes = await client.query(
+        `SELECT * FROM app.class_sessions
+         WHERE id = $1 AND school_id = $2
+         FOR UPDATE`,
+        [sessionId, schoolId]
+      );
+
+      if (sessionRes.rows.length === 0) {
+        throw new NotFoundError('Sesión de aula no encontrada');
+      }
+
+      const session = sessionRes.rows[0];
+
+      if (session.state !== 'OPEN') {
+        throw new ConflictError(
+          'No se puede cerrar una sesión que no se encuentra abierta',
+          'SESSION_NOT_OPEN'
+        );
+      }
+
+      if (!isAdmin) {
+        if (session.owner_id !== actorId) {
+          throw new ForbiddenError(
+            'Solo el docente responsable de la sesión puede realizar el cierre'
+          );
+        }
+      }
+
+      if (session.version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión actual de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
+          'CLOSE_PREVIEW_STALE'
+        );
+      }
+
+      const now = this.clock.now();
+
+      // 2. Recuperar y validar el resumen de cierre
+      const previewRes = await client.query(
+        `SELECT * FROM app.close_previews
+         WHERE id = $1 AND session_id = $2 AND school_id = $3
+         FOR UPDATE`,
+        [input.closePreviewId, sessionId, schoolId]
+      );
+
+      if (previewRes.rows.length === 0) {
+        throw new NotFoundError('Resumen de cierre no encontrado');
+      }
+
+      const preview = previewRes.rows[0];
+
+      if (preview.state !== 'PENDING') {
+        throw new ConflictError(
+          'El resumen de cierre ya fue consumido o no se encuentra vigente',
+          'CLOSE_PREVIEW_STALE'
+        );
+      }
+
+      if (new Date(preview.expires_at) < now) {
+        throw new PreviewExpiredError(
+          'El resumen de cierre ha caducado. Genere un nuevo resumen antes de confirmar.',
+          'PREVIEW_EXPIRED'
+        );
+      }
+
+      if (preview.session_version !== session.version) {
+        throw new ConflictError(
+          'La versión de la sesión ha cambiado desde que se emitió el resumen de cierre',
+          'CLOSE_PREVIEW_STALE'
+        );
+      }
+
+      if (preview.roster_version !== session.roster_version) {
+        throw new ConflictError(
+          'El padrón de la sesión ha cambiado desde que se emitió el resumen de cierre',
+          'CLOSE_PREVIEW_STALE'
+        );
+      }
+
+      // 3. Obtener el padrón esperado y los resultados activos
+      const rosterRes = await client.query(
+        `SELECT cr.student_id, cr.exempt
+         FROM app.class_roster cr
+         WHERE cr.session_id = $1 AND cr.school_id = $2`,
+        [sessionId, schoolId]
+      );
+
+      const resultsRes = await client.query(
+        `SELECT student_id, presence, status
+         FROM app.class_results
+         WHERE session_id = $1 AND school_id = $2 AND status = 'ACTIVE'`,
+        [sessionId, schoolId]
+      );
+
+      const resultsByStudent = new Map<string, any>(
+        resultsRes.rows.map((r) => [r.student_id, r])
+      );
+
+      const correlationId = options?.correlationId || randomUUID();
+      const schoolDayStr =
+        typeof session.school_day === 'string'
+          ? session.school_day.slice(0, 10)
+          : new Date(session.school_day).toISOString().slice(0, 10);
+
+      // 4. Convertir únicamente los estudiantes PENDING en ABSENT
+      for (const rStudent of rosterRes.rows) {
+        const studentId = rStudent.student_id;
+        if (rStudent.exempt) {
+          continue; // Los exentos conservan su exención
+        }
+
+        const activeResult = resultsByStudent.get(studentId);
+        if (activeResult) {
+          continue; // Alumnos con registro activo previo (PRESENT, etc.) no se tocan
+        }
+
+        // Estudiante PENDING -> Registrar como ABSENT sin hora ficticia de llegada
+        const resultId = randomUUID();
+
+        await client.query(
+          `INSERT INTO app.class_results (
+             id, school_id, session_id, student_id, school_day,
+             presence, punctuality, justification, recorded_at,
+             effective_arrival_at, time_source, method, actor_id,
+             observation, status, version, created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5,
+             'ABSENT', 'UNDETERMINED', 'NONE', $6,
+             NULL, 'NONE', 'SYSTEM_CLOSURE', $7,
+             'Ausencia automática por cierre de aula', 'ACTIVE', 1, $6, $6
+           )`,
+          [resultId, schoolId, sessionId, studentId, session.school_day, now, actorId]
+        );
+
+        // Emitir outbox ClassroomAttendanceRecorded.v1 para cada ausencia
+        const absenceEvent: DomainEvent = {
+          eventId: randomUUID(),
+          eventType: 'ClassroomAttendanceRecorded.v1',
+          schemaVersion: 1,
+          occurredAt: now.toISOString(),
+          schoolId,
+          aggregateType: 'CLASS_RESULT',
+          aggregateId: resultId,
+          aggregateVersion: 1,
+          correlationId,
+          payload: {
+            studentId,
+            schoolDay: schoolDayStr,
+            context: 'CLASS',
+          },
+        };
+
+        await this.outboxService.publishEvent(client, absenceEvent);
+
+        // Auditoría append-only por cada ausencia
+        await client.query(
+          `INSERT INTO app.audit_events (
+             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+           ) VALUES ($1, $2, 'CLASSROOM_ABSENCE_RECORDED', 'CLASS_RESULT', $3, $4, 'Ausencia registrada por cierre de sesión', $5, $6)`,
+          [
+            schoolId,
+            actorId,
+            resultId,
+            correlationId,
+            JSON.stringify({
+              sessionId,
+              studentId,
+              method: 'SYSTEM_CLOSURE',
+              presence: 'ABSENT',
+            }),
+            now,
+          ]
+        );
+      }
+
+      // 5. Finalizar contextos de escaneo abiertos y cancelar previews pendientes
+      await client.query(
+        `UPDATE app.scan_contexts
+         SET ended_at = $1
+         WHERE class_session_id = $2 AND school_id = $3 AND ended_at IS NULL`,
+        [now, sessionId, schoolId]
+      );
+
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'CANCELLED', updated_at = $1
+         WHERE target_id = $2 AND school_id = $3 AND state = 'PENDING'`,
+        [now, sessionId, schoolId]
+      );
+
+      // 6. Marcar close_preview como CONSUMED
+      await client.query(
+        `UPDATE app.close_previews
+         SET state = 'CONSUMED', consumed_at = $1, version = version + 1
+         WHERE id = $2 AND school_id = $3`,
+        [now, input.closePreviewId, schoolId]
+      );
+
+      // 7. Transicionar la sesión de aula a CLOSED
+      const newSessionVersion = session.version + 1;
+      await client.query(
+        `UPDATE app.class_sessions
+         SET state = 'CLOSED',
+             closed_by = $1,
+             closed_at = $2,
+             version = $3,
+             updated_at = $2
+         WHERE id = $4 AND school_id = $5`,
+        [actorId, now, newSessionVersion, sessionId, schoolId]
+      );
+
+      // 8. Emitir evento outbox ClassroomSessionClosed.v1
+      const sessionClosedEvent: DomainEvent = {
+        eventId: randomUUID(),
+        eventType: 'ClassroomSessionClosed.v1',
+        schemaVersion: 1,
+        occurredAt: now.toISOString(),
+        schoolId,
+        aggregateType: 'CLASS_SESSION',
+        aggregateId: sessionId,
+        aggregateVersion: newSessionVersion,
+        correlationId,
+        payload: {
+          sessionId,
+          schoolDay: schoolDayStr,
+          closureCycle: Number(session.closure_cycle ?? 1),
+        },
+      };
+
+      await this.outboxService.publishEvent(client, sessionClosedEvent);
+
+      // 9. Auditoría inmutable append-only del cierre
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_SESSION_CLOSED', 'CLASS_SESSION', $3, $4, 'Cierre definitivo de sesión diaria de aula', $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          sessionId,
+          correlationId,
+          JSON.stringify({
+            closePreviewId: input.closePreviewId,
+            previousVersion: session.version,
+            newVersion: newSessionVersion,
+            closedAt: now.toISOString(),
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const closedView = await this.getClassSession(actorId, schoolId, sessionId);
+
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(this.pool, {
+          actorId,
+          operationName: 'closeClassSession',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 200,
+          resourceId: sessionId,
+          responseBody: closedView,
+        });
+      }
+
+      return closedView;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 }
 

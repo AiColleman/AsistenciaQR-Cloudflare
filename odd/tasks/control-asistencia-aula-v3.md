@@ -61,10 +61,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-08-P / TC-CLA-08-N.
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-08.test.ts` (11/11 tests al 100% GREEN).
 
-- [ ] **T-CLA-09**: Cierre atómico del aula (RF-CLA-09)
+- [x] **T-CLA-09**: Cierre atómico del aula (RF-CLA-09)
   - *Alcance:* Transición `OPEN` -> `CLOSING` -> `CLOSED` con commit atómico, convirtiendo únicamente `PENDING` en `ABSENT`, preservando `PRESENT` y `EXEMPT`. Operación `closeClassSession`.
   - *Criterio de aceptación:* TC-CLA-09-P / TC-CLA-09-N.
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-09.test.ts` (9/9 tests al 100% GREEN).
 
 - [ ] **T-CLA-10**: Transferencia y toma de control (RF-CLA-10)
   - *Alcance:* Transferencia ordenada o toma de control administrativa de sesión abierta (`owner_id`, `ownership_version`), invalidando previews pendientes del dueño anterior. Operaciones `transferClassSession`, `claimClassSession`.
@@ -86,3 +86,5 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
 - 2026-10-14: T-CLA-01 completada exitosamente. Migración 027 aplicada, DTOs y `ClassroomService` implementados, 7/7 pruebas de integración pasando, suite completa 270/270 tests en 32 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-01.md`.
 - 2026-10-14: T-CLA-02 completada exitosamente. `startClassSession` implementado en `ClassroomService`, DTOs creados, 10/10 pruebas de integración pasando, suite completa 280/280 tests en 33 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-02.md`.
 - 2026-10-14: T-CLA-03 completada exitosamente. Migración 028 aplicada, `createScanContext`, `previewQr` y `cancelPreview` implementados en `ClassroomService`, 9/9 pruebas de integración pasando, suite completa 289/289 tests en 34 suites (100% GREEN). Evidencia en `control/evidencias/T-CLA-03.md`.
+- 2026-10-14: T-CLA-08 completada exitosamente. Migración 033 (`app.close_previews`), `previewClassClose` con TTL de 60s y lista nominativa de ausentes, 11/11 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-08.md`.
+- 2026-10-14: T-CLA-09 completada exitosamente. `closeClassSession` con atomicidad en PostgreSQL, conversión de PENDING a ABSENT sin hora ficticia, outbox y auditoría, 9/9 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-09.md`.
