@@ -37,6 +37,11 @@ import {
   TransferInputSchema,
   TransferView,
   Job,
+  ReopenPreviewInput,
+  ReopenPreviewInputSchema,
+  ReopenPreview,
+  ReopenInput,
+  ReopenInputSchema,
 } from '../contracts/dtos/index.js';
 import {
   AppError,
@@ -164,6 +169,15 @@ export class ClassroomService {
       sectionIds.add(g.scope_id);
     }
 
+    // Verificar si el docente es titular actual de alguna sesión en la institución
+    const ownedSessions = await this.pool.query(
+      `SELECT section_id FROM app.class_sessions WHERE school_id = $1 AND owner_id = $2`,
+      [schoolId, actorId]
+    );
+    for (const os of ownedSessions.rows) {
+      sectionIds.add(os.section_id);
+    }
+
     return Array.from(sectionIds);
   }
 
@@ -194,6 +208,8 @@ export class ClassroomService {
       closedAt: r.closed_at ? new Date(r.closed_at).toISOString() : null,
       scheduleVersionId: r.schedule_version_id || null,
       rosterVersion: r.roster_version,
+      closureCycle: r.closure_cycle ? Number(r.closure_cycle) : undefined,
+      closureHistory: r.closure_history || [],
       version: r.version,
     };
   }
@@ -2807,15 +2823,22 @@ export class ClassroomService {
 
       // 7. Transicionar la sesión de aula a CLOSED
       const newSessionVersion = session.version + 1;
+      const closureCycle = Number(session.closure_cycle ?? 1);
+      const closureEntry = {
+        cycle: closureCycle,
+        closedBy: actorId,
+        closedAt: now.toISOString(),
+      };
       await client.query(
         `UPDATE app.class_sessions
          SET state = 'CLOSED',
              closed_by = $1,
              closed_at = $2,
-             version = $3,
+             closure_history = COALESCE(closure_history, '[]'::jsonb) || $3::jsonb,
+             version = $4,
              updated_at = $2
-         WHERE id = $4 AND school_id = $5`,
-        [actorId, now, newSessionVersion, sessionId, schoolId]
+         WHERE id = $5 AND school_id = $6`,
+        [actorId, now, JSON.stringify([closureEntry]), newSessionVersion, sessionId, schoolId]
       );
 
       // 8. Emitir evento outbox ClassroomSessionClosed.v1
@@ -3782,6 +3805,423 @@ export class ClassroomService {
       total,
       version: 2,
     };
+  }
+
+  /**
+   * Previsualiza el impacto de una reapertura administrativa de aula (RF-CLA-12, TC-CLA-12-P/N).
+   * - Exclusivo para administradores vigentes (ADMIN_MFA).
+   * - Valida que la sesión se encuentre en estado CLOSED (ConflictError: SESSION_NOT_CLOSED si no).
+   * - Valida concordancia de versión optimista de la sesión (VERSION_CONFLICT).
+   * - Valida que newOwnerId sea un TEACHER o ADMIN elegible en la institución (ValidationError si no).
+   * - Identifica registros automáticos generados por el cierre (method = 'SYSTEM_CLOSURE') que volverán a PENDING (returnToPending: StudentMini[]).
+   * - Preserva los registros confirmados ordinarios (method <> 'SYSTEM_CLOSURE', como QR o MANUAL), preservando sus IDs (preservedRecordIds: string[]).
+   * - Persiste un registro en app.reopen_previews con TTL de 60 segundos.
+   * - Soporta Idempotency-Key.
+   */
+  async previewClassReopen(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: ReopenPreviewInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<ReopenPreview> {
+    const input = ReopenPreviewInputSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ sessionId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'previewClassReopen',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as ReopenPreview;
+      }
+    }
+
+    const today = this.clock.todaySchoolDay();
+
+    // Validar receptor elegible (TEACHER o ADMIN activo en la escuela)
+    const recipientRes = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role IN ('ADMIN', 'TEACHER')
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [input.newOwnerId, schoolId, today]
+    );
+
+    if (recipientRes.rows.length === 0) {
+      throw new ValidationError(
+        'El usuario asignado como nuevo responsable no es un docente o administrador activo en la institución'
+      );
+    }
+
+    const sessionRes = await this.pool.query(
+      `SELECT * FROM app.class_sessions WHERE id = $1 AND school_id = $2`,
+      [sessionId, schoolId]
+    );
+
+    if (sessionRes.rows.length === 0) {
+      throw new NotFoundError('Sesión de aula no encontrada');
+    }
+
+    const session = sessionRes.rows[0];
+
+    if (session.state !== 'CLOSED') {
+      throw new ConflictError(
+        'No se puede solicitar reapertura: la sesión no se encuentra cerrada',
+        'SESSION_NOT_CLOSED'
+      );
+    }
+
+    if (session.version !== input.expectedVersion) {
+      throw new ConflictError(
+        `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
+        'VERSION_CONFLICT'
+      );
+    }
+
+    // Consultar todos los resultados activos de la sesión
+    const resultsRes = await this.pool.query(
+      `SELECT cr.id, cr.student_id, cr.presence, cr.method,
+              s.code, s.given_names, s.family_names
+       FROM app.class_results cr
+       JOIN app.students s ON s.id = cr.student_id
+       WHERE cr.session_id = $1 AND cr.school_id = $2 AND cr.status = 'ACTIVE'
+       ORDER BY s.family_names, s.given_names`,
+      [sessionId, schoolId]
+    );
+
+    const returnToPending: StudentMini[] = [];
+    const preservedRecordIds: string[] = [];
+
+    for (const r of resultsRes.rows) {
+      if (r.method === 'SYSTEM_CLOSURE') {
+        returnToPending.push({
+          id: r.student_id,
+          code: r.code,
+          givenNames: r.given_names,
+          familyNames: r.family_names,
+          displayName: `${r.family_names}, ${r.given_names}`,
+        });
+      } else {
+        preservedRecordIds.push(r.id);
+      }
+    }
+
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + 60 * 1000); // TTL 60s
+    const previewId = randomUUID();
+
+    await this.pool.query(
+      `INSERT INTO app.reopen_previews (
+         id, school_id, session_id, session_version, new_owner_id, reason,
+         return_to_pending, preserved_record_ids, created_by,
+         created_at, expires_at, state, version
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PENDING', 1)`,
+      [
+        previewId,
+        schoolId,
+        sessionId,
+        session.version,
+        input.newOwnerId,
+        input.reason,
+        JSON.stringify(returnToPending),
+        JSON.stringify(preservedRecordIds),
+        actorId,
+        now,
+        expiresAt,
+      ]
+    );
+
+    const preview: ReopenPreview = {
+      id: previewId,
+      sessionId,
+      sessionVersion: session.version,
+      newOwnerId: input.newOwnerId,
+      returnToPending,
+      preservedRecordIds,
+      expiresAt: expiresAt.toISOString(),
+    };
+
+    if (options?.idempotencyKey) {
+      await this.operationService.completeOperation(this.pool, {
+        actorId,
+        operationName: 'previewClassReopen',
+        idempotencyKey: options.idempotencyKey,
+        httpStatus: 201,
+        resourceId: previewId,
+        responseBody: preview,
+      });
+    }
+
+    return preview;
+  }
+
+  /**
+   * Ejecuta la reapertura administrativa excepcional de una sesión de aula cerrada (RF-CLA-12, TC-CLA-12-P/N).
+   * - Exclusivo para administradores vigentes (ADMIN_MFA).
+   * - Valida concordancia de versión optimista de la sesión.
+   * - Valida que la vista previa (reopenPreviewId) esté en estado PENDING y vigente (TTL <= 60s).
+   * - Reabre ausencias automáticas ('SYSTEM_CLOSURE') a PENDING mediante invalidación auditada de class_results.
+   * - Preserva intactos los registros ordinarios confirmados (PRESENT, EXEMPT) y correcciones aprobadas.
+   * - Invalida close_previews pendientes de la sesión.
+   * - Incrementa closure_cycle = closure_cycle + 1 y registra histórico en closure_history.
+   * - Asigna newOwnerId e incrementa ownership_version.
+   * - Transiciona estado de la sesión de CLOSED a OPEN, con quality_status = 'REQUIRES_REVIEW'.
+   * - Emite evento normativo ClassroomSessionReopened.v1 en el outbox transaccional.
+   * - Registra evento de auditoría append-only CLASSROOM_SESSION_REOPENED.
+   * - Soporta Idempotency-Key.
+   */
+  async reopenClassSession(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: ReopenInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<ClassSessionView> {
+    const input = ReopenInputSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(canonicalStringify({ sessionId, input }))
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'reopenClassSession',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as ClassSessionView;
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const prevRes = await client.query(
+        `SELECT rp.*, cs.state as session_state, cs.version as session_version,
+                cs.closure_cycle, cs.closed_by, cs.closed_at, cs.school_day,
+                cs.owner_id as previous_owner_id, cs.ownership_version,
+                cs.closure_history
+         FROM app.reopen_previews rp
+         JOIN app.class_sessions cs ON cs.id = rp.session_id
+         WHERE rp.id = $1 AND rp.school_id = $2
+         FOR UPDATE OF rp, cs`,
+        [input.reopenPreviewId, schoolId]
+      );
+
+      if (prevRes.rows.length === 0) {
+        throw new NotFoundError('Vista previa de reapertura de aula no encontrada');
+      }
+
+      const preview = prevRes.rows[0];
+
+      if (preview.session_id !== sessionId) {
+        throw new ValidationError('La vista previa no corresponde a la sesión indicada');
+      }
+
+      if (preview.state === 'CANCELLED') {
+        throw new ConflictError('La vista previa de reapertura fue cancelada');
+      }
+
+      if (preview.state === 'CONSUMED') {
+        throw new ConflictError('La vista previa de reapertura ya ha sido consumida previamente');
+      }
+
+      const now = this.clock.now();
+      const expiresAt = new Date(preview.expires_at);
+
+      if (now.getTime() >= expiresAt.getTime() || preview.state === 'EXPIRED') {
+        await client.query(
+          `UPDATE app.reopen_previews SET state = 'EXPIRED', version = version + 1 WHERE id = $1`,
+          [preview.id]
+        );
+        throw new PreviewExpiredError();
+      }
+
+      if (preview.session_state !== 'CLOSED') {
+        throw new ConflictError(
+          'No se puede reabrir una sesión que no se encuentra cerrada',
+          'SESSION_NOT_CLOSED'
+        );
+      }
+
+      if (preview.session_version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión de la sesión es ${preview.session_version}, se esperaba ${input.expectedVersion}`,
+          'VERSION_CONFLICT'
+        );
+      }
+
+      // 1. Marcar reopen_preview como CONSUMED
+      await client.query(
+        `UPDATE app.reopen_previews
+         SET state = 'CONSUMED', consumed_at = $1, version = version + 1
+         WHERE id = $2`,
+        [now, preview.id]
+      );
+
+      // 2. Reabrir ausencias automáticas a PENDING (marcar status = 'INVALIDATED' en class_results)
+      await client.query(
+        `UPDATE app.class_results
+         SET status = 'INVALIDATED',
+             presence = 'INVALIDATED',
+             observation = 'Reapertura administrativa: ausencia automática revertida a pendiente',
+             version = version + 1,
+             updated_at = $1
+         WHERE session_id = $2 AND method = 'SYSTEM_CLOSURE' AND status = 'ACTIVE'`,
+        [now, sessionId]
+      );
+
+      // 3. Cancelar close_previews pendientes que hayan quedado
+      await client.query(
+        `UPDATE app.close_previews
+         SET state = 'CANCELLED'
+         WHERE session_id = $1 AND state = 'PENDING'`,
+        [sessionId]
+      );
+
+      // 4. Actualizar sesión de aula: OPEN, quality_status REQUIRES_REVIEW, nuevo dueño y closure_cycle
+      const newClosureCycle = Number(preview.closure_cycle ?? 1) + 1;
+      const newOwnershipVersion = preview.ownership_version + 1;
+      const newSessionVersion = preview.session_version + 1;
+
+      const closureEntry = {
+        cycle: Number(preview.closure_cycle ?? 1),
+        closedBy: preview.closed_by,
+        closedAt: preview.closed_at,
+        reopenedBy: actorId,
+        reopenedAt: now.toISOString(),
+        reason: preview.reason,
+        reopenPreviewId: preview.id,
+      };
+
+      const existingHistory = Array.isArray(preview.closure_history) ? preview.closure_history : [];
+      const updatedHistory = [...existingHistory, closureEntry];
+
+      await client.query(
+        `UPDATE app.class_sessions
+         SET state = 'OPEN',
+             quality_status = 'REQUIRES_REVIEW',
+             owner_id = $1,
+             ownership_version = $2,
+             closure_cycle = $3,
+             closed_by = NULL,
+             closed_at = NULL,
+             closure_history = $4::jsonb,
+             version = $5,
+             updated_at = $6
+         WHERE id = $7`,
+        [
+          preview.new_owner_id,
+          newOwnershipVersion,
+          newClosureCycle,
+          JSON.stringify(updatedHistory),
+          newSessionVersion,
+          now,
+          sessionId,
+        ]
+      );
+
+      // 5. Emitir evento outbox ClassroomSessionReopened.v1
+      const schoolDayStr =
+        typeof preview.school_day === 'string'
+          ? preview.school_day.slice(0, 10)
+          : new Date(preview.school_day).toISOString().slice(0, 10);
+      const correlationId = options?.correlationId || randomUUID();
+
+      const reopenEvent: DomainEvent = {
+        eventId: randomUUID(),
+        eventType: 'ClassroomSessionReopened.v1',
+        schemaVersion: 1,
+        occurredAt: now.toISOString(),
+        schoolId,
+        aggregateType: 'CLASS_SESSION',
+        aggregateId: sessionId,
+        aggregateVersion: newSessionVersion,
+        correlationId,
+        payload: {
+          sessionId,
+          schoolDay: schoolDayStr,
+          closureCycle: newClosureCycle,
+        },
+      };
+
+      await this.outboxService.publishEvent(client, reopenEvent);
+
+      // 6. Auditoría inmutable append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_SESSION_REOPENED', 'CLASS_SESSION', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          sessionId,
+          correlationId,
+          preview.reason,
+          JSON.stringify({
+            reopenPreviewId: preview.id,
+            previousOwnerId: preview.previous_owner_id,
+            newOwnerId: preview.new_owner_id,
+            closureCycle: newClosureCycle,
+            previousVersion: preview.session_version,
+            newVersion: newSessionVersion,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const updatedSession = await this.getClassSession(actorId, schoolId, sessionId);
+
+      if (options?.idempotencyKey) {
+        await this.operationService.completeOperation(this.pool, {
+          actorId,
+          operationName: 'reopenClassSession',
+          idempotencyKey: options.idempotencyKey,
+          httpStatus: 200,
+          resourceId: sessionId,
+          responseBody: updatedSession,
+        });
+      }
+
+      return updatedSession;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (err instanceof PreviewExpiredError) {
+        await this.pool
+          .query(
+            `UPDATE app.reopen_previews SET state = 'EXPIRED', version = version + 1 WHERE id = $1`,
+            [input.reopenPreviewId]
+          )
+          .catch(() => {});
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 }
 

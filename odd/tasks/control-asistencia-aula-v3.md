@@ -76,10 +76,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-11-P / TC-CLA-11-N.
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-11.test.ts` (5/5 tests al 100% GREEN).
 
-- [ ] **T-CLA-12**: Reapertura administrativa (RF-CLA-12)
+- [x] **T-CLA-12**: Reapertura administrativa (RF-CLA-12)
   - *Alcance:* Reapertura excepcional de sesión cerrada exclusivamente por `ADMIN` con motivo y auditoría, preservando registros individuales y retornando ausencias automáticas a `PENDING`. Operación `reopenClassSession`.
   - *Criterio de aceptación:* TC-CLA-12-P / TC-CLA-12-N.
-  - *Estado:* PENDING.
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-12.test.ts` (8/8 tests al 100% GREEN).
 
 ## Progreso y Cierre
 - 2026-10-14: Creación de documento de tracking ODD para Bloque 07 Control de Asistencia en Aula (12 tareas) e inicio de T-CLA-01.
@@ -90,3 +90,4 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
 - 2026-10-14: T-CLA-09 completada exitosamente. `closeClassSession` con atomicidad en PostgreSQL, conversión de PENDING a ABSENT sin hora ficticia, outbox y auditoría, 9/9 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-09.md`.
 - 2026-10-14: T-CLA-10 completada exitosamente. Migración 034 (`app.session_transfers`), operaciones `requestTransfer`, `acceptTransfer`, `takeOverSession` y `cancelTransfer` con invalidación de previews del dueño anterior, 12/12 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-10.md`.
 - 2026-10-14: T-CLA-11 completada exitosamente. Métodos auditIncompleteSessions y runInternalJob implementados en ClassroomService, reconexión de cliente verificada con persistencia intacta, sesiones pasadas OPEN/PLANNED marcadas con REQUIRES_REVIEW sin generar faltas automáticas, 5/5 tests pasando (100% GREEN). Evidencia en `control/evidencias/T-CLA-11.md`.
+- 2026-10-14: T-CLA-12 completada exitosamente. Migración 035 aplicada, métodos previewClassReopen y reopenClassSession implementados en ClassroomService, reversión auditada de ausencias automáticas a PENDING, preservación de presentes y registros aprobados en closure_history con incremento de closure_cycle, outbox ClassroomSessionReopened.v1 y auditoría inmutable, 8/8 tests pasando (100% GREEN). Bloque 07 Control de Asistencia en Aula completamente cerrado (12/12 tareas completadas). Evidencia en `control/evidencias/T-CLA-12.md`.

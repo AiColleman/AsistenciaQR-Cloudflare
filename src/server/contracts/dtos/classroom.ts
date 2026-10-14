@@ -33,6 +33,8 @@ export interface ClassSessionView {
   closedAt: string | null;
   scheduleVersionId: string | null;
   rosterVersion: number;
+  closureCycle?: number;
+  closureHistory?: any[];
   version: number;
 }
 
@@ -216,5 +218,47 @@ export interface TransferView {
   cancellationReason?: string | null;
   version: number;
 }
+
+/**
+ * DTO para previsualización de reapertura administrativa de aula (RF-CLA-12, contracts/openapi.yaml).
+ */
+export const ReopenPreviewInputSchema = z
+  .object({
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+    reason: z
+      .string()
+      .trim()
+      .min(10, { message: 'El motivo de reapertura debe tener al menos 10 caracteres' })
+      .max(1000, { message: 'El motivo de reapertura no puede exceder 1000 caracteres' }),
+    newOwnerId: z.string().uuid({ message: 'newOwnerId debe ser un UUID válido' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en ReopenPreviewInput' });
+
+export type ReopenPreviewInput = z.infer<typeof ReopenPreviewInputSchema>;
+
+/**
+ * Resumen de impacto de reapertura administrativa de aula (RF-CLA-12, contracts/openapi.yaml).
+ */
+export interface ReopenPreview {
+  id: string;
+  sessionId: string;
+  sessionVersion: number;
+  newOwnerId: string;
+  returnToPending: StudentMini[];
+  preservedRecordIds: string[];
+  expiresAt: string;
+}
+
+/**
+ * DTO para confirmación y ejecución de reapertura administrativa de aula (RF-CLA-12, contracts/openapi.yaml).
+ */
+export const ReopenInputSchema = z
+  .object({
+    reopenPreviewId: z.string().uuid({ message: 'reopenPreviewId debe ser un UUID válido' }),
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en ReopenInput' });
+
+export type ReopenInput = z.infer<typeof ReopenInputSchema>;
 
 
