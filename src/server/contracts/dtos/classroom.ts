@@ -137,3 +137,19 @@ export const ConfirmInputSchema = z
 
 export type ConfirmInput = z.infer<typeof ConfirmInputSchema>;
 
+/**
+ * DTO para declaración o actualización de puntualidad en aula (RF-CLA-05).
+ */
+export const DeclarePunctualityInputSchema = z
+  .object({
+    punctuality: z.enum(['ON_TIME', 'LATE', 'UNDETERMINED'], {
+      message: 'punctuality debe ser ON_TIME, LATE o UNDETERMINED',
+    }),
+    observation: z.string().max(1000, { message: 'observation no puede exceder 1000 caracteres' }).optional(),
+    reason: z.string().max(1000, { message: 'reason no puede exceder 1000 caracteres' }).optional(),
+    declaredArrivalAt: z.string().datetime({ message: 'declaredArrivalAt debe ser ISO-8601' }).optional(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en DeclarePunctualityInput' });
+
+export type DeclarePunctualityInput = z.infer<typeof DeclarePunctualityInputSchema>;
+

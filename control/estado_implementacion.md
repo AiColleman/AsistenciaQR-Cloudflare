@@ -41,7 +41,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-CLA-02 | 1 | DONE | [evidencias/T-CLA-02.md](evidencias/T-CLA-02.md) |
 | T-CLA-03 | 1 | DONE | [evidencias/T-CLA-03.md](evidencias/T-CLA-03.md) |
 | T-CLA-04 | 1 | DONE | [evidencias/T-CLA-04.md](evidencias/T-CLA-04.md) |
-| T-CLA-05 | 1 | PENDING | — |
+| T-CLA-05 | 1 | DONE | [evidencias/T-CLA-05.md](evidencias/T-CLA-05.md) |
 | T-CLA-06 | 1 | PENDING | — |
 | T-CLA-07 | 1 | PENDING | — |
 | T-CLA-08 | 1 | PENDING | — |

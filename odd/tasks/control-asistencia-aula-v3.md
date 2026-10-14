@@ -2,7 +2,7 @@
 
 **Feature:** Control de Asistencia en Aula v3 (`control-asistencia-aula-v3`)  
 **Fecha de inicio:** 2026-10-14  
-**Estado general:** IN_PROGRESS (4/12 tareas completadas)  
+**Estado general:** IN_PROGRESS (5/12 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -41,10 +41,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-04-P (escaneo confirmado se recupera al recargar y no crea ingreso general) / TC-CLA-04-N (doble clic o segunda lectura no suma otro día asistido; rechazo por TTL expirado, no propietario o sección ajena).
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-04.test.ts` (9/9 tests, 340 acumulados en 41 suites al 100% GREEN).
 
-- [ ] **T-CLA-05**: Puntualidad por procedimiento (RF-CLA-05)
-  - *Alcance:* Modalidades `AT_ARRIVAL` (umbral horario) y `ROLL_CALL` (declarada o `UNDETERMINED`), sin deducir tardanza por hora de escaneo en lista. Operación `declarePunctuality`.
-  - *Criterio de aceptación:* TC-CLA-05-P / TC-CLA-05-N.
-  - *Estado:* PENDING.
+- [x] **T-CLA-05**: Puntualidad por procedimiento (RF-CLA-05)
+  - *Alcance:* Modalidades `AT_ARRIVAL` (umbral horario) y `ROLL_CALL` (declarada o `UNDETERMINED`), sin deducir tardanza por hora de escaneo en lista. Operaciones `confirmClass`, `declarePunctuality`.
+  - *Criterio de aceptación:* TC-CLA-05-P (ROLL_CALL marca ON_TIME tras el horario si es declarado; AT_ARRIVAL calcula por umbral; declarePunctuality rectifica y audita) / TC-CLA-05-N (sin observación suficiente queda estrictamente UNDETERMINED; LATE sin motivo rechazado; sesión cerrada inmutable).
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-05.test.ts` (10/10 tests al 100% GREEN).
 
 - [ ] **T-CLA-06**: Registro manual de aula (RF-CLA-06)
   - *Alcance:* Registro de presencia sin carnet restringido al padrón de la sección, con verificación de identidad y motivo obligatorio. Operación `registerManualClassPresence`.

@@ -19,6 +19,8 @@ import {
   ScanPreview,
   ConfirmInput,
   ConfirmInputSchema,
+  DeclarePunctualityInput,
+  DeclarePunctualityInputSchema,
   AttendanceRecord,
   AttendanceRecordPage,
   Ack,
@@ -209,17 +211,20 @@ export class ClassroomService {
         if (secRes.rows.length > 0) {
           const sectionInfo = secRes.rows[0];
 
-          // Buscar horario de aula activo para el turno
+          // Buscar horario de aula activo para la sección o el turno (prioridad SECTION > SHIFT)
           const schRes = await this.pool.query(
             `SELECT id FROM app.schedules
              WHERE school_id = $1
                AND context = 'CLASS'
-               AND scope_id = $2
+               AND (
+                 (scope_type = 'SECTION' AND scope_id = $2)
+                 OR (scope_type = 'SHIFT' AND scope_id = $3)
+               )
                AND status = 'ACTIVE'
-               AND effective_from <= $3
-             ORDER BY effective_from DESC
+               AND effective_from <= $4
+             ORDER BY CASE WHEN scope_type = 'SECTION' THEN 1 ELSE 2 END, effective_from DESC
              LIMIT 1`,
-            [schoolId, sectionInfo.shift_id, schoolDay]
+            [schoolId, sectionInfo.id, sectionInfo.shift_id, schoolDay]
           );
 
           const scheduleVersionId = schRes.rows[0]?.id || null;
@@ -570,11 +575,11 @@ export class ClassroomService {
         }
       }
 
-      // 9. Asegurar horario de aula
+      // 9. Asegurar horario de aula (prioridad SECTION > SHIFT)
       let scheduleVersionId = session.schedule_version_id;
       if (!scheduleVersionId) {
         const secRes = await client.query(
-          `SELECT shift_id FROM app.sections WHERE id = $1 AND school_id = $2`,
+          `SELECT id, shift_id FROM app.sections WHERE id = $1 AND school_id = $2`,
           [session.section_id, schoolId]
         );
         if (secRes.rows.length > 0) {
@@ -582,12 +587,15 @@ export class ClassroomService {
             `SELECT id FROM app.schedules
              WHERE school_id = $1
                AND context = 'CLASS'
-               AND scope_id = $2
+               AND (
+                 (scope_type = 'SECTION' AND scope_id = $2)
+                 OR (scope_type = 'SHIFT' AND scope_id = $3)
+               )
                AND status = 'ACTIVE'
-               AND effective_from <= $3
-             ORDER BY effective_from DESC
+               AND effective_from <= $4
+             ORDER BY CASE WHEN scope_type = 'SECTION' THEN 1 ELSE 2 END, effective_from DESC
              LIMIT 1`,
-            [schoolId, secRes.rows[0].shift_id, session.school_day]
+            [schoolId, secRes.rows[0].id, secRes.rows[0].shift_id, session.school_day]
           );
           scheduleVersionId = schRes.rows[0]?.id || null;
         }
@@ -1302,16 +1310,58 @@ export class ClassroomService {
         );
       }
 
-      // 3. Determinar puntualidad y tiempo
-      const punctuality =
-        validated.declaredPunctuality || preview.suggested_punctuality || 'UNDETERMINED';
-      const effectiveArrivalAt = validated.declaredArrivalAt
-        ? new Date(validated.declaredArrivalAt)
-        : new Date(preview.observed_at);
-      const timeSource =
-        validated.declaredArrivalAt || validated.declaredPunctuality
-          ? 'DECLARED'
-          : 'SERVER_OBSERVED';
+      // 3. Determinar puntualidad y tiempo conforme a modalidad (RF-CLA-05, ADR-07)
+      let punctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
+      let timeSource: 'SERVER_OBSERVED' | 'DECLARED' | 'NONE' = 'SERVER_OBSERVED';
+      let effectiveArrivalAt: Date | null = new Date(preview.observed_at);
+
+      if (validated.declaredPunctuality) {
+        if (
+          validated.declaredPunctuality === 'LATE' &&
+          (!validated.observation || !validated.observation.trim())
+        ) {
+          throw new ValidationError(
+            'Un registro tardío declarado requiere motivo u observación'
+          );
+        }
+        // En ROLL_CALL o AT_ARRIVAL, el docente declara puntualidad explícitamente
+        punctuality = validated.declaredPunctuality;
+        timeSource = 'DECLARED';
+        if (validated.declaredArrivalAt) {
+          effectiveArrivalAt = new Date(validated.declaredArrivalAt);
+        }
+      } else if (validated.declaredArrivalAt && preview.punctuality_mode === 'AT_ARRIVAL') {
+        timeSource = 'DECLARED';
+        effectiveArrivalAt = new Date(validated.declaredArrivalAt);
+        if (preview.schedule_version_id) {
+          const schRes = await client.query(
+            `SELECT late_from FROM app.schedules WHERE id = $1`,
+            [preview.schedule_version_id]
+          );
+          if (schRes.rows.length > 0) {
+            const lateFrom = String(schRes.rows[0].late_from);
+            const localArrivalStr = new Intl.DateTimeFormat('en-GB', {
+              timeZone: 'America/Lima',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: false,
+            }).format(effectiveArrivalAt);
+            punctuality = localArrivalStr < lateFrom ? 'ON_TIME' : 'LATE';
+          }
+        }
+      } else if (preview.punctuality_mode === 'AT_ARRIVAL') {
+        // En AT_ARRIVAL sin declaración manual, aplica puntualidad calculada por umbral horario
+        punctuality = preview.suggested_punctuality || 'UNDETERMINED';
+        timeSource = 'SERVER_OBSERVED';
+        effectiveArrivalAt = new Date(preview.observed_at);
+      } else {
+        // En ROLL_CALL sin declaración explícita, estrictamente UNDETERMINED (TC-CLA-05-N)
+        punctuality = 'UNDETERMINED';
+        timeSource = 'SERVER_OBSERVED';
+        effectiveArrivalAt = new Date(preview.observed_at);
+      }
+
       const resultId = randomUUID();
 
       // 4. Insertar en app.class_results
@@ -1555,6 +1605,127 @@ export class ClassroomService {
     }
 
     return this.mapClassResultRow(row);
+  }
+
+  /**
+   * Declara o actualiza la puntualidad de un registro de asistencia en aula en una sesión abierta (RF-CLA-05).
+   * - En ROLL_CALL o AT_ARRIVAL, permite asentar ON_TIME, LATE o UNDETERMINED.
+   * - Si se declara LATE, exige motivo u observación obligatoria.
+   * - Registra time_source = 'DECLARED', incrementa versión y genera auditoría inmutable.
+   * - Rechaza si la sesión está CLOSED (ConflictError).
+   * - Rechaza si el actor no es propietario ni ADMIN (ForbiddenError).
+   */
+  async declarePunctuality(
+    actorId: string,
+    schoolId: string,
+    resultId: string,
+    input: DeclarePunctualityInput,
+    options?: { correlationId?: string }
+  ): Promise<AttendanceRecord> {
+    const validated = DeclarePunctualityInputSchema.parse(input);
+    const observationText = (validated.observation || validated.reason || '').trim();
+
+    if (validated.punctuality === 'LATE' && !observationText) {
+      throw new ValidationError(
+        'Un registro tardío declarado requiere motivo u observación'
+      );
+    }
+
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const resResult = await client.query(
+        `SELECT cr.*, cs.state AS session_state, cs.owner_id AS session_owner_id, cs.section_id
+         FROM app.class_results cr
+         JOIN app.class_sessions cs ON cs.id = cr.session_id
+         WHERE cr.id = $1 AND cr.school_id = $2 AND cr.status = 'ACTIVE'
+         FOR UPDATE OF cr`,
+        [resultId, schoolId]
+      );
+
+      if (resResult.rows.length === 0) {
+        throw new NotFoundError('Resultado de asistencia en aula no encontrado');
+      }
+
+      const row = resResult.rows[0];
+
+      if (row.session_state !== 'OPEN') {
+        throw new ConflictError(
+          'No se puede modificar la puntualidad en una sesión que no se encuentra abierta'
+        );
+      }
+
+      if (!isAdmin) {
+        if (row.session_owner_id !== actorId) {
+          throw new ForbiddenError(
+            'Solo el docente responsable de la sesión puede declarar o modificar la puntualidad'
+          );
+        }
+      }
+
+      const now = this.clock.now();
+      const newEffectiveArrivalAt = validated.declaredArrivalAt
+        ? new Date(validated.declaredArrivalAt)
+        : row.effective_arrival_at;
+
+      const finalObservation = observationText || row.observation;
+
+      const updateRes = await client.query(
+        `UPDATE app.class_results
+         SET punctuality = $1,
+             time_source = 'DECLARED',
+             observation = $2,
+             effective_arrival_at = $3,
+             version = version + 1,
+             updated_at = $4
+         WHERE id = $5 AND school_id = $6
+         RETURNING *`,
+        [
+          validated.punctuality,
+          finalObservation,
+          newEffectiveArrivalAt,
+          now,
+          resultId,
+          schoolId,
+        ]
+      );
+
+      const updatedRow = updateRes.rows[0];
+      const correlationId = options?.correlationId || randomUUID();
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CLASSROOM_PUNCTUALITY_DECLARED', 'CLASS_RESULT', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          resultId,
+          correlationId,
+          observationText || 'Declaración de puntualidad en aula',
+          JSON.stringify({
+            previousPunctuality: row.punctuality,
+            newPunctuality: validated.punctuality,
+            previousTimeSource: row.time_source,
+            newTimeSource: 'DECLARED',
+            sessionId: row.session_id,
+            studentId: row.student_id,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+      return this.mapClassResultRow(updatedRow);
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 }
 
