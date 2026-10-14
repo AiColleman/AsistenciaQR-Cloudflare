@@ -14,6 +14,13 @@ import {
   StudentStatus,
   StudentPhotoMetadata,
   SignedPhotoUrl,
+  Enrollment,
+  EnrollmentInput,
+  EnrollmentInputSchema,
+  EnrollmentChangeInput,
+  EnrollmentChangeInputSchema,
+  EnrollmentChangeResult,
+  EnrollmentStatus,
 } from '../contracts/dtos/student.js';
 import {
   ForbiddenError,
@@ -702,5 +709,372 @@ export class StudentService {
       version: Number(row.version),
       createdAt: new Date(row.created_at).toISOString(),
     };
+  }
+
+  /**
+   * Mapea fila de app.enrollments al DTO Enrollment.
+   */
+  private mapRowToEnrollment(row: any): Enrollment {
+    const formatDate = (val: any) => {
+      if (!val) return null;
+      if (typeof val === 'string') return val.substring(0, 10);
+      return new Date(val).toISOString().substring(0, 10);
+    };
+
+    return {
+      id: row.id,
+      schoolId: row.school_id,
+      academicYearId: row.academic_year_id,
+      studentId: row.student_id,
+      sectionId: row.section_id,
+      validFrom: formatDate(row.valid_from)!,
+      validTo: formatDate(row.valid_to),
+      status: row.status as EnrollmentStatus,
+      reason: row.reason || null,
+      version: Number(row.version),
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+      updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
+    };
+  }
+
+  /**
+   * Registra una nueva matrícula para un estudiante en una sección anual (RF-STU-03, T-STU-03).
+   */
+  async createEnrollment(
+    actorId: string,
+    schoolId: string,
+    rawInput: EnrollmentInput,
+    correlationId?: string
+  ): Promise<Enrollment> {
+    const parseResult = EnrollmentInputSchema.safeParse(rawInput);
+    if (!parseResult.success) {
+      throw new ValidationError(`Datos de matrícula inválidos: ${parseResult.error.issues.map((i) => i.message).join(', ')}`);
+    }
+    const input = parseResult.data;
+
+    if (input.validTo && input.validFrom > input.validTo) {
+      throw new ValidationError('La fecha de inicio (validFrom) no puede ser posterior a la fecha de término (validTo)');
+    }
+
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // 1. Verificar estudiante activo en la institución
+      const stuRes = await client.query(
+        `SELECT id, status FROM app.students WHERE school_id = $1 AND id = $2 FOR SHARE`,
+        [schoolId, input.studentId]
+      );
+      if (stuRes.rows.length === 0) {
+        throw new NotFoundError('Estudiante no encontrado en la institución');
+      }
+      if (stuRes.rows[0].status !== 'ACTIVE') {
+        throw new ConflictError('No se puede matricular a un estudiante en estado inactivo');
+      }
+
+      // 2. Verificar año académico en la institución
+      const yearRes = await client.query(
+        `SELECT id, status, start_date, end_date FROM app.academic_years WHERE school_id = $1 AND id = $2 FOR SHARE`,
+        [schoolId, input.academicYearId]
+      );
+      if (yearRes.rows.length === 0) {
+        throw new NotFoundError('Año lectivo no encontrado en la institución');
+      }
+      if (yearRes.rows[0].status === 'CLOSED') {
+        throw new ConflictError('El año lectivo indicado ya se encuentra cerrado');
+      }
+
+      // 3. Verificar sección en la institución y año
+      const secRes = await client.query(
+        `SELECT id, academic_year_id FROM app.sections WHERE school_id = $1 AND id = $2 FOR SHARE`,
+        [schoolId, input.sectionId]
+      );
+      if (secRes.rows.length === 0) {
+        throw new NotFoundError('Sección no encontrada en la institución');
+      }
+      if (secRes.rows[0].academic_year_id !== input.academicYearId) {
+        throw new ValidationError('La sección indicada no pertenece al año lectivo especificado');
+      }
+
+      // 4. Exclusión de solapamiento transaccional estricta
+      const overlapRes = await client.query(
+        `SELECT id FROM app.enrollments
+         WHERE school_id = $1
+           AND student_id = $2
+           AND academic_year_id = $3
+           AND status IN ('ACTIVE', 'TRANSFERRED')
+           AND (valid_to IS NULL OR valid_to >= $4::date)
+           AND ($5::date IS NULL OR valid_from <= $5::date)
+         FOR UPDATE`,
+        [schoolId, input.studentId, input.academicYearId, input.validFrom, input.validTo || null]
+      );
+
+      if (overlapRes.rows.length > 0) {
+        throw new ConflictError('El estudiante ya cuenta con una matrícula activa o transferida en el rango de fechas especificado');
+      }
+
+      // 5. Inserción de la nueva matrícula
+      const insertRes = await client.query(
+        `INSERT INTO app.enrollments (
+           school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_by
+         ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7, 1, $8)
+         RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
+        [
+          schoolId,
+          input.academicYearId,
+          input.studentId,
+          input.sectionId,
+          input.validFrom,
+          input.validTo || null,
+          input.reason,
+          actorId,
+        ]
+      );
+
+      const createdRow = insertRes.rows[0];
+
+      // 6. Auditoría append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'STUDENT_ENROLLED', 'ENROLLMENT', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          createdRow.id,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({
+            academicYearId: input.academicYearId,
+            studentId: input.studentId,
+            sectionId: input.sectionId,
+            validFrom: input.validFrom,
+            validTo: input.validTo || null,
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return this.mapRowToEnrollment(createdRow);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Realiza un cambio de sección (traslado) con fecha efectiva futura (RF-STU-03, T-STU-03).
+   * La matrícula anterior se cierra el día previo con estado TRANSFERRED,
+   * garantizando que las asistencias pasadas queden 100% inmutables asociadas a la sección original.
+   */
+  async changeEnrollment(
+    actorId: string,
+    schoolId: string,
+    enrollmentId: string,
+    rawInput: EnrollmentChangeInput,
+    correlationId?: string
+  ): Promise<EnrollmentChangeResult> {
+    const parseResult = EnrollmentChangeInputSchema.safeParse(rawInput);
+    if (!parseResult.success) {
+      throw new ValidationError(`Datos de traslado inválidos: ${parseResult.error.issues.map((i) => i.message).join(', ')}`);
+    }
+    const input = parseResult.data;
+
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // 1. Obtener matrícula actual con bloqueo pesimista
+      const currentRes = await client.query(
+        `SELECT id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, version
+         FROM app.enrollments
+         WHERE school_id = $1 AND id = $2
+         FOR UPDATE`,
+        [schoolId, enrollmentId]
+      );
+
+      if (currentRes.rows.length === 0) {
+        throw new NotFoundError('Matrícula no encontrada');
+      }
+
+      const current = currentRes.rows[0];
+
+      if (current.status !== 'ACTIVE') {
+        throw new ConflictError('Solo una matrícula en estado activo puede ser objeto de traslado');
+      }
+
+      if (Number(current.version) !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión esperada (${input.expectedVersion}) no coincide con la versión actual (${current.version})`
+        );
+      }
+
+      if (current.section_id === input.newSectionId) {
+        throw new ValidationError('La nueva sección no puede ser idéntica a la sección actual del estudiante');
+      }
+
+      const curValidFrom = typeof current.valid_from === 'string'
+        ? current.valid_from.substring(0, 10)
+        : new Date(current.valid_from).toISOString().substring(0, 10);
+
+      if (input.effectiveDate <= curValidFrom) {
+        throw new ValidationError(
+          `La fecha efectiva del cambio de sección (${input.effectiveDate}) debe ser estrictamente posterior a la fecha de inicio de la matrícula actual (${curValidFrom})`
+        );
+      }
+
+      // 2. Verificar que la nueva sección pertenezca al mismo colegio y año académico
+      const newSecRes = await client.query(
+        `SELECT id, academic_year_id FROM app.sections WHERE school_id = $1 AND id = $2 FOR SHARE`,
+        [schoolId, input.newSectionId]
+      );
+
+      if (newSecRes.rows.length === 0) {
+        throw new NotFoundError('La nueva sección indicada no existe en la institución');
+      }
+
+      if (newSecRes.rows[0].academic_year_id !== current.academic_year_id) {
+        throw new ValidationError('La nueva sección debe pertenecer al mismo año lectivo de la matrícula actual');
+      }
+
+      // 3. Cerrar matrícula anterior el día anterior a la fecha efectiva con estado TRANSFERRED
+      const updatePrevRes = await client.query(
+        `UPDATE app.enrollments
+         SET valid_to = ($1::date - INTERVAL '1 day')::date,
+             status = 'TRANSFERRED',
+             version = version + 1,
+             updated_at = NOW()
+         WHERE school_id = $2 AND id = $3
+         RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
+        [input.effectiveDate, schoolId, enrollmentId]
+      );
+      const prevUpdated = updatePrevRes.rows[0];
+
+      // 4. Crear la nueva matrícula activa a partir de la fecha efectiva
+      const insertNewRes = await client.query(
+        `INSERT INTO app.enrollments (
+           school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_by
+         ) VALUES ($1, $2, $3, $4, $5, NULL, 'ACTIVE', $6, 1, $7)
+         RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
+        [
+          schoolId,
+          current.academic_year_id,
+          current.student_id,
+          input.newSectionId,
+          input.effectiveDate,
+          input.reason,
+          actorId,
+        ]
+      );
+      const newCreated = insertNewRes.rows[0];
+
+      // 5. Auditoría de ambos eventos
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'ENROLLMENT_TRANSFERRED', 'ENROLLMENT', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          prevUpdated.id,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({
+            newSectionId: input.newSectionId,
+            effectiveDate: input.effectiveDate,
+            closedValidTo: prevUpdated.valid_to,
+          }),
+        ]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'STUDENT_ENROLLED', 'ENROLLMENT', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          newCreated.id,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({
+            previousEnrollmentId: prevUpdated.id,
+            sectionId: input.newSectionId,
+            validFrom: input.effectiveDate,
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        previousEnrollment: this.mapRowToEnrollment(prevUpdated),
+        newEnrollment: this.mapRowToEnrollment(newCreated),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Resuelve a qué sección pertenecía el estudiante en una fecha escolar específica (RF-STU-03).
+   * Fundamental para garantizar que la asistencia histórica del aula use la sección correcta.
+   */
+  async getEnrollmentAtDate(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    targetDate: string
+  ): Promise<Enrollment | null> {
+    await this.assertSchoolAccess(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at
+       FROM app.enrollments
+       WHERE school_id = $1
+         AND student_id = $2
+         AND status IN ('ACTIVE', 'TRANSFERRED')
+         AND valid_from <= $3::date
+         AND (valid_to IS NULL OR valid_to >= $3::date)
+       ORDER BY valid_from DESC
+       LIMIT 1`,
+      [schoolId, studentId, targetDate]
+    );
+
+    if (res.rows.length === 0) {
+      return null;
+    }
+
+    return this.mapRowToEnrollment(res.rows[0]);
+  }
+
+  /**
+   * Consulta el historial completo de matrículas de un estudiante ordenado cronológicamente (RF-STU-03).
+   */
+  async listEnrollmentHistory(
+    actorId: string,
+    schoolId: string,
+    studentId: string
+  ): Promise<Enrollment[]> {
+    await this.assertSchoolAccess(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at
+       FROM app.enrollments
+       WHERE school_id = $1 AND student_id = $2
+       ORDER BY valid_from ASC, created_at ASC`,
+      [schoolId, studentId]
+    );
+
+    return res.rows.map((r) => this.mapRowToEnrollment(r));
   }
 }

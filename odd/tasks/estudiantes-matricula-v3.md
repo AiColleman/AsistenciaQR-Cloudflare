@@ -2,7 +2,7 @@
 
 **Feature:** Estudiantes y Matrícula v3 (`estudiantes-matricula-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (2/6 tareas completadas)  
+**Estado general:** IN_PROGRESS (3/6 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -33,10 +33,11 @@ Gestionar el padrón oficial de estudiantes (~800 alumnos), ciclo de vida, priva
   - *Evidencia:* [control/evidencias/T-STU-02.md](../../control/evidencias/T-STU-02.md)
   - *Estado:* DONE.
 
-- [ ] **T-STU-03**: Matrícula histórica (RF-STU-03)
-  - *Alcance:* Tabla `app.enrollments` con rangos `valid_from` a `valid_to` sin solapamiento por alumno. Operaciones `createEnrollment`, `changeEnrollment`, `listEnrollmentHistory`.
+- [x] **T-STU-03**: Matrícula histórica (RF-STU-03)
+  - *Alcance:* Tabla `app.enrollments` con rangos `valid_from` a `valid_to` sin solapamiento por alumno. Operaciones `createEnrollment`, `changeEnrollment`, `getEnrollmentAtDate`, `listEnrollmentHistory`.
   - *Criterio de aceptación:* TC-STU-03-P (traslado futuro no altera sesiones pasadas) y TC-STU-03-N (rechazo de matrícula solapada en mismo año o sección incompatible).
-  - *Estado:* PENDING.
+  - *Evidencia:* [control/evidencias/T-STU-03.md](../../control/evidencias/T-STU-03.md)
+  - *Estado:* DONE.
 
 - [ ] **T-STU-04**: Preview de importación masiva (RF-STU-04)
   - *Alcance:* Tabla `app.import_jobs`, subida de nómina CSV/XLSX, parseo seguro sin fórmulas/macros, validación fila por fila. Operaciones `createUploadTicket`, `previewImport`, `getImport`.

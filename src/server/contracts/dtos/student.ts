@@ -111,3 +111,58 @@ export const SignedPhotoUrlSchema = z
   .strict();
 
 export type SignedPhotoUrl = z.infer<typeof SignedPhotoUrlSchema>;
+
+export const EnrollmentStatusEnumSchema = z.enum(['ACTIVE', 'TRANSFERRED', 'CANCELLED']);
+export type EnrollmentStatus = z.infer<typeof EnrollmentStatusEnumSchema>;
+
+export const EnrollmentInputSchema = z
+  .object({
+    studentId: z.string().uuid(),
+    academicYearId: z.string().uuid(),
+    sectionId: z.string().uuid(),
+    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validFrom debe tener formato YYYY-MM-DD' }),
+    validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validTo debe tener formato YYYY-MM-DD' }).nullable().optional(),
+    reason: z.string().min(10, { message: 'El motivo de matrícula debe tener al menos 10 caracteres' }).max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en EnrollmentInput' });
+
+export type EnrollmentInput = z.infer<typeof EnrollmentInputSchema>;
+
+export const EnrollmentChangeInputSchema = z
+  .object({
+    newSectionId: z.string().uuid(),
+    effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'effectiveDate debe tener formato YYYY-MM-DD' }),
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion es requerido' }),
+    reason: z.string().min(10, { message: 'El motivo del cambio de sección debe tener al menos 10 caracteres' }).max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en EnrollmentChangeInput' });
+
+export type EnrollmentChangeInput = z.infer<typeof EnrollmentChangeInputSchema>;
+
+export const EnrollmentSchema = z
+  .object({
+    id: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    academicYearId: z.string().uuid(),
+    studentId: z.string().uuid(),
+    sectionId: z.string().uuid(),
+    validFrom: z.string(),
+    validTo: z.string().nullable(),
+    status: EnrollmentStatusEnumSchema,
+    reason: z.string().nullable(),
+    version: z.number().int(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .strict();
+
+export type Enrollment = z.infer<typeof EnrollmentSchema>;
+
+export const EnrollmentChangeResultSchema = z
+  .object({
+    previousEnrollment: EnrollmentSchema,
+    newEnrollment: EnrollmentSchema,
+  })
+  .strict();
+
+export type EnrollmentChangeResult = z.infer<typeof EnrollmentChangeResultSchema>;
