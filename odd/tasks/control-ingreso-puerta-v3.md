@@ -2,7 +2,7 @@
 
 **Feature:** Control de Ingreso y Puerta v3 (`control-ingreso-puerta-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (3/7 tareas completadas)  
+**Estado general:** IN_PROGRESS (4/7 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -37,10 +37,10 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
   - *Criterio de aceptación:* TC-GAT-03-P (QR válido muestra alumno correcto con foto hasta confirmar/cancelar) / TC-GAT-03-N (QR desconocido o segundo carnet no reemplaza ficha pendiente; rechazo por turno o credencial revocada).
   - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-03.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-03.md).
 
-- [ ] **T-GAT-04**: Confirmación de ingreso (RF-GAT-04)
-  - *Alcance:* Confirmación atómica transaccional de ingreso ordinario (`gate_entries`), cálculo de puntualidad por servidor e idempotencia.
-  - *Criterio de aceptación:* TC-GAT-04-P / TC-GAT-04-N.
-  - *Estado:* PENDING.
+- [x] **T-GAT-04**: Confirmación de ingreso (RF-GAT-04)
+  - *Alcance:* Confirmación atómica transaccional de ingreso ordinario (`gate_entries`), cálculo de puntualidad por servidor, consumo de preview, emisión de evento outbox e idempotencia total. Operaciones `confirmGate`, `listGateEntries`, `getGateEntry`.
+  - *Criterio de aceptación:* TC-GAT-04-P (confirmación válida conserva hora observada y devuelve éxito tras commit) / TC-GAT-04-N (rechazo por preview expirado, credencial revocada entre preview y confirmación, turno incorrecto o entrada duplicada).
+  - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-04.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-04.md).
 
 - [ ] **T-GAT-05**: Ingreso manual controlado (RF-GAT-05)
   - *Alcance:* Registro de ingreso sin carnet para estudiantes identificados, con foto verificada y motivo obligatorio.
@@ -62,3 +62,4 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
 - 2026-10-13: T-GAT-01 implementada y verificada (8 tests pasando en suite tests/integration/gate-gat-01.test.ts, 210 tests acumulados en 25 suites). Estado: DONE.
 - 2026-10-14: T-GAT-02 implementada y verificada (8 tests pasando en suite tests/integration/gate-gat-02.test.ts, 218 tests acumulados en 26 suites). Estado: DONE.
 - 2026-10-14: T-GAT-03 implementada y verificada (10 tests pasando en suite tests/integration/gate-gat-03.test.ts, 228 tests acumulados en 27 suites). Estado: DONE.
+- 2026-10-14: T-GAT-04 implementada y verificada (10 tests pasando en suite tests/integration/gate-gat-04.test.ts, 238 tests acumulados en 28 suites). Estado: DONE.

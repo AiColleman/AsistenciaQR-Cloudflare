@@ -10,7 +10,11 @@ import {
   QrPreviewInput,
   ManualPreviewInputSchema,
   ManualPreviewInput,
+  GateConfirmInputSchema,
+  GateConfirmInput,
   ScanPreview,
+  AttendanceRecord,
+  AttendanceRecordPage,
   Ack,
 } from '../contracts/dtos/index.js';
 import {
@@ -18,7 +22,10 @@ import {
   NotFoundError,
   ValidationError,
   ConflictError,
+  PreviewExpiredError,
+  IdempotencyMismatchError,
 } from '../contracts/errors.js';
+import { validateDomainEvent, DomainEvent } from '../contracts/events.js';
 
 export interface CreateGatePointInput {
   code: string;
@@ -1215,5 +1222,404 @@ export class GateService {
       version: Number(row.version),
     };
   }
+
+  /**
+   * Mapea una fila de app.gate_entries a AttendanceRecord (docs/13).
+   */
+  private mapGateEntryRow(row: any, schoolDay?: any): AttendanceRecord {
+    const sDay = schoolDay || row.school_day;
+    const schoolDayStr = typeof sDay === 'string'
+      ? sDay.slice(0, 10)
+      : sDay
+      ? new Date(sDay).toISOString().slice(0, 10)
+      : '';
+
+    return {
+      id: row.id,
+      context: 'GATE',
+      studentId: row.student_id,
+      schoolDay: schoolDayStr,
+      state: row.status === 'INVALIDATED' ? 'INVALIDATED' : 'ENTRY',
+      punctuality: row.punctuality,
+      justification: row.justification || 'NONE',
+      recordedAt: row.recorded_at ? new Date(row.recorded_at).toISOString() : null,
+      effectiveArrivalAt: row.effective_arrival_at ? new Date(row.effective_arrival_at).toISOString() : null,
+      timeSource: row.time_source || 'SERVER_OBSERVED',
+      version: Number(row.version),
+    };
+  }
+
+  /**
+   * Confirma atómicamente un ingreso ordinario por puerta (RF-GAT-04, T-GAT-04).
+   * Revalida permiso, estado de jornada, matrícula, credencial QR activa y TTL de 30s.
+   * Persiste en gate_entries, consume el preview, emite evento outbox e implementa idempotencia total.
+   */
+  async confirmGate(
+    actorId: string,
+    schoolId: string,
+    input: GateConfirmInput,
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<AttendanceRecord> {
+    const validated = GateConfirmInputSchema.parse(input);
+    await this.assertGateScanner(actorId, schoolId);
+
+    // 1. Idempotencia previa
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify({ previewId: validated.previewId }))
+      .digest('hex');
+
+    if (options?.idempotencyKey) {
+      const idemRes = await this.pool.query(
+        `SELECT response_body, request_hash 
+         FROM app.idempotency_records
+         WHERE actor_id = $1 AND operation_name = 'confirmGate' AND idempotency_key = $2`,
+        [actorId, options.idempotencyKey]
+      );
+
+      if (idemRes.rows.length > 0) {
+        if (idemRes.rows[0].request_hash !== requestHash) {
+          throw new IdempotencyMismatchError();
+        }
+        return (typeof idemRes.rows[0].response_body === 'string'
+          ? JSON.parse(idemRes.rows[0].response_body)
+          : idemRes.rows[0].response_body) as AttendanceRecord;
+      }
+    }
+
+    // 2. Transacción y bloqueos en orden estricto (docs/12)
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // Bloquear y releer scan_preview
+      const prevRes = await client.query(
+        `SELECT sp.*, sc.actor_id as context_actor_id, sc.gate_point_id, sc.active as context_active,
+                gd.state as gate_day_state, gd.shift_id, gd.school_day
+         FROM app.scan_previews sp
+         JOIN app.scan_contexts sc ON sc.id = sp.scan_context_id
+         JOIN app.gate_days gd ON gd.id = sp.target_id
+         WHERE sp.id = $1 AND sp.school_id = $2
+         FOR UPDATE OF sp`,
+        [validated.previewId, schoolId]
+      );
+
+      if (prevRes.rows.length === 0) {
+        throw new NotFoundError('Vista previa de escaneo no encontrada');
+      }
+
+      const preview = prevRes.rows[0];
+
+      // Rechazar si no es de contexto GATE
+      if (preview.context !== 'GATE') {
+        throw new ValidationError('La confirmación de puerta no acepta vistas previas de aula');
+      }
+
+      // Validar propiedad del contexto
+      if (preview.context_actor_id !== actorId) {
+        throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+      }
+
+      // Validar si el contexto sigue activo
+      if (!preview.context_active) {
+        throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+      }
+
+      // Validar jornada abierta
+      if (preview.gate_day_state !== 'OPEN') {
+        throw new ConflictError(
+          'La jornada escolar no se encuentra abierta para confirmaciones',
+          'SESSION_CLOSED'
+        );
+      }
+
+      // Si el preview ya fue cancelado
+      if (preview.state === 'CANCELLED') {
+        throw new ConflictError(
+          'La vista previa fue cancelada y no puede ser confirmada',
+          'CONFLICT'
+        );
+      }
+
+      // Si el preview ya fue consumido (reconciliación)
+      if (preview.state === 'CONSUMED') {
+        const entryRes = await client.query(
+          `SELECT * FROM app.gate_entries WHERE scan_preview_id = $1 OR id = $2`,
+          [preview.id, preview.result_id]
+        );
+        if (entryRes.rows.length > 0) {
+          const rec = this.mapGateEntryRow(entryRes.rows[0], preview.school_day);
+          await client.query('COMMIT');
+          return rec;
+        }
+      }
+
+      // Validar TTL estricto (30s)
+      const now = this.clock.now();
+      const expiresAt = new Date(preview.expires_at);
+
+      if (now.getTime() >= expiresAt.getTime() || preview.state === 'EXPIRED') {
+        await client.query(
+          `UPDATE app.scan_previews SET state = 'EXPIRED', updated_at = $1 WHERE id = $2`,
+          [now, preview.id]
+        );
+        throw new PreviewExpiredError();
+      }
+
+      // Revalidar vigencia de credencial QR activa
+      if (preview.credential_id) {
+        const credRes = await client.query(
+          `SELECT status FROM app.student_qr_credentials WHERE id = $1`,
+          [preview.credential_id]
+        );
+        if (credRes.rows.length === 0 || credRes.rows[0].status !== 'ACTIVE') {
+          throw new ConflictError(
+            'La credencial QR fue revocada o no se encuentra activa',
+            'QR_REVOKED'
+          );
+        }
+      }
+
+      // Revalidar pertenencia al turno / padrón esperado
+      const expRes = await client.query(
+        `SELECT 1 FROM app.gate_expected WHERE gate_day_id = $1 AND student_id = $2`,
+        [preview.target_id, preview.student_id]
+      );
+      if (expRes.rows.length === 0) {
+        throw new ConflictError(
+          'El estudiante no pertenece al turno de esta jornada',
+          'WRONG_SHIFT'
+        );
+      }
+
+      // Revalidar unicidad (máximo un ingreso ordinario activo por estudiante en la jornada)
+      const dupRes = await client.query(
+        `SELECT id FROM app.gate_entries 
+         WHERE gate_day_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+        [preview.target_id, preview.student_id]
+      );
+      if (dupRes.rows.length > 0) {
+        throw new ConflictError(
+          'El estudiante ya cuenta con un ingreso confirmado en esta jornada',
+          'ALREADY_REGISTERED'
+        );
+      }
+
+      // 3. Insertar registro de ingreso definitivo
+      const entryId = randomUUID();
+      const punctuality = preview.suggested_punctuality || 'UNDETERMINED';
+
+      await client.query(
+        `INSERT INTO app.gate_entries (
+           id, school_id, gate_day_id, gate_point_id, scan_context_id, scan_preview_id,
+           student_id, credential_id, observed_at, recorded_at, effective_arrival_at,
+           time_source, punctuality, justification, method, actor_id, status, version,
+           created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5, $6,
+           $7, $8, $9, $10, $9,
+           'SERVER_OBSERVED', $11, 'NONE', $12, $13, 'ACTIVE', 1,
+           $10, $10
+         )`,
+        [
+          entryId,
+          schoolId,
+          preview.target_id,
+          preview.gate_point_id,
+          preview.scan_context_id,
+          preview.id,
+          preview.student_id,
+          preview.credential_id,
+          preview.observed_at,
+          now,
+          punctuality,
+          preview.method || 'QR',
+          actorId,
+        ]
+      );
+
+      // 4. Marcar preview como CONSUMED
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'CONSUMED',
+             result_id = $1,
+             version = version + 1,
+             updated_at = $2
+         WHERE id = $3`,
+        [entryId, now, preview.id]
+      );
+
+      // 5. Emitir evento outbox GateEntryConfirmed.v1
+      const schoolDayStr = typeof preview.school_day === 'string'
+        ? preview.school_day.slice(0, 10)
+        : new Date(preview.school_day).toISOString().slice(0, 10);
+      const correlationId = options?.correlationId || randomUUID();
+      const eventId = randomUUID();
+
+      const domainEvent: DomainEvent = {
+        eventId,
+        eventType: 'GateEntryConfirmed.v1',
+        schemaVersion: 1,
+        occurredAt: now.toISOString(),
+        schoolId,
+        aggregateType: 'GATE_ENTRY',
+        aggregateId: entryId,
+        aggregateVersion: 1,
+        correlationId,
+        payload: {
+          studentId: preview.student_id,
+          schoolDay: schoolDayStr,
+          context: 'GATE',
+        },
+      };
+
+      const validation = validateDomainEvent(domainEvent);
+      if (!validation.valid) {
+        throw new Error('Evento de dominio inválido: ' + JSON.stringify(validation.errors));
+      }
+
+      await client.query(
+        `INSERT INTO app.outbox_events (
+           event_id, event_type, schema_version, school_id, aggregate_type, aggregate_id, aggregate_version, correlation_id, payload, occurred_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          domainEvent.eventId,
+          domainEvent.eventType,
+          domainEvent.schemaVersion,
+          domainEvent.schoolId,
+          domainEvent.aggregateType,
+          domainEvent.aggregateId,
+          domainEvent.aggregateVersion,
+          domainEvent.correlationId,
+          JSON.stringify(domainEvent.payload),
+          domainEvent.occurredAt,
+        ]
+      );
+
+      // 6. Auditoría inmutable append-only
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'GATE_ENTRY_CONFIRMED', 'GATE_ENTRY', $3, $4, 'Confirmación ordinaria de ingreso por puerta', $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          entryId,
+          correlationId,
+          JSON.stringify({
+            previewId: preview.id,
+            studentId: preview.student_id,
+            punctuality,
+            observedAt: preview.observed_at,
+          }),
+          now,
+        ]
+      );
+
+      const record: AttendanceRecord = {
+        id: entryId,
+        context: 'GATE',
+        studentId: preview.student_id,
+        schoolDay: schoolDayStr,
+        state: 'ENTRY',
+        punctuality: punctuality as any,
+        justification: 'NONE',
+        recordedAt: now.toISOString(),
+        effectiveArrivalAt: new Date(preview.observed_at).toISOString(),
+        timeSource: 'SERVER_OBSERVED',
+        version: 1,
+      };
+
+      // 7. Guardar idempotencia si se proporcionó Idempotency-Key
+      if (options?.idempotencyKey) {
+        const expiresIdem = new Date(now.getTime() + 7 * 24 * 3600 * 1000); // 7 días
+        await client.query(
+          `INSERT INTO app.idempotency_records (
+             actor_id, operation_name, idempotency_key, request_hash, state, http_status, resource_id, response_body, expires_at
+           ) VALUES ($1, 'confirmGate', $2, $3, 'COMPLETED', 201, $4, $5, $6)`,
+          [
+            actorId,
+            options.idempotencyKey,
+            requestHash,
+            entryId,
+            JSON.stringify(record),
+            expiresIdem,
+          ]
+        );
+      }
+
+      await client.query('COMMIT');
+      return record;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Lista los ingresos registrados en puerta con filtros opcionales (RF-GAT-04).
+   */
+  async listGateEntries(
+    actorId: string,
+    schoolId: string,
+    query?: { gateDayId?: string; studentId?: string; limit?: number }
+  ): Promise<AttendanceRecord[]> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const conditions: string[] = ['ge.school_id = $1'];
+    const params: any[] = [schoolId];
+
+    if (query?.gateDayId) {
+      params.push(query.gateDayId);
+      conditions.push(`ge.gate_day_id = $${params.length}`);
+    }
+
+    if (query?.studentId) {
+      params.push(query.studentId);
+      conditions.push(`ge.student_id = $${params.length}`);
+    }
+
+    const limit = Math.min(Math.max(query?.limit || 50, 1), 100);
+    params.push(limit);
+
+    const res = await this.pool.query(
+      `SELECT ge.*, gd.school_day
+       FROM app.gate_entries ge
+       JOIN app.gate_days gd ON gd.id = ge.gate_day_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY ge.effective_arrival_at DESC
+       LIMIT $${params.length}`,
+      params
+    );
+
+    return res.rows.map((r) => this.mapGateEntryRow(r, r.school_day));
+  }
+
+  /**
+   * Obtiene un ingreso de puerta por su ID (RF-GAT-04).
+   */
+  async getGateEntry(
+    actorId: string,
+    schoolId: string,
+    entryId: string
+  ): Promise<AttendanceRecord> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT ge.*, gd.school_day
+       FROM app.gate_entries ge
+       JOIN app.gate_days gd ON gd.id = ge.gate_day_id
+       WHERE ge.id = $1 AND ge.school_id = $2`,
+      [entryId, schoolId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Registro de ingreso no encontrado');
+    }
+
+    return this.mapGateEntryRow(res.rows[0], res.rows[0].school_day);
+  }
 }
+
 

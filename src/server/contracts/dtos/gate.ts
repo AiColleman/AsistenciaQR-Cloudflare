@@ -67,3 +67,30 @@ export interface ScanPreview {
 }
 
 export type { Ack } from './auth.js';
+
+/**
+ * Registro unificado de asistencia (Puerta y Aula) conforme a contracts/openapi.yaml.
+ */
+export interface AttendanceRecord {
+  id: string;
+  context: 'GATE' | 'CLASS';
+  studentId: string;
+  schoolDay: string;
+  state: 'ENTRY' | 'PRESENT' | 'ABSENT' | 'EXEMPT' | 'PENDING' | 'PENDING_REVIEW' | 'INVALIDATED';
+  punctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null;
+  justification: 'NONE' | 'PENDING' | 'JUSTIFIED' | 'REJECTED';
+  recordedAt: string | null;
+  effectiveArrivalAt: string | null;
+  timeSource: 'SERVER_OBSERVED' | 'DECLARED' | 'DECLARED_CORRECTION' | 'DECLARED_CONTINGENCY' | 'NONE';
+  version: number;
+}
+
+/**
+ * Paginación de registros de asistencia.
+ */
+export interface AttendanceRecordPage {
+  items: AttendanceRecord[];
+  nextCursor?: string;
+  total?: number;
+}
+
