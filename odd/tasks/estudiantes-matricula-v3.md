@@ -2,7 +2,7 @@
 
 **Feature:** Estudiantes y Matrícula v3 (`estudiantes-matricula-v3`)  
 **Fecha de inicio:** 2026-10-13  
-**Estado general:** IN_PROGRESS (5/6 tareas completadas)  
+**Estado general:** COMPLETED (6/6 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -51,10 +51,12 @@ Gestionar el padrón oficial de estudiantes (~800 alumnos), ciclo de vida, priva
   - *Evidencia:* [control/evidencias/T-STU-05.md](../../control/evidencias/T-STU-05.md)
   - *Estado:* DONE.
 
-- [ ] **T-STU-06**: Promoción y cierre anual (RF-STU-06)
+- [x] **T-STU-06**: Promoción y cierre anual (RF-STU-06)
   - *Alcance:* Cierre de año lectivo y promoción masiva al siguiente año escolar con simulación y aprobación. Operaciones `closeYear`, `previewPromotion`, `commitPromotion`.
   - *Criterio de aceptación:* TC-STU-06-P (promoción genera nuevas matrículas conservando origen) y TC-STU-06-N (no copia asistencias ni borra año anterior).
-  - *Estado:* PENDING.
+  - *Evidencia:* [control/evidencias/T-STU-06.md](../../control/evidencias/T-STU-06.md)
+  - *Estado:* DONE.
 
 ## Progreso y Cierre
 - 2026-10-13: Creación de documento de tracking ODD para Bloque 03 Estudiantes y Matrícula e inicio de T-STU-01.
+- 2026-10-13: Cierre exitoso y verificación de las 6 tareas del Bloque 03 (T-STU-01 a T-STU-06) con 167 pruebas pasando al 100% en PostgreSQL 18.6 real.
