@@ -14,8 +14,22 @@ import {
   InviteAcceptSchema,
   RecoveryInputSchema,
   RecoveryCompleteSchema,
+  Account,
+  AccountPatch,
+  AccountPage,
+  ScopeGrant,
+  ScopeGrantInput,
+  ScopeGrantInputSchema,
+  AccountPatchSchema,
 } from '../contracts/dtos/auth.js';
-import { AuthenticationError, ForbiddenError, ValidationError } from '../contracts/errors.js';
+import { VersionedReason, VersionedReasonSchema } from '../contracts/dtos/common.js';
+import {
+  AuthenticationError,
+  ForbiddenError,
+  ValidationError,
+  ConflictError,
+  NotFoundError,
+} from '../contracts/errors.js';
 
 export interface SessionTokenPayload {
   accountId: string;
@@ -598,5 +612,453 @@ export class AuthService {
       client.release();
     }
   }
+
+  /**
+   * Operación GET /accounts (RF-IAM-03, T-IAM-03).
+   * Exclusivo para rol ADMIN.
+   */
+  async listAccounts(
+    adminAccountId: string,
+    schoolId: string,
+    options?: { cursor?: string; limit?: number }
+  ): Promise<AccountPage> {
+    const today = this.clock.todaySchoolDay();
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [adminAccountId, schoolId, today]
+    );
+
+    if (adminCheck.rows.length === 0) {
+      throw new ForbiddenError('Acción restringida: solo un administrador vigente puede listar cuentas');
+    }
+
+    const limit = options?.limit ?? 50;
+    const queryParams: any[] = [limit + 1, today, schoolId];
+    let query = `
+      SELECT a.id, a.given_names, a.family_names, a.active, a.version,
+             COALESCE(
+               ARRAY_AGG(DISTINCT ar.role) FILTER (WHERE ar.role IS NOT NULL AND ar.valid_from <= $2 AND (ar.valid_to IS NULL OR ar.valid_to >= $2)),
+               '{}'
+             ) as roles
+      FROM app.accounts a
+      INNER JOIN app.account_roles ar ON a.id = ar.account_id AND ar.school_id = $3
+    `;
+
+    if (options?.cursor) {
+      queryParams.push(options.cursor);
+      query += ` WHERE a.id > $4 `;
+    }
+
+    query += ` GROUP BY a.id, a.given_names, a.family_names, a.active, a.version ORDER BY a.id ASC LIMIT $1`;
+
+    const res = await this.pool.query(query, queryParams);
+    const hasMore = res.rows.length > limit;
+    const rows = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const nextCursor = hasMore ? rows[rows.length - 1].id : null;
+
+    const items: Account[] = rows.map((r: any) => ({
+      id: r.id,
+      displayName: `${r.given_names} ${r.family_names}`.trim(),
+      roles: r.roles || [],
+      active: r.active,
+      version: Number(r.version),
+    }));
+
+    return {
+      items,
+      nextCursor,
+    };
+  }
+
+  /**
+   * Operación PATCH /accounts/{id} (RF-IAM-03, T-IAM-03).
+   * Modificación auditada de cuentas y roles con control de concurrencia optimista.
+   */
+  async updateAccount(
+    adminAccountId: string,
+    targetAccountId: string,
+    rawInput: AccountPatch,
+    schoolId?: string,
+    correlationId?: string
+  ): Promise<Account> {
+    const input = AccountPatchSchema.parse(rawInput);
+    const today = this.clock.todaySchoolDay();
+
+    if (schoolId) {
+      const adminCheck = await this.pool.query(
+        `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1
+           AND school_id = $2
+           AND role = 'ADMIN'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [adminAccountId, schoolId, today]
+      );
+
+      if (adminCheck.rows.length === 0) {
+        throw new ForbiddenError('Acción restringida: solo un administrador vigente puede modificar cuentas');
+      }
+    }
+
+    const accRes = await this.pool.query(
+      `SELECT id, given_names, family_names, active, version, session_epoch
+       FROM app.accounts
+       WHERE id = $1`,
+      [targetAccountId]
+    );
+
+    if (accRes.rows.length === 0) {
+      throw new NotFoundError('Cuenta no encontrada');
+    }
+
+    const currentAcc = accRes.rows[0];
+
+    if (Number(currentAcc.version) !== input.expectedVersion) {
+      throw new ConflictError(
+        `Versión de cuenta desactualizada. Esperada: ${input.expectedVersion}, actual: ${currentAcc.version}`
+      );
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const corrId = correlationId || randomUUID();
+
+      let activeToSet = currentAcc.active;
+      let sessionEpochIncrement = 0;
+
+      if (input.active !== undefined) {
+        activeToSet = input.active;
+        if (!input.active) {
+          // Si se suspende la cuenta, invalidar de inmediato cualquier sesión activa
+          sessionEpochIncrement = 1;
+        }
+      }
+
+      const updRes = await client.query(
+        `UPDATE app.accounts
+         SET active = $1,
+             session_epoch = session_epoch + $2,
+             version = version + 1,
+             updated_at = NOW()
+         WHERE id = $3
+         RETURNING id, given_names, family_names, active, version`,
+        [activeToSet, sessionEpochIncrement, targetAccountId]
+      );
+      const updatedRow = updRes.rows[0];
+
+      if (input.roles !== undefined && schoolId) {
+        // Actualizar roles en la escuela
+        await client.query(
+          `DELETE FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+          [targetAccountId, schoolId]
+        );
+        for (const role of input.roles) {
+          await client.query(
+            `INSERT INTO app.account_roles (account_id, school_id, role, valid_from)
+             VALUES ($1, $2, $3, $4)`,
+            [targetAccountId, schoolId, role, today]
+          );
+        }
+      }
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          schoolId || null,
+          adminAccountId,
+          'AUTH_ACCOUNT_UPDATED',
+          'ACCOUNT',
+          targetAccountId,
+          corrId,
+          input.reason,
+          JSON.stringify({ active: activeToSet, roles: input.roles }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      // Obtener roles finales
+      const rolesRes = await this.pool.query(
+        `SELECT DISTINCT role FROM app.account_roles
+         WHERE account_id = $1
+           AND valid_from <= $2
+           AND (valid_to IS NULL OR valid_to >= $2)`,
+        [targetAccountId, today]
+      );
+
+      return {
+        id: updatedRow.id,
+        displayName: `${updatedRow.given_names} ${updatedRow.family_names}`.trim(),
+        roles: rolesRes.rows.map((r: any) => r.role),
+        active: updatedRow.active,
+        version: Number(updatedRow.version),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /scope-grants (RF-IAM-03, T-IAM-03).
+   * Asignación explícita de permisos y ámbitos con vigencia.
+   */
+  async grantScope(
+    adminAccountId: string,
+    schoolId: string,
+    rawInput: ScopeGrantInput,
+    correlationId?: string
+  ): Promise<ScopeGrant> {
+    const input = ScopeGrantInputSchema.parse(rawInput);
+    const today = this.clock.todaySchoolDay();
+
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [adminAccountId, schoolId, today]
+    );
+
+    if (adminCheck.rows.length === 0) {
+      throw new ForbiddenError('Acción restringida: solo un administrador vigente puede otorgar ámbitos');
+    }
+
+    if (input.validTo && input.validFrom > input.validTo) {
+      throw new ValidationError('validFrom no puede ser posterior a validTo');
+    }
+
+    const accCheck = await this.pool.query(
+      `SELECT id FROM app.accounts WHERE id = $1`,
+      [input.accountId]
+    );
+    if (accCheck.rows.length === 0) {
+      throw new NotFoundError('Cuenta de destino no encontrada');
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const corrId = correlationId || randomUUID();
+
+      const grantRes = await client.query(
+        `INSERT INTO app.scope_grants (
+           account_id, permission, scope_type, scope_id, valid_from, valid_to, granted_by, reason, version
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1)
+         RETURNING id, account_id, permission, scope_type, scope_id, valid_from, valid_to, version`,
+        [
+          input.accountId,
+          input.permission,
+          input.scopeType,
+          input.scopeId,
+          input.validFrom,
+          input.validTo,
+          adminAccountId,
+          input.reason,
+        ]
+      );
+      const row = grantRes.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          schoolId,
+          adminAccountId,
+          'AUTH_SCOPE_GRANTED',
+          'SCOPE_GRANT',
+          row.id,
+          corrId,
+          input.reason,
+          JSON.stringify(input),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        id: row.id,
+        accountId: row.account_id,
+        permission: row.permission,
+        scopeType: row.scope_type,
+        scopeId: row.scope_id,
+        validFrom: new Date(row.valid_from).toISOString().slice(0, 10),
+        validTo: row.valid_to ? new Date(row.valid_to).toISOString().slice(0, 10) : null,
+        version: Number(row.version),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /scope-grants/{id}/revoke (RF-IAM-03, T-IAM-03).
+   * Revocación inmediata de concesión de ámbito sin depender de claims de larga duración.
+   */
+  async revokeScope(
+    adminAccountId: string,
+    grantId: string,
+    rawInput: VersionedReason,
+    schoolId?: string,
+    correlationId?: string
+  ): Promise<Ack> {
+    const input = VersionedReasonSchema.parse(rawInput);
+    const today = this.clock.todaySchoolDay();
+
+    if (schoolId) {
+      const adminCheck = await this.pool.query(
+        `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1
+           AND school_id = $2
+           AND role = 'ADMIN'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [adminAccountId, schoolId, today]
+      );
+
+      if (adminCheck.rows.length === 0) {
+        throw new ForbiddenError('Acción restringida: solo un administrador vigente puede revocar ámbitos');
+      }
+    }
+
+    const grantRes = await this.pool.query(
+      `SELECT id, account_id, version FROM app.scope_grants WHERE id = $1`,
+      [grantId]
+    );
+
+    if (grantRes.rows.length === 0) {
+      throw new NotFoundError('Concesión de ámbito no encontrada');
+    }
+
+    const currentGrant = grantRes.rows[0];
+
+    if (Number(currentGrant.version) !== input.expectedVersion) {
+      throw new ConflictError(
+        `Versión de concesión desactualizada. Esperada: ${input.expectedVersion}, actual: ${currentGrant.version}`
+      );
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const corrId = correlationId || randomUUID();
+
+      // Revocar marcando revoked_at de inmediato e incrementando versión
+      const updRes = await client.query(
+        `UPDATE app.scope_grants
+         SET revoked_at = $1,
+             version = version + 1
+         WHERE id = $2
+         RETURNING version`,
+        [this.clock.now(), grantId]
+      );
+      const newVersion = updRes.rows[0].version;
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          schoolId || null,
+          adminAccountId,
+          'AUTH_SCOPE_REVOKED',
+          'SCOPE_GRANT',
+          grantId,
+          corrId,
+          input.reason,
+          JSON.stringify({ grantId, revokedAt: this.clock.now() }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        status: 'OK',
+        resourceId: grantId,
+        version: Number(newVersion),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Resolución de permisos en tiempo real contra la base de datos (RN, docs/03, docs/14).
+   * No confía en claims viejos del token ni en campos del cliente.
+   */
+  async canPerform(
+    accountId: string,
+    permission: string,
+    context?: { scopeType?: string; scopeId?: string }
+  ): Promise<boolean> {
+    const today = this.clock.todaySchoolDay();
+
+    // 1. La cuenta debe existir y estar activa
+    const accRes = await this.pool.query(
+      `SELECT active FROM app.accounts WHERE id = $1`,
+      [accountId]
+    );
+
+    if (accRes.rows.length === 0 || !accRes.rows[0].active) {
+      return false;
+    }
+
+    // 2. Si tiene rol ADMIN vigente, tiene autorización transversal
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND role = 'ADMIN'
+         AND valid_from <= $2
+         AND (valid_to IS NULL OR valid_to >= $2)`,
+      [accountId, today]
+    );
+    if (adminCheck.rows.length > 0) {
+      return true;
+    }
+
+    // 3. Verificar si cuenta con una concesión de ámbito (scope_grant) vigente y no revocada
+    let query = `
+      SELECT 1 FROM app.scope_grants
+      WHERE account_id = $1
+        AND permission = $2
+        AND revoked_at IS NULL
+        AND valid_from <= $3
+        AND (valid_to IS NULL OR valid_to >= $3)
+    `;
+    const params: any[] = [accountId, permission, today];
+
+    if (context?.scopeType) {
+      params.push(context.scopeType);
+      query += ` AND scope_type = $${params.length} `;
+    }
+
+    if (context?.scopeId) {
+      params.push(context.scopeId);
+      query += ` AND scope_id = $${params.length} `;
+    }
+
+    const grantCheck = await this.pool.query(query, params);
+    return grantCheck.rows.length > 0;
+  }
 }
+
 

@@ -70,3 +70,71 @@ export const RecoveryCompleteSchema = z
 
 export type RecoveryComplete = z.infer<typeof RecoveryCompleteSchema>;
 
+export const AccountSchema = z
+  .object({
+    id: z.string().uuid(),
+    displayName: z.string(),
+    roles: z.array(z.string()),
+    active: z.boolean(),
+    version: z.number().int().min(1),
+  })
+  .strict();
+
+export type Account = z.infer<typeof AccountSchema>;
+
+export const AccountPatchSchema = z
+  .object({
+    roles: z.array(RoleEnumSchema).optional(),
+    active: z.boolean().optional(),
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+    reason: z.string().min(10, { message: 'El motivo debe tener al menos 10 caracteres' }).max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en AccountPatch' });
+
+export type AccountPatch = z.infer<typeof AccountPatchSchema>;
+
+export const AccountPageSchema = z
+  .object({
+    items: z.array(AccountSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+
+export type AccountPage = z.infer<typeof AccountPageSchema>;
+
+export const ScopeTypeEnumSchema = z.enum(['SECTION', 'GATE_POINT', 'SHIFT', 'SCHOOL', 'GATE_SHIFT']);
+export type ScopeTypeEnum = z.infer<typeof ScopeTypeEnumSchema>;
+
+export const ScopeGrantInputSchema = z
+  .object({
+    accountId: z.string().uuid({ message: 'accountId debe ser un UUID válido' }),
+    permission: z.string().min(1, { message: 'permission es obligatorio' }),
+    scopeType: ScopeTypeEnumSchema,
+    scopeId: z.string().uuid({ message: 'scopeId debe ser un UUID válido' }),
+    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validFrom debe tener formato YYYY-MM-DD' }),
+    validTo: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'validTo debe tener formato YYYY-MM-DD' })
+      .nullable(),
+    reason: z.string().min(10, { message: 'El motivo debe tener al menos 10 caracteres' }).max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en ScopeGrantInput' });
+
+export type ScopeGrantInput = z.infer<typeof ScopeGrantInputSchema>;
+
+export const ScopeGrantSchema = z
+  .object({
+    id: z.string().uuid(),
+    accountId: z.string().uuid(),
+    permission: z.string(),
+    scopeType: z.string(),
+    scopeId: z.string().uuid(),
+    validFrom: z.string(),
+    validTo: z.string().nullable(),
+    version: z.number().int().min(1),
+  })
+  .strict();
+
+export type ScopeGrant = z.infer<typeof ScopeGrantSchema>;
+
+
