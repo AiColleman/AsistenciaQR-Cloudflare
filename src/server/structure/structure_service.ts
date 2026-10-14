@@ -1,0 +1,797 @@
+import { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
+import { Clock } from '../utils/clock.js';
+import { AuthService } from '../auth/auth_service.js';
+import {
+  SchoolConfig,
+  SchoolConfigInput,
+  SchoolConfigInputSchema,
+  Year,
+  YearInput,
+  YearInputSchema,
+  YearPatch,
+  YearPatchSchema,
+  YearPage,
+  StructureInput,
+  StructureInputSchema,
+  StructureItem,
+  StructureItemPage,
+  StructurePatch,
+  StructurePatchSchema,
+  StructureKindEnum,
+} from '../contracts/dtos/structure.js';
+import {
+  ForbiddenError,
+  NotFoundError,
+  ConflictError,
+  ValidationError,
+} from '../contracts/errors.js';
+
+export class StructureService {
+  private pool: Pool;
+  private clock: Clock;
+  private authService: AuthService;
+
+  constructor(pool: Pool, clock: Clock, authService: AuthService) {
+    this.pool = pool;
+    this.clock = clock;
+    this.authService = authService;
+  }
+
+  /**
+   * Verifica que el actor tenga rol ADMIN vigente en la escuela.
+   */
+  private async assertAdmin(actorId: string, schoolId: string): Promise<void> {
+    const today = this.clock.todaySchoolDay();
+    const res = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+
+    if (res.rows.length === 0) {
+      throw new ForbiddenError('Acción restringida: solo un administrador vigente puede gestionar la estructura');
+    }
+  }
+
+  /**
+   * Operación GET /school/config (RF-SCH-01).
+   */
+  async getConfig(actorId: string, schoolId: string): Promise<SchoolConfig> {
+    const res = await this.pool.query(
+      `SELECT id, name, timezone, support_contact, version
+       FROM app.schools
+       WHERE id = $1`,
+      [schoolId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Escuela no encontrada');
+    }
+
+    const row = res.rows[0];
+    return {
+      name: row.name,
+      timezone: 'America/Lima',
+      supportContact: row.support_contact || 'soporte@colegio.edu.pe',
+      version: Number(row.version),
+    };
+  }
+
+  /**
+   * Operación PATCH /school/config (RF-SCH-01).
+   * Requiere rol ADMIN y autenticación reforzada ADMIN_MFA.
+   */
+  async updateConfig(
+    actorId: string,
+    schoolId: string,
+    rawInput: SchoolConfigInput,
+    sessionToken?: string,
+    correlationId?: string
+  ): Promise<SchoolConfig> {
+    const input = SchoolConfigInputSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    // Salvaguarda ADMIN_MFA: la mutación de configuración escolar exige sesión con segundo factor verificado
+    if (!sessionToken) {
+      throw new ForbiddenError('Modificación de configuración institucional requiere segundo factor verificado (MFA)');
+    }
+    const tokenPayload = this.authService.parseSessionToken(sessionToken);
+    if (!tokenPayload || !tokenPayload.mfaVerified) {
+      throw new ForbiddenError('Modificación de configuración institucional requiere segundo factor verificado (MFA)');
+    }
+
+    const current = await this.pool.query(
+      `SELECT id, name, support_contact, version FROM app.schools WHERE id = $1`,
+      [schoolId]
+    );
+    if (current.rows.length === 0) {
+      throw new NotFoundError('Escuela no encontrada');
+    }
+
+    const currentSchool = current.rows[0];
+    if (Number(currentSchool.version) !== input.expectedVersion) {
+      throw new ConflictError(
+        `Versión de configuración desactualizada. Esperada: ${input.expectedVersion}, actual: ${currentSchool.version}`
+      );
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updRes = await client.query(
+        `UPDATE app.schools
+         SET name = $1,
+             support_contact = $2,
+             version = version + 1,
+             updated_at = NOW()
+         WHERE id = $3
+         RETURNING name, timezone, support_contact, version`,
+        [input.name, input.supportContact, schoolId]
+      );
+      const row = updRes.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'SCHOOL_CONFIG_UPDATED', 'SCHOOL', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          schoolId,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({ name: row.name, supportContact: row.support_contact }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        name: row.name,
+        timezone: 'America/Lima',
+        supportContact: row.support_contact,
+        version: Number(row.version),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /academic-years (RF-SCH-01).
+   */
+  async createYear(
+    actorId: string,
+    schoolId: string,
+    rawInput: YearInput,
+    correlationId?: string
+  ): Promise<Year> {
+    const input = YearInputSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    // Comprobar año duplicado en la misma escuela
+    const existing = await this.pool.query(
+      `SELECT 1 FROM app.academic_years WHERE school_id = $1 AND name = $2`,
+      [schoolId, input.name]
+    );
+    if (existing.rows.length > 0) {
+      throw new ConflictError(`Ya existe un año lectivo con el nombre '${input.name}' en esta institución`);
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `INSERT INTO app.academic_years (school_id, name, start_date, end_date, status, version)
+         VALUES ($1, $2, $3, $4, 'OPEN', 1)
+         RETURNING id, name, start_date, end_date, status, version`,
+        [schoolId, input.name, input.startDate, input.endDate]
+      );
+      const row = res.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'ACADEMIC_YEAR_CREATED', 'ACADEMIC_YEAR', $3, $4, 'Creación de año lectivo', $5)`,
+        [
+          schoolId,
+          actorId,
+          row.id,
+          correlationId || randomUUID(),
+          JSON.stringify({ name: row.name, startDate: row.start_date, endDate: row.end_date }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        id: row.id,
+        name: row.name,
+        startDate: new Date(row.start_date).toISOString().slice(0, 10),
+        endDate: new Date(row.end_date).toISOString().slice(0, 10),
+        status: 'OPEN',
+        version: Number(row.version),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación GET /academic-years (RF-SCH-01).
+   */
+  async listYears(actorId: string, schoolId: string, cursor?: string, limit: number = 50): Promise<YearPage> {
+    const res = await this.pool.query(
+      `SELECT id, name, start_date, end_date, status, version
+       FROM app.academic_years
+       WHERE school_id = $1
+       ORDER BY start_date DESC
+       LIMIT $2`,
+      [schoolId, limit]
+    );
+
+    const items: Year[] = res.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      startDate: new Date(row.start_date).toISOString().slice(0, 10),
+      endDate: new Date(row.end_date).toISOString().slice(0, 10),
+      status: row.status === 'ACTIVE' ? 'OPEN' : row.status,
+      version: Number(row.version),
+    }));
+
+    return {
+      items,
+      nextCursor: null,
+    };
+  }
+
+  /**
+   * Operación PATCH /academic-years/{id} (RF-SCH-01).
+   */
+  async updateYear(
+    actorId: string,
+    schoolId: string,
+    yearId: string,
+    rawInput: YearPatch,
+    correlationId?: string
+  ): Promise<Year> {
+    const input = YearPatchSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    const currentRes = await this.pool.query(
+      `SELECT id, name, start_date, end_date, status, version
+       FROM app.academic_years
+       WHERE id = $1 AND school_id = $2`,
+      [yearId, schoolId]
+    );
+    if (currentRes.rows.length === 0) {
+      throw new NotFoundError('Año lectivo no encontrado');
+    }
+
+    const current = currentRes.rows[0];
+    if (Number(current.version) !== input.expectedVersion) {
+      throw new ConflictError(
+        `Versión de año lectivo desactualizada. Esperada: ${input.expectedVersion}, actual: ${current.version}`
+      );
+    }
+
+    const nameToSet = input.name ?? current.name;
+    const startDateToSet = input.startDate ?? current.start_date;
+    const endDateToSet = input.endDate ?? current.end_date;
+    const statusToSet = input.status ?? current.status;
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updRes = await client.query(
+        `UPDATE app.academic_years
+         SET name = $1,
+             start_date = $2,
+             end_date = $3,
+             status = $4,
+             version = version + 1
+         WHERE id = $5 AND school_id = $6
+         RETURNING id, name, start_date, end_date, status, version`,
+        [nameToSet, startDateToSet, endDateToSet, statusToSet, yearId, schoolId]
+      );
+      const row = updRes.rows[0];
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'ACADEMIC_YEAR_UPDATED', 'ACADEMIC_YEAR', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          yearId,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({ name: row.name, status: row.status }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        id: row.id,
+        name: row.name,
+        startDate: new Date(row.start_date).toISOString().slice(0, 10),
+        endDate: new Date(row.end_date).toISOString().slice(0, 10),
+        status: row.status === 'ACTIVE' ? 'OPEN' : row.status,
+        version: Number(row.version),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /structure (RF-SCH-01, RF-SCH-02).
+   */
+  async createStructure(
+    actorId: string,
+    schoolId: string,
+    rawInput: StructureInput,
+    correlationId?: string
+  ): Promise<StructureItem> {
+    const input = StructureInputSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      let createdItem: StructureItem;
+
+      switch (input.kind) {
+        case 'LEVEL': {
+          const code = input.code || input.name.toUpperCase().replace(/\s+/g, '_');
+          const check = await client.query(
+            `SELECT 1 FROM app.levels WHERE school_id = $1 AND code = $2`,
+            [schoolId, code]
+          );
+          if (check.rows.length > 0) {
+            throw new ConflictError(`El nivel con código '${code}' ya existe en la institución`);
+          }
+
+          const res = await client.query(
+            `INSERT INTO app.levels (school_id, code, name, version)
+             VALUES ($1, $2, $3, 1)
+             RETURNING id, code, name, version`,
+            [schoolId, code, input.name]
+          );
+          const row = res.rows[0];
+          createdItem = {
+            id: row.id,
+            kind: 'LEVEL',
+            name: row.name,
+            parentId: null,
+            code: row.code,
+            version: Number(row.version),
+          };
+          break;
+        }
+
+        case 'GRADE': {
+          if (!input.levelId) {
+            throw new ValidationError('levelId es requerido para crear un grado');
+          }
+          const levelCheck = await client.query(
+            `SELECT id FROM app.levels WHERE id = $1 AND school_id = $2`,
+            [input.levelId, schoolId]
+          );
+          if (levelCheck.rows.length === 0) {
+            throw new NotFoundError('Nivel educativo no encontrado');
+          }
+
+          const code = input.code || input.name.toUpperCase().replace(/\s+/g, '_');
+          const check = await client.query(
+            `SELECT 1 FROM app.grades WHERE level_id = $1 AND code = $2`,
+            [input.levelId, code]
+          );
+          if (check.rows.length > 0) {
+            throw new ConflictError(`El grado con código '${code}' ya existe en este nivel`);
+          }
+
+          const res = await client.query(
+            `INSERT INTO app.grades (school_id, level_id, code, name, version)
+             VALUES ($1, $2, $3, $4, 1)
+             RETURNING id, level_id, code, name, version`,
+            [schoolId, input.levelId, code, input.name]
+          );
+          const row = res.rows[0];
+          createdItem = {
+            id: row.id,
+            kind: 'GRADE',
+            name: row.name,
+            parentId: row.level_id,
+            code: row.code,
+            version: Number(row.version),
+          };
+          break;
+        }
+
+        case 'SHIFT': {
+          if (!input.levelId) {
+            throw new ValidationError('levelId es requerido para crear un turno');
+          }
+          const levelCheck = await client.query(
+            `SELECT id FROM app.levels WHERE id = $1 AND school_id = $2`,
+            [input.levelId, schoolId]
+          );
+          if (levelCheck.rows.length === 0) {
+            throw new NotFoundError('Nivel educativo no encontrado');
+          }
+
+          const code = input.code || input.name.toUpperCase().replace(/\s+/g, '_');
+          const check = await client.query(
+            `SELECT 1 FROM app.shifts WHERE level_id = $1 AND code = $2`,
+            [input.levelId, code]
+          );
+          if (check.rows.length > 0) {
+            throw new ConflictError(`El turno con código '${code}' ya existe en este nivel`);
+          }
+
+          const res = await client.query(
+            `INSERT INTO app.shifts (school_id, level_id, code, name, version)
+             VALUES ($1, $2, $3, $4, 1)
+             RETURNING id, level_id, code, name, version`,
+            [schoolId, input.levelId, code, input.name]
+          );
+          const row = res.rows[0];
+          createdItem = {
+            id: row.id,
+            kind: 'SHIFT',
+            name: row.name,
+            parentId: row.level_id,
+            code: row.code,
+            version: Number(row.version),
+          };
+          break;
+        }
+
+        case 'SECTION': {
+          if (!input.academicYearId || !input.gradeId || !input.shiftId) {
+            throw new ValidationError('academicYearId, gradeId y shiftId son obligatorios para crear una sección');
+          }
+
+          // Verificar año
+          const yearCheck = await client.query(
+            `SELECT id FROM app.academic_years WHERE id = $1 AND school_id = $2`,
+            [input.academicYearId, schoolId]
+          );
+          if (yearCheck.rows.length === 0) {
+            throw new NotFoundError('Año lectivo no encontrado');
+          }
+
+          // Verificar grado y turno, y verificar que sus niveles educativos coincidan (Catálogos separados!)
+          const gradeRes = await client.query(
+            `SELECT id, level_id FROM app.grades WHERE id = $1 AND school_id = $2`,
+            [input.gradeId, schoolId]
+          );
+          if (gradeRes.rows.length === 0) {
+            throw new NotFoundError('Grado no encontrado');
+          }
+
+          const shiftRes = await client.query(
+            `SELECT id, level_id FROM app.shifts WHERE id = $1 AND school_id = $2`,
+            [input.shiftId, schoolId]
+          );
+          if (shiftRes.rows.length === 0) {
+            throw new NotFoundError('Turno no encontrado');
+          }
+
+          const gradeLevelId = gradeRes.rows[0].level_id;
+          const shiftLevelId = shiftRes.rows[0].level_id;
+
+          if (gradeLevelId !== shiftLevelId) {
+            throw new ValidationError(
+              'Incompatibilidad de catálogo: el turno asignado no pertenece al mismo nivel educativo que el grado'
+            );
+          }
+
+          // Verificar que no exista sección duplicada en el mismo año y grado
+          const dupCheck = await client.query(
+            `SELECT 1 FROM app.sections
+             WHERE academic_year_id = $1 AND grade_id = $2 AND name = $3`,
+            [input.academicYearId, input.gradeId, input.name]
+          );
+          if (dupCheck.rows.length > 0) {
+            throw new ConflictError(
+              `Ya existe una sección con el nombre '${input.name}' en este grado y año lectivo`
+            );
+          }
+
+          const code = input.code || input.name.toUpperCase().replace(/\s+/g, '_');
+          const res = await client.query(
+            `INSERT INTO app.sections (school_id, academic_year_id, grade_id, shift_id, name, code, active, version)
+             VALUES ($1, $2, $3, $4, $5, $6, TRUE, 1)
+             RETURNING id, grade_id, name, code, active, version`,
+            [schoolId, input.academicYearId, input.gradeId, input.shiftId, input.name, code]
+          );
+          const row = res.rows[0];
+          createdItem = {
+            id: row.id,
+            kind: 'SECTION',
+            name: row.name,
+            parentId: row.grade_id,
+            code: row.code,
+            active: row.active,
+            version: Number(row.version),
+          };
+          break;
+        }
+
+        case 'ROOM': {
+          const code = input.code || input.name.toUpperCase().replace(/\s+/g, '_');
+          const check = await client.query(
+            `SELECT 1 FROM app.physical_rooms WHERE school_id = $1 AND code = $2`,
+            [schoolId, code]
+          );
+          if (check.rows.length > 0) {
+            throw new ConflictError(`El aula física con código '${code}' ya existe`);
+          }
+
+          const res = await client.query(
+            `INSERT INTO app.physical_rooms (school_id, code, name, active, version)
+             VALUES ($1, $2, $3, TRUE, 1)
+             RETURNING id, code, name, active, version`,
+            [schoolId, code, input.name]
+          );
+          const row = res.rows[0];
+          createdItem = {
+            id: row.id,
+            kind: 'ROOM',
+            name: row.name,
+            parentId: null,
+            code: row.code,
+            active: row.active,
+            version: Number(row.version),
+          };
+          break;
+        }
+
+        case 'GATE_POINT': {
+          const code = input.code || input.name.toUpperCase().replace(/\s+/g, '_');
+          const check = await client.query(
+            `SELECT 1 FROM app.gate_points WHERE school_id = $1 AND code = $2`,
+            [schoolId, code]
+          );
+          if (check.rows.length > 0) {
+            throw new ConflictError(`El punto de puerta con código '${code}' ya existe`);
+          }
+
+          const res = await client.query(
+            `INSERT INTO app.gate_points (school_id, code, name, active, version)
+             VALUES ($1, $2, $3, TRUE, 1)
+             RETURNING id, code, name, active, version`,
+            [schoolId, code, input.name]
+          );
+          const row = res.rows[0];
+          createdItem = {
+            id: row.id,
+            kind: 'GATE_POINT',
+            name: row.name,
+            parentId: null,
+            code: row.code,
+            active: row.active,
+            version: Number(row.version),
+          };
+          break;
+        }
+
+        default:
+          throw new ValidationError('Tipo de estructura no reconocido');
+      }
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'STRUCTURE_ITEM_CREATED', $3, $4, $5, 'Creación de elemento de estructura escolar', $6)`,
+        [
+          schoolId,
+          actorId,
+          input.kind,
+          createdItem.id,
+          correlationId || randomUUID(),
+          JSON.stringify({ name: createdItem.name, code: createdItem.code }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return createdItem;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación GET /structure (RF-SCH-01).
+   */
+  async listStructure(
+    actorId: string,
+    schoolId: string,
+    query?: { kind?: StructureKindEnum; academicYearId?: string; cursor?: string; limit?: number }
+  ): Promise<StructureItemPage> {
+    const limit = query?.limit || 50;
+
+    if (query?.kind === 'SECTION') {
+      let sql = `SELECT id, name, grade_id, code, active, version FROM app.sections WHERE school_id = $1`;
+      const params: any[] = [schoolId];
+      if (query.academicYearId) {
+        params.push(query.academicYearId);
+        sql += ` AND academic_year_id = $2`;
+      }
+      params.push(limit);
+      sql += ` ORDER BY name ASC LIMIT $${params.length}`;
+
+      const res = await this.pool.query(sql, params);
+      return {
+        items: res.rows.map((r) => ({
+          id: r.id,
+          kind: 'SECTION',
+          name: r.name,
+          parentId: r.grade_id,
+          code: r.code,
+          active: r.active,
+          version: Number(r.version),
+        })),
+        nextCursor: null,
+      };
+    }
+
+    if (query?.kind === 'LEVEL') {
+      const res = await this.pool.query(
+        `SELECT id, name, code, version FROM app.levels WHERE school_id = $1 ORDER BY name ASC LIMIT $2`,
+        [schoolId, limit]
+      );
+      return {
+        items: res.rows.map((r) => ({
+          id: r.id,
+          kind: 'LEVEL',
+          name: r.name,
+          parentId: null,
+          code: r.code,
+          version: Number(r.version),
+        })),
+        nextCursor: null,
+      };
+    }
+
+    if (query?.kind === 'GRADE') {
+      const res = await this.pool.query(
+        `SELECT id, name, level_id, code, version FROM app.grades WHERE school_id = $1 ORDER BY name ASC LIMIT $2`,
+        [schoolId, limit]
+      );
+      return {
+        items: res.rows.map((r) => ({
+          id: r.id,
+          kind: 'GRADE',
+          name: r.name,
+          parentId: r.level_id,
+          code: r.code,
+          version: Number(r.version),
+        })),
+        nextCursor: null,
+      };
+    }
+
+    if (query?.kind === 'SHIFT') {
+      const res = await this.pool.query(
+        `SELECT id, name, level_id, code, version FROM app.shifts WHERE school_id = $1 ORDER BY name ASC LIMIT $2`,
+        [schoolId, limit]
+      );
+      return {
+        items: res.rows.map((r) => ({
+          id: r.id,
+          kind: 'SHIFT',
+          name: r.name,
+          parentId: r.level_id,
+          code: r.code,
+          version: Number(r.version),
+        })),
+        nextCursor: null,
+      };
+    }
+
+    // Default: secciones
+    const res = await this.pool.query(
+      `SELECT id, name, grade_id, code, active, version FROM app.sections WHERE school_id = $1 ORDER BY name ASC LIMIT $2`,
+      [schoolId, limit]
+    );
+    return {
+      items: res.rows.map((r) => ({
+        id: r.id,
+        kind: 'SECTION',
+        name: r.name,
+        parentId: r.grade_id,
+        code: r.code,
+        active: r.active,
+        version: Number(r.version),
+      })),
+      nextCursor: null,
+    };
+  }
+
+  /**
+   * Operación PATCH /structure/{id} (RF-SCH-01).
+   */
+  async updateStructure(
+    actorId: string,
+    schoolId: string,
+    structureId: string,
+    rawInput: StructurePatch,
+    correlationId?: string
+  ): Promise<StructureItem> {
+    const input = StructurePatchSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    // Buscar en secciones primero
+    const secRes = await this.pool.query(
+      `SELECT id, name, grade_id, code, active, version FROM app.sections WHERE id = $1 AND school_id = $2`,
+      [structureId, schoolId]
+    );
+
+    if (secRes.rows.length > 0) {
+      const sec = secRes.rows[0];
+      if (Number(sec.version) !== input.expectedVersion) {
+        throw new ConflictError(
+          `Versión de sección desactualizada. Esperada: ${input.expectedVersion}, actual: ${sec.version}`
+        );
+      }
+
+      const nameToSet = input.name ?? sec.name;
+      const activeToSet = input.active !== undefined ? input.active : sec.active;
+
+      const upd = await this.pool.query(
+        `UPDATE app.sections
+         SET name = $1,
+             active = $2,
+             version = version + 1
+         WHERE id = $3 AND school_id = $4
+         RETURNING id, name, grade_id, code, active, version`,
+        [nameToSet, activeToSet, structureId, schoolId]
+      );
+      const row = upd.rows[0];
+
+      await this.pool.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'STRUCTURE_SECTION_UPDATED', 'SECTION', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          structureId,
+          correlationId || randomUUID(),
+          input.reason,
+          JSON.stringify({ name: row.name, active: row.active }),
+        ]
+      );
+
+      return {
+        id: row.id,
+        kind: 'SECTION',
+        name: row.name,
+        parentId: row.grade_id,
+        code: row.code,
+        active: row.active,
+        version: Number(row.version),
+      };
+    }
+
+    throw new NotFoundError('Elemento de estructura no encontrado');
+  }
+}
