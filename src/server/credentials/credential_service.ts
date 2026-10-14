@@ -40,6 +40,7 @@ export interface PdfCardGenerator {
 
 export interface IssueCredentialInput {
   studentId: string;
+  revocationReason?: string;
 }
 
 export interface IssuedCredentialResult {
@@ -111,6 +112,24 @@ export interface CardBatchResult {
   pdfChecksum: string;
   items: BatchItemResult[];
   createdAt: string;
+}
+
+export interface RevokeCredentialInput {
+  credentialId?: string;
+  studentId?: string;
+  reason: string;
+}
+
+export interface ReplaceCredentialInput {
+  studentId: string;
+  reason: string;
+}
+
+export interface ValidatedScanCredential {
+  credentialId: string;
+  studentId: string;
+  schoolId: string;
+  status: 'ACTIVE';
 }
 
 const defaultPdfGenerator: PdfCardGenerator = {
@@ -236,16 +255,17 @@ export class CredentialService {
       await client.query('BEGIN');
 
       // Revocar cualquier credencial activa previa para este estudiante
+      const revReason = input.revocationReason || 'Rotación por nueva emisión';
       await client.query(
         `UPDATE app.student_qr_credentials
          SET status = 'REVOKED',
              revoked_at = $1,
              revoked_by = $2,
-             revocation_reason = 'Rotación por nueva emisión',
+             revocation_reason = $5,
              version = version + 1,
              updated_at = $1
          WHERE school_id = $3 AND student_id = $4 AND status = 'ACTIVE'`,
-        [now, actorId, schoolId, input.studentId]
+        [now, actorId, schoolId, input.studentId, revReason]
       );
 
       // Activar la nueva credencial con su PDF verificado
@@ -569,6 +589,172 @@ export class CredentialService {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Revoca explícitamente una credencial QR con motivo justificado (RF-QR-03).
+   * Invalida de inmediato el token para ambos contextos (puerta y aula).
+   */
+  async revokeCredential(
+    actorId: string,
+    schoolId: string,
+    input: RevokeCredentialInput
+  ): Promise<CredentialSummary> {
+    await this.assertAdmin(actorId, schoolId);
+
+    if (!input.reason || input.reason.trim().length === 0) {
+      throw new ValidationError('El motivo de revocación es obligatorio');
+    }
+    const cleanReason = input.reason.trim();
+
+    let targetCredentialId = input.credentialId;
+    let targetStudentId = input.studentId;
+
+    if (targetCredentialId) {
+      const credRes = await this.pool.query(
+        `SELECT id, school_id, student_id, status FROM app.student_qr_credentials WHERE id = $1`,
+        [targetCredentialId]
+      );
+      if (credRes.rows.length === 0 || credRes.rows[0].school_id !== schoolId) {
+        throw new NotFoundError('Credencial no encontrada en la institución');
+      }
+      if (credRes.rows[0].status === 'REVOKED') {
+        throw new ConflictError('La credencial ya se encuentra revocada');
+      }
+      targetStudentId = credRes.rows[0].student_id;
+    } else if (targetStudentId) {
+      const credRes = await this.pool.query(
+        `SELECT id, school_id, student_id, status FROM app.student_qr_credentials 
+         WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+        [schoolId, targetStudentId]
+      );
+      if (credRes.rows.length === 0) {
+        throw new NotFoundError('No se encontró credencial activa para revocar en este estudiante');
+      }
+      targetCredentialId = credRes.rows[0].id;
+    } else {
+      throw new ValidationError('Debe proporcionar credentialId o studentId para revocar la credencial');
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const now = this.clock.now();
+
+      const updateRes = await client.query(
+        `UPDATE app.student_qr_credentials
+         SET status = 'REVOKED',
+             revoked_at = $1,
+             revoked_by = $2,
+             revocation_reason = $3,
+             version = version + 1,
+             updated_at = $1
+         WHERE id = $4
+         RETURNING *`,
+        [now, actorId, cleanReason, targetCredentialId]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'QR_CREDENTIAL_REVOKED', 'STUDENT_QR_CREDENTIAL', $3, $4, $5, $6, $7)`,
+        [
+          schoolId,
+          actorId,
+          targetCredentialId,
+          randomUUID(),
+          cleanReason,
+          JSON.stringify({ studentId: targetStudentId, credentialId: targetCredentialId }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+      return this.mapRow(updateRes.rows[0]);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Repone una credencial escolar con un nuevo token opaco y nuevo PDF (RF-QR-03).
+   * Revoca atómicamente la credencial anterior con el motivo indicado.
+   */
+  async replaceCredential(
+    actorId: string,
+    schoolId: string,
+    input: ReplaceCredentialInput
+  ): Promise<IssuedCredentialResult> {
+    await this.assertAdmin(actorId, schoolId);
+
+    if (!input.reason || input.reason.trim().length === 0) {
+      throw new ValidationError('El motivo de reposición es obligatorio');
+    }
+
+    const stuRes = await this.pool.query(
+      `SELECT id, status FROM app.students WHERE id = $1 AND school_id = $2`,
+      [input.studentId, schoolId]
+    );
+    if (stuRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+    if (stuRes.rows[0].status !== 'ACTIVE') {
+      throw new ValidationError('No se puede emitir reposición de credencial para un estudiante inactivo');
+    }
+
+    return this.issueCredential(actorId, schoolId, {
+      studentId: input.studentId,
+      revocationReason: input.reason.trim(),
+    });
+  }
+
+  /**
+   * Valida un token QR durante el proceso de escaneo o confirmación de preview (RF-QR-03).
+   * Garantiza que si un token es revocado entre preview y confirmación,
+   * se lance un ConflictError y la operación quede abortada sin producir registro de asistencia.
+   */
+  async validateCredentialForScan(
+    schoolId: string,
+    rawToken: string,
+    expectedStudentId?: string
+  ): Promise<ValidatedScanCredential> {
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+
+    const res = await this.pool.query(
+      `SELECT id, student_id, school_id, status 
+       FROM app.student_qr_credentials
+       WHERE token_hash = $1 AND school_id = $2`,
+      [tokenHash, schoolId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Credencial QR no encontrada');
+    }
+
+    const row = res.rows[0];
+
+    if (row.status !== 'ACTIVE') {
+      if (expectedStudentId) {
+        throw new ConflictError(
+          'El token QR fue revocado antes de la confirmación; operación cancelada sin producir registro'
+        );
+      }
+      throw new ConflictError('La credencial QR se encuentra revocada o inactiva');
+    }
+
+    if (expectedStudentId && row.student_id !== expectedStudentId) {
+      throw new ConflictError('El token QR no coincide con el estudiante esperado en el preview');
+    }
+
+    return {
+      credentialId: row.id,
+      studentId: row.student_id,
+      schoolId: row.school_id,
+      status: 'ACTIVE',
+    };
   }
 
   private mapRow(r: any): CredentialSummary {
