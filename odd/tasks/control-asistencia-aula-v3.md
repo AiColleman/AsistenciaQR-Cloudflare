@@ -2,7 +2,7 @@
 
 **Feature:** Control de Asistencia en Aula v3 (`control-asistencia-aula-v3`)  
 **Fecha de inicio:** 2026-10-14  
-**Estado general:** IN_PROGRESS (5/12 tareas completadas)  
+**Estado general:** IN_PROGRESS (6/12 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -46,10 +46,10 @@ Implementar el subsistema de control de asistencia diaria en aula independiente,
   - *Criterio de aceptación:* TC-CLA-05-P (ROLL_CALL marca ON_TIME tras el horario si es declarado; AT_ARRIVAL calcula por umbral; declarePunctuality rectifica y audita) / TC-CLA-05-N (sin observación suficiente queda estrictamente UNDETERMINED; LATE sin motivo rechazado; sesión cerrada inmutable).
   - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-05.test.ts` (10/10 tests al 100% GREEN).
 
-- [ ] **T-CLA-06**: Registro manual de aula (RF-CLA-06)
-  - *Alcance:* Registro de presencia sin carnet restringido al padrón de la sección, con verificación de identidad y motivo obligatorio. Operación `registerManualClassPresence`.
-  - *Criterio de aceptación:* TC-CLA-06-P / TC-CLA-06-N.
-  - *Estado:* PENDING.
+- [x] **T-CLA-06**: Registro manual de aula (RF-CLA-06)
+  - *Alcance:* Registro de presencia sin carnet restringido al padrón de la sección, con verificación de identidad y motivo obligatorio. Operaciones `previewManual`, `registerManualClassPresence`.
+  - *Criterio de aceptación:* TC-CLA-06-P (registro manual exitoso en padrón snapshot, guarda method = MANUAL, actor y motivo sin alterar pertenencia) / TC-CLA-06-N (nombre libre o alumno fuera de padrón snapshot rechazado; motivo insuficiente o identidad no verificada rechazados).
+  - *Estado:* DONE. Verificado con `tests/integration/classroom-cla-06.test.ts` (11/11 tests al 100% GREEN).
 
 - [ ] **T-CLA-07**: Rectificación antes de cierre (RF-CLA-07)
   - *Alcance:* Retiro o corrección de registro erróneo mientras la sesión permanece `OPEN`, volviendo a `PENDING` con auditoría append-only sin borrar eventos previos. Operación `rectifyClassPresence`.

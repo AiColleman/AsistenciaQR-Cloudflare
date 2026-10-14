@@ -16,6 +16,8 @@ import {
   ScanContextView,
   QrPreviewInput,
   QrPreviewInputSchema,
+  ManualPreviewInput,
+  ManualPreviewInputSchema,
   ScanPreview,
   ConfirmInput,
   ConfirmInputSchema,
@@ -1111,6 +1113,332 @@ export class ClassroomService {
   }
 
   /**
+   * Genera una vista previa temporal de registro manual en aula sin carnet (RF-CLA-06).
+   * Identifica alumno del padrón esperado, valida verificación de identidad y motivo obligatorio.
+   * Congela la ficha mínima del estudiante durante 30s sin alterar la nómina ni pertenencia del alumno.
+   * Regla crítica: Nombre libre fuera de padrón no crea alumno ni asistencia (TC-CLA-06-N).
+   */
+  async previewManual(
+    actorId: string,
+    schoolId: string,
+    input: ManualPreviewInput
+  ): Promise<ScanPreview> {
+    const parseResult = ManualPreviewInputSchema.safeParse(input);
+    if (!parseResult.success) {
+      throw new ValidationError(
+        `Datos de vista previa manual inválidos: ${parseResult.error.issues.map((i) => i.message).join(', ')}`
+      );
+    }
+    const validated = parseResult.data;
+    const isAdmin = await this.assertClassStaff(actorId, schoolId);
+
+    // 1. Obtener y validar el contexto de escaneo y la sesión de aula
+    const ctxRes = await this.pool.query(
+      `SELECT sc.*, cs.state as session_state, cs.owner_id, cs.ownership_version,
+              cs.schedule_version_id, cs.section_id, cs.school_day
+       FROM app.scan_contexts sc
+       JOIN app.class_sessions cs ON cs.id = sc.class_session_id
+       WHERE sc.id = $1 AND sc.school_id = $2 AND sc.context = 'CLASS'`,
+      [validated.scanContextId, schoolId]
+    );
+
+    if (ctxRes.rows.length === 0) {
+      throw new NotFoundError('Contexto de escaneo de aula no encontrado');
+    }
+
+    const scanContext = ctxRes.rows[0];
+
+    if (scanContext.actor_id !== actorId && !isAdmin) {
+      throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+    }
+
+    if (!scanContext.active) {
+      throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+    }
+
+    if (scanContext.session_state !== 'OPEN') {
+      throw new ConflictError(
+        'La sesión escolar no se encuentra abierta para nuevos registros',
+        'SESSION_CLOSED'
+      );
+    }
+
+    if (scanContext.owner_id !== actorId && !isAdmin) {
+      throw new ForbiddenError('El operador ya no es el propietario actual de la sesión de aula');
+    }
+
+    const now = this.clock.now();
+
+    // 2. Limpieza de fichas caducadas (TTL 30s)
+    await this.pool.query(
+      `UPDATE app.scan_previews
+       SET state = 'EXPIRED',
+           updated_at = $1
+       WHERE scan_context_id = $2
+         AND state = 'PENDING'
+         AND expires_at <= $1`,
+      [now, validated.scanContextId]
+    );
+
+    // 3. Verificar si queda alguna ficha PENDING vigente
+    const pendingRes = await this.pool.query(
+      `SELECT id, student_id, expires_at 
+       FROM app.scan_previews
+       WHERE scan_context_id = $1 AND state = 'PENDING'`,
+      [validated.scanContextId]
+    );
+
+    if (pendingRes.rows.length > 0) {
+      throw new ConflictError(
+        'Existe una ficha de vista previa pendiente de confirmación en este contexto',
+        'PENDING_SCAN_PREVIEW'
+      );
+    }
+
+    // 4. Validar existencia del estudiante en la institución
+    const stuRes = await this.pool.query(
+      `SELECT id, code, given_names, family_names, status
+       FROM app.students
+       WHERE id = $1 AND school_id = $2`,
+      [validated.studentId, schoolId]
+    );
+
+    if (stuRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+
+    if (stuRes.rows[0].status !== 'ACTIVE') {
+      throw new ConflictError('El estudiante no se encuentra en estado activo');
+    }
+
+    // 5. Validar pertenencia del estudiante al padrón snapshot de la sesión (app.class_roster)
+    // Nombre libre fuera de padrón no crea alumno ni asistencia (TC-CLA-06-N)
+    const rosterRes = await this.pool.query(
+      `SELECT cr.student_id, cr.exempt, cr.exemption_reason,
+              stu.code as student_code, stu.given_names, stu.family_names,
+              sec.name as section_name, g.name as grade_name
+       FROM app.class_roster cr
+       JOIN app.students stu ON stu.id = cr.student_id
+       JOIN app.class_sessions cs ON cs.id = cr.session_id
+       JOIN app.sections sec ON sec.id = cs.section_id
+       JOIN app.grades g ON g.id = sec.grade_id
+       WHERE cr.session_id = $1 AND cr.student_id = $2`,
+      [scanContext.class_session_id, validated.studentId]
+    );
+
+    if (rosterRes.rows.length === 0) {
+      throw new ConflictError(
+        'El estudiante no pertenece al padrón de la sección de esta sesión de aula',
+        'WRONG_SECTION'
+      );
+    }
+
+    const studentRow = rosterRes.rows[0];
+
+    // 6. Validar unicidad (rechazar si ya tiene un registro de presencia activo en la sesión o en la jornada)
+    const dupRes = await this.pool.query(
+      `SELECT id FROM app.class_results
+       WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+      [scanContext.class_session_id, validated.studentId]
+    );
+
+    if (dupRes.rows.length > 0) {
+      throw new ConflictError(
+        'El estudiante ya cuenta con un registro de asistencia en esta sesión',
+        'ALREADY_REGISTERED'
+      );
+    }
+
+    const dupDayRes = await this.pool.query(
+      `SELECT id FROM app.class_results
+       WHERE school_id = $1 AND student_id = $2 AND school_day = $3 AND status = 'ACTIVE'`,
+      [schoolId, validated.studentId, scanContext.school_day]
+    );
+
+    if (dupDayRes.rows.length > 0) {
+      throw new ConflictError(
+        'El estudiante ya cuenta con un registro de asistencia en esta jornada escolar',
+        'ALREADY_REGISTERED'
+      );
+    }
+
+    // 7. Foto del estudiante si está disponible
+    let photoUrl: string | null = null;
+    if (this.studentService) {
+      try {
+        const photo = await this.studentService.getSignedPhotoUrl(
+          actorId,
+          schoolId,
+          studentRow.student_id,
+          { ttlSeconds: 60, isThumbnail: true }
+        );
+        photoUrl = photo.thumbnailUrl || photo.url;
+      } catch {
+        photoUrl = null;
+      }
+    }
+
+    // 8. Puntualidad sugerida según modalidad
+    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'ROLL_CALL';
+    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
+
+    if (scanContext.schedule_version_id) {
+      const schRes = await this.pool.query(
+        `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
+        [scanContext.schedule_version_id]
+      );
+      if (schRes.rows.length > 0) {
+        punctualityMode = schRes.rows[0].punctuality_mode;
+        if (punctualityMode === 'AT_ARRIVAL') {
+          const lateFrom = String(schRes.rows[0].late_from);
+          const localTimeStr = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'America/Lima',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }).format(now);
+
+          if (localTimeStr < lateFrom) {
+            suggestedPunctuality = 'ON_TIME';
+          } else {
+            suggestedPunctuality = 'LATE';
+          }
+        } else {
+          suggestedPunctuality = 'UNDETERMINED';
+        }
+      }
+    }
+
+    // 9. Persistir preview manual con TTL estricto de 30 segundos
+    const previewId = randomUUID();
+    const ttlSeconds = 30;
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+
+    await this.pool.query(
+      `INSERT INTO app.scan_previews (
+         id, school_id, scan_context_id, context, target_id,
+         student_id, credential_id, credential_version, method, manual_reason,
+         observed_at, expires_at, punctuality_mode, suggested_punctuality,
+         state, version, created_at, updated_at
+       ) VALUES (
+         $1, $2, $3, 'CLASS', $4,
+         $5, NULL, NULL, 'MANUAL', $6,
+         $7, $8, $9, $10,
+         'PENDING', 1, $7, $7
+       )`,
+      [
+        previewId,
+        schoolId,
+        validated.scanContextId,
+        scanContext.class_session_id,
+        studentRow.student_id,
+        validated.reason.trim(),
+        now,
+        expiresAt,
+        punctualityMode,
+        suggestedPunctuality,
+      ]
+    );
+
+    return {
+      id: previewId,
+      context: 'CLASS',
+      targetId: scanContext.class_session_id,
+      student: {
+        id: studentRow.student_id,
+        code: studentRow.student_code,
+        displayName: `${studentRow.family_names}, ${studentRow.given_names}`,
+        sectionLabel: `${studentRow.grade_name} "${studentRow.section_name}"`,
+        photoUrl,
+      },
+      observedAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      punctualityMode,
+      suggestedPunctuality,
+      version: 1,
+    };
+  }
+
+  /**
+   * Operación combinada para registrar manualmente presencia en aula (RF-CLA-06).
+   * Genera vista previa manual y confirma atómicamente la asistencia.
+   */
+  async registerManualClassPresence(
+    actorId: string,
+    schoolId: string,
+    input: ManualPreviewInput & {
+      declaredPunctuality?: 'ON_TIME' | 'LATE' | 'UNDETERMINED';
+      observation?: string;
+      declaredArrivalAt?: string;
+    },
+    options?: { idempotencyKey?: string; correlationId?: string }
+  ): Promise<AttendanceRecord> {
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256')
+        .update(
+          canonicalStringify({
+            schoolId,
+            scanContextId: input.scanContextId,
+            studentId: input.studentId,
+            identityVerified: input.identityVerified,
+            reason: input.reason,
+            declaredPunctuality: input.declaredPunctuality,
+            observation: input.observation,
+            declaredArrivalAt: input.declaredArrivalAt,
+          })
+        )
+        .digest('hex');
+
+      const reservation = await this.operationService.reserveOperation(
+        this.pool,
+        {
+          actorId,
+          operationName: 'registerManualClassPresence',
+          idempotencyKey: options.idempotencyKey,
+          requestHash,
+        }
+      );
+
+      if (reservation.status === 'REPLAY') {
+        return reservation.responseBody as AttendanceRecord;
+      }
+    }
+
+    const preview = await this.previewManual(actorId, schoolId, {
+      scanContextId: input.scanContextId,
+      studentId: input.studentId,
+      identityVerified: input.identityVerified,
+      reason: input.reason,
+    });
+
+    const record = await this.confirmClass(
+      actorId,
+      schoolId,
+      {
+        previewId: preview.id,
+        declaredPunctuality: input.declaredPunctuality,
+        observation: input.observation || input.reason,
+        declaredArrivalAt: input.declaredArrivalAt,
+      },
+      { correlationId: options?.correlationId }
+    );
+
+    if (options?.idempotencyKey) {
+      await this.operationService.completeOperation(this.pool, {
+        actorId,
+        operationName: 'registerManualClassPresence',
+        idempotencyKey: options.idempotencyKey,
+        httpStatus: 201,
+        resourceId: record.id,
+        responseBody: record,
+      });
+    }
+
+    return record;
+  }
+
+  /**
    * Mapea una fila de app.class_results a un DTO AttendanceRecord conforme a contracts/openapi.yaml.
    */
   private mapClassResultRow(row: any): AttendanceRecord {
@@ -1391,7 +1719,7 @@ export class ClassroomService {
           timeSource,
           preview.method || 'QR',
           actorId,
-          validated.observation || null,
+          validated.observation || preview.manual_reason || null,
         ]
       );
 
