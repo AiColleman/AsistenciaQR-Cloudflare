@@ -42,7 +42,11 @@ import {
   ReopenPreview,
   ReopenInput,
   ReopenInputSchema,
+  RosterAmendmentInput,
+  RosterAmendmentPreview,
+  RosterAmendmentCommit,
 } from '../contracts/dtos/index.js';
+import { CorrectionService } from '../corrections/correction_service.js';
 import {
   AppError,
   ForbiddenError,
@@ -3911,9 +3915,9 @@ export class ClassroomService {
         returnToPending.push({
           id: r.student_id,
           code: r.code,
-          givenNames: r.given_names,
-          familyNames: r.family_names,
           displayName: `${r.family_names}, ${r.given_names}`,
+          sectionLabel: '',
+          photoUrl: null,
         });
       } else {
         preservedRecordIds.push(r.id);
@@ -4223,6 +4227,35 @@ export class ClassroomService {
       client.release();
     }
   }
+
+  /**
+   * Previsualiza el impacto de una enmienda de padrón en una sesión de aula (RF-COR-04).
+   */
+  async previewRosterAmendment(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: RosterAmendmentInput,
+    options?: { idempotencyKey?: string }
+  ): Promise<RosterAmendmentPreview> {
+    const correctionService = new CorrectionService(this.pool, this.clock, this.authService);
+    return correctionService.previewRosterAmendment(actorId, schoolId, sessionId, rawInput, options);
+  }
+
+  /**
+   * Confirma la enmienda de padrón y reconcilia resultados sin infringir unicidad diaria (RF-COR-04).
+   */
+  async commitRosterAmendment(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: RosterAmendmentCommit,
+    options?: { idempotencyKey?: string }
+  ): Promise<ClassSessionView> {
+    const correctionService = new CorrectionService(this.pool, this.clock, this.authService);
+    return correctionService.commitRosterAmendment(actorId, schoolId, sessionId, rawInput, options);
+  }
 }
+
 
 

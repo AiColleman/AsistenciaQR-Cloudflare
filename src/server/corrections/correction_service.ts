@@ -20,6 +20,13 @@ import {
   Exemption,
   ExemptionPage,
   AttendanceSummary,
+  RosterAmendmentInputSchema,
+  RosterAmendmentInput,
+  RosterAmendmentPreview,
+  RosterAmendmentCommitSchema,
+  RosterAmendmentCommit,
+  ClassSessionView,
+  StudentMini,
 } from '../contracts/dtos/index.js';
 import {
   ForbiddenError,
@@ -1833,6 +1840,514 @@ export class CorrectionService {
       };
     }
   }
+
+  /**
+   * Mapea una fila de base de datos a ClassSessionView.
+   */
+  private mapSessionRow(r: any): ClassSessionView {
+    const schoolDayStr = r.school_day.toISOString
+      ? r.school_day.toISOString().split('T')[0]
+      : String(r.school_day).slice(0, 10);
+
+    return {
+      id: r.id,
+      schoolId: r.school_id,
+      sectionId: r.section_id,
+      sectionName: r.section_name || undefined,
+      gradeName: r.grade_name || undefined,
+      shiftName: r.shift_name || undefined,
+      schoolDay: schoolDayStr,
+      state: r.state,
+      qualityStatus: r.quality_status,
+      ownerId: r.owner_id || null,
+      ownerName: r.owner_given_names
+        ? `${r.owner_family_names}, ${r.owner_given_names}`
+        : null,
+      ownershipVersion: r.ownership_version,
+      openedAt: r.opened_at ? new Date(r.opened_at).toISOString() : null,
+      closedAt: r.closed_at ? new Date(r.closed_at).toISOString() : null,
+      scheduleVersionId: r.schedule_version_id || null,
+      rosterVersion: r.roster_version,
+      closureCycle: r.closure_cycle ? Number(r.closure_cycle) : undefined,
+      closureHistory: r.closure_history || [],
+      version: r.version,
+    };
+  }
+
+  /**
+   * Previsualiza el impacto de una enmienda de padrón en una sesión de aula (RF-COR-04).
+   * - Detecta si los alumnos agregados tienen asistencia activa en otra sección del mismo día escolar.
+   * - Identifica los registros afectados por remoción de alumnos.
+   * - Guarda la vista previa con TTL de 15 minutos en app.roster_amendment_previews.
+   */
+  async previewRosterAmendment(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: RosterAmendmentInput,
+    options?: { idempotencyKey?: string }
+  ): Promise<RosterAmendmentPreview> {
+    const input = RosterAmendmentInputSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const existingIdem = await this.pool.query(
+        `SELECT resource_id, response_body FROM app.idempotency_records
+         WHERE actor_id = $1 AND operation_name = 'previewRosterAmendment' AND idempotency_key = $2 AND state = 'COMPLETED'`,
+        [actorId, options.idempotencyKey]
+      );
+      if (existingIdem.rows.length > 0) {
+        const body = existingIdem.rows[0].response_body;
+        return typeof body === 'string' ? JSON.parse(body) : body;
+      }
+    }
+
+    const sessionRes = await this.pool.query(
+      `SELECT * FROM app.class_sessions WHERE id = $1 AND school_id = $2`,
+      [sessionId, schoolId]
+    );
+    if (sessionRes.rows.length === 0) {
+      throw new NotFoundError('Sesión de aula no encontrada');
+    }
+    const session = sessionRes.rows[0];
+
+    if (session.version !== input.expectedVersion) {
+      throw new ConflictError(
+        `Conflicto de versión en sesión de aula: versión actual es ${session.version}, esperada ${input.expectedVersion}`,
+        'VERSION_CONFLICT'
+      );
+    }
+
+    const schoolDayStr = session.school_day.toISOString
+      ? session.school_day.toISOString().split('T')[0]
+      : String(session.school_day).slice(0, 10);
+
+    // 1. Resolver estudiantes a agregar
+    const addedStudents: StudentMini[] = [];
+    if (input.addStudentIds.length > 0) {
+      const addedRes = await this.pool.query(
+        `SELECT id, code, given_names, family_names
+         FROM app.students
+         WHERE school_id = $1 AND id = ANY($2)`,
+        [schoolId, input.addStudentIds]
+      );
+      if (addedRes.rows.length !== input.addStudentIds.length) {
+        throw new NotFoundError('Uno o más estudiantes a agregar no existen en la institución');
+      }
+      for (const row of addedRes.rows) {
+        addedStudents.push({
+          id: row.id,
+          code: row.code,
+          displayName: `${row.family_names}, ${row.given_names}`,
+          sectionLabel: '',
+          photoUrl: null,
+        });
+      }
+    }
+
+    // 2. Resolver estudiantes a remover
+    const removedStudents: StudentMini[] = [];
+    if (input.removeStudentIds.length > 0) {
+      const removedRes = await this.pool.query(
+        `SELECT id, code, given_names, family_names
+         FROM app.students
+         WHERE school_id = $1 AND id = ANY($2)`,
+        [schoolId, input.removeStudentIds]
+      );
+      if (removedRes.rows.length !== input.removeStudentIds.length) {
+        throw new NotFoundError('Uno o más estudiantes a remover no existen en la institución');
+      }
+      for (const row of removedRes.rows) {
+        removedStudents.push({
+          id: row.id,
+          code: row.code,
+          displayName: `${row.family_names}, ${row.given_names}`,
+          sectionLabel: '',
+          photoUrl: null,
+        });
+      }
+    }
+
+    // 3. Detectar registros afectados:
+    // a) Alumnos a agregar que ya posean resultados activos en otra sección el mismo día (conflicto)
+    // b) Alumnos a remover que posean resultados activos en esta sesión (serán invalidados)
+    const affectedRecords: string[] = [];
+
+    if (input.addStudentIds.length > 0) {
+      const conflictsRes = await this.pool.query(
+        `SELECT id, student_id, session_id
+         FROM app.class_results
+         WHERE school_id = $1
+           AND student_id = ANY($2)
+           AND school_day = $3
+           AND session_id != $4
+           AND status = 'ACTIVE'`,
+        [schoolId, input.addStudentIds, schoolDayStr, sessionId]
+      );
+      for (const r of conflictsRes.rows) {
+        affectedRecords.push(r.id);
+      }
+    }
+
+    if (input.removeStudentIds.length > 0) {
+      const toRemoveRes = await this.pool.query(
+        `SELECT id
+         FROM app.class_results
+         WHERE school_id = $1
+           AND student_id = ANY($2)
+           AND session_id = $3
+           AND status = 'ACTIVE'`,
+        [schoolId, input.removeStudentIds, sessionId]
+      );
+      for (const r of toRemoveRes.rows) {
+        affectedRecords.push(r.id);
+      }
+    }
+
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000); // 15 minutos TTL
+    const previewId = randomUUID();
+
+    await this.pool.query(
+      `INSERT INTO app.roster_amendment_previews (
+         id, school_id, session_id, session_version, reason,
+         add_student_ids, remove_student_ids,
+         added_snapshot, removed_snapshot, affected_records,
+         created_by, created_at, expires_at, state, version
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'PENDING', 1)`,
+      [
+        previewId,
+        schoolId,
+        sessionId,
+        session.version,
+        input.reason.trim(),
+        input.addStudentIds,
+        input.removeStudentIds,
+        JSON.stringify(addedStudents),
+        JSON.stringify(removedStudents),
+        JSON.stringify(affectedRecords),
+        actorId,
+        now,
+        expiresAt,
+      ]
+    );
+
+    const result: RosterAmendmentPreview = {
+      id: previewId,
+      sessionId,
+      expectedVersion: session.version,
+      added: addedStudents,
+      removed: removedStudents,
+      affectedRecords,
+      expiresAt: expiresAt.toISOString(),
+    };
+
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+      await this.pool.query(
+        `INSERT INTO app.idempotency_records (
+           actor_id, operation_name, idempotency_key, request_hash, state, http_status, resource_id, response_body, expires_at
+         ) VALUES ($1, 'previewRosterAmendment', $2, $3, 'COMPLETED', 201, $4, $5, NOW() + INTERVAL '7 days')
+         ON CONFLICT (actor_id, operation_name, idempotency_key) DO UPDATE
+         SET resource_id = EXCLUDED.resource_id, response_body = EXCLUDED.response_body`,
+        [actorId, options.idempotencyKey, requestHash, previewId, JSON.stringify(result)]
+      );
+    }
+
+    return result;
+  }
+
+  /**
+   * Confirma la enmienda de padrón y reconcilia resultados sin infringir unicidad diaria (RF-COR-04).
+   * - Requiere ADMIN_MFA (assertAdmin).
+   * - Enforce expectedVersion.
+   * - Valida que preview exista, no esté consumido y no haya expirado.
+   * - Rechaza si algún alumno a agregar tiene resultados activos en otra sección el mismo día (evita duplicidad).
+   * - Añade alumnos omitidos a app.class_roster. Si la sesión está CLOSED, añade registro con historia de quién corrigió y por qué.
+   * - Remueve alumnos de app.class_roster e invalida registros activos de la sesión.
+   * - Incrementa session.version y session.roster_version.
+   * - Registra evento de auditoría ROSTER_AMENDMENT_COMMITTED y outbox ClassroomRosterAmended.v1.
+   * - Retorna ClassSessionView actualizado.
+   */
+  async commitRosterAmendment(
+    actorId: string,
+    schoolId: string,
+    sessionId: string,
+    rawInput: RosterAmendmentCommit,
+    options?: { idempotencyKey?: string }
+  ): Promise<ClassSessionView> {
+    const input = RosterAmendmentCommitSchema.parse(rawInput);
+    await this.assertAdmin(actorId, schoolId);
+
+    if (options?.idempotencyKey) {
+      const existingIdem = await this.pool.query(
+        `SELECT resource_id, response_body FROM app.idempotency_records
+         WHERE actor_id = $1 AND operation_name = 'commitRosterAmendment' AND idempotency_key = $2 AND state = 'COMPLETED'`,
+        [actorId, options.idempotencyKey]
+      );
+      if (existingIdem.rows.length > 0) {
+        const body = existingIdem.rows[0].response_body;
+        return typeof body === 'string' ? JSON.parse(body) : body;
+      }
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const sessionRes = await client.query(
+        `SELECT * FROM app.class_sessions WHERE id = $1 AND school_id = $2 FOR UPDATE`,
+        [sessionId, schoolId]
+      );
+      if (sessionRes.rows.length === 0) {
+        throw new NotFoundError('Sesión de aula no encontrada');
+      }
+      const session = sessionRes.rows[0];
+
+      if (session.version !== input.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
+          'VERSION_CONFLICT'
+        );
+      }
+
+      const previewRes = await client.query(
+        `SELECT * FROM app.roster_amendment_previews
+         WHERE id = $1 AND session_id = $2 AND school_id = $3 FOR UPDATE`,
+        [input.amendmentPreviewId, sessionId, schoolId]
+      );
+      if (previewRes.rows.length === 0) {
+        throw new NotFoundError('Vista previa de enmienda de padrón no encontrada');
+      }
+      const preview = previewRes.rows[0];
+
+      if (preview.state !== 'PENDING') {
+        throw new ConflictError(
+          'La vista previa de enmienda ya ha sido procesada o cancelada',
+          'PREVIEW_ALREADY_CONSUMED'
+        );
+      }
+
+      const now = this.clock.now();
+      if (new Date(preview.expires_at).getTime() < now.getTime()) {
+        await client.query(
+          `UPDATE app.roster_amendment_previews SET state = 'EXPIRED' WHERE id = $1`,
+          [preview.id]
+        );
+        throw new ConflictError(
+          'La vista previa de enmienda de padrón ha expirado',
+          'PREVIEW_EXPIRED'
+        );
+      }
+
+      if (preview.session_version !== session.version) {
+        throw new ConflictError(
+          `La sesión cambió (versión ${session.version}) respecto a la vista previa (versión ${preview.session_version})`,
+          'VERSION_CONFLICT'
+        );
+      }
+
+      const schoolDayStr = session.school_day.toISOString
+        ? session.school_day.toISOString().split('T')[0]
+        : String(session.school_day).slice(0, 10);
+
+      // Comprobar si algún alumno a agregar ya posee resultados activos en otra aula en la misma fecha
+      const addStudentIds: string[] = preview.add_student_ids || [];
+      const removeStudentIds: string[] = preview.remove_student_ids || [];
+
+      if (addStudentIds.length > 0) {
+        const doubleAttendanceCheck = await client.query(
+          `SELECT r.id, r.student_id, r.session_id, s.given_names, s.family_names
+           FROM app.class_results r
+           JOIN app.students s ON s.id = r.student_id
+           WHERE r.school_id = $1
+             AND r.student_id = ANY($2)
+             AND r.school_day = $3
+             AND r.session_id != $4
+             AND r.status = 'ACTIVE'`,
+          [schoolId, addStudentIds, schoolDayStr, sessionId]
+        );
+
+        if (doubleAttendanceCheck.rows.length > 0) {
+          const conflictStudent = doubleAttendanceCheck.rows[0];
+          throw new ConflictError(
+            `El estudiante ${conflictStudent.family_names}, ${conflictStudent.given_names} ya posee asistencia registrada en otra aula para el día lectivo ${schoolDayStr}. Reimportación/enmienda no puede duplicar alumno en dos aulas.`,
+            'DUPLICATE_CLASS_ATTENDANCE'
+          );
+        }
+      }
+
+      // 1. Procesar Remociones
+      if (removeStudentIds.length > 0) {
+        // Eliminar del padrón esperado de la sesión
+        await client.query(
+          `DELETE FROM app.class_roster
+           WHERE session_id = $1 AND student_id = ANY($2)`,
+          [sessionId, removeStudentIds]
+        );
+
+        // Invalidar registros de asistencia activos para los alumnos removidos
+        await client.query(
+          `UPDATE app.class_results
+           SET status = 'INVALIDATED',
+               presence = 'INVALIDATED',
+               updated_at = $1,
+               observation = COALESCE(observation, '') || ' | Invalidado por enmienda de padrón: ' || $2
+           WHERE session_id = $3
+             AND student_id = ANY($4)
+             AND status = 'ACTIVE'`,
+          [now, preview.reason, sessionId, removeStudentIds]
+        );
+      }
+
+      // 2. Procesar Adiciones
+      if (addStudentIds.length > 0) {
+        for (const studentId of addStudentIds) {
+          // Obtener datos del alumno para el snapshot
+          const stRes = await client.query(
+            `SELECT code, given_names, family_names FROM app.students WHERE id = $1`,
+            [studentId]
+          );
+          const stData = stRes.rows[0] || {};
+          const snapshot = {
+            studentId,
+            code: stData.code,
+            givenNames: stData.given_names,
+            familyNames: stData.family_names,
+            sectionId: session.section_id,
+            amended: true,
+            amendedAt: now.toISOString(),
+          };
+
+          await client.query(
+            `INSERT INTO app.class_roster (
+               session_id, school_id, student_id, enrollment_snapshot, exempt, version, created_at
+             ) VALUES ($1, $2, $3, $4, FALSE, 1, $5)
+             ON CONFLICT (session_id, student_id) DO NOTHING`,
+            [sessionId, schoolId, studentId, JSON.stringify(snapshot), now]
+          );
+
+          // Si la sesión ya está cerrada (CLOSED), añadir resultado con historia de quién corrigió y por qué
+          // (RF-COR-04: "Alta omitida se añade con historia de quién corrigió y por qué")
+          if (session.state === 'CLOSED') {
+            const histObservation = `Enmienda de padrón autorizada por ${actorId}: ${preview.reason}`;
+            await client.query(
+              `INSERT INTO app.class_results (
+                 school_id, session_id, student_id, school_day, presence, punctuality, justification,
+                 recorded_at, time_source, method, actor_id, observation, status, version, created_at, updated_at
+               ) VALUES ($1, $2, $3, $4, 'PRESENT', 'UNDETERMINED', 'NONE', $5, 'DECLARED_CORRECTION', 'MANUAL', $6, $7, 'ACTIVE', 1, $5, $5)
+               ON CONFLICT (session_id, student_id) WHERE status = 'ACTIVE' DO UPDATE
+               SET observation = app.class_results.observation || ' | ' || EXCLUDED.observation,
+                   updated_at = EXCLUDED.updated_at`,
+              [
+                schoolId,
+                sessionId,
+                studentId,
+                schoolDayStr,
+                now,
+                actorId,
+                histObservation,
+              ]
+            );
+          }
+        }
+      }
+
+      // 3. Consumir vista previa
+      await client.query(
+        `UPDATE app.roster_amendment_previews
+         SET state = 'CONSUMED', consumed_at = $1, version = version + 1
+         WHERE id = $2`,
+        [now, preview.id]
+      );
+
+      // 4. Actualizar sesión: incrementar version y roster_version
+      const updatedSessionRes = await client.query(
+        `UPDATE app.class_sessions
+         SET version = version + 1,
+             roster_version = roster_version + 1,
+             updated_at = $1
+         WHERE id = $2
+         RETURNING *`,
+        [now, sessionId]
+      );
+      const updatedSession = updatedSessionRes.rows[0];
+
+      // 5. Auditoría
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'ROSTER_AMENDMENT_COMMITTED', 'CLASS_SESSION', $3, gen_random_uuid(), $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          sessionId,
+          preview.reason,
+          JSON.stringify({
+            previewId: preview.id,
+            reason: preview.reason,
+            added: addStudentIds,
+            removed: removeStudentIds,
+            previousVersion: session.version,
+            newVersion: updatedSession.version,
+          }),
+          now,
+        ]
+      );
+
+      // 6. Outbox domain event
+      const eventId = randomUUID();
+      const correlationId = randomUUID();
+      await client.query(
+        `INSERT INTO app.outbox_events (
+           event_id, event_type, schema_version, school_id, aggregate_type, aggregate_id, aggregate_version, correlation_id, payload, occurred_at
+         ) VALUES ($1, 'ClassroomRosterAmended.v1', 1, $2, 'CLASS_SESSION', $3, $4, $5, $6, $7)`,
+        [
+          eventId,
+          schoolId,
+          sessionId,
+          updatedSession.version,
+          correlationId,
+          JSON.stringify({
+            schoolId,
+            sessionId,
+            schoolDay: schoolDayStr,
+            actorId,
+            reason: preview.reason,
+            addedStudentIds: addStudentIds,
+            removedStudentIds: removeStudentIds,
+            rosterVersion: updatedSession.roster_version,
+            sessionVersion: updatedSession.version,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      const mapped = this.mapSessionRow(updatedSession);
+
+      if (options?.idempotencyKey) {
+        const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+        await this.pool.query(
+          `INSERT INTO app.idempotency_records (
+             actor_id, operation_name, idempotency_key, request_hash, state, http_status, resource_id, response_body, expires_at
+           ) VALUES ($1, 'commitRosterAmendment', $2, $3, 'COMPLETED', 200, $4, $5, NOW() + INTERVAL '7 days')
+           ON CONFLICT (actor_id, operation_name, idempotency_key) DO UPDATE
+           SET resource_id = EXCLUDED.resource_id, response_body = EXCLUDED.response_body`,
+          [actorId, options.idempotencyKey, requestHash, sessionId, JSON.stringify(mapped)]
+        );
+      }
+
+      return mapped;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
 }
+
 
 

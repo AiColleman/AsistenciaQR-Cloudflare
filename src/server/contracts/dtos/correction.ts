@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { StudentMini } from './gate.js';
 
 export const AttendanceChangeSchema = z
   .object({
@@ -155,5 +156,51 @@ export interface AttendanceSummary {
   exempt: number;
   rate: number | null;
 }
+
+export const RosterAmendmentInputSchema = z
+  .object({
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+    addStudentIds: z.array(z.string().uuid({ message: 'addStudentIds debe contener UUIDs válidos' })),
+    removeStudentIds: z.array(z.string().uuid({ message: 'removeStudentIds debe contener UUIDs válidos' })),
+    reason: z
+      .string()
+      .min(10, { message: 'El motivo de enmienda debe tener al menos 10 caracteres' })
+      .max(1000),
+  })
+  .strict();
+
+export type RosterAmendmentInput = z.infer<typeof RosterAmendmentInputSchema>;
+
+export const RosterAmendmentPreviewSchema = z
+  .object({
+    id: z.string().uuid(),
+    sessionId: z.string().uuid(),
+    expectedVersion: z.number().int().min(1),
+    added: z.array(z.any()),
+    removed: z.array(z.any()),
+    affectedRecords: z.array(z.string().uuid()),
+    expiresAt: z.string().datetime(),
+  })
+  .strict();
+
+export interface RosterAmendmentPreview {
+  id: string;
+  sessionId: string;
+  expectedVersion: number;
+  added: StudentMini[];
+  removed: StudentMini[];
+  affectedRecords: string[];
+  expiresAt: string;
+}
+
+export const RosterAmendmentCommitSchema = z
+  .object({
+    amendmentPreviewId: z.string().uuid({ message: 'amendmentPreviewId debe ser un UUID válido' }),
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+  })
+  .strict();
+
+export type RosterAmendmentCommit = z.infer<typeof RosterAmendmentCommitSchema>;
+
 
 
