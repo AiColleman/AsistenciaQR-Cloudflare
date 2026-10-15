@@ -5,6 +5,13 @@ import {
   ReportSummaryQuerySchema,
   SummaryPage,
   SummaryPageSchema,
+  ReportDetailQuery,
+  ReportDetailQuerySchema,
+  DailyHistoryPage,
+  DailyHistoryPageSchema,
+  StaffSnapshotItem,
+  AttendanceDetailItem,
+  SessionStaffSnapshot,
 } from '../contracts/dtos/report.js';
 import {
   calculateClassroomIndicators,
@@ -327,6 +334,29 @@ export class ReportService {
       });
     }
 
+    // 10. Snapshots de tutores / personal responsable de las secciones del reporte
+    const staffRes = await this.pool.query(
+      `SELECT ssa.section_id, sec.name as section_name, ssa.account_id as tutor_id,
+              acc.given_names, acc.family_names
+       FROM app.section_staff_assignments ssa
+       JOIN app.sections sec ON sec.id = ssa.section_id
+       JOIN app.accounts acc ON acc.id = ssa.account_id
+       WHERE ssa.school_id = $1
+         AND ssa.role_type = 'TUTOR'
+         AND ssa.status = 'ACTIVE'
+         AND ($2::UUID IS NULL OR ssa.section_id = $2)
+         AND ($3::UUID[] IS NULL OR ssa.section_id = ANY($3))
+       ORDER BY sec.name ASC`,
+      [schoolId, targetSectionId, targetSectionIds]
+    );
+
+    const staffSnapshots: StaffSnapshotItem[] = staffRes.rows.map((r) => ({
+      sectionId: r.section_id,
+      sectionName: r.section_name,
+      tutorId: r.tutor_id,
+      tutorName: `${r.given_names} ${r.family_names}`,
+    }));
+
     const summaryResult: SummaryPage = {
       schoolId,
       academicYearId: academicYearId!,
@@ -344,6 +374,7 @@ export class ReportService {
       totalSchoolDays,
       classroom: classroomIndicators,
       gate: gateIndicators,
+      staffSnapshots,
       methodology: DEFAULT_REPORT_METHODOLOGY,
       generatedAt: this.clock.now().toISOString(),
       generatedBy: actorId,
@@ -351,4 +382,291 @@ export class ReportService {
 
     return SummaryPageSchema.parse(summaryResult);
   }
+
+  async getReportDetail(
+    schoolId: string,
+    actorId: string,
+    query: ReportDetailQuery
+  ): Promise<DailyHistoryPage> {
+    // 1. Validar parámetros de entrada
+    const clean = ReportDetailQuerySchema.parse(query);
+
+    if (clean.from && clean.to && clean.from > clean.to) {
+      throw new ValidationError(
+        'La fecha de inicio (from) no puede ser posterior a la fecha de fin (to)'
+      );
+    }
+
+    // 2. Verificar existencia y estado del actor
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    // 3. Autorización por rol institucional (ADMIN_OR_TUTOR_SCOPE)
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'`,
+      [actorId, schoolId]
+    );
+
+    const isAdmin = adminCheck.rows.length > 0;
+    let allowedSectionIds: string[] | null = null;
+    const todayStr = this.clock.now().toISOString().substring(0, 10);
+
+    if (!isAdmin) {
+      // Verificar si es docente con asignación de tutor activa para la fecha
+      const tutorAssignments = await this.pool.query(
+        `SELECT section_id
+         FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND account_id = $2
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [schoolId, actorId, todayStr]
+      );
+
+      if (tutorAssignments.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: requiere rol de administrador o asignación vigente de tutor de sección'
+        );
+      }
+
+      allowedSectionIds = tutorAssignments.rows.map((r) => r.section_id);
+
+      // Si envía filtro por sección, debe pertenecer a sus secciones asignadas
+      if (clean.sectionId && !allowedSectionIds.includes(clean.sectionId)) {
+        throw new ForbiddenError(
+          'Acceso restringido: el tutor no tiene asignación vigente sobre la sección solicitada'
+        );
+      }
+
+      // Si envía filtro por estudiante, debe estar matriculado en una de sus secciones asignadas
+      if (clean.studentId) {
+        const studentEnrollmentCheck = await this.pool.query(
+          `SELECT 1 FROM app.enrollments
+           WHERE school_id = $1 AND student_id = $2 AND section_id = ANY($3::UUID[]) AND status = 'ACTIVE'`,
+          [schoolId, clean.studentId, allowedSectionIds]
+        );
+
+        if (studentEnrollmentCheck.rows.length === 0) {
+          throw new ForbiddenError(
+            'Acceso restringido: el estudiante no pertenece a la sección asignada al tutor'
+          );
+        }
+      }
+    }
+
+    // 4. Determinar rango de fechas
+    let fromDate = clean.from;
+    let toDate = clean.to;
+
+    if (!fromDate) {
+      const yearRes = await this.pool.query(
+        `SELECT start_date FROM app.academic_years WHERE school_id = $1 AND status = 'ACTIVE' ORDER BY start_date DESC LIMIT 1`,
+        [schoolId]
+      );
+      if (yearRes.rows.length > 0) {
+        fromDate = new Date(yearRes.rows[0].start_date).toISOString().substring(0, 10);
+      } else {
+        fromDate = '2026-03-01';
+      }
+    }
+
+    if (!toDate) {
+      toDate = todayStr;
+    }
+
+    const targetSectionId = clean.sectionId || null;
+    const targetSectionIds = !clean.sectionId && allowedSectionIds ? allowedSectionIds : null;
+    const targetStudentId = clean.studentId || null;
+
+    // 5. Paginación
+    const limit = clean.limit || 50;
+    let offset = 0;
+    if (clean.cursor) {
+      const decoded = Buffer.from(clean.cursor, 'base64').toString('ascii');
+      const parsed = parseInt(decoded, 10);
+      if (!isNaN(parsed) && parsed >= 0) {
+        offset = parsed;
+      }
+    }
+
+    // Conteo total
+    const countRes = await this.pool.query(
+      `SELECT COUNT(*) as total_count
+       FROM app.class_sessions cs
+       JOIN app.sections sec ON sec.id = cs.section_id
+       JOIN app.enrollments enr ON enr.section_id = cs.section_id AND enr.status = 'ACTIVE'
+            AND enr.valid_from <= cs.school_day AND (enr.valid_to IS NULL OR enr.valid_to >= cs.school_day)
+       JOIN app.students st ON st.id = enr.student_id
+       WHERE cs.school_id = $1
+         AND cs.school_day >= $2 AND cs.school_day <= $3
+         AND ($4::UUID IS NULL OR cs.section_id = $4)
+         AND ($5::UUID[] IS NULL OR cs.section_id = ANY($5))
+         AND ($6::UUID IS NULL OR st.id = $6)`,
+      [schoolId, fromDate, toDate, targetSectionId, targetSectionIds, targetStudentId]
+    );
+    const totalCount = parseInt(countRes.rows[0]?.total_count || '0', 10);
+
+    // Consulta de registros detallados
+    const rowsRes = await this.pool.query(
+      `SELECT 
+         st.id as student_id,
+         st.code as student_code,
+         st.given_names,
+         st.family_names,
+         enr.section_id,
+         sec.name as section_name,
+         cs.id as class_session_id,
+         cs.school_day,
+         cs.state as class_session_state,
+         cs.quality_status as class_quality_status,
+         cs.opened_by as session_opened_by,
+         acc_open.given_names as opened_by_given_names,
+         acc_open.family_names as opened_by_family_names,
+         cs.closed_by as session_closed_by,
+         acc_close.given_names as closed_by_given_names,
+         acc_close.family_names as closed_by_family_names,
+         cr.id as class_result_id,
+         cr.presence as class_presence,
+         cr.punctuality as class_punctuality,
+         cr.justification as class_justification,
+         cr.recorded_at as class_recorded_at,
+         cr.method as class_method,
+         ex_class.id as class_exemption_id,
+         gd.id as gate_day_id,
+         gd.state as gate_day_state,
+         ge.id as gate_entry_id,
+         ge.punctuality as gate_punctuality,
+         ge.observed_at as gate_observed_at,
+         ge.recorded_at as gate_recorded_at,
+         ge.method as gate_method,
+         ex_gate.id as gate_exemption_id
+       FROM app.class_sessions cs
+       JOIN app.sections sec ON sec.id = cs.section_id
+       JOIN app.enrollments enr ON enr.section_id = cs.section_id AND enr.status = 'ACTIVE'
+            AND enr.valid_from <= cs.school_day AND (enr.valid_to IS NULL OR enr.valid_to >= cs.school_day)
+       JOIN app.students st ON st.id = enr.student_id
+       LEFT JOIN app.accounts acc_open ON acc_open.id = cs.opened_by
+       LEFT JOIN app.accounts acc_close ON acc_close.id = cs.closed_by
+       LEFT JOIN app.class_results cr ON cr.session_id = cs.id AND cr.student_id = st.id AND cr.status = 'ACTIVE'
+       LEFT JOIN app.exemptions ex_class ON ex_class.school_id = cs.school_id AND ex_class.student_id = st.id
+            AND ex_class.context IN ('CLASS', 'ALL') AND ex_class.status = 'APPROVED'
+            AND ex_class.start_date <= cs.school_day AND ex_class.end_date >= cs.school_day
+       LEFT JOIN app.gate_days gd ON gd.school_id = cs.school_id AND gd.school_day = cs.school_day AND gd.shift_id = sec.shift_id
+       LEFT JOIN app.gate_entries ge ON ge.gate_day_id = gd.id AND ge.student_id = st.id AND ge.status = 'ACTIVE'
+       LEFT JOIN app.exemptions ex_gate ON ex_gate.school_id = cs.school_id AND ex_gate.student_id = st.id
+            AND ex_gate.context IN ('GATE', 'ALL') AND ex_gate.status = 'APPROVED'
+            AND ex_gate.start_date <= cs.school_day AND ex_gate.end_date >= cs.school_day
+       WHERE cs.school_id = $1
+         AND cs.school_day >= $2 AND cs.school_day <= $3
+         AND ($4::UUID IS NULL OR cs.section_id = $4)
+         AND ($5::UUID[] IS NULL OR cs.section_id = ANY($5))
+         AND ($6::UUID IS NULL OR st.id = $6)
+       ORDER BY cs.school_day DESC, st.family_names ASC, st.given_names ASC
+       LIMIT $7 OFFSET $8`,
+      [schoolId, fromDate, toDate, targetSectionId, targetSectionIds, targetStudentId, limit, offset]
+    );
+
+    const items: AttendanceDetailItem[] = rowsRes.rows.map((row) => {
+      const studentLabel = `${row.given_names} ${row.family_names}`;
+      const schoolDayStr = new Date(row.school_day).toISOString().substring(0, 10);
+
+      // Puerta
+      let gate = null;
+      let gateMissingState: string | null = null;
+      if (row.gate_entry_id) {
+        const recTime = row.gate_observed_at || row.gate_recorded_at;
+        gate = {
+          state: 'ENTRY',
+          punctuality: row.gate_punctuality || 'UNDETERMINED',
+          recordedAt: recTime ? new Date(recTime).toISOString() : null,
+          method: row.gate_method || 'QR',
+        };
+        gateMissingState = null;
+      } else {
+        gate = null;
+        if (row.gate_exemption_id) {
+          gateMissingState = 'EXEMPT';
+        } else if (row.gate_day_state === 'CLOSED') {
+          gateMissingState = 'NO_ENTRY';
+        } else {
+          gateMissingState = 'PENDING';
+        }
+      }
+
+      // Aula
+      let classroom = null;
+      if (row.class_presence) {
+        classroom = {
+          presence: row.class_presence,
+          punctuality: row.class_punctuality || 'UNDETERMINED',
+          justification: row.class_justification || 'NONE',
+          recordedAt: row.class_recorded_at
+            ? new Date(row.class_recorded_at).toISOString()
+            : null,
+          method: row.class_method || 'QR',
+        };
+      } else if (row.class_exemption_id) {
+        classroom = {
+          presence: 'EXEMPT',
+          punctuality: 'UNDETERMINED',
+          justification: 'NONE',
+          recordedAt: null,
+          method: 'ADMIN_RECORD',
+        };
+      }
+
+      // Snapshot de responsables de sesión
+      let staffSnapshot: SessionStaffSnapshot | null = null;
+      if (row.session_opened_by || row.session_closed_by) {
+        staffSnapshot = {
+          openedBy: row.session_opened_by || null,
+          openedByName: row.opened_by_given_names
+            ? `${row.opened_by_given_names} ${row.opened_by_family_names}`
+            : null,
+          closedBy: row.session_closed_by || null,
+          closedByName: row.closed_by_given_names
+            ? `${row.closed_by_given_names} ${row.closed_by_family_names}`
+            : null,
+        };
+      }
+
+      return {
+        studentId: row.student_id,
+        studentCode: row.student_code,
+        studentLabel,
+        schoolDay: schoolDayStr,
+        sectionId: row.section_id,
+        sectionName: row.section_name,
+        isSchoolDay: true,
+        gate,
+        gateMissingState,
+        classroom,
+        classSessionState: row.class_session_state,
+        staffSnapshot,
+      };
+    });
+
+    const nextCursor =
+      offset + items.length < totalCount
+        ? Buffer.from(String(offset + limit)).toString('base64')
+        : null;
+
+    const pageResult: DailyHistoryPage = {
+      items,
+      nextCursor,
+      totalCount,
+    };
+
+    return DailyHistoryPageSchema.parse(pageResult);
+  }
 }
+

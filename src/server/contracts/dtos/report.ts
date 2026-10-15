@@ -99,6 +99,17 @@ export const SummaryPagePeriodSchema = z
 
 export type SummaryPagePeriod = z.infer<typeof SummaryPagePeriodSchema>;
 
+export const StaffSnapshotItemSchema = z
+  .object({
+    sectionId: z.string().uuid(),
+    sectionName: z.string(),
+    tutorId: z.string().uuid().nullable().optional(),
+    tutorName: z.string().nullable().optional(),
+  })
+  .strict();
+
+export type StaffSnapshotItem = z.infer<typeof StaffSnapshotItemSchema>;
+
 export const SummaryPageSchema = z
   .object({
     schoolId: z.string().uuid(),
@@ -109,6 +120,7 @@ export const SummaryPageSchema = z
     totalSchoolDays: z.number().int().nonnegative(),
     classroom: ClassroomAttendanceIndicatorsSchema.nullable(),
     gate: GateAttendanceIndicatorsSchema.nullable(),
+    staffSnapshots: z.array(StaffSnapshotItemSchema).optional(),
     methodology: ReportMethodologySchema,
     generatedAt: z.string(),
     generatedBy: z.string().uuid(),
@@ -116,3 +128,78 @@ export const SummaryPageSchema = z
   .strict();
 
 export type SummaryPage = z.infer<typeof SummaryPageSchema>;
+
+export const ReportDetailQuerySchema = z
+  .object({
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    to: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    sectionId: z.string().uuid().optional(),
+    studentId: z.string().uuid().optional(),
+    cursor: z.string().optional(),
+    limit: z.number().int().min(1).max(100).default(50).optional(),
+  })
+  .strict();
+
+export type ReportDetailQuery = z.input<typeof ReportDetailQuerySchema>;
+export type ReportDetailQueryParsed = z.output<typeof ReportDetailQuerySchema>;
+
+export const SessionStaffSnapshotSchema = z
+  .object({
+    openedBy: z.string().uuid().nullable().optional(),
+    openedByName: z.string().nullable().optional(),
+    closedBy: z.string().uuid().nullable().optional(),
+    closedByName: z.string().nullable().optional(),
+  })
+  .strict();
+
+export type SessionStaffSnapshot = z.infer<typeof SessionStaffSnapshotSchema>;
+
+export const AttendanceDetailItemSchema = z
+  .object({
+    studentId: z.string().uuid(),
+    studentCode: z.string(),
+    studentLabel: z.string(),
+    schoolDay: z.string(),
+    sectionId: z.string().uuid(),
+    sectionName: z.string(),
+    isSchoolDay: z.boolean(),
+    gate: z
+      .object({
+        state: z.string(),
+        punctuality: z.string(),
+        recordedAt: z.string().nullable().optional(),
+        method: z.string().optional(),
+      })
+      .nullable(),
+    gateMissingState: z.string().nullable(),
+    classroom: z
+      .object({
+        presence: z.string(),
+        punctuality: z.string(),
+        justification: z.string(),
+        recordedAt: z.string().nullable().optional(),
+        method: z.string().optional(),
+      })
+      .nullable(),
+    classSessionState: z.string().nullable(),
+    staffSnapshot: SessionStaffSnapshotSchema.nullable().optional(),
+  })
+  .strict();
+
+export type AttendanceDetailItem = z.infer<typeof AttendanceDetailItemSchema>;
+
+export const DailyHistoryPageSchema = z
+  .object({
+    items: z.array(AttendanceDetailItemSchema),
+    nextCursor: z.string().nullable(),
+    totalCount: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export type DailyHistoryPage = z.infer<typeof DailyHistoryPageSchema>;
