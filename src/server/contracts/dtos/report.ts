@@ -208,7 +208,7 @@ export type DailyHistoryPage = z.infer<typeof DailyHistoryPageSchema>;
 
 export const CreateReportExportInputSchema = z
   .object({
-    format: z.literal('CSV'),
+    format: z.enum(['CSV', 'PDF']),
     from: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
@@ -231,8 +231,8 @@ export const ReportExportReceiptSchema = z
   .object({
     exportId: z.string().uuid(),
     fileName: z.string(),
-    format: z.literal('CSV'),
-    status: z.enum(['READY', 'EXPIRED']),
+    format: z.enum(['CSV', 'PDF']),
+    status: z.enum(['READY', 'EXPIRED', 'PENDING', 'FAILED']),
     downloadToken: z.string(),
     expiresAt: z.string(),
     filterSummary: z

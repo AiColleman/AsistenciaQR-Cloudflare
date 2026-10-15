@@ -24,6 +24,7 @@ import {
   DEFAULT_REPORT_METHODOLOGY,
 } from './indicators.js';
 import { generateAttendanceCsv } from './csv_export.js';
+import { generateAttendancePdf } from './pdf_export.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
 
 export class ReportService {
@@ -858,25 +859,42 @@ export class ReportService {
     const generatedAtStr = this.clock.now().toISOString();
     const generatedByName = `${actor.given_names} ${actor.family_names}`;
 
-    // 6. Generar CSV con neutralización de fórmulas (S6, S7)
-    const csvContent = generateAttendanceCsv({
-      schoolName,
-      period: { from: fromDate, to: toDate },
-      scope: {
-        sectionLabel,
-        studentLabel,
-        context: clean.context || 'BOTH',
-      },
-      generatedAt: generatedAtStr,
-      generatedByName,
-      records,
-    });
+    // 6. Generar contenido según formato (CSV con neutralización de fórmulas o PDF estructurado)
+    const isPdf = clean.format === 'PDF';
+    const extension = isPdf ? 'pdf' : 'csv';
+    const fileName = `reporte_asistencia_${fromDate}_${toDate}.${extension}`;
+    const mimeType = isPdf ? 'application/pdf' : 'text/csv; charset=utf-8';
+    const exportType = isPdf ? 'REPORT_PDF' : 'REPORT_CSV';
+
+    const fileContent = isPdf
+      ? generateAttendancePdf({
+          schoolName,
+          period: { from: fromDate, to: toDate },
+          scope: {
+            sectionLabel,
+            studentLabel,
+            context: clean.context || 'BOTH',
+          },
+          generatedAt: generatedAtStr,
+          generatedByName,
+          records,
+        })
+      : generateAttendanceCsv({
+          schoolName,
+          period: { from: fromDate, to: toDate },
+          scope: {
+            sectionLabel,
+            studentLabel,
+            context: clean.context || 'BOTH',
+          },
+          generatedAt: generatedAtStr,
+          generatedByName,
+          records,
+        });
 
     const exportId = randomUUID();
     const downloadToken = randomBytes(24).toString('hex');
     const expiresAt = new Date(this.clock.now().getTime() + 24 * 60 * 60 * 1000); // 24 horas
-    const fileName = `reporte_asistencia_${fromDate}_${toDate}.csv`;
-    const mimeType = 'text/csv; charset=utf-8';
 
     // 7. Persistir en app.exports
     await this.pool.query(
@@ -884,17 +902,19 @@ export class ReportService {
          id, school_id, actor_id, student_id, export_type, format, status,
          file_name, mime_type, file_content, download_token, expires_at, created_at, updated_at
        ) VALUES (
-         $1, $2, $3, $4, 'REPORT_CSV', 'CSV', 'READY',
-         $5, $6, $7, $8, $9, NOW(), NOW()
+         $1, $2, $3, $4, $5, $6, 'READY',
+         $7, $8, $9, $10, $11, NOW(), NOW()
        )`,
       [
         exportId,
         schoolId,
         actorId,
         clean.studentId || null,
+        exportType,
+        clean.format,
         fileName,
         mimeType,
-        csvContent,
+        fileContent,
         downloadToken,
         expiresAt.toISOString(),
       ]
@@ -903,7 +923,7 @@ export class ReportService {
     return {
       exportId,
       fileName,
-      format: 'CSV',
+      format: clean.format,
       status: 'READY',
       downloadToken,
       expiresAt: expiresAt.toISOString(),
@@ -1008,6 +1028,14 @@ export class ReportService {
     }
 
     const exp = exportRes.rows[0];
+
+    // Validar estado de procesamiento
+    if (exp.status === 'PENDING') {
+      throw new ValidationError('La exportación aún se encuentra en procesamiento');
+    }
+    if (exp.status === 'FAILED') {
+      throw new ValidationError('La exportación falló durante su procesamiento');
+    }
 
     // Validar vencimiento
     if (this.clock.now() > new Date(exp.expires_at) || exp.status === 'EXPIRED') {
