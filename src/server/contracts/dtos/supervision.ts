@@ -183,3 +183,32 @@ export const DiscrepancyPageSchema = z.object({
 }).strict();
 
 export type DiscrepancyPage = z.infer<typeof DiscrepancyPageSchema>;
+
+/**
+ * Entrada para actualizar, investigar o resolver una discrepancia (RF-SUP-04).
+ */
+export const UpdateDiscrepancyInputSchema = z
+  .object({
+    status: DiscrepancyStatusSchema.optional(),
+    assignedTo: z.string().uuid().nullable().optional(),
+    notes: z.string().max(2000).optional(),
+    reason: z.string().max(1000).optional(),
+    correctionId: z.string().uuid().nullable().optional(),
+    expectedVersion: z.number().int().positive(),
+  })
+  .strict()
+  .refine(
+    (data) => {
+      if (data.status === 'RESOLVED' || data.status === 'DISMISSED') {
+        return typeof data.reason === 'string' && data.reason.trim().length > 0;
+      }
+      return true;
+    },
+    {
+      message: 'El motivo es obligatorio al resolver o descartar una discrepancia',
+      path: ['reason'],
+    }
+  );
+
+export type UpdateDiscrepancyInput = z.infer<typeof UpdateDiscrepancyInputSchema>;
+

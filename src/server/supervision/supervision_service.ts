@@ -7,6 +7,7 @@ import {
   ForbiddenError,
   ValidationError,
   NotFoundError,
+  ConflictError,
 } from '../contracts/errors.js';
 import {
   SupervisionFilter,
@@ -19,6 +20,8 @@ import {
   DiscrepancyFilterSchema,
   DiscrepancyItem,
   DiscrepancyPage,
+  UpdateDiscrepancyInput,
+  UpdateDiscrepancyInputSchema,
 } from '../contracts/dtos/supervision.js';
 
 export class SupervisionService {
@@ -928,6 +931,183 @@ export class SupervisionService {
       nextCursor,
       total,
     };
+  }
+
+  /**
+   * Actualiza, investiga o resuelve una discrepancia interna (RF-SUP-04).
+   * - Control de concurrencia optimista con expectedVersion.
+   * - Prohibición estricta de re-modificar discrepancias en estado terminal (RESOLVED, DISMISSED).
+   * - Motivo obligatorio para estados terminales.
+   * - Validación de cuenta asignada y corrección vinculada.
+   * - Autorización: ADMIN o TUTOR asignado activo de la sección correspondiente.
+   * - Invariante normativo: cerrar caso no modifica ni inventa registros de puerta ni de aula.
+   */
+  async updateDiscrepancy(
+    actorId: string,
+    schoolId: string,
+    discrepancyId: string,
+    input: UpdateDiscrepancyInput
+  ): Promise<DiscrepancyItem> {
+    const parsed = UpdateDiscrepancyInputSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new ValidationError(
+        `Datos de actualización de discrepancia inválidos: ${parsed.error.errors.map((e) => e.message).join(', ')}`
+      );
+    }
+    const cleanInput = parsed.data;
+
+    // 1. Validar actor
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    // 2. Obtener discrepancia actual
+    const discRes = await this.pool.query(
+      `SELECT d.*, sec.name AS section_name, st.code AS student_code, CONCAT(st.given_names, ' ', st.family_names) AS student_name
+       FROM app.discrepancies d
+       JOIN app.sections sec ON sec.id = d.section_id
+       JOIN app.students st ON st.id = d.student_id
+       WHERE d.id = $1 AND d.school_id = $2`,
+      [discrepancyId, schoolId]
+    );
+    if (discRes.rows.length === 0) {
+      throw new NotFoundError('Discrepancia no encontrada');
+    }
+    const current = discRes.rows[0];
+
+    const schoolDayStr = current.school_day.toISOString
+      ? current.school_day.toISOString().split('T')[0]
+      : String(current.school_day).slice(0, 10);
+
+    // 3. Verificar autorización (ADMIN o TUTOR de la sección en la fecha de la discrepancia)
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, schoolDayStr]
+    );
+    const isAdmin = adminCheck.rows.length > 0;
+
+    if (!isAdmin) {
+      const tutorCheck = await this.pool.query(
+        `SELECT 1 FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND section_id = $2
+           AND account_id = $3
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $4
+           AND (valid_to IS NULL OR valid_to >= $4)`,
+        [schoolId, current.section_id, actorId, schoolDayStr]
+      );
+      if (tutorCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: requiere rol de administrador o asignación vigente de tutor sobre la sección de la discrepancia'
+        );
+      }
+    }
+
+    // 4. Invariante: no se puede modificar una discrepancia en estado terminal (RESOLVED o DISMISSED)
+    if (current.status === 'RESOLVED' || current.status === 'DISMISSED') {
+      throw new ConflictError(
+        `No se puede modificar una discrepancia que ya se encuentra en estado terminal (${current.status})`
+      );
+    }
+
+    // 5. Control de concurrencia optimista
+    if (Number(current.version) !== cleanInput.expectedVersion) {
+      throw new ConflictError(
+        `Conflicto de concurrencia: la versión esperada (${cleanInput.expectedVersion}) no coincide con la versión actual (${current.version})`
+      );
+    }
+
+    // 6. Validar assignedTo si se envía
+    let assignedToName: string | null = null;
+    if (cleanInput.assignedTo !== undefined) {
+      if (cleanInput.assignedTo !== null) {
+        const assignedAcc = await this.pool.query(
+          `SELECT acc.id, CONCAT(acc.given_names, ' ', acc.family_names) AS full_name
+           FROM app.accounts acc
+           JOIN app.account_roles ar ON ar.account_id = acc.id AND ar.school_id = $1
+           WHERE acc.id = $2 AND acc.active = TRUE`,
+          [schoolId, cleanInput.assignedTo]
+        );
+        if (assignedAcc.rows.length === 0) {
+          throw new ValidationError('La cuenta asignada no existe, está inactiva o no pertenece al colegio');
+        }
+        assignedToName = assignedAcc.rows[0].full_name;
+      }
+    } else if (current.assigned_to) {
+      const assignedAcc = await this.pool.query(
+        `SELECT CONCAT(given_names, ' ', family_names) AS full_name FROM app.accounts WHERE id = $1`,
+        [current.assigned_to]
+      );
+      assignedToName = assignedAcc.rows[0]?.full_name || null;
+    }
+
+    // 7. Validar correctionId si se envía
+    if (cleanInput.correctionId !== undefined && cleanInput.correctionId !== null) {
+      const corrRes = await this.pool.query(
+        `SELECT id, student_id FROM app.corrections
+         WHERE id = $1 AND school_id = $2`,
+        [cleanInput.correctionId, schoolId]
+      );
+      if (corrRes.rows.length === 0) {
+        throw new ValidationError('La corrección referenciada no existe');
+      }
+      if (corrRes.rows[0].student_id !== current.student_id) {
+        throw new ValidationError('La corrección referenciada no corresponde al estudiante de la discrepancia');
+      }
+    }
+
+    // 8. Actualizar en app.discrepancies
+    const nextStatus = cleanInput.status ?? current.status;
+    const nextAssignedTo = cleanInput.assignedTo !== undefined ? cleanInput.assignedTo : current.assigned_to;
+    const nextNotes = cleanInput.notes !== undefined ? cleanInput.notes : current.notes;
+    const nextReason = cleanInput.reason !== undefined ? cleanInput.reason : current.reason;
+    const nextCorrectionId = cleanInput.correctionId !== undefined ? cleanInput.correctionId : current.correction_id;
+    const nextVersion = Number(current.version) + 1;
+
+    const updateRes = await this.pool.query(
+      `UPDATE app.discrepancies
+       SET status = $1,
+           assigned_to = $2,
+           notes = $3,
+           reason = $4,
+           correction_id = $5,
+           version = $6,
+           updated_at = NOW()
+       WHERE id = $7 AND school_id = $8 AND version = $9
+       RETURNING *`,
+      [
+        nextStatus,
+        nextAssignedTo,
+        nextNotes,
+        nextReason,
+        nextCorrectionId,
+        nextVersion,
+        discrepancyId,
+        schoolId,
+        current.version,
+      ]
+    );
+
+    if (updateRes.rows.length === 0) {
+      throw new ConflictError('Conflicto de concurrencia: la discrepancia fue modificada concurrentemente');
+    }
+
+    const updatedRow = updateRes.rows[0];
+    return this.mapDiscrepancyRow(
+      updatedRow,
+      current.student_code,
+      current.student_name,
+      current.section_name,
+      assignedToName
+    );
   }
 
   private mapDiscrepancyRow(
