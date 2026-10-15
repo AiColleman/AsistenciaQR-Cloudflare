@@ -2,7 +2,7 @@
 
 **Feature:** Reportes e Indicadores v3 (`reportes-indicadores-v3`)  
 **Fecha de inicio:** 2026-10-15  
-**Estado general:** IN_PROGRESS (3/4 tareas completadas)  
+**Estado general:** DONE (4/4 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -34,11 +34,12 @@ Implementar el subsistema institucional de Reportes e Indicadores de Asistencia 
 - [x] **T-REP-01**: Cálculo de indicadores (RF-REP-01) — Specs: S1, S2, S3 — Route: Direct / Inline — Commit: `4549ee5` (feat)
 - [x] **T-REP-02**: Reportes autorizados (RF-REP-02) — Specs: S4, S5 — Route: Direct / Inline — Commit: `c639255` (feat)
 - [x] **T-REP-03**: Exportación CSV (RF-REP-03) — Specs: S6, S7 — Route: Direct / Inline — Commit: `872f6aa` (feat)
-- [ ] **T-REP-04**: Exportación PDF (RF-REP-04) — Specs: S8, S9 — Route: Direct / Inline — Commit: pending
+- [x] **T-REP-04**: Exportación PDF (RF-REP-04) — Specs: S8, S9 — Route: Direct / Inline — Commit: `e839b5b` (feat)
 
 ## Log
 - **L1 (2026-10-15):** Usuario autoriza el inicio del Bloque 11 (Reportes e Indicadores). Se crea el documento de especificación y tracking ODD con 4 tareas y su espejo en Engram memory `odd/reportes-indicadores-v3/tasks`. Se inicia T-REP-01 (Cálculo de indicadores, RF-REP-01).
 - **L2 (2026-10-15):** T-REP-01 completada y verificada al 100% (11 tests passing en `tests/integration/report-rep-01.test.ts`, `tsc --noEmit` sin errores). Evidencia documentada en `control/evidencias/T-REP-01.md`. Métricas TDD del bloque: 0 previas + 11 nuevas = 11 total acumulado (100% Pass). Estado: DONE. Commit: `4549ee5`. Siguiente elegible: T-REP-02.
 - **L3 (2026-10-15):** T-REP-02 completada y verificada al 100% (9 tests passing en `tests/integration/report-rep-02.test.ts`, 20 tests acumulados en bloque 11, `tsc --noEmit` sin errores). Evidencia documentada en `control/evidencias/T-REP-02.md`. Métricas TDD del bloque: 11 previas + 9 nuevas = 20 total acumulado (100% Pass). Estado: DONE. Commit: `c639255`. Siguiente elegible: T-REP-03.
 - **L4 (2026-10-15):** T-REP-03 completada y verificada al 100% (11 tests passing en `tests/integration/report-rep-03.test.ts`, 31 tests acumulados en bloque 11, `tsc --noEmit` sin errores). Implementado generador y sanitizador CSV (`src/server/reports/csv_export.ts`) con BOM UTF-8 y neutralización obligatoria de inyección de fórmulas (`=, +, -, @`). Operaciones `createExport`, `getExport` y `downloadExport` con autorización estricta por objeto y revalidación de vigencia. Evidencia documentada en `control/evidencias/T-REP-03.md`. Métricas TDD del bloque: 20 previas + 11 nuevas = 31 total acumulado (100% Pass). Estado: DONE. Commit: `872f6aa`. Siguiente elegible: T-REP-04.
+- **L5 (2026-10-15):** T-REP-04 completada y verificada al 100% (9 tests passing en `tests/integration/report-rep-04.test.ts`, 40 tests acumulados en bloque 11, `tsc --noEmit` sin errores). Implementado generador PDF canónico (`src/server/reports/pdf_export.ts`), validación de estados PENDING/FAILED, descarga segura con revalidación y caducidad de token. Evidencia documentada en `control/evidencias/T-REP-04.md`. Métricas TDD del bloque: 31 previas + 9 nuevas = 40 total acumulado (100% Pass). Estado: DONE. Commit: `e839b5b`. Bloque 11 Reportes e Indicadores finalizado con éxito (4/4 tareas DONE).
 

@@ -65,7 +65,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-REP-01 | 1 | DONE | [evidencias/T-REP-01.md](evidencias/T-REP-01.md) |
 | T-REP-02 | 1 | DONE | [evidencias/T-REP-02.md](evidencias/T-REP-02.md) |
 | T-REP-03 | 1 | DONE | [evidencias/T-REP-03.md](evidencias/T-REP-03.md) |
-| T-REP-04 | 1 | PENDING | — |
+| T-REP-04 | 1 | DONE | [evidencias/T-REP-04.md](evidencias/T-REP-04.md) |
 | T-OPS-01 | 1 | DONE | [evidencias/T-OPS-01.md](evidencias/T-OPS-01.md) (`51f73dc`, integración HTTP verificada) |
 | T-OPS-02 | 1 | DONE | [evidencias/T-OPS-02.md](evidencias/T-OPS-02.md) (recuperación idempotente y getOperation HTTP verificados) |
 | T-OPS-03 | 1 | DONE | [evidencias/T-OPS-03.md](evidencias/T-OPS-03.md) (outbox y entregas con leases/fencing verificados) |
