@@ -1,5 +1,5 @@
 # Bloque OPS — operación y seguridad v3
-Objetivo autorizado: implementar y verificar T-OPS-04 (Separación de notificaciones futuras). Rama: `feature/fundacion-v3`.
+Objetivo autorizado: implementar y verificar T-OPS-05 (Panel y control de jobs). Rama: `feature/fundacion-v3`.
 Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + eventos/leases; riesgos ítems 1 y 4.
 
 ## Specs
@@ -13,10 +13,12 @@ Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + ev
 - **S7:** El propietario autorizó: «aya entonces adelante». Implementar y verificar exclusivamente T-OPS-03 de forma secuencial. Fuente normativa: backlog/12_operacion.md, T-OPS-03, RF-OPS-03 («Publicar evento con commit; procesar con leases, fencing y deduplicación»), docs/12 y docs/17. Requisitos: tabla `event_deliveries`, claim atómico con lease y fencing_token, confirmación condicional del propietario, reintentos y deduplicación por evento/consumidor. Aceptación positiva: repetir consumidor actualiza una sola vez la proyección/incidencia. Aceptación negativa: worker con lease vencido no confirma encima de nuevo propietario.
 - **S8:** El propietario autorizó: «adelante» para iniciar la tarea T-OPS-04.
 - **S9:** Fuente normativa: backlog/12_operacion.md, T-OPS-04, RF-OPS-04, docs/01 y docs/17: «Mantener eventos/puertos y ausencia de canales de asistencia en fase 1». Contrato de puerto futuro `NotificationChannel.send(eventReference, recipientReference, templateVersion, idempotencyKey)` con estados tipados (`NotificationSendResult`: `PROVIDER_ACCEPTED`, `FAILED`, `REJECTED`, `DISABLED_IN_PHASE1`), sin falsas promesas de «padre informado». No replay histórico (`delivery_enabled_from`). Aceptación positiva: guardado/historial funciona sin proveedor push/WhatsApp/SMS. Aceptación negativa obligatoria: prueba de fase 1 no hace llamadas de envío de asistencia, incluso al cerrar aula.
+- **S10:** El propietario autorizó: «SI» para iniciar la tarea T-OPS-05.
+- **S11:** Fuente normativa: backlog/12_operacion.md, T-OPS-05, RF-OPS-05, docs/18: «Administrar jobs, errores, reintentos con motivo y estado real». Operaciones `listJobs`, `retryJob`, `runInternalJob` con autorización por objeto (`ADMIN` / `SERVICE`). Reanudar importación/exportación/cierre no duplica efecto (preservación de checkpoint y procesamiento idempotente). Aceptación positiva: reanudar importación/exportación/cierre no duplica efecto. Aceptación negativa obligatoria: usuario no administrativo no invoca scheduler interno.
 
 ## Tasks
 
-Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-04.
+Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-05.
 
 | ID | Specs | Ruta | Estado | Commit/evidencia |
 |---|---|---|---|---|
@@ -24,7 +26,7 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 | T-OPS-02 | S5–S6 | inline; verificación independiente por riesgos 1/4 | DONE | `0c02cfa`; control/evidencias/T-OPS-02.md |
 | T-OPS-03 | S7 | inline; verificación independiente por riesgos 1/4 | DONE | `33c99fe`; control/evidencias/T-OPS-03.md |
 | T-OPS-04 | S8–S9 | inline; verificación de contratos y comportamiento de fase 1 | DONE | `5a30a92`; control/evidencias/T-OPS-04.md |
-| T-OPS-05 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-OPS-05 | S10–S11 | inline; verificación de contratos, concurrencia y reintentos idempotentes | DONE | `ca4a378`; control/evidencias/T-OPS-05.md |
 | T-OPS-06 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-07 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-08 | S2–S3 (registro solo) | no iniciada | PENDING | — |
@@ -52,3 +54,5 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 - **L16 — 2026-10-14, cierre T-OPS-03:** commit de implementación `33c99fe` (`feat(outbox): implement transactional outbox and event deliveries with leases and fencing`). Verificados 6/6 pruebas en `tests/integration/outbox-ops-03.test.ts`, suite completa 331/331 pruebas y 40/40 archivos pasando con código 0, types limpios. Cumplidos S7 y RF-OPS-03 (publicación outbox con commit, event_deliveries, claim atómico con FOR UPDATE SKIP LOCKED, lease y fencingToken, rechazo de ack expirado con LEASE_LOST, deduplicación de proyección y backoff/dead-letter). T-OPS-03 DONE; T-OPS-04–11 permanecen PENDING.
 - **L17 — 2026-10-15, autorización T-OPS-04:** El propietario autoriza «adelante». Se inicia la tarea T-OPS-04 (Separación de notificaciones futuras, RF-OPS-04). Ruta: inline.
 - **L18 — 2026-10-15, cierre T-OPS-04:** commit de implementación `5a30a92` (`feat(operations): implement T-OPS-04 notification separation and Phase 1 guard (RF-OPS-04)`). Verificados 8/8 tests en `tests/integration/notifications-ops-04.test.ts` (100% GREEN en 2.09s), `tsc --noEmit` limpio (0 errores). Cumplidos S8–S9 y RF-OPS-04 (guardado e historial autónomos sin proveedores externos, 0 llamadas a red en Fase 1, contrato NotificationChannel con estados tipados y corte delivery_enabled_from en Fase 2). T-OPS-04 DONE; T-OPS-05–11 permanecen PENDING.
+- **L19 — 2026-10-15, autorización T-OPS-05:** El propietario autoriza «SI». Se inicia la tarea T-OPS-05 (Panel y control de jobs, RF-OPS-05). Ruta: inline.
+- **L20 — 2026-10-15, cierre T-OPS-05:** commit de implementación `ca4a378` (`feat(operations): implement T-OPS-05 job management and scheduler control (RF-OPS-05)`). Verificados 11/11 tests en `tests/integration/jobs-ops-05.test.ts` (100% GREEN en 2.38s), `tsc --noEmit` limpio (0 errores). Cumplidos S10–S11 y RF-OPS-05 (listJobs con filtrado por estado y paginación cursor, retryJob con motivo mínimo 10 caracteres y control de versión optimista, preservación de checkpoint y processed para no duplicar efectos al reanudar importaciones/exportaciones/cierres, e invariante de seguridad que restringe la invocación de jobs y el scheduler a administradores y credenciales de servicio, rechazando a usuarios no autorizados con ForbiddenError). T-OPS-05 DONE; T-OPS-06–11 permanecen PENDING.
