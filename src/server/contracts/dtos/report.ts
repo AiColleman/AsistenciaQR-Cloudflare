@@ -1,0 +1,118 @@
+import { z } from 'zod';
+
+export const ReportContextFilterSchema = z.enum(['CLASSROOM', 'GATE', 'BOTH']);
+export type ReportContextFilter = z.infer<typeof ReportContextFilterSchema>;
+
+export const ReportSummaryQuerySchema = z
+  .object({
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    to: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    context: ReportContextFilterSchema.optional().default('BOTH'),
+    sectionId: z.string().uuid().optional(),
+    studentId: z.string().uuid().optional(),
+    academicYearId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export type ReportSummaryQuery = z.input<typeof ReportSummaryQuerySchema>;
+export type ReportSummaryQueryParsed = z.output<typeof ReportSummaryQuerySchema>;
+
+export const PunctualityIndicatorsSchema = z
+  .object({
+    onTime: z.number().int().nonnegative(),
+    late: z.number().int().nonnegative(),
+    undetermined: z.number().int().nonnegative(),
+    classifiableTotal: z.number().int().nonnegative(),
+    lateRate: z.number().nullable(), // 100 * late / (late + onTime) o null si late + onTime === 0
+  })
+  .strict();
+
+export type PunctualityIndicators = z.infer<typeof PunctualityIndicatorsSchema>;
+
+export const ClassroomAttendanceIndicatorsSchema = z
+  .object({
+    present: z.number().int().nonnegative(),
+    absent: z.number().int().nonnegative(),
+    absentJustified: z.number().int().nonnegative(),
+    absentUnjustified: z.number().int().nonnegative(),
+    exempt: z.number().int().nonnegative(),
+    pending: z.number().int().nonnegative(),
+    concludedTotal: z.number().int().nonnegative(), // present + absent
+    attendanceRate: z.number().nullable(), // 100 * present / (present + absent) o null si present + absent === 0
+    coverageRate: z.number().nullable(), // 100 * (present + absent) / (present + absent + pending) o null si total === 0
+    punctuality: PunctualityIndicatorsSchema,
+  })
+  .strict();
+
+export type ClassroomAttendanceIndicators = z.infer<typeof ClassroomAttendanceIndicatorsSchema>;
+
+export const GateAttendanceIndicatorsSchema = z
+  .object({
+    entries: z.number().int().nonnegative(),
+    noEntry: z.number().int().nonnegative(),
+    exempt: z.number().int().nonnegative(),
+    pending: z.number().int().nonnegative(),
+    concludedTotal: z.number().int().nonnegative(), // entries + noEntry
+    entryRate: z.number().nullable(), // 100 * entries / (entries + noEntry) o null si entries + noEntry === 0
+    punctuality: PunctualityIndicatorsSchema,
+  })
+  .strict();
+
+export type GateAttendanceIndicators = z.infer<typeof GateAttendanceIndicatorsSchema>;
+
+export const ReportMethodologySchema = z
+  .object({
+    classroomFormula: z.string(),
+    coverageFormula: z.string(),
+    gateFormula: z.string(),
+    punctualityFormula: z.string(),
+    zeroDenominatorRule: z.string(),
+    justifiedAbsenceRule: z.string(),
+  })
+  .strict();
+
+export type ReportMethodology = z.infer<typeof ReportMethodologySchema>;
+
+export const SummaryPageScopeSchema = z
+  .object({
+    sectionId: z.string().uuid().nullable().optional(),
+    sectionLabel: z.string().nullable().optional(),
+    studentId: z.string().uuid().nullable().optional(),
+    studentLabel: z.string().nullable().optional(),
+  })
+  .strict();
+
+export type SummaryPageScope = z.infer<typeof SummaryPageScopeSchema>;
+
+export const SummaryPagePeriodSchema = z
+  .object({
+    from: z.string(),
+    to: z.string(),
+  })
+  .strict();
+
+export type SummaryPagePeriod = z.infer<typeof SummaryPagePeriodSchema>;
+
+export const SummaryPageSchema = z
+  .object({
+    schoolId: z.string().uuid(),
+    academicYearId: z.string().uuid(),
+    period: SummaryPagePeriodSchema,
+    scope: SummaryPageScopeSchema,
+    totalStudents: z.number().int().nonnegative(),
+    totalSchoolDays: z.number().int().nonnegative(),
+    classroom: ClassroomAttendanceIndicatorsSchema.nullable(),
+    gate: GateAttendanceIndicatorsSchema.nullable(),
+    methodology: ReportMethodologySchema,
+    generatedAt: z.string(),
+    generatedBy: z.string().uuid(),
+  })
+  .strict();
+
+export type SummaryPage = z.infer<typeof SummaryPageSchema>;
