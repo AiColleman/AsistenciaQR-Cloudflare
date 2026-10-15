@@ -8,12 +8,16 @@ import {
   NotFoundError,
 } from '../contracts/errors.js';
 import { Student, StudentPage, StudentPageSchema } from '../contracts/dtos/student.js';
+import { ClassSessionState } from '../contracts/dtos/classroom.js';
 import {
   DailyHistory,
   DailyHistorySchema,
-  AttendanceRecord,
+  PortalAttendanceRecord,
   GateMissingState,
-  ClassSessionState,
+  FamilySummary,
+  FamilySummarySchema,
+  FamilySummaryQuery,
+  FamilySummaryQuerySchema,
 } from '../contracts/dtos/portal.js';
 
 export class FamilyPortalService {
@@ -242,7 +246,7 @@ export class FamilyPortalService {
     const isSchoolDay = ayCheck.rows.length > 0;
 
     // 5. Control de Puerta
-    let gate: AttendanceRecord | null = null;
+    let gate: PortalAttendanceRecord | null = null;
     let gateMissingState: GateMissingState | null = null;
 
     const gateRes = await this.pool.query(
@@ -288,7 +292,7 @@ export class FamilyPortalService {
     }
 
     // 6. Control de Aula
-    let classroom: AttendanceRecord | null = null;
+    let classroom: PortalAttendanceRecord | null = null;
     let classSessionState: ClassSessionState | null = null;
 
     if (sectionId) {
@@ -353,4 +357,280 @@ export class FamilyPortalService {
       classSessionState,
     };
   }
+
+  /**
+   * RF-POR-02: Resumen familiar acumulado con dos bloques independientes (puerta y aula).
+   * Fórmulas exactas según docs/07:
+   * - Aula: P (presentes), A (ausentes con desglose AJ/AU), X (exentos), Q (pendientes).
+   *   Tasa asistencia concluidos: 100 * P / (P + A).
+   *   Cobertura: 100 * (P + A) / (P + A + Q).
+   * - Puerta: E (ingresos), N (sin ingreso en concluidos), X (exentos), Q (pendientes).
+   *   Tasa ingresos: 100 * E / (E + N).
+   * - Puntualidad: T (tardanzas), O (puntuales), U (indeterminados).
+   *   Tasa tardanza: 100 * T / (T + O).
+   */
+  async getFamilySummary(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    query?: FamilySummaryQuery
+  ): Promise<FamilySummary> {
+    const parsedQuery = FamilySummaryQuerySchema.safeParse(query ?? {});
+    if (!parsedQuery.success) {
+      throw new ValidationError(`Parámetros de consulta inválidos: ${parsedQuery.error.message}`);
+    }
+    const validatedQuery = parsedQuery.data;
+
+    // 1. Autorización institucional y por objeto
+    const accountRes = await this.pool.query(
+      `SELECT a.id, a.active FROM app.accounts a WHERE a.id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    const rolesRes = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    const roles = rolesRes.rows.map((r) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isGuardian = roles.includes('GUARDIAN');
+
+    if (!isAdmin && !isGuardian) {
+      throw new ForbiddenError('Acceso denegado: rol no autorizado para portal familiar');
+    }
+
+    if (isGuardian && !isAdmin) {
+      const today = this.clock.now().toISOString().substring(0, 10);
+      const linkCheck = await this.pool.query(
+        `SELECT l.id
+         FROM app.guardian_student_links l
+         JOIN app.guardians g ON g.id = l.guardian_id
+         WHERE g.account_id = $1
+           AND g.school_id = $2
+           AND g.status = 'ACTIVE'
+           AND l.student_id = $3
+           AND l.school_id = $2
+           AND l.status = 'ACTIVE'
+           AND l.valid_from <= $4
+           AND (l.valid_to IS NULL OR l.valid_to >= $4)`,
+        [actorId, schoolId, studentId, today]
+      );
+
+      if (linkCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso denegado: no cuenta con un vínculo familiar activo y vigente con el estudiante solicitado'
+        );
+      }
+    }
+
+    // 2. Obtener datos del estudiante
+    const studentRes = await this.pool.query(
+      `SELECT id, code, given_names, family_names, status FROM app.students
+       WHERE school_id = $1 AND id = $2`,
+      [schoolId, studentId]
+    );
+
+    if (studentRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+
+    const student = studentRes.rows[0];
+    const studentLabel = `${student.given_names} ${student.family_names}`;
+
+    // 3. Matrícula y sección
+    const enrollmentRes = await this.pool.query(
+      `SELECT en.section_id, en.valid_from, sec.name as section_name, sec.shift_id
+       FROM app.enrollments en
+       JOIN app.sections sec ON sec.id = en.section_id
+       WHERE en.school_id = $1 AND en.student_id = $2 AND en.status = 'ACTIVE'
+       ORDER BY en.valid_from DESC
+       LIMIT 1`,
+      [schoolId, studentId]
+    );
+
+    const sectionName = enrollmentRes.rows.length > 0 ? enrollmentRes.rows[0].section_name : 'Sin sección';
+    const sectionId = enrollmentRes.rows.length > 0 ? enrollmentRes.rows[0].section_id : null;
+    const shiftId = enrollmentRes.rows.length > 0 ? enrollmentRes.rows[0].shift_id : null;
+    const enrollmentStart = enrollmentRes.rows.length > 0 && enrollmentRes.rows[0].valid_from
+      ? new Date(enrollmentRes.rows[0].valid_from).toISOString().substring(0, 10)
+      : '2026-03-01';
+
+    const todayStr = this.clock.now().toISOString().substring(0, 10);
+    const startDate = validatedQuery.startDate || enrollmentStart;
+    const endDate = validatedQuery.endDate || todayStr;
+
+    // 4. Bloque Aula
+    let crPresent = 0;
+    let crAbsentJustified = 0;
+    let crAbsentUnjustified = 0;
+    let crExempt = 0;
+    let crPending = 0;
+    let crOnTime = 0;
+    let crLate = 0;
+    let crUndetermined = 0;
+
+    if (sectionId) {
+      const sessionsRes = await this.pool.query(
+        `SELECT cs.id, cs.school_day, cs.state, cs.quality_status,
+                r.id as result_id, r.presence, r.punctuality, r.justification,
+                roster.exempt as roster_exempt,
+                ex.id as formal_exemption_id
+         FROM app.class_sessions cs
+         LEFT JOIN app.class_roster roster ON roster.session_id = cs.id AND roster.student_id = $2
+         LEFT JOIN app.class_results r ON r.session_id = cs.id AND r.student_id = $2 AND r.status = 'ACTIVE'
+         LEFT JOIN app.exemptions ex ON ex.school_id = $1 AND ex.student_id = $2
+               AND ex.context IN ('CLASS', 'ALL') AND ex.status = 'APPROVED'
+               AND ex.start_date <= cs.school_day AND ex.end_date >= cs.school_day
+         WHERE cs.school_id = $1
+           AND cs.section_id = $3
+           AND cs.school_day >= $4
+           AND cs.school_day <= $5
+         ORDER BY cs.school_day ASC`,
+        [schoolId, studentId, sectionId, startDate, endDate]
+      );
+
+      for (const row of sessionsRes.rows) {
+        const isExempt = !!row.formal_exemption_id || row.roster_exempt === true || row.presence === 'EXEMPT';
+
+        if (row.state === 'CLOSED') {
+          if (isExempt) {
+            crExempt++;
+          } else if (row.presence === 'PRESENT') {
+            crPresent++;
+            if (row.punctuality === 'ON_TIME') crOnTime++;
+            else if (row.punctuality === 'LATE') crLate++;
+            else crUndetermined++;
+          } else if (row.presence === 'ABSENT') {
+            if (row.justification === 'JUSTIFIED') {
+              crAbsentJustified++;
+            } else {
+              crAbsentUnjustified++;
+            }
+          } else {
+            // Sin resultado en sesión cerrada y no exento -> falta injustificada
+            crAbsentUnjustified++;
+          }
+        } else {
+          // Sesión no cerrada (PLANNED, OPEN, CLOSING)
+          crPending++;
+        }
+      }
+    }
+
+    const crAbsent = crAbsentJustified + crAbsentUnjustified;
+    const crEvaluated = crPresent + crAbsent;
+    const crAttendanceRate = crEvaluated > 0
+      ? Math.round((100 * crPresent / crEvaluated) * 100) / 100
+      : null;
+    const crCoverageRate = (crEvaluated + crPending) > 0
+      ? Math.round((100 * crEvaluated / (crEvaluated + crPending)) * 100) / 100
+      : null;
+    const crLateRate = (crLate + crOnTime) > 0
+      ? Math.round((100 * crLate / (crLate + crOnTime)) * 100) / 100
+      : null;
+
+    // 5. Bloque Puerta
+    let gtEntries = 0;
+    let gtNoEntry = 0;
+    let gtExempt = 0;
+    let gtPending = 0;
+    let gtOnTime = 0;
+    let gtLate = 0;
+    let gtUndetermined = 0;
+
+    if (shiftId) {
+      const gateDaysRes = await this.pool.query(
+        `SELECT gd.id, gd.school_day, gd.state,
+                ge.id as entry_id, ge.punctuality,
+                ex.id as formal_exemption_id
+         FROM app.gate_days gd
+         LEFT JOIN LATERAL (
+           SELECT ge.id, ge.punctuality
+           FROM app.gate_entries ge
+           WHERE ge.gate_day_id = gd.id AND ge.student_id = $2 AND ge.status = 'ACTIVE'
+           ORDER BY ge.observed_at ASC
+           LIMIT 1
+         ) ge ON TRUE
+         LEFT JOIN app.exemptions ex ON ex.school_id = $1 AND ex.student_id = $2
+               AND ex.context IN ('GATE', 'ALL') AND ex.status = 'APPROVED'
+               AND ex.start_date <= gd.school_day AND ex.end_date >= gd.school_day
+         WHERE gd.school_id = $1
+           AND gd.shift_id = $3
+           AND gd.school_day >= $4
+           AND gd.school_day <= $5
+         ORDER BY gd.school_day ASC`,
+        [schoolId, studentId, shiftId, startDate, endDate]
+      );
+
+      for (const row of gateDaysRes.rows) {
+        const isExempt = !!row.formal_exemption_id;
+        if (isExempt) {
+          gtExempt++;
+        } else if (row.entry_id) {
+          gtEntries++;
+          if (row.punctuality === 'ON_TIME') gtOnTime++;
+          else if (row.punctuality === 'LATE') gtLate++;
+          else gtUndetermined++;
+        } else {
+          if (row.state === 'CLOSED') {
+            gtNoEntry++;
+          } else {
+            gtPending++;
+          }
+        }
+      }
+    }
+
+    const gtEvaluated = gtEntries + gtNoEntry;
+    const gtEntryRate = gtEvaluated > 0
+      ? Math.round((100 * gtEntries / gtEvaluated) * 100) / 100
+      : null;
+    const gtLateRate = (gtLate + gtOnTime) > 0
+      ? Math.round((100 * gtLate / (gtLate + gtOnTime)) * 100) / 100
+      : null;
+
+    return {
+      studentId,
+      studentLabel,
+      sectionLabel: sectionName,
+      startDate,
+      endDate,
+      classroom: {
+        totalEvaluatedSessions: crEvaluated,
+        present: crPresent,
+        absent: crAbsent,
+        absentJustified: crAbsentJustified,
+        absentUnjustified: crAbsentUnjustified,
+        exempt: crExempt,
+        pending: crPending,
+        attendanceRate: crAttendanceRate,
+        coverageRate: crCoverageRate,
+        punctuality: {
+          onTime: crOnTime,
+          late: crLate,
+          undetermined: crUndetermined,
+          lateRate: crLateRate,
+        },
+      },
+      gate: {
+        totalEvaluatedDays: gtEvaluated,
+        entries: gtEntries,
+        noEntry: gtNoEntry,
+        exempt: gtExempt,
+        pending: gtPending,
+        entryRate: gtEntryRate,
+        punctuality: {
+          onTime: gtOnTime,
+          late: gtLate,
+          undetermined: gtUndetermined,
+          lateRate: gtLateRate,
+        },
+      },
+      computedAt: this.clock.now().toISOString(),
+    };
+  }
 }
+

@@ -8,3 +8,4 @@ export * from './audit.js';
 export * from './operation.js';
 export * from './outbox.js';
 export * from './supervision.js';
+export * from './portal.js';
