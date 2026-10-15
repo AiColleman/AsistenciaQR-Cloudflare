@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import {
   ReportSummaryQuery,
@@ -12,12 +13,17 @@ import {
   StaffSnapshotItem,
   AttendanceDetailItem,
   SessionStaffSnapshot,
+  CreateReportExportInput,
+  CreateReportExportInputSchema,
+  ReportExportReceipt,
+  DownloadReportExportResult,
 } from '../contracts/dtos/report.js';
 import {
   calculateClassroomIndicators,
   calculateGateIndicators,
   DEFAULT_REPORT_METHODOLOGY,
 } from './indicators.js';
+import { generateAttendanceCsv } from './csv_export.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
 
 export class ReportService {
@@ -516,66 +522,118 @@ export class ReportService {
     const totalCount = parseInt(countRes.rows[0]?.total_count || '0', 10);
 
     // Consulta de registros detallados
-    const rowsRes = await this.pool.query(
-      `SELECT 
-         st.id as student_id,
-         st.code as student_code,
-         st.given_names,
-         st.family_names,
-         enr.section_id,
-         sec.name as section_name,
-         cs.id as class_session_id,
-         cs.school_day,
-         cs.state as class_session_state,
-         cs.quality_status as class_quality_status,
-         cs.opened_by as session_opened_by,
-         acc_open.given_names as opened_by_given_names,
-         acc_open.family_names as opened_by_family_names,
-         cs.closed_by as session_closed_by,
-         acc_close.given_names as closed_by_given_names,
-         acc_close.family_names as closed_by_family_names,
-         cr.id as class_result_id,
-         cr.presence as class_presence,
-         cr.punctuality as class_punctuality,
-         cr.justification as class_justification,
-         cr.recorded_at as class_recorded_at,
-         cr.method as class_method,
-         ex_class.id as class_exemption_id,
-         gd.id as gate_day_id,
-         gd.state as gate_day_state,
-         ge.id as gate_entry_id,
-         ge.punctuality as gate_punctuality,
-         ge.observed_at as gate_observed_at,
-         ge.recorded_at as gate_recorded_at,
-         ge.method as gate_method,
-         ex_gate.id as gate_exemption_id
-       FROM app.class_sessions cs
-       JOIN app.sections sec ON sec.id = cs.section_id
-       JOIN app.enrollments enr ON enr.section_id = cs.section_id AND enr.status = 'ACTIVE'
-            AND enr.valid_from <= cs.school_day AND (enr.valid_to IS NULL OR enr.valid_to >= cs.school_day)
-       JOIN app.students st ON st.id = enr.student_id
-       LEFT JOIN app.accounts acc_open ON acc_open.id = cs.opened_by
-       LEFT JOIN app.accounts acc_close ON acc_close.id = cs.closed_by
-       LEFT JOIN app.class_results cr ON cr.session_id = cs.id AND cr.student_id = st.id AND cr.status = 'ACTIVE'
-       LEFT JOIN app.exemptions ex_class ON ex_class.school_id = cs.school_id AND ex_class.student_id = st.id
-            AND ex_class.context IN ('CLASS', 'ALL') AND ex_class.status = 'APPROVED'
-            AND ex_class.start_date <= cs.school_day AND ex_class.end_date >= cs.school_day
-       LEFT JOIN app.gate_days gd ON gd.school_id = cs.school_id AND gd.school_day = cs.school_day AND gd.shift_id = sec.shift_id
-       LEFT JOIN app.gate_entries ge ON ge.gate_day_id = gd.id AND ge.student_id = st.id AND ge.status = 'ACTIVE'
-       LEFT JOIN app.exemptions ex_gate ON ex_gate.school_id = cs.school_id AND ex_gate.student_id = st.id
-            AND ex_gate.context IN ('GATE', 'ALL') AND ex_gate.status = 'APPROVED'
-            AND ex_gate.start_date <= cs.school_day AND ex_gate.end_date >= cs.school_day
-       WHERE cs.school_id = $1
-         AND cs.school_day >= $2 AND cs.school_day <= $3
-         AND ($4::UUID IS NULL OR cs.section_id = $4)
-         AND ($5::UUID[] IS NULL OR cs.section_id = ANY($5))
-         AND ($6::UUID IS NULL OR st.id = $6)
-       ORDER BY cs.school_day DESC, st.family_names ASC, st.given_names ASC
-       LIMIT $7 OFFSET $8`,
-      [schoolId, fromDate, toDate, targetSectionId, targetSectionIds, targetStudentId, limit, offset]
+    const items = await this.queryAttendanceDetailRecords(
+      schoolId,
+      fromDate,
+      toDate,
+      targetSectionId,
+      targetSectionIds,
+      targetStudentId,
+      limit,
+      offset
     );
 
-    const items: AttendanceDetailItem[] = rowsRes.rows.map((row) => {
+    const nextCursor =
+      offset + items.length < totalCount
+        ? Buffer.from(String(offset + limit)).toString('base64')
+        : null;
+
+    const pageResult: DailyHistoryPage = {
+      items,
+      nextCursor,
+      totalCount,
+    };
+
+    return DailyHistoryPageSchema.parse(pageResult);
+  }
+
+  /**
+   * Consulta los registros detallados de asistencia (reutilizado por getReportDetail y exportaciones).
+   */
+  private async queryAttendanceDetailRecords(
+    schoolId: string,
+    fromDate: string,
+    toDate: string,
+    targetSectionId: string | null,
+    targetSectionIds: string[] | null,
+    targetStudentId: string | null,
+    limit?: number,
+    offset?: number
+  ): Promise<AttendanceDetailItem[]> {
+    let querySql = `
+      SELECT 
+        st.id as student_id,
+        st.code as student_code,
+        st.given_names,
+        st.family_names,
+        enr.section_id,
+        sec.name as section_name,
+        cs.id as class_session_id,
+        cs.school_day,
+        cs.state as class_session_state,
+        cs.quality_status as class_quality_status,
+        cs.opened_by as session_opened_by,
+        acc_open.given_names as opened_by_given_names,
+        acc_open.family_names as opened_by_family_names,
+        cs.closed_by as session_closed_by,
+        acc_close.given_names as closed_by_given_names,
+        acc_close.family_names as closed_by_family_names,
+        cr.id as class_result_id,
+        cr.presence as class_presence,
+        cr.punctuality as class_punctuality,
+        cr.justification as class_justification,
+        cr.recorded_at as class_recorded_at,
+        cr.method as class_method,
+        ex_class.id as class_exemption_id,
+        gd.id as gate_day_id,
+        gd.state as gate_day_state,
+        ge.id as gate_entry_id,
+        ge.punctuality as gate_punctuality,
+        ge.observed_at as gate_observed_at,
+        ge.recorded_at as gate_recorded_at,
+        ge.method as gate_method,
+        ex_gate.id as gate_exemption_id
+      FROM app.class_sessions cs
+      JOIN app.sections sec ON sec.id = cs.section_id
+      JOIN app.enrollments enr ON enr.section_id = cs.section_id AND enr.status = 'ACTIVE'
+           AND enr.valid_from <= cs.school_day AND (enr.valid_to IS NULL OR enr.valid_to >= cs.school_day)
+      JOIN app.students st ON st.id = enr.student_id
+      LEFT JOIN app.accounts acc_open ON acc_open.id = cs.opened_by
+      LEFT JOIN app.accounts acc_close ON acc_close.id = cs.closed_by
+      LEFT JOIN app.class_results cr ON cr.session_id = cs.id AND cr.student_id = st.id AND cr.status = 'ACTIVE'
+      LEFT JOIN app.exemptions ex_class ON ex_class.school_id = cs.school_id AND ex_class.student_id = st.id
+           AND ex_class.context IN ('CLASS', 'ALL') AND ex_class.status = 'APPROVED'
+           AND ex_class.start_date <= cs.school_day AND ex_class.end_date >= cs.school_day
+      LEFT JOIN app.gate_days gd ON gd.school_id = cs.school_id AND gd.school_day = cs.school_day AND gd.shift_id = sec.shift_id
+      LEFT JOIN app.gate_entries ge ON ge.gate_day_id = gd.id AND ge.student_id = st.id AND ge.status = 'ACTIVE'
+      LEFT JOIN app.exemptions ex_gate ON ex_gate.school_id = cs.school_id AND ex_gate.student_id = st.id
+           AND ex_gate.context IN ('GATE', 'ALL') AND ex_gate.status = 'APPROVED'
+           AND ex_gate.start_date <= cs.school_day AND ex_gate.end_date >= cs.school_day
+      WHERE cs.school_id = $1
+        AND cs.school_day >= $2 AND cs.school_day <= $3
+        AND ($4::UUID IS NULL OR cs.section_id = $4)
+        AND ($5::UUID[] IS NULL OR cs.section_id = ANY($5))
+        AND ($6::UUID IS NULL OR st.id = $6)
+      ORDER BY cs.school_day DESC, st.family_names ASC, st.given_names ASC
+    `;
+
+    const params: unknown[] = [
+      schoolId,
+      fromDate,
+      toDate,
+      targetSectionId,
+      targetSectionIds,
+      targetStudentId,
+    ];
+
+    if (limit !== undefined && offset !== undefined) {
+      querySql += ` LIMIT $7 OFFSET $8`;
+      params.push(limit, offset);
+    }
+
+    const rowsRes = await this.pool.query(querySql, params);
+
+    return rowsRes.rows.map((row) => {
       const studentLabel = `${row.given_names} ${row.family_names}`;
       const schoolDayStr = new Date(row.school_day).toISOString().substring(0, 10);
 
@@ -643,6 +701,8 @@ export class ReportService {
         studentId: row.student_id,
         studentCode: row.student_code,
         studentLabel,
+        givenNames: row.given_names,
+        familyNames: row.family_names,
         schoolDay: schoolDayStr,
         sectionId: row.section_id,
         sectionName: row.section_name,
@@ -654,19 +714,347 @@ export class ReportService {
         staffSnapshot,
       };
     });
+  }
 
-    const nextCursor =
-      offset + items.length < totalCount
-        ? Buffer.from(String(offset + limit)).toString('base64')
-        : null;
+  /**
+   * Crea una exportación institucional de reporte de asistencia en CSV
+   * con neutralización estricta de inyección de fórmulas (RF-REP-03, S6, S7).
+   */
+  async createExport(
+    schoolId: string,
+    actorId: string,
+    input: CreateReportExportInput
+  ): Promise<ReportExportReceipt> {
+    const clean = CreateReportExportInputSchema.parse(input);
 
-    const pageResult: DailyHistoryPage = {
-      items,
-      nextCursor,
-      totalCount,
+    if (clean.from && clean.to && clean.from > clean.to) {
+      throw new ValidationError(
+        'La fecha de inicio (from) no puede ser posterior a la fecha de fin (to)'
+      );
+    }
+
+    // 1. Verificar cuenta activa
+    const accountRes = await this.pool.query(
+      `SELECT id, active, given_names, family_names FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+    const actor = accountRes.rows[0];
+
+    // 2. Verificar rol institucional (ADMIN_OR_TUTOR_SCOPE)
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'`,
+      [actorId, schoolId]
+    );
+    const isAdmin = adminCheck.rows.length > 0;
+
+    let allowedSectionIds: string[] | null = null;
+    const todayStr = this.clock.now().toISOString().substring(0, 10);
+
+    if (!isAdmin) {
+      const tutorAssignments = await this.pool.query(
+        `SELECT section_id
+         FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND account_id = $2
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [schoolId, actorId, todayStr]
+      );
+
+      if (tutorAssignments.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: requiere rol de administrador o asignación vigente de tutor de sección'
+        );
+      }
+
+      allowedSectionIds = tutorAssignments.rows.map((r) => r.section_id);
+
+      if (clean.sectionId && !allowedSectionIds.includes(clean.sectionId)) {
+        throw new ForbiddenError(
+          'Acceso restringido: el tutor no tiene asignación vigente sobre la sección solicitada'
+        );
+      }
+
+      if (clean.studentId) {
+        const studentEnrollmentCheck = await this.pool.query(
+          `SELECT 1 FROM app.enrollments
+           WHERE school_id = $1 AND student_id = $2 AND section_id = ANY($3::UUID[]) AND status = 'ACTIVE'`,
+          [schoolId, clean.studentId, allowedSectionIds]
+        );
+        if (studentEnrollmentCheck.rows.length === 0) {
+          throw new ForbiddenError(
+            'Acceso restringido: el estudiante solicitado no pertenece a las secciones asignadas al tutor'
+          );
+        }
+      }
+    }
+
+    // 3. Determinar rango de fechas
+    let fromDate = clean.from;
+    let toDate = clean.to;
+
+    if (!fromDate) {
+      const yearRes = await this.pool.query(
+        `SELECT start_date FROM app.academic_years WHERE school_id = $1 AND status = 'ACTIVE' ORDER BY start_date DESC LIMIT 1`,
+        [schoolId]
+      );
+      if (yearRes.rows.length > 0) {
+        fromDate = new Date(yearRes.rows[0].start_date).toISOString().substring(0, 10);
+      } else {
+        fromDate = '2026-03-01';
+      }
+    }
+
+    if (!toDate) {
+      toDate = todayStr;
+    }
+
+    const targetSectionId = clean.sectionId || null;
+    const targetSectionIds = !clean.sectionId && allowedSectionIds ? allowedSectionIds : null;
+    const targetStudentId = clean.studentId || null;
+
+    // 4. Consultar registros detallados
+    const records = await this.queryAttendanceDetailRecords(
+      schoolId,
+      fromDate,
+      toDate,
+      targetSectionId,
+      targetSectionIds,
+      targetStudentId
+    );
+
+    // 5. Metadatos de contexto
+    const schoolRes = await this.pool.query(`SELECT name FROM app.schools WHERE id = $1`, [
+      schoolId,
+    ]);
+    const schoolName = schoolRes.rows[0]?.name || 'Colegio';
+
+    let sectionLabel: string | null = null;
+    if (clean.sectionId) {
+      const secRes = await this.pool.query(
+        `SELECT name FROM app.sections WHERE id = $1`,
+        [clean.sectionId]
+      );
+      sectionLabel = secRes.rows[0]?.name || null;
+    }
+
+    let studentLabel: string | null = null;
+    if (clean.studentId) {
+      const stuRes = await this.pool.query(
+        `SELECT given_names, family_names FROM app.students WHERE id = $1`,
+        [clean.studentId]
+      );
+      if (stuRes.rows.length > 0) {
+        studentLabel = `${stuRes.rows[0].given_names} ${stuRes.rows[0].family_names}`;
+      }
+    }
+
+    const generatedAtStr = this.clock.now().toISOString();
+    const generatedByName = `${actor.given_names} ${actor.family_names}`;
+
+    // 6. Generar CSV con neutralización de fórmulas (S6, S7)
+    const csvContent = generateAttendanceCsv({
+      schoolName,
+      period: { from: fromDate, to: toDate },
+      scope: {
+        sectionLabel,
+        studentLabel,
+        context: clean.context || 'BOTH',
+      },
+      generatedAt: generatedAtStr,
+      generatedByName,
+      records,
+    });
+
+    const exportId = randomUUID();
+    const downloadToken = randomBytes(24).toString('hex');
+    const expiresAt = new Date(this.clock.now().getTime() + 24 * 60 * 60 * 1000); // 24 horas
+    const fileName = `reporte_asistencia_${fromDate}_${toDate}.csv`;
+    const mimeType = 'text/csv; charset=utf-8';
+
+    // 7. Persistir en app.exports
+    await this.pool.query(
+      `INSERT INTO app.exports (
+         id, school_id, actor_id, student_id, export_type, format, status,
+         file_name, mime_type, file_content, download_token, expires_at, created_at, updated_at
+       ) VALUES (
+         $1, $2, $3, $4, 'REPORT_CSV', 'CSV', 'READY',
+         $5, $6, $7, $8, $9, NOW(), NOW()
+       )`,
+      [
+        exportId,
+        schoolId,
+        actorId,
+        clean.studentId || null,
+        fileName,
+        mimeType,
+        csvContent,
+        downloadToken,
+        expiresAt.toISOString(),
+      ]
+    );
+
+    return {
+      exportId,
+      fileName,
+      format: 'CSV',
+      status: 'READY',
+      downloadToken,
+      expiresAt: expiresAt.toISOString(),
+      filterSummary: {
+        from: clean.from || fromDate,
+        to: clean.to || toDate,
+        sectionId: clean.sectionId || null,
+        studentId: clean.studentId || null,
+        context: clean.context || 'BOTH',
+      },
     };
+  }
 
-    return DailyHistoryPageSchema.parse(pageResult);
+  /**
+   * Obtiene metadatos de una exportación autorizada (RF-REP-03).
+   */
+  async getExport(
+    schoolId: string,
+    actorId: string,
+    exportId: string
+  ): Promise<ReportExportReceipt> {
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    const exportRes = await this.pool.query(
+      `SELECT id, school_id, actor_id, student_id, format, status, file_name,
+              download_token, expires_at
+       FROM app.exports
+       WHERE id = $1 AND school_id = $2`,
+      [exportId, schoolId]
+    );
+
+    if (exportRes.rows.length === 0) {
+      throw new NotFoundError('Exportación no encontrada');
+    }
+
+    const exp = exportRes.rows[0];
+
+    // Autorización por objeto: debe ser el creador o ADMIN en el colegio
+    if (exp.actor_id !== actorId) {
+      const adminCheck = await this.pool.query(
+        `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'`,
+        [actorId, schoolId]
+      );
+      if (adminCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso denegado: no autorizado para consultar esta exportación'
+        );
+      }
+    }
+
+    return {
+      exportId: exp.id,
+      fileName: exp.file_name,
+      format: exp.format,
+      status: exp.status,
+      downloadToken: exp.download_token,
+      expiresAt: new Date(exp.expires_at).toISOString(),
+    };
+  }
+
+  /**
+   * Descarga una exportación autorizada revalidando acceso y vigencia (RF-REP-03, S6, S7).
+   */
+  async downloadExport(
+    schoolId: string,
+    actorId: string,
+    downloadToken: string,
+    exportId?: string
+  ): Promise<DownloadReportExportResult> {
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    let querySql = `
+      SELECT id, school_id, actor_id, student_id, file_name, mime_type, file_content,
+             download_token, expires_at, status
+      FROM app.exports
+      WHERE school_id = $1 AND download_token = $2
+    `;
+    const params: unknown[] = [schoolId, downloadToken];
+
+    if (exportId) {
+      querySql += ` AND id = $3`;
+      params.push(exportId);
+    }
+
+    const exportRes = await this.pool.query(querySql, params);
+
+    if (exportRes.rows.length === 0) {
+      throw new NotFoundError('Exportación no encontrada o token de descarga inválido');
+    }
+
+    const exp = exportRes.rows[0];
+
+    // Validar vencimiento
+    if (this.clock.now() > new Date(exp.expires_at) || exp.status === 'EXPIRED') {
+      throw new ValidationError('El enlace de descarga ha expirado');
+    }
+
+    // Autorización por objeto y rol
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'`,
+      [actorId, schoolId]
+    );
+    const isAdmin = adminCheck.rows.length > 0;
+
+    if (exp.actor_id !== actorId && !isAdmin) {
+      throw new ForbiddenError(
+        'Acceso denegado: no autorizado para descargar esta exportación'
+      );
+    }
+
+    // Revalidación estricta de asignación vigente si el actor no es admin
+    if (!isAdmin) {
+      const todayStr = this.clock.now().toISOString().substring(0, 10);
+      const tutorCheck = await this.pool.query(
+        `SELECT 1 FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND account_id = $2
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [schoolId, actorId, todayStr]
+      );
+
+      if (tutorCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso denegado: asignación de tutor revocada o vencida'
+        );
+      }
+    }
+
+    return {
+      fileName: exp.file_name,
+      mimeType: exp.mime_type,
+      fileContent: exp.file_content,
+    };
   }
 }
+
 

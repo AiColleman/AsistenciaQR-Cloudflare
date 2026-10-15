@@ -165,6 +165,8 @@ export const AttendanceDetailItemSchema = z
     studentId: z.string().uuid(),
     studentCode: z.string(),
     studentLabel: z.string(),
+    givenNames: z.string().optional(),
+    familyNames: z.string().optional(),
     schoolDay: z.string(),
     sectionId: z.string().uuid(),
     sectionName: z.string(),
@@ -203,3 +205,56 @@ export const DailyHistoryPageSchema = z
   .strict();
 
 export type DailyHistoryPage = z.infer<typeof DailyHistoryPageSchema>;
+
+export const CreateReportExportInputSchema = z
+  .object({
+    format: z.literal('CSV'),
+    from: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    to: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    sectionId: z.string().uuid().optional(),
+    studentId: z.string().uuid().optional(),
+    academicYearId: z.string().uuid().optional(),
+    context: ReportContextFilterSchema.optional().default('BOTH'),
+  })
+  .strict();
+
+export type CreateReportExportInput = z.input<typeof CreateReportExportInputSchema>;
+export type CreateReportExportInputParsed = z.output<typeof CreateReportExportInputSchema>;
+
+export const ReportExportReceiptSchema = z
+  .object({
+    exportId: z.string().uuid(),
+    fileName: z.string(),
+    format: z.literal('CSV'),
+    status: z.enum(['READY', 'EXPIRED']),
+    downloadToken: z.string(),
+    expiresAt: z.string(),
+    filterSummary: z
+      .object({
+        from: z.string().nullable().optional(),
+        to: z.string().nullable().optional(),
+        sectionId: z.string().uuid().nullable().optional(),
+        studentId: z.string().uuid().nullable().optional(),
+        context: z.string(),
+      })
+      .optional(),
+  })
+  .strict();
+
+export type ReportExportReceipt = z.infer<typeof ReportExportReceiptSchema>;
+
+export const DownloadReportExportResultSchema = z
+  .object({
+    fileName: z.string(),
+    mimeType: z.string(),
+    fileContent: z.string(),
+  })
+  .strict();
+
+export type DownloadReportExportResult = z.infer<typeof DownloadReportExportResultSchema>;
