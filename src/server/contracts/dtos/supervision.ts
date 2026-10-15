@@ -212,3 +212,52 @@ export const UpdateDiscrepancyInputSchema = z
 
 export type UpdateDiscrepancyInput = z.infer<typeof UpdateDiscrepancyInputSchema>;
 
+/**
+ * Tipos de eventos auditables en la línea de tiempo de la sesión (RF-SUP-05).
+ */
+export const SessionHistoryEventTypeSchema = z.enum([
+  'SESSION_OPENED',
+  'PRESENCE_RECORDED',
+  'TRANSFER_REQUESTED',
+  'TRANSFER_ACCEPTED',
+  'TRANSFER_CANCELLED',
+  'SESSION_CLOSED',
+  'SESSION_REOPENED',
+  'CORRECTION_APPLIED',
+]);
+
+export type SessionHistoryEventType = z.infer<typeof SessionHistoryEventTypeSchema>;
+
+/**
+ * Evento individual de trazabilidad en la historia de la sesión.
+ */
+export const SessionHistoryEventSchema = z
+  .object({
+    eventId: z.string(),
+    eventType: SessionHistoryEventTypeSchema,
+    occurredAt: z.string(),
+    actorId: z.string().uuid(),
+    actorName: z.string(),
+    details: z.record(z.any()).optional(),
+  })
+  .strict();
+
+export type SessionHistoryEvent = z.infer<typeof SessionHistoryEventSchema>;
+
+/**
+ * Reconstrucción integral de la línea de tiempo e historial de responsables de una sesión (RF-SUP-05).
+ */
+export const SessionHistorySchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    sectionId: z.string().uuid(),
+    sectionName: z.string(),
+    schoolDay: z.string(),
+    currentState: z.string(),
+    currentClosureCycle: z.number().int().positive(),
+    timeline: z.array(SessionHistoryEventSchema),
+  })
+  .strict();
+
+export type SessionHistory = z.infer<typeof SessionHistorySchema>;

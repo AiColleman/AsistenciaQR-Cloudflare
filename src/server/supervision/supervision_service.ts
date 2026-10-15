@@ -22,6 +22,9 @@ import {
   DiscrepancyPage,
   UpdateDiscrepancyInput,
   UpdateDiscrepancyInputSchema,
+  SessionHistory,
+  SessionHistoryEvent,
+  SessionHistoryEventType,
 } from '../contracts/dtos/supervision.js';
 
 export class SupervisionService {
@@ -1252,5 +1255,301 @@ export class SupervisionService {
         }
       }
     }
+  }
+
+  /**
+   * Reconstruye la historia completa de responsables y la línea de tiempo auditable de una sesión (RF-SUP-05).
+   * - Solo administradores o tutores asignados a la sección de la sesión tienen acceso.
+   * - Reconstruye cronológicamente aperturas, registros de presencia, transferencias, cierres, reaperturas y correcciones.
+   * - Invariante: las modificaciones posteriores a cuentas no eliminan la identidad histórica del actor.
+   */
+  async getSessionHistory(
+    actorId: string,
+    schoolId: string,
+    sessionId: string
+  ): Promise<SessionHistory> {
+    // 1. Verificar existencia y validez de la cuenta del actor
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    // 2. Obtener datos de la sesión
+    const sessionRes = await this.pool.query(
+      `SELECT cs.id, cs.school_id, cs.section_id, cs.school_day, cs.state,
+              cs.closure_cycle, cs.opened_by, cs.opened_at, cs.closed_by, cs.closed_at,
+              cs.closure_history, sec.name as section_name
+       FROM app.class_sessions cs
+       JOIN app.sections sec ON sec.id = cs.section_id
+       WHERE cs.id = $1 AND cs.school_id = $2`,
+      [sessionId, schoolId]
+    );
+    if (sessionRes.rows.length === 0) {
+      throw new NotFoundError('Sesión de clase no encontrada');
+    }
+    const session = sessionRes.rows[0];
+    const schoolDayStr =
+      typeof session.school_day === 'string'
+        ? session.school_day.slice(0, 10)
+        : new Date(session.school_day).toISOString().slice(0, 10);
+
+    // 3. Verificar permisos de acceso (ADMIN o TUTOR de la sección)
+    const today = this.clock.todaySchoolDay();
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    const isAdmin = adminCheck.rows.length > 0;
+
+    if (!isAdmin) {
+      const tutorCheck = await this.pool.query(
+        `SELECT 1
+         FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND section_id = $2
+           AND account_id = $3
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $4
+           AND (valid_to IS NULL OR valid_to >= $4)`,
+        [schoolId, session.section_id, actorId, today]
+      );
+      if (tutorCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: requiere rol de administrador o asignación vigente de tutor de la sección'
+        );
+      }
+    }
+
+    // 4. Reconstrucción de la línea de tiempo de eventos
+    const rawEvents: Array<{
+      eventId: string;
+      eventType: SessionHistoryEventType;
+      occurredAt: string;
+      actorId: string;
+      details?: Record<string, any>;
+    }> = [];
+
+    // A. SESSION_OPENED
+    if (session.opened_by && session.opened_at) {
+      rawEvents.push({
+        eventId: `${session.id}:OPENED`,
+        eventType: 'SESSION_OPENED',
+        occurredAt: new Date(session.opened_at).toISOString(),
+        actorId: session.opened_by,
+        details: {
+          sectionId: session.section_id,
+          schoolDay: schoolDayStr,
+        },
+      });
+    }
+
+    // B. PRESENCE_RECORDED (registros de asistencia en aula excluyendo cierres automáticos)
+    const resultsRes = await this.pool.query(
+      `SELECT id, student_id, actor_id, recorded_at, method, presence, punctuality, observation
+       FROM app.class_results
+       WHERE session_id = $1 AND method != 'SYSTEM_CLOSURE'
+       ORDER BY recorded_at ASC`,
+      [sessionId]
+    );
+    for (const row of resultsRes.rows) {
+      rawEvents.push({
+        eventId: row.id,
+        eventType: 'PRESENCE_RECORDED',
+        occurredAt: new Date(row.recorded_at).toISOString(),
+        actorId: row.actor_id,
+        details: {
+          studentId: row.student_id,
+          method: row.method,
+          presence: row.presence,
+          punctuality: row.punctuality,
+          observation: row.observation,
+        },
+      });
+    }
+
+    // C. TRANSFER_REQUESTED, TRANSFER_ACCEPTED, TRANSFER_CANCELLED
+    const transfersRes = await this.pool.query(
+      `SELECT id, from_account_id, to_account_id, reason, state, cancellation_reason, accepted_at, cancelled_at, created_at, updated_at
+       FROM app.session_transfers
+       WHERE session_id = $1
+       ORDER BY created_at ASC`,
+      [sessionId]
+    );
+    for (const tr of transfersRes.rows) {
+      rawEvents.push({
+        eventId: `${tr.id}:REQUESTED`,
+        eventType: 'TRANSFER_REQUESTED',
+        occurredAt: new Date(tr.created_at).toISOString(),
+        actorId: tr.from_account_id,
+        details: {
+          transferId: tr.id,
+          toAccountId: tr.to_account_id,
+          reason: tr.reason,
+        },
+      });
+
+      if (tr.state === 'ACCEPTED' && tr.accepted_at) {
+        rawEvents.push({
+          eventId: `${tr.id}:ACCEPTED`,
+          eventType: 'TRANSFER_ACCEPTED',
+          occurredAt: new Date(tr.accepted_at).toISOString(),
+          actorId: tr.to_account_id,
+          details: {
+            transferId: tr.id,
+          },
+        });
+      }
+
+      if (tr.state === 'CANCELLED' && (tr.cancelled_at || tr.updated_at)) {
+        rawEvents.push({
+          eventId: `${tr.id}:CANCELLED`,
+          eventType: 'TRANSFER_CANCELLED',
+          occurredAt: new Date(tr.cancelled_at || tr.updated_at).toISOString(),
+          actorId: tr.from_account_id,
+          details: {
+            transferId: tr.id,
+            cancellationReason: tr.cancellation_reason,
+          },
+        });
+      }
+    }
+
+    // D. SESSION_CLOSED y SESSION_REOPENED
+    const closureHistory = Array.isArray(session.closure_history) ? session.closure_history : [];
+    const closedTimesSeen = new Set<string>();
+
+    for (const entry of closureHistory) {
+      if (entry.closedBy && entry.closedAt) {
+        const closedIso = new Date(entry.closedAt).toISOString();
+        const key = `${entry.cycle}_${closedIso}`;
+        if (!closedTimesSeen.has(key)) {
+          closedTimesSeen.add(key);
+          rawEvents.push({
+            eventId: `${session.id}:CLOSED:${entry.cycle}:${closedIso}`,
+            eventType: 'SESSION_CLOSED',
+            occurredAt: closedIso,
+            actorId: entry.closedBy,
+            details: {
+              cycle: entry.cycle,
+            },
+          });
+        }
+      }
+
+      if (entry.reopenedBy && entry.reopenedAt) {
+        const reopenedIso = new Date(entry.reopenedAt).toISOString();
+        rawEvents.push({
+          eventId: `${session.id}:REOPENED:${entry.cycle}:${reopenedIso}`,
+          eventType: 'SESSION_REOPENED',
+          occurredAt: reopenedIso,
+          actorId: entry.reopenedBy,
+          details: {
+            cycle: entry.cycle,
+            reason: entry.reason,
+            reopenPreviewId: entry.reopenPreviewId,
+          },
+        });
+      }
+    }
+
+    if (session.state === 'CLOSED' && session.closed_by && session.closed_at) {
+      const currentClosedIso = new Date(session.closed_at).toISOString();
+      const currentKey = `${session.closure_cycle}_${currentClosedIso}`;
+      if (!closedTimesSeen.has(currentKey)) {
+        closedTimesSeen.add(currentKey);
+        rawEvents.push({
+          eventId: `${session.id}:CLOSED:${session.closure_cycle}:${currentClosedIso}`,
+          eventType: 'SESSION_CLOSED',
+          occurredAt: currentClosedIso,
+          actorId: session.closed_by,
+          details: {
+            cycle: session.closure_cycle,
+          },
+        });
+      }
+    }
+
+    // E. CORRECTION_APPLIED
+    const correctionsRes = await this.pool.query(
+      `SELECT id, student_id, school_day, type, status, requested_change,
+              reason, requested_by, requested_at, decided_by, decided_at, decision_reason
+       FROM app.corrections
+       WHERE school_id = $1
+         AND context = 'CLASS'
+         AND school_day = $2
+         AND student_id IN (
+           SELECT student_id FROM app.class_roster WHERE session_id = $3
+           UNION
+           SELECT student_id FROM app.class_results WHERE session_id = $3
+         )
+       ORDER BY COALESCE(decided_at, requested_at) ASC`,
+      [schoolId, schoolDayStr, sessionId]
+    );
+    for (const cor of correctionsRes.rows) {
+      const occurred = cor.decided_at || cor.requested_at;
+      rawEvents.push({
+        eventId: cor.id,
+        eventType: 'CORRECTION_APPLIED',
+        occurredAt: new Date(occurred).toISOString(),
+        actorId: cor.decided_by || cor.requested_by,
+        details: {
+          correctionId: cor.id,
+          studentId: cor.student_id,
+          type: cor.type,
+          status: cor.status,
+          reason: cor.reason,
+          decisionReason: cor.decision_reason,
+          requestedChange: cor.requested_change,
+        },
+      });
+    }
+
+    // 5. Mapeo de nombres históricos de cuentas
+    const actorIds = [...new Set(rawEvents.map((e) => e.actorId).filter(Boolean))];
+    const actorsMap = new Map<string, string>();
+    if (actorIds.length > 0) {
+      const accountsRes = await this.pool.query(
+        `SELECT id, given_names, family_names, email FROM app.accounts WHERE id = ANY($1)`,
+        [actorIds]
+      );
+      for (const acc of accountsRes.rows) {
+        const fullName = `${acc.given_names || ''} ${acc.family_names || ''}`.trim();
+        actorsMap.set(acc.id, fullName || acc.email || 'Usuario');
+      }
+    }
+
+    // 6. Ordenamiento cronológico estricto (occurredAt ascendente)
+    rawEvents.sort(
+      (a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime()
+    );
+
+    const timeline: SessionHistoryEvent[] = rawEvents.map((ev) => ({
+      eventId: ev.eventId,
+      eventType: ev.eventType,
+      occurredAt: ev.occurredAt,
+      actorId: ev.actorId,
+      actorName: actorsMap.get(ev.actorId) || 'Usuario',
+      details: ev.details,
+    }));
+
+    return {
+      sessionId: session.id,
+      schoolId: session.school_id,
+      sectionId: session.section_id,
+      sectionName: session.section_name,
+      schoolDay: schoolDayStr,
+      currentState: session.state,
+      currentClosureCycle: Number(session.closure_cycle ?? 1),
+      timeline,
+    };
   }
 }
