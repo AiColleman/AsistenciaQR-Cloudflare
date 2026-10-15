@@ -2,7 +2,7 @@
 
 **Feature:** Portal Familiar v3 (`portal-familiar-v3`)  
 **Fecha de inicio:** 2026-10-14  
-**Estado general:** IN_PROGRESS (2/4 tareas completadas)  
+**Estado general:** IN_PROGRESS (3/4 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -36,11 +36,14 @@ Implementar el subsistema de backend y API del Portal Familiar de Asistencia Esc
 ## Tasks
 - [x] **T-POR-01**: Portal familiar hoy (RF-POR-01) — Specs: S1, S2, S3 — Route: Direct / Inline — Commit: `7f56969` (feat)
 - [x] **T-POR-02**: Resumen familiar separado (RF-POR-02) — Specs: S4, S5, S6 — Route: Direct / Inline — Commit: `4e7e9d7` (feat)
-- [ ] **T-POR-03**: Calendario familiar (RF-POR-03) — Specs: S7, S8, S9 — Route: Direct / Inline — Commit: pending
+- [x] **T-POR-03**: Calendario familiar (RF-POR-03) — Specs: S7, S8, S9 — Route: Direct / Inline — Commit: `7207ba6` (feat)
 - [ ] **T-POR-04**: Historial y constancia familiar (RF-POR-04) — Specs: S10, S11, S12 — Route: Direct / Inline — Commit: pending
 
 ## Log
 - **L1 (2026-10-14):** Usuario solicita: "que bloque sigue y en cristian engeneral de uqe trata para que lo imlementes ese bloqque completo" y confirma: "aya entonces adlenate". Se crea el documento de especificación y tracking ODD para Bloque 10 Portal Familiar (4 tareas).
 - **L2 (2026-10-14):** T-POR-01 completada y verificada al 100% (9 tests passing en `tests/integration/portal-por-01.test.ts`, `tsc --noEmit` sin errores). Evidencia documentada en `control/evidencias/T-POR-01.md`. Métricas TDD del bloque: 0 previas + 9 nuevas = 9 total acumulado (100% Pass). Estado: DONE. Siguiente elegible: T-POR-02.
 - **L3 (2026-10-15):** T-POR-02 completada y verificada al 100% (8 tests passing en `tests/integration/portal-por-02.test.ts`, 17 tests acumulados en bloque 10, `tsc --noEmit` sin errores). Evidencia documentada en `control/evidencias/T-POR-02.md`. Métricas TDD del bloque: 9 previas + 8 nuevas = 17 total acumulado (100% Pass). Estado: DONE. Siguiente elegible: T-POR-03.
+- **L4 (2026-10-15):** Usuario autoriza inicio de T-POR-03 (Calendario familiar, RF-POR-03). Iniciando ciclo TDD estricto con especificación de pruebas y fixtures para TC-POR-03-P y TC-POR-03-N.
+- **L5 (2026-10-15):** T-POR-03 completada y verificada al 100% (11 tests passing en `tests/integration/portal-por-03.test.ts`, 28 tests acumulados en bloque 10, `tsc --noEmit` sin errores). Evidencia documentada en `control/evidencias/T-POR-03.md`. Métricas TDD del bloque: 17 previas + 11 nuevas = 28 total acumulado (100% Pass). Estado: DONE. Siguiente elegible: T-POR-04.
+
 
