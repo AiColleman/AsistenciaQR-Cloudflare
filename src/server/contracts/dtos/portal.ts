@@ -329,4 +329,102 @@ export const FamilyCalendarSchema = z
   .strict();
 export type FamilyCalendar = z.infer<typeof FamilyCalendarSchema>;
 
+export const FamilyHistoryQuerySchema = z
+  .object({
+    month: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, 'Formato de mes debe ser YYYY-MM')
+      .optional(),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    academicYearId: z.string().uuid().optional(),
+    sectionId: z.string().uuid().optional(),
+    cursor: z.string().optional(),
+    limit: z.number().int().min(1).max(100).default(20).optional(),
+  })
+  .strict();
+export type FamilyHistoryQuery = z.infer<typeof FamilyHistoryQuerySchema>;
+
+export const RelevantCorrectionSchema = z
+  .object({
+    id: z.string().uuid(),
+    type: z.string(),
+    appliedAt: z.string(),
+    reason: z.string(),
+  })
+  .strict();
+export type RelevantCorrection = z.infer<typeof RelevantCorrectionSchema>;
+
+export const FamilyHistoryItemSchema = z
+  .object({
+    schoolDay: z.string(),
+    sectionId: z.string().uuid(),
+    sectionName: z.string(),
+    isSchoolDay: z.boolean(),
+    gate: PortalAttendanceRecordSchema.nullable(),
+    gateMissingState: GateMissingStateSchema.nullable(),
+    classroom: PortalAttendanceRecordSchema.nullable(),
+    classSessionState: ClassSessionStateSchema.nullable(),
+    relevantCorrection: RelevantCorrectionSchema.nullable().optional(),
+  })
+  .strict();
+export type FamilyHistoryItem = z.infer<typeof FamilyHistoryItemSchema>;
+
+export const FamilyHistoryPageSchema = z
+  .object({
+    studentId: z.string().uuid(),
+    studentLabel: z.string(),
+    currentSectionLabel: z.string(),
+    items: z.array(FamilyHistoryItemSchema),
+    nextCursor: z.string().nullable(),
+    totalCount: z.number().int().nonnegative(),
+  })
+  .strict();
+export type FamilyHistoryPage = z.infer<typeof FamilyHistoryPageSchema>;
+
+export const CreateExportInputSchema = z
+  .object({
+    format: z.enum(['PDF', 'CSV']).default('CSV'),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+  })
+  .strict();
+export type CreateExportInput = z.infer<typeof CreateExportInputSchema>;
+
+export const ExportReceiptSchema = z
+  .object({
+    exportId: z.string().uuid(),
+    studentId: z.string().uuid(),
+    studentLabel: z.string(),
+    fileName: z.string(),
+    format: z.enum(['PDF', 'CSV']),
+    downloadToken: z.string(),
+    expiresAt: z.string(),
+    status: z.enum(['PENDING', 'READY', 'FAILED', 'EXPIRED']),
+  })
+  .strict();
+export type ExportReceipt = z.infer<typeof ExportReceiptSchema>;
+
+export const DownloadExportResultSchema = z
+  .object({
+    fileName: z.string(),
+    mimeType: z.string(),
+    fileContent: z.string(),
+  })
+  .strict();
+export type DownloadExportResult = z.infer<typeof DownloadExportResultSchema>;
+
+
 

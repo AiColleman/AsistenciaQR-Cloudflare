@@ -1,3 +1,4 @@
+import { randomUUID, randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { getAppPool } from '../db/pool.js';
 import { Clock, SystemClock } from '../utils/clock.js';
@@ -26,6 +27,14 @@ import {
   CalendarGateState,
   CalendarClassroomState,
   DEFAULT_CALENDAR_LEGEND,
+  FamilyHistoryQuery,
+  FamilyHistoryQuerySchema,
+  FamilyHistoryItem,
+  FamilyHistoryPage,
+  CreateExportInput,
+  CreateExportInputSchema,
+  ExportReceipt,
+  DownloadExportResult,
 } from '../contracts/dtos/portal.js';
 
 export class FamilyPortalService {
@@ -1056,6 +1065,519 @@ export class FamilyPortalService {
       days,
       legend: DEFAULT_CALENDAR_LEGEND,
       computedAt: this.clock.now().toISOString(),
+    };
+  }
+
+  /**
+   * Consulta el historial detallado de asistencia por estudiante con preservación estricta de la
+   * sección histórica en la que se encontraba el alumno en cada fecha (RF-POR-04, S10, S11).
+   */
+  async getFamilyHistory(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    query?: FamilyHistoryQuery
+  ): Promise<FamilyHistoryPage> {
+    await this.assertActiveAccount(actorId);
+
+    const today = this.clock.todaySchoolDay();
+
+    const rolesRes = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    const roles = rolesRes.rows.map((r: { role: string }) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isGuardian = roles.includes('GUARDIAN');
+
+    if (!isAdmin && !isGuardian) {
+      throw new ForbiddenError('Acceso denegado: rol no autorizado para portal familiar');
+    }
+
+    // 1. Obtener estudiante
+    const studentRes = await this.pool.query(
+      `SELECT id, given_names, family_names, code
+       FROM app.students
+       WHERE id = $1 AND school_id = $2`,
+      [studentId, schoolId]
+    );
+
+    if (studentRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado');
+    }
+    const student = studentRes.rows[0];
+    const studentLabel = `${student.given_names} ${student.family_names}`;
+
+    // 2. Verificación de autorización por objeto (CURRENT_GUARDIAN_LINK)
+    if (isGuardian && !isAdmin) {
+      const linkCheck = await this.pool.query(
+        `SELECT l.id
+         FROM app.guardian_student_links l
+         JOIN app.guardians g ON g.id = l.guardian_id
+         WHERE g.account_id = $1
+           AND g.school_id = $2
+           AND g.status = 'ACTIVE'
+           AND l.student_id = $3
+           AND l.school_id = $2
+           AND l.status = 'ACTIVE'
+           AND l.valid_from <= $4
+           AND (l.valid_to IS NULL OR l.valid_to >= $4)`,
+        [actorId, schoolId, studentId, today]
+      );
+
+      if (linkCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso denegado: no cuenta con un vínculo familiar activo y vigente con el estudiante solicitado'
+        );
+      }
+    }
+
+    // 3. Resolver fechas
+    let startDate: string | undefined;
+    let endDate: string | undefined;
+
+    if (query?.month) {
+      const match = query.month.match(/^(\d{4})-(\d{2})$/);
+      if (!match) {
+        throw new ValidationError('Formato de mes debe ser YYYY-MM');
+      }
+      const y = parseInt(match[1], 10);
+      const m = parseInt(match[2], 10);
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      startDate = `${query.month}-01`;
+      endDate = `${query.month}-${String(lastDay).padStart(2, '0')}`;
+    } else {
+      if (query?.startDate && query?.endDate && query.startDate > query.endDate) {
+        throw new ValidationError('startDate no puede ser posterior a endDate');
+      }
+      startDate = query?.startDate;
+      endDate = query?.endDate;
+    }
+
+    // 4. Obtener matrículas históricas del estudiante (para resolver sección histórica por fecha)
+    const enrollmentsRes = await this.pool.query(
+      `SELECT en.section_id, en.academic_year_id, en.valid_from, en.valid_to,
+              sec.name as section_name
+       FROM app.enrollments en
+       JOIN app.sections sec ON sec.id = en.section_id
+       WHERE en.school_id = $1 AND en.student_id = $2 AND en.status = 'ACTIVE'
+       ORDER BY en.valid_from ASC`,
+      [schoolId, studentId]
+    );
+
+    const currentSectionLabel = enrollmentsRes.rows.length > 0
+      ? enrollmentsRes.rows[enrollmentsRes.rows.length - 1].section_name
+      : 'Sin sección';
+
+    // 5. Consultar días con actividad
+    const daysRes = await this.pool.query(
+      `SELECT DISTINCT school_day
+       FROM (
+         SELECT cs.school_day FROM app.class_sessions cs
+         JOIN app.class_results cr ON cr.session_id = cs.id
+         WHERE cs.school_id = $1 AND cr.student_id = $2 AND cr.status = 'ACTIVE'
+         UNION
+         SELECT gd.school_day FROM app.gate_days gd
+         JOIN app.gate_entries ge ON ge.gate_day_id = gd.id
+         WHERE gd.school_id = $1 AND ge.student_id = $2 AND ge.status = 'ACTIVE'
+         UNION
+         SELECT cs.school_day FROM app.class_sessions cs
+         WHERE cs.school_id = $1 AND cs.section_id IN (
+           SELECT section_id FROM app.enrollments WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+         )
+       ) d
+       WHERE 1=1
+         ${startDate ? 'AND school_day >= $3' : ''}
+         ${endDate ? `AND school_day <= $${startDate ? 4 : 3}` : ''}
+       ORDER BY school_day DESC`,
+      [schoolId, studentId, ...(startDate ? [startDate] : []), ...(endDate ? [endDate] : [])]
+    );
+
+    const limit = Math.min(Math.max(query?.limit ?? 20, 1), 100);
+    let offset = 0;
+    if (query?.cursor) {
+      try {
+        const decoded = Buffer.from(query.cursor, 'base64').toString('utf8');
+        const parsed = parseInt(decoded, 10);
+        if (!isNaN(parsed) && parsed >= 0) offset = parsed;
+      } catch {
+        // cursor inválido -> offset 0
+      }
+    }
+
+    const totalCount = daysRes.rows.length;
+    const paginatedSchoolDays = daysRes.rows.slice(offset, offset + limit).map((r) => {
+      return r.school_day instanceof Date ? r.school_day.toISOString().slice(0, 10) : String(r.school_day);
+    });
+
+    const nextCursor = offset + limit < totalCount
+      ? Buffer.from(String(offset + limit), 'utf8').toString('base64')
+      : null;
+
+    // Consultar detalles para estos días
+    const items: FamilyHistoryItem[] = [];
+
+    for (const sDay of paginatedSchoolDays) {
+      // Resolver sección histórica para este día específico (S11)
+      let histSectionId: string = '';
+      let histSectionName: string = 'Sin sección';
+
+      const sessionRes = await this.pool.query(
+        `SELECT cs.id as session_id, cs.section_id, cs.state as session_state,
+                sec.name as section_name,
+                cr.id as result_id, cr.presence, cr.punctuality, cr.justification, cr.recorded_at
+         FROM app.class_sessions cs
+         JOIN app.sections sec ON sec.id = cs.section_id
+         LEFT JOIN app.class_results cr ON cr.session_id = cs.id AND cr.student_id = $2 AND cr.status = 'ACTIVE'
+         WHERE cs.school_id = $1 AND cs.school_day = $3
+           AND (cr.id IS NOT NULL OR cs.section_id IN (
+             SELECT section_id FROM app.enrollments
+             WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+               AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)
+           ))
+         ORDER BY cr.id NULLS LAST
+         LIMIT 1`,
+        [schoolId, studentId, sDay]
+      );
+
+      if (sessionRes.rows.length > 0) {
+        histSectionId = sessionRes.rows[0].section_id;
+        histSectionName = sessionRes.rows[0].section_name;
+      } else {
+        const enrMatch = enrollmentsRes.rows.find((en: any) => {
+          const vf = en.valid_from instanceof Date ? en.valid_from.toISOString().slice(0, 10) : String(en.valid_from);
+          const vt = en.valid_to ? (en.valid_to instanceof Date ? en.valid_to.toISOString().slice(0, 10) : String(en.valid_to)) : '9999-12-31';
+          return sDay >= vf && sDay <= vt;
+        });
+        if (enrMatch) {
+          histSectionId = enrMatch.section_id;
+          histSectionName = enrMatch.section_name;
+        } else if (enrollmentsRes.rows.length > 0) {
+          histSectionId = enrollmentsRes.rows[0].section_id;
+          histSectionName = enrollmentsRes.rows[0].section_name;
+        }
+      }
+
+      if (query?.sectionId && histSectionId !== query.sectionId) {
+        continue;
+      }
+
+      // Puerta
+      const gateRes = await this.pool.query(
+        `SELECT ge.id, ge.punctuality, ge.justification, ge.observed_at,
+                gd.state as gate_state
+         FROM app.gate_days gd
+         LEFT JOIN LATERAL (
+           SELECT id, punctuality, justification, observed_at
+           FROM app.gate_entries
+           WHERE gate_day_id = gd.id AND student_id = $2 AND status = 'ACTIVE'
+           ORDER BY observed_at ASC
+           LIMIT 1
+         ) ge ON TRUE
+         WHERE gd.school_id = $1 AND gd.school_day = $3
+         LIMIT 1`,
+        [schoolId, studentId, sDay]
+      );
+
+      let gateRecord: any = null;
+      let gateMissingState: any = null;
+
+      if (gateRes.rows.length > 0) {
+        const gr = gateRes.rows[0];
+        if (gr.id) {
+          gateRecord = {
+            id: gr.id,
+            context: 'GATE',
+            studentId,
+            schoolDay: sDay,
+            state: 'ENTRY',
+            punctuality: gr.punctuality ?? null,
+            justification: gr.justification ?? 'NONE',
+            recordedAt: gr.observed_at ? (gr.observed_at instanceof Date ? gr.observed_at.toISOString() : String(gr.observed_at)) : null,
+          };
+        } else {
+          gateMissingState = gr.gate_state === 'CLOSED' ? 'NO_ENTRY' : 'PENDING';
+        }
+      }
+
+      // Aula
+      let classroomRecord: any = null;
+      let classSessionState: any = null;
+
+      if (sessionRes.rows.length > 0) {
+        const sr = sessionRes.rows[0];
+        classSessionState = sr.session_state;
+        if (sr.result_id) {
+          classroomRecord = {
+            id: sr.result_id,
+            context: 'CLASS',
+            studentId,
+            schoolDay: sDay,
+            state: sr.presence,
+            punctuality: sr.punctuality ?? null,
+            justification: sr.justification ?? 'NONE',
+            recordedAt: sr.recorded_at ? (sr.recorded_at instanceof Date ? sr.recorded_at.toISOString() : String(sr.recorded_at)) : null,
+          };
+        } else if (sr.session_state === 'CLOSED') {
+          classroomRecord = {
+            id: randomUUID(),
+            context: 'CLASS',
+            studentId,
+            schoolDay: sDay,
+            state: 'ABSENT',
+            punctuality: 'UNDETERMINED',
+            justification: 'NONE',
+            recordedAt: null,
+          };
+        }
+      }
+
+      items.push({
+        schoolDay: sDay,
+        sectionId: histSectionId,
+        sectionName: histSectionName,
+        isSchoolDay: true,
+        gate: gateRecord,
+        gateMissingState,
+        classroom: classroomRecord,
+        classSessionState,
+        relevantCorrection: null,
+      });
+    }
+
+    return {
+      studentId,
+      studentLabel,
+      currentSectionLabel,
+      items,
+      nextCursor,
+      totalCount,
+    };
+  }
+
+  /**
+   * Genera una constancia individual propia de asistencia escolar para el estudiante vinculado (RF-POR-04).
+   */
+  async createExport(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    options?: CreateExportInput
+  ): Promise<ExportReceipt> {
+    await this.assertActiveAccount(actorId);
+
+    const today = this.clock.todaySchoolDay();
+
+    const rolesRes = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    const roles = rolesRes.rows.map((r: { role: string }) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isGuardian = roles.includes('GUARDIAN');
+
+    if (!isAdmin && !isGuardian) {
+      throw new ForbiddenError('Acceso denegado: rol no autorizado para generar constancia familiar');
+    }
+
+    // 1. Obtener estudiante
+    const studentRes = await this.pool.query(
+      `SELECT id, given_names, family_names, code
+       FROM app.students
+       WHERE id = $1 AND school_id = $2`,
+      [studentId, schoolId]
+    );
+
+    if (studentRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado');
+    }
+    const student = studentRes.rows[0];
+    const studentLabel = `${student.given_names} ${student.family_names}`;
+
+    // 2. Verificación de autorización por objeto (CURRENT_GUARDIAN_LINK)
+    if (isGuardian && !isAdmin) {
+      const linkCheck = await this.pool.query(
+        `SELECT l.id
+         FROM app.guardian_student_links l
+         JOIN app.guardians g ON g.id = l.guardian_id
+         WHERE g.account_id = $1
+           AND g.school_id = $2
+           AND g.status = 'ACTIVE'
+           AND l.student_id = $3
+           AND l.school_id = $2
+           AND l.status = 'ACTIVE'
+           AND l.valid_from <= $4
+           AND (l.valid_to IS NULL OR l.valid_to >= $4)`,
+        [actorId, schoolId, studentId, today]
+      );
+
+      if (linkCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso denegado: no cuenta con un vínculo familiar activo y vigente con el estudiante solicitado'
+        );
+      }
+    }
+
+    const format = options?.format ?? 'CSV';
+    const startDate = options?.startDate ?? '2026-03-01';
+    const endDate = options?.endDate ?? today;
+
+    if (startDate > endDate) {
+      throw new ValidationError('startDate no puede ser posterior a endDate');
+    }
+
+    // 3. Obtener historial para generar el contenido
+    const history = await this.getFamilyHistory(actorId, schoolId, studentId, {
+      startDate,
+      endDate,
+      limit: 100,
+    });
+
+    let fileContent: string;
+    let mimeType: string;
+    const fileName = `constancia_${student.code}_${startDate}_${endDate}.${format.toLowerCase()}`;
+
+    if (format === 'CSV') {
+      mimeType = 'text/csv';
+      const lines = [
+        `CONSTANCIA DE ASISTENCIA ESCOLAR`,
+        `Estudiante: ${studentLabel}`,
+        `Codigo: ${student.code}`,
+        `Periodo: ${startDate} a ${endDate}`,
+        `Fecha de emision: ${this.clock.now().toISOString()}`,
+        ``,
+        `Fecha,Seccion,Ingreso_Puerta,Puntualidad_Puerta,Asistencia_Aula,Puntualidad_Aula,Justificacion`,
+      ];
+      for (const item of history.items) {
+        const gateState = item.gate ? item.gate.state : (item.gateMissingState || 'PENDING');
+        const gatePunct = item.gate?.punctuality || '';
+        const classState = item.classroom ? item.classroom.state : (item.classSessionState || 'PENDING');
+        const classPunct = item.classroom?.punctuality || '';
+        const classJust = item.classroom?.justification || 'NONE';
+        lines.push(`${item.schoolDay},${item.sectionName},${gateState},${gatePunct},${classState},${classPunct},${classJust}`);
+      }
+      fileContent = lines.join('\n');
+    } else {
+      mimeType = 'application/pdf';
+      fileContent = `%PDF-1.4 CONSTANCIA DE ASISTENCIA ESCOLAR - ${studentLabel} (${student.code}) - PERIODO: ${startDate} A ${endDate}`;
+    }
+
+    const exportId = randomUUID();
+    const downloadToken = randomBytes(24).toString('hex');
+    const expiresAt = new Date(this.clock.now().getTime() + 24 * 60 * 60 * 1000); // 24 horas
+
+    await this.pool.query(
+      `INSERT INTO app.exports (
+         id, school_id, actor_id, student_id, export_type, format, status,
+         file_name, mime_type, file_content, download_token, expires_at, created_at, updated_at
+       ) VALUES (
+         $1, $2, $3, $4, 'FAMILY_CERTIFICATE', $5, 'READY',
+         $6, $7, $8, $9, $10, NOW(), NOW()
+       )`,
+      [
+        exportId,
+        schoolId,
+        actorId,
+        studentId,
+        format,
+        fileName,
+        mimeType,
+        fileContent,
+        downloadToken,
+        expiresAt.toISOString(),
+      ]
+    );
+
+    return {
+      exportId,
+      studentId,
+      studentLabel,
+      fileName,
+      format,
+      downloadToken,
+      expiresAt: expiresAt.toISOString(),
+      status: 'READY',
+    };
+  }
+
+  /**
+   * Descarga la constancia o exportación autorizada revalidando estrictamente el acceso y vigencia
+   * del vínculo familiar al momento de la descarga (RF-POR-04, S12).
+   */
+  async downloadExport(
+    actorId: string,
+    schoolId: string,
+    exportId: string,
+    downloadToken: string
+  ): Promise<DownloadExportResult> {
+    await this.assertActiveAccount(actorId);
+
+    const today = this.clock.todaySchoolDay();
+
+    const rolesRes = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    const roles = rolesRes.rows.map((r: { role: string }) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isGuardian = roles.includes('GUARDIAN');
+
+    if (!isAdmin && !isGuardian) {
+      throw new ForbiddenError('Acceso denegado: rol no autorizado para descargar constancia');
+    }
+
+    // 1. Obtener registro de exportación
+    const exportRes = await this.pool.query(
+      `SELECT id, school_id, actor_id, student_id, file_name, mime_type, file_content,
+              download_token, expires_at, status
+       FROM app.exports
+       WHERE id = $1 AND school_id = $2`,
+      [exportId, schoolId]
+    );
+
+    if (exportRes.rows.length === 0) {
+      throw new NotFoundError('Exportación no encontrada');
+    }
+    const exp = exportRes.rows[0];
+
+    // 2. Validar token
+    if (exp.download_token !== downloadToken) {
+      throw new NotFoundError('Token de descarga inválido');
+    }
+
+    // 3. Validar vencimiento
+    if (this.clock.now() > new Date(exp.expires_at) || exp.status === 'EXPIRED') {
+      throw new ValidationError('El enlace de descarga ha expirado');
+    }
+
+    // 4. Invariante S12: Revalidación estricta del vínculo familiar vigente al momento de la descarga
+    if (isGuardian && !isAdmin) {
+      const linkCheck = await this.pool.query(
+        `SELECT l.id
+         FROM app.guardian_student_links l
+         JOIN app.guardians g ON g.id = l.guardian_id
+         WHERE g.account_id = $1
+           AND g.school_id = $2
+           AND g.status = 'ACTIVE'
+           AND l.student_id = $3
+           AND l.school_id = $2
+           AND l.status = 'ACTIVE'
+           AND l.valid_from <= $4
+           AND (l.valid_to IS NULL OR l.valid_to >= $4)`,
+        [actorId, schoolId, exp.student_id, today]
+      );
+
+      if (linkCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso denegado: el vínculo familiar se encuentra revocado o inactivo al momento de descargar'
+        );
+      }
+    }
+
+    return {
+      fileName: exp.file_name,
+      mimeType: exp.mime_type,
+      fileContent: exp.file_content,
     };
   }
 }
