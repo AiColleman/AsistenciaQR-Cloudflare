@@ -1,0 +1,439 @@
+import { Pool } from 'pg';
+import { getAppPool } from '../db/pool.js';
+import { Clock, SystemClock } from '../utils/clock.js';
+import { AuthService } from '../auth/auth_service.js';
+import { ClassroomService } from '../classroom/classroom_service.js';
+import {
+  ForbiddenError,
+  ValidationError,
+  NotFoundError,
+} from '../contracts/errors.js';
+import {
+  SupervisionFilter,
+  SupervisionFilterSchema,
+  SupervisionPage,
+  SupervisionSessionItem,
+} from '../contracts/dtos/supervision.js';
+
+export class SupervisionService {
+  private readonly pool: Pool;
+  private readonly clock: Clock;
+  private readonly authService?: AuthService;
+  private readonly classroomService?: ClassroomService;
+
+  constructor(
+    pool?: Pool,
+    clock?: Clock,
+    authService?: AuthService,
+    classroomService?: ClassroomService
+  ) {
+    this.pool = pool ?? getAppPool();
+    this.clock = clock ?? new SystemClock();
+    this.authService = authService;
+    this.classroomService = classroomService;
+  }
+
+  /**
+   * Consulta el panel de supervisión de sesiones, calidad y avance por contexto (RF-SUP-01, RF-SUP-02).
+   * - ADMIN: consulta institucional completa con filtros por fecha, nivel, turno, sección y estado.
+   * - TUTOR: consulta restringida exclusivamente a sus secciones asignadas vigentes.
+   * - Discrimina pendientes reales sin falsear cero ausentes en sesiones abiertas o en revisión.
+   */
+  async getSupervision(
+    actorId: string,
+    schoolId: string,
+    filters?: SupervisionFilter
+  ): Promise<SupervisionPage> {
+    // 1. Validar filtros de entrada
+    const parsed = SupervisionFilterSchema.safeParse(filters || {});
+    if (!parsed.success) {
+      throw new ValidationError(
+        `Filtros de supervisión inválidos: ${parsed.error.errors.map((e) => e.message).join(', ')}`
+      );
+    }
+    const cleanFilters = parsed.data;
+
+    // Validar límite
+    const limit = cleanFilters.limit ?? 50;
+    if (limit < 1 || limit > 100) {
+      throw new ValidationError('El límite de paginación debe encontrarse entre 1 y 100');
+    }
+
+    // Validar cursor si se envía
+    let offset = 0;
+    if (cleanFilters.cursor) {
+      try {
+        const decoded = Buffer.from(cleanFilters.cursor, 'base64').toString('utf8');
+        const parsedOffset = parseInt(decoded, 10);
+        if (isNaN(parsedOffset) || parsedOffset < 0) {
+          throw new Error('Cursor inválido');
+        }
+        offset = parsedOffset;
+      } catch {
+        throw new ValidationError('El cursor de paginación proporcionado es inválido');
+      }
+    }
+
+    const today = this.clock.todaySchoolDay();
+    const targetSchoolDay = cleanFilters.schoolDay || today;
+
+    // 2. Verificar existencia y validez de la cuenta del actor
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    // 3. Resolver roles y autorización por ámbito (ADMIN o TUTOR)
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, targetSchoolDay]
+    );
+
+    const isAdmin = adminCheck.rows.length > 0;
+    let allowedSectionIds: string[] | null = null;
+
+    if (!isAdmin) {
+      // Verificar si es docente con asignación de tutor activa para la fecha
+      const tutorAssignments = await this.pool.query(
+        `SELECT section_id
+         FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND account_id = $2
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [schoolId, actorId, targetSchoolDay]
+      );
+
+      if (tutorAssignments.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: requiere rol de administrador o asignación vigente de tutor de sección'
+        );
+      }
+
+      allowedSectionIds = tutorAssignments.rows.map((r) => r.section_id);
+
+      // Si el tutor envía filtro por sección, debe ser una de sus secciones asignadas
+      if (cleanFilters.sectionId && !allowedSectionIds.includes(cleanFilters.sectionId)) {
+        throw new ForbiddenError(
+          'Acceso restringido: el tutor no tiene asignación vigente sobre la sección solicitada'
+        );
+      }
+    }
+
+    // 4. Si se solicitan sesiones de una fecha y existen secciones sin sesión creada, materializar PLANNED
+    // para garantizar que "nadie inició sesión" aparezca claramente en el panel de supervisión
+    await this.ensurePlannedSessionsMaterialized(schoolId, targetSchoolDay, allowedSectionIds);
+
+    // 5. Construir consulta SQL con filtros y métricas agregadas en tiempo real
+    const queryParams: any[] = [schoolId, targetSchoolDay];
+    let paramIndex = 3;
+
+    const whereClauses: string[] = [
+      `cs.school_id = $1`,
+      `cs.school_day = $2`,
+    ];
+
+    if (cleanFilters.sectionId) {
+      whereClauses.push(`cs.section_id = $${paramIndex++}`);
+      queryParams.push(cleanFilters.sectionId);
+    } else if (allowedSectionIds) {
+      whereClauses.push(`cs.section_id = ANY($${paramIndex++})`);
+      queryParams.push(allowedSectionIds);
+    }
+
+    if (cleanFilters.levelId) {
+      whereClauses.push(`lvl.id = $${paramIndex++}`);
+      queryParams.push(cleanFilters.levelId);
+    }
+
+    if (cleanFilters.shiftId) {
+      whereClauses.push(`sh.id = $${paramIndex++}`);
+      queryParams.push(cleanFilters.shiftId);
+    }
+
+    if (cleanFilters.state) {
+      whereClauses.push(`cs.state = $${paramIndex++}`);
+      queryParams.push(cleanFilters.state);
+    }
+
+    if (cleanFilters.qualityStatus) {
+      whereClauses.push(`cs.quality_status = $${paramIndex++}`);
+      queryParams.push(cleanFilters.qualityStatus);
+    }
+
+    const whereSql = whereClauses.join(' AND ');
+
+    // Conteo total para paginación
+    const countSql = `
+      SELECT COUNT(*)::int AS total
+      FROM app.class_sessions cs
+      JOIN app.sections sec ON sec.id = cs.section_id
+      JOIN app.grades g ON g.id = sec.grade_id
+      JOIN app.levels lvl ON lvl.id = g.level_id
+      JOIN app.shifts sh ON sh.id = sec.shift_id
+      WHERE ${whereSql}
+    `;
+
+    const countRes = await this.pool.query(countSql, queryParams);
+    const total = countRes.rows[0]?.total || 0;
+
+    // Consulta de datos detallada
+    const dataSql = `
+      SELECT
+        cs.id,
+        cs.school_id,
+        cs.section_id,
+        sec.name AS section_name,
+        g.id AS grade_id,
+        g.name AS grade_name,
+        lvl.id AS level_id,
+        lvl.name AS level_name,
+        sh.id AS shift_id,
+        sh.name AS shift_name,
+        cs.school_day,
+        cs.state,
+        cs.quality_status,
+        cs.owner_id,
+        CASE
+          WHEN acc.id IS NOT NULL THEN CONCAT(acc.given_names, ' ', acc.family_names)
+          ELSE NULL
+        END AS owner_name,
+        cs.ownership_version,
+        cs.opened_at,
+        cs.closed_at,
+        cs.roster_version,
+        cs.version,
+        COALESCE(roster_stats.total_roster, 0) AS total_roster,
+        COALESCE(roster_stats.exempt_count, 0) AS exempt_count,
+        COALESCE(res_stats.present_count, 0) AS present_count,
+        COALESCE(res_stats.absent_count, 0) AS absent_count,
+        COALESCE(gate_stats.gate_entries_count, 0) AS gate_entries_count,
+        COALESCE(corr_stats.pending_corrections_count, 0) AS pending_corrections_count
+      FROM app.class_sessions cs
+      JOIN app.sections sec ON sec.id = cs.section_id
+      JOIN app.grades g ON g.id = sec.grade_id
+      JOIN app.levels lvl ON lvl.id = g.level_id
+      JOIN app.shifts sh ON sh.id = sec.shift_id
+      LEFT JOIN app.accounts acc ON acc.id = cs.owner_id
+      LEFT JOIN LATERAL (
+        SELECT
+          COUNT(*)::int AS total_roster,
+          COUNT(*) FILTER (WHERE exempt = TRUE)::int AS exempt_count
+        FROM app.class_roster cr
+        WHERE cr.session_id = cs.id
+      ) roster_stats ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT
+          COUNT(*) FILTER (WHERE r.presence = 'PRESENT' AND r.status = 'ACTIVE')::int AS present_count,
+          COUNT(*) FILTER (WHERE r.presence = 'ABSENT' AND r.status = 'ACTIVE')::int AS absent_count
+        FROM app.class_results r
+        WHERE r.session_id = cs.id
+      ) res_stats ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT COUNT(DISTINCT ge.student_id)::int AS gate_entries_count
+        FROM app.gate_entries ge
+        JOIN app.gate_days gd ON gd.id = ge.gate_day_id
+        JOIN app.enrollments en ON en.student_id = ge.student_id AND en.section_id = cs.section_id AND en.status = 'ACTIVE'
+        WHERE ge.school_id = cs.school_id
+          AND gd.school_day = cs.school_day
+          AND ge.status = 'ACTIVE'
+      ) gate_stats ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS pending_corrections_count
+        FROM app.corrections c
+        WHERE c.school_id = cs.school_id
+          AND c.target_id = cs.id
+          AND c.status = 'SUBMITTED'
+      ) corr_stats ON TRUE
+      WHERE ${whereSql}
+      ORDER BY lvl.name ASC, g.name ASC, sec.name ASC, cs.id ASC
+      LIMIT $${paramIndex++} OFFSET $${paramIndex++}
+    `;
+
+    queryParams.push(limit, offset);
+    const dataRes = await this.pool.query(dataSql, queryParams);
+
+    const items: SupervisionSessionItem[] = dataRes.rows.map((r) => {
+      const schoolDayStr = r.school_day.toISOString
+        ? r.school_day.toISOString().split('T')[0]
+        : String(r.school_day).slice(0, 10);
+
+      const totalRoster = Number(r.total_roster);
+      const present = Number(r.present_count);
+      const absent = Number(r.absent_count);
+      const exempt = Number(r.exempt_count);
+      const gateEntries = Number(r.gate_entries_count);
+
+      // En sesión cerrada, los pendientes son 0. En sesiones abiertas o planificadas, los pendientes
+      // reflejan exactamente los alumnos que aún no cuentan con asistencia comprometida.
+      let pending = 0;
+      if (r.state === 'CLOSED') {
+        pending = 0;
+      } else if (r.state === 'PLANNED') {
+        pending = Math.max(0, totalRoster - exempt);
+      } else {
+        // OPEN / CLOSING
+        pending = Math.max(0, totalRoster - present - exempt);
+      }
+
+      return {
+        id: r.id,
+        schoolId: r.school_id,
+        sectionId: r.section_id,
+        sectionName: r.section_name,
+        gradeId: r.grade_id,
+        gradeName: r.grade_name,
+        levelId: r.level_id,
+        levelName: r.level_name,
+        shiftId: r.shift_id,
+        shiftName: r.shift_name,
+        schoolDay: schoolDayStr,
+        state: r.state,
+        qualityStatus: r.quality_status,
+        ownerId: r.owner_id || null,
+        ownerName: r.owner_name || null,
+        ownershipVersion: Number(r.ownership_version),
+        openedAt: r.opened_at ? new Date(r.opened_at).toISOString() : null,
+        closedAt: r.closed_at ? new Date(r.closed_at).toISOString() : null,
+        rosterVersion: Number(r.roster_version),
+        version: Number(r.version),
+        counts: {
+          totalRoster,
+          present,
+          absent,
+          pending,
+          exempt,
+          gateEntries,
+        },
+        pendingCorrectionsCount: Number(r.pending_corrections_count),
+      };
+    });
+
+    const hasMore = offset + items.length < total;
+    const nextCursor = hasMore
+      ? Buffer.from(String(offset + limit)).toString('base64')
+      : null;
+
+    return {
+      items,
+      nextCursor,
+      total,
+    };
+  }
+
+  /**
+   * Garantiza que las sesiones esperadas de las secciones estén materializadas en estado PLANNED
+   * con su padrón de estudiantes matriculados para la fecha solicitada.
+   */
+  private async ensurePlannedSessionsMaterialized(
+    schoolId: string,
+    schoolDay: string,
+    filterSectionIds: string[] | null
+  ): Promise<void> {
+    let sectionsQuery = `
+      SELECT sec.id, sec.shift_id
+      FROM app.sections sec
+      WHERE sec.school_id = $1
+    `;
+    const params: any[] = [schoolId];
+
+    if (filterSectionIds && filterSectionIds.length > 0) {
+      sectionsQuery += ` AND sec.id = ANY($2)`;
+      params.push(filterSectionIds);
+    }
+
+    const sectionsRes = await this.pool.query(sectionsQuery, params);
+
+    for (const sec of sectionsRes.rows) {
+      const existing = await this.pool.query(
+        `SELECT id FROM app.class_sessions WHERE school_id = $1 AND section_id = $2 AND school_day = $3`,
+        [schoolId, sec.id, schoolDay]
+      );
+
+      if (existing.rows.length === 0) {
+        // Buscar horario aplicable
+        const schRes = await this.pool.query(
+          `SELECT id FROM app.schedules
+           WHERE school_id = $1
+             AND context = 'CLASS'
+             AND (
+               (scope_type = 'SECTION' AND scope_id = $2)
+               OR (scope_type = 'SHIFT' AND scope_id = $3)
+             )
+             AND status = 'ACTIVE'
+             AND effective_from <= $4
+           ORDER BY CASE WHEN scope_type = 'SECTION' THEN 1 ELSE 2 END, effective_from DESC
+           LIMIT 1`,
+          [schoolId, sec.id, sec.shift_id, schoolDay]
+        );
+        const scheduleVersionId = schRes.rows[0]?.id || null;
+
+        const client = await this.pool.connect();
+        try {
+          await client.query('BEGIN');
+
+          const sessionIdRes = await client.query(
+            `INSERT INTO app.class_sessions (
+               school_id, section_id, school_day, state, quality_status,
+               owner_id, ownership_version, schedule_version_id, roster_version, version
+             ) VALUES ($1, $2, $3, 'PLANNED', 'NORMAL', NULL, 0, $4, 1, 1)
+             ON CONFLICT (school_id, section_id, school_day) DO NOTHING
+             RETURNING id`,
+            [schoolId, sec.id, schoolDay, scheduleVersionId]
+          );
+
+          if (sessionIdRes.rows.length > 0) {
+            const sessionId = sessionIdRes.rows[0].id;
+            // Materializar snapshot de matrícula activa en app.class_roster
+            await client.query(
+              `INSERT INTO app.class_roster (
+                 session_id, school_id, student_id, enrollment_snapshot, exempt, version, created_at
+               )
+               SELECT
+                 $1, $2, en.student_id,
+                 jsonb_build_object(
+                   'studentId', st.id,
+                   'code', st.code,
+                   'givenNames', st.given_names,
+                   'familyNames', st.family_names,
+                   'sectionId', en.section_id
+                 ),
+                 EXISTS(
+                   SELECT 1 FROM app.exemptions ex
+                   WHERE ex.school_id = $2
+                     AND ex.student_id = en.student_id
+                     AND ex.context IN ('CLASS', 'ALL')
+                     AND ex.status = 'APPROVED'
+                     AND $3 >= ex.start_date AND $3 <= ex.end_date
+                 ),
+                 1, NOW()
+               FROM app.enrollments en
+               JOIN app.students st ON st.id = en.student_id
+               WHERE en.school_id = $2
+                 AND en.section_id = $4
+                 AND en.status = 'ACTIVE'
+               ON CONFLICT (session_id, student_id) DO NOTHING`,
+              [sessionId, schoolId, schoolDay, sec.id]
+            );
+          }
+
+          await client.query('COMMIT');
+        } catch {
+          await client.query('ROLLBACK');
+        } finally {
+          client.release();
+        }
+      }
+    }
+  }
+}

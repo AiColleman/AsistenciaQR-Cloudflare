@@ -53,7 +53,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-COR-02 | 1 | DONE | [evidencias/T-COR-02.md](evidencias/T-COR-02.md) |
 | T-COR-03 | 1 | DONE | [evidencias/T-COR-03.md](evidencias/T-COR-03.md) |
 | T-COR-04 | 1 | DONE | [evidencias/T-COR-04.md](evidencias/T-COR-04.md) |
-| T-SUP-01 | 1 | PENDING | — |
+| T-SUP-01 | 1 | DONE | [evidencias/T-SUP-01.md](evidencias/T-SUP-01.md) |
 | T-SUP-02 | 1 | PENDING | — |
 | T-SUP-03 | 1 | PENDING | — |
 | T-SUP-04 | 1 | PENDING | — |
