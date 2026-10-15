@@ -1,5 +1,5 @@
 # Bloque OPS — operación y seguridad v3
-Objetivo autorizado: implementar y verificar T-OPS-05 (Panel y control de jobs). Rama: `feature/fundacion-v3`.
+Objetivo autorizado: implementar y verificar T-OPS-06 (Privacidad y retención). Rama: `feature/fundacion-v3`.
 Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + eventos/leases; riesgos ítems 1 y 4.
 
 ## Specs
@@ -15,10 +15,12 @@ Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + ev
 - **S9:** Fuente normativa: backlog/12_operacion.md, T-OPS-04, RF-OPS-04, docs/01 y docs/17: «Mantener eventos/puertos y ausencia de canales de asistencia en fase 1». Contrato de puerto futuro `NotificationChannel.send(eventReference, recipientReference, templateVersion, idempotencyKey)` con estados tipados (`NotificationSendResult`: `PROVIDER_ACCEPTED`, `FAILED`, `REJECTED`, `DISABLED_IN_PHASE1`), sin falsas promesas de «padre informado». No replay histórico (`delivery_enabled_from`). Aceptación positiva: guardado/historial funciona sin proveedor push/WhatsApp/SMS. Aceptación negativa obligatoria: prueba de fase 1 no hace llamadas de envío de asistencia, incluso al cerrar aula.
 - **S10:** El propietario autorizó: «SI» para iniciar la tarea T-OPS-05.
 - **S11:** Fuente normativa: backlog/12_operacion.md, T-OPS-05, RF-OPS-05, docs/18: «Administrar jobs, errores, reintentos con motivo y estado real». Operaciones `listJobs`, `retryJob`, `runInternalJob` con autorización por objeto (`ADMIN` / `SERVICE`). Reanudar importación/exportación/cierre no duplica efecto (preservación de checkpoint y procesamiento idempotente). Aceptación positiva: reanudar importación/exportación/cierre no duplica efecto. Aceptación negativa obligatoria: usuario no administrativo no invoca scheduler interno.
+- **S12:** El propietario autorizó: «OEY SIGUIENTE TAREA» para iniciar la tarea T-OPS-06.
+- **S13:** Fuente normativa: backlog/12_operacion.md, T-OPS-06, RF-OPS-06, docs/14 §6: «Solicitudes verificadas, política por categoría, dry-run y ejecución autorizada». Operaciones `createRetentionPolicy`, `listRetentionPolicies`, `createPrivacyRequest`, `listPrivacyRequests`, `decidePrivacyRequest`, `previewRetention`, `executeRetention`. Aceptación positiva: Simulación informa filas/objetos afectados sin borrarlos. Aceptación negativa obligatoria: Apoderado no ejecuta purga directa ni elimina datos ajenos.
 
 ## Tasks
 
-Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-05.
+Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-06.
 
 | ID | Specs | Ruta | Estado | Commit/evidencia |
 |---|---|---|---|---|
@@ -27,7 +29,7 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 | T-OPS-03 | S7 | inline; verificación independiente por riesgos 1/4 | DONE | `33c99fe`; control/evidencias/T-OPS-03.md |
 | T-OPS-04 | S8–S9 | inline; verificación de contratos y comportamiento de fase 1 | DONE | `5a30a92`; control/evidencias/T-OPS-04.md |
 | T-OPS-05 | S10–S11 | inline; verificación de contratos, concurrencia y reintentos idempotentes | DONE | `ca4a378`; control/evidencias/T-OPS-05.md |
-| T-OPS-06 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-OPS-06 | S12–S13 | inline; simulación dry-run, verificación de vínculos y purga autorizada | DONE | `fa7610d`; control/evidencias/T-OPS-06.md |
 | T-OPS-07 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-08 | S2–S3 (registro solo) | no iniciada | PENDING | — |
 | T-OPS-09 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
@@ -56,3 +58,5 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 - **L18 — 2026-10-15, cierre T-OPS-04:** commit de implementación `5a30a92` (`feat(operations): implement T-OPS-04 notification separation and Phase 1 guard (RF-OPS-04)`). Verificados 8/8 tests en `tests/integration/notifications-ops-04.test.ts` (100% GREEN en 2.09s), `tsc --noEmit` limpio (0 errores). Cumplidos S8–S9 y RF-OPS-04 (guardado e historial autónomos sin proveedores externos, 0 llamadas a red en Fase 1, contrato NotificationChannel con estados tipados y corte delivery_enabled_from en Fase 2). T-OPS-04 DONE; T-OPS-05–11 permanecen PENDING.
 - **L19 — 2026-10-15, autorización T-OPS-05:** El propietario autoriza «SI». Se inicia la tarea T-OPS-05 (Panel y control de jobs, RF-OPS-05). Ruta: inline.
 - **L20 — 2026-10-15, cierre T-OPS-05:** commit de implementación `ca4a378` (`feat(operations): implement T-OPS-05 job management and scheduler control (RF-OPS-05)`). Verificados 11/11 tests en `tests/integration/jobs-ops-05.test.ts` (100% GREEN en 2.38s), `tsc --noEmit` limpio (0 errores). Cumplidos S10–S11 y RF-OPS-05 (listJobs con filtrado por estado y paginación cursor, retryJob con motivo mínimo 10 caracteres y control de versión optimista, preservación de checkpoint y processed para no duplicar efectos al reanudar importaciones/exportaciones/cierres, e invariante de seguridad que restringe la invocación de jobs y el scheduler a administradores y credenciales de servicio, rechazando a usuarios no autorizados con ForbiddenError). T-OPS-05 DONE; T-OPS-06–11 permanecen PENDING.
+- **L21 — 2026-10-15, autorización T-OPS-06:** El propietario autoriza «OEY SIGUIENTE TAREA». Se inicia la tarea T-OPS-06 (Privacidad y retención, RF-OPS-06). Ruta: inline.
+- **L22 — 2026-10-15, cierre T-OPS-06:** commit de implementación `fa7610d` (`feat(operations): implement T-OPS-06 privacy requests and retention policies (RF-OPS-06)`). Verificados 12/12 tests en `tests/integration/privacy-ops-06.test.ts` (100% GREEN en 4.23s), migración 039 aplicada, `tsc --noEmit` limpio (0 errores). Cumplidos S12–S13 y RF-OPS-06 (políticas de retención por categoría institucional según Ley 29733 / DS 016-2024-JUS, solicitudes de privacidad ARCO restringidas a apoderados con vínculo verificado o administradores, decisión con motivo mínimo 10 caracteres y control de versión optimista, simulación dry-run previewRetention que informa filas y objetos afectados sin borrarlos, y ejecución de purga autorizada exclusiva de administradores que respeta excepciones por controversia activa y preserva la inmutabilidad de la auditoría; apoderados rechazados con ForbiddenError ante intento de purga directa o acceso a estudiantes ajenos). T-OPS-06 DONE; T-OPS-07–11 permanecen PENDING.
