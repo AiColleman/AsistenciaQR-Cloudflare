@@ -57,7 +57,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-SUP-02 | 1 | DONE | [evidencias/T-SUP-02.md](evidencias/T-SUP-02.md) |
 | T-SUP-03 | 1 | DONE | [evidencias/T-SUP-03.md](evidencias/T-SUP-03.md) |
 | T-SUP-04 | 1 | DONE | [evidencias/T-SUP-04.md](evidencias/T-SUP-04.md) |
-| T-SUP-05 | 1 | PENDING | — |
+| T-SUP-05 | 1 | DONE | [evidencias/T-SUP-05.md](evidencias/T-SUP-05.md) |
 | T-POR-01 | 1 | PENDING | — |
 | T-POR-02 | 1 | PENDING | — |
 | T-POR-03 | 1 | PENDING | — |
