@@ -15,6 +15,11 @@ import {
   CorrectionPage,
   VersionedReasonSchema,
   VersionedReason,
+  ExemptionInputSchema,
+  ExemptionInput,
+  Exemption,
+  ExemptionPage,
+  AttendanceSummary,
 } from '../contracts/dtos/index.js';
 import {
   ForbiddenError,
@@ -1286,5 +1291,548 @@ export class CorrectionService {
       nextCursor,
     };
   }
+
+  /**
+   * Registra una exención escolar previa por contexto (RF-COR-03).
+   * Contextos: GATE, CLASS o BOTH (mapeado a ALL en BD).
+   * Permisos: ADMIN_OR_CLASS_TUTOR (Tutor restringido a su sección y solo contexto CLASS).
+   */
+  async createExemption(
+    actorId: string,
+    schoolId: string,
+    input: ExemptionInput,
+    options?: { idempotencyKey?: string }
+  ): Promise<{ ok: boolean; id: string }> {
+    const validated = ExemptionInputSchema.parse(input);
+
+    // 1. Idempotencia previa
+    if (options?.idempotencyKey) {
+      const existingIdem = await this.pool.query(
+        `SELECT resource_id, response_body FROM app.idempotency_records
+         WHERE actor_id = $1 AND operation_name = 'createExemption' AND idempotency_key = $2 AND state = 'COMPLETED'`,
+        [actorId, options.idempotencyKey]
+      );
+      if (existingIdem.rows.length > 0) {
+        return { ok: true, id: existingIdem.rows[0].resource_id };
+      }
+    }
+
+    if (validated.from > validated.to) {
+      throw new ValidationError('La fecha inicial (from) no puede ser posterior a la fecha final (to)');
+    }
+
+    // 2. Verificar existencia del estudiante en la escuela
+    const stuRes = await this.pool.query(
+      `SELECT id, status FROM app.students WHERE id = $1 AND school_id = $2`,
+      [validated.studentId, schoolId]
+    );
+    if (stuRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
+    }
+    if (stuRes.rows[0].status !== 'ACTIVE') {
+      throw new ConflictError('El estudiante no se encuentra en estado activo');
+    }
+
+    // 3. Autorización (ADMIN_OR_CLASS_TUTOR)
+    const today = this.clock.todaySchoolDay();
+    const adminRes = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    const isAdmin = adminRes.rows.length > 0;
+
+    if (!isAdmin) {
+      // Un tutor no puede otorgar exenciones que afecten puerta
+      if (validated.context === 'GATE' || validated.context === 'BOTH') {
+        throw new ForbiddenError(
+          'Acción restringida: solo un administrador vigente puede otorgar exenciones que incluyan el contexto de puerta'
+        );
+      }
+
+      // En CLASS, verificar que el docente sea tutor activo de la sección del estudiante
+      const tutorRes = await this.pool.query(
+        `SELECT 1 FROM app.enrollments e
+         JOIN app.section_staff_assignments ssa ON ssa.section_id = e.section_id
+         WHERE e.student_id = $1
+           AND e.school_id = $2
+           AND e.status = 'ACTIVE'
+           AND ssa.account_id = $3
+           AND ssa.role_type = 'TUTOR'
+           AND ssa.status = 'ACTIVE'
+           AND ssa.valid_from <= $4
+           AND (ssa.valid_to IS NULL OR ssa.valid_to >= $4)`,
+        [validated.studentId, schoolId, actorId, validated.from]
+      );
+
+      if (tutorRes.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acción restringida: solo el tutor vigente de la sección del estudiante o un administrador pueden otorgar exenciones'
+        );
+      }
+    }
+
+    const dbContext = validated.context === 'BOTH' ? 'ALL' : validated.context;
+    const exemptionId = randomUUID();
+    const now = this.clock.now();
+
+    await this.pool.query(
+      `INSERT INTO app.exemptions (
+         id, school_id, student_id, context, start_date, end_date, reason, status, approved_by, version, created_at, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'APPROVED', $8, 1, $9, $9)`,
+      [
+        exemptionId,
+        schoolId,
+        validated.studentId,
+        dbContext,
+        validated.from,
+        validated.to,
+        validated.reason.trim(),
+        actorId,
+        now,
+      ]
+    );
+
+    // Auditar creación de exención
+    await this.pool.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+       ) VALUES ($1, $2, 'EXEMPTION_CREATED', 'EXEMPTION', $3, gen_random_uuid(), $4, $5, $6)`,
+      [
+        schoolId,
+        actorId,
+        exemptionId,
+        validated.reason.trim(),
+        JSON.stringify({
+          studentId: validated.studentId,
+          context: validated.context,
+          from: validated.from,
+          to: validated.to,
+        }),
+        now,
+      ]
+    );
+
+    // Guardar en app.idempotency_records si se suministró clave
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256').update(JSON.stringify(validated)).digest('hex');
+      await this.pool.query(
+        `INSERT INTO app.idempotency_records (
+           actor_id, operation_name, idempotency_key, request_hash, state, http_status, resource_id, response_body, expires_at
+         ) VALUES ($1, 'createExemption', $2, $3, 'COMPLETED', 201, $4, $5, NOW() + INTERVAL '7 days')
+         ON CONFLICT (actor_id, operation_name, idempotency_key) DO UPDATE
+         SET resource_id = EXCLUDED.resource_id, response_body = EXCLUDED.response_body`,
+        [actorId, options.idempotencyKey, requestHash, exemptionId, JSON.stringify({ ok: true, id: exemptionId })]
+      );
+    }
+
+    return { ok: true, id: exemptionId };
+  }
+
+  /**
+   * Revoca una exención escolar previamente otorgada (RF-COR-03).
+   * Permisos: ADMIN_OR_CLASS_TUTOR (Tutor restringido a su sección y solo contexto CLASS).
+   */
+  async revokeExemption(
+    actorId: string,
+    schoolId: string,
+    exemptionId: string,
+    input: VersionedReason
+  ): Promise<{ ok: boolean }> {
+    const validated = VersionedReasonSchema.parse(input);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const exRes = await client.query(
+        `SELECT * FROM app.exemptions WHERE id = $1 AND school_id = $2 FOR UPDATE`,
+        [exemptionId, schoolId]
+      );
+
+      if (exRes.rows.length === 0) {
+        throw new NotFoundError('Exención no encontrada');
+      }
+
+      const exemption = exRes.rows[0];
+
+      if (exemption.status === 'REVOKED') {
+        throw new ConflictError('La exención ya se encuentra revocada previamente');
+      }
+
+      if (exemption.version !== validated.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia al revocar la exención: versión actual (${exemption.version}) difiere de la esperada (${validated.expectedVersion})`
+        );
+      }
+
+      const today = this.clock.todaySchoolDay();
+      const adminRes = await client.query(
+        `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
+           AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+        [actorId, schoolId, today]
+      );
+      const isAdmin = adminRes.rows.length > 0;
+
+      if (!isAdmin) {
+        if (exemption.context === 'GATE' || exemption.context === 'ALL') {
+          throw new ForbiddenError(
+            'Acción restringida: solo un administrador vigente puede revocar exenciones que incluyan el contexto de puerta'
+          );
+        }
+
+        const tutorRes = await client.query(
+          `SELECT 1 FROM app.enrollments e
+           JOIN app.section_staff_assignments ssa ON ssa.section_id = e.section_id
+           WHERE e.student_id = $1
+             AND e.school_id = $2
+             AND e.status = 'ACTIVE'
+             AND ssa.account_id = $3
+             AND ssa.role_type = 'TUTOR'
+             AND ssa.status = 'ACTIVE'
+             AND ssa.valid_from <= $4
+             AND (ssa.valid_to IS NULL OR ssa.valid_to >= $4)`,
+          [exemption.student_id, schoolId, actorId, today]
+        );
+
+        if (tutorRes.rows.length === 0) {
+          throw new ForbiddenError(
+            'Acción restringida: solo el tutor vigente de la sección o un administrador pueden revocar la exención'
+          );
+        }
+      }
+
+      const now = this.clock.now();
+      const newVersion = exemption.version + 1;
+
+      await client.query(
+        `UPDATE app.exemptions
+         SET status = 'REVOKED',
+             version = $1,
+             updated_at = $2
+         WHERE id = $3`,
+        [newVersion, now, exemptionId]
+      );
+
+      // Auditar revocación
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'EXEMPTION_REVOKED', 'EXEMPTION', $3, gen_random_uuid(), $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          exemptionId,
+          validated.reason.trim(),
+          JSON.stringify({
+            studentId: exemption.student_id,
+            context: exemption.context,
+            previousVersion: exemption.version,
+            newVersion,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+      return { ok: true };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Lista exenciones escolares con autorización por ámbito (RF-COR-03).
+   */
+  async listExemptions(
+    actorId: string,
+    schoolId: string,
+    query?: {
+      studentId?: string;
+      from?: string;
+      to?: string;
+      cursor?: string;
+      limit?: number;
+      context?: string;
+    }
+  ): Promise<ExemptionPage> {
+    const today = this.clock.todaySchoolDay();
+
+    const roleRes = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    const roles = roleRes.rows.map((r) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isTeacher = roles.includes('TEACHER');
+
+    const guardRes = await this.pool.query(
+      `SELECT gsl.student_id FROM app.guardians g
+       JOIN app.guardian_student_links gsl ON gsl.guardian_id = g.id
+       WHERE g.account_id = $1 AND gsl.status = 'ACTIVE'`,
+      [actorId]
+    );
+    const isGuardian = guardRes.rows.length > 0;
+    const guardianStudentIds = guardRes.rows.map((r) => r.student_id);
+
+    if (!isAdmin && !isTeacher && !isGuardian) {
+      throw new ForbiddenError('Acción restringida: el usuario no tiene permisos para consultar exenciones');
+    }
+
+    const conditions: string[] = ['e.school_id = $1'];
+    const params: any[] = [schoolId];
+
+    if (isGuardian && !isAdmin && !isTeacher) {
+      if (query?.studentId) {
+        if (!guardianStudentIds.includes(query.studentId)) {
+          throw new ForbiddenError('El apoderado no puede consultar exenciones de estudiantes no vinculados');
+        }
+        params.push(query.studentId);
+        conditions.push(`e.student_id = $${params.length}`);
+      } else {
+        if (guardianStudentIds.length === 0) {
+          return { items: [], nextCursor: null };
+        }
+        params.push(guardianStudentIds);
+        conditions.push(`e.student_id = ANY($${params.length})`);
+      }
+    } else if (isTeacher && !isAdmin) {
+      if (query?.studentId) {
+        params.push(query.studentId);
+        conditions.push(`e.student_id = $${params.length}`);
+      } else {
+        // Docente ve estudiantes de secciones asignadas
+        const secRes = await this.pool.query(
+          `SELECT DISTINCT enr.student_id FROM app.enrollments enr
+           JOIN app.section_staff_assignments ssa ON ssa.section_id = enr.section_id
+           WHERE ssa.account_id = $1 AND ssa.status = 'ACTIVE' AND enr.status = 'ACTIVE'
+             AND ssa.valid_from <= $2 AND (ssa.valid_to IS NULL OR ssa.valid_to >= $2)`,
+          [actorId, today]
+        );
+        const assignedStudentIds = secRes.rows.map((r) => r.student_id);
+        if (assignedStudentIds.length === 0) {
+          return { items: [], nextCursor: null };
+        }
+        params.push(assignedStudentIds);
+        conditions.push(`e.student_id = ANY($${params.length})`);
+      }
+    } else {
+      // ADMIN
+      if (query?.studentId) {
+        params.push(query.studentId);
+        conditions.push(`e.student_id = $${params.length}`);
+      }
+    }
+
+    if (query?.from) {
+      params.push(query.from);
+      conditions.push(`e.end_date >= $${params.length}`);
+    }
+    if (query?.to) {
+      params.push(query.to);
+      conditions.push(`e.start_date <= $${params.length}`);
+    }
+    if (query?.context) {
+      const dbContext = query.context === 'BOTH' ? 'ALL' : query.context;
+      params.push(dbContext);
+      conditions.push(`e.context = $${params.length}`);
+    }
+
+    if (query?.cursor) {
+      try {
+        const cursorDate = new Date(query.cursor);
+        if (!isNaN(cursorDate.getTime())) {
+          params.push(cursorDate);
+          conditions.push(`e.created_at < $${params.length}`);
+        }
+      } catch {}
+    }
+
+    const limit = Math.min(Math.max(query?.limit || 50, 1), 100);
+    params.push(limit + 1);
+
+    const res = await this.pool.query(
+      `SELECT e.* FROM app.exemptions e
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY e.created_at DESC, e.id DESC
+       LIMIT $${params.length}`,
+      params
+    );
+
+    let nextCursor: string | null = null;
+    let rows = res.rows;
+    if (rows.length > limit) {
+      rows = rows.slice(0, limit);
+      const lastRow = rows[rows.length - 1];
+      nextCursor = new Date(lastRow.created_at).toISOString();
+    }
+
+    const items: Exemption[] = rows.map((r) => {
+      const fromStr = r.start_date instanceof Date ? r.start_date.toISOString().split('T')[0] : String(r.start_date).slice(0, 10);
+      const toStr = r.end_date instanceof Date ? r.end_date.toISOString().split('T')[0] : String(r.end_date).slice(0, 10);
+      const apiContext = r.context === 'ALL' ? 'BOTH' : r.context;
+      return {
+        id: r.id,
+        studentId: r.student_id,
+        context: apiContext,
+        from: fromStr,
+        to: toStr,
+        active: r.status === 'APPROVED',
+        version: r.version,
+        reason: r.reason,
+        approvedBy: r.approved_by,
+      };
+    });
+
+    return { items, nextCursor };
+  }
+
+  /**
+   * Obtiene el resumen de asistencia y desglose de ausencias justificadas (RF-COR-03, RF-REP-01).
+   * Regla crítica de aceptación:
+   * "Ausencia justificada sigue en total de ausencias con desglose."
+   * "Justificar no transforma tarde en puntual ni ausencia en presencia."
+   */
+  async getAttendanceSummary(
+    actorId: string,
+    schoolId: string,
+    query: {
+      studentId: string;
+      context: 'GATE' | 'CLASS';
+      from: string;
+      to: string;
+    }
+  ): Promise<AttendanceSummary> {
+    if (query.from > query.to) {
+      throw new ValidationError('La fecha inicial (from) no puede ser posterior a la fecha final (to)');
+    }
+
+    const today = this.clock.todaySchoolDay();
+    const roleRes = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    const roles = roleRes.rows.map((r) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isTeacher = roles.includes('TEACHER');
+
+    const guardRes = await this.pool.query(
+      `SELECT 1 FROM app.guardians g
+       JOIN app.guardian_student_links gsl ON gsl.guardian_id = g.id
+       WHERE g.account_id = $1 AND gsl.student_id = $2 AND gsl.status = 'ACTIVE'`,
+      [actorId, query.studentId]
+    );
+    const isGuardian = guardRes.rows.length > 0;
+
+    if (!isAdmin && !isTeacher && !isGuardian) {
+      throw new ForbiddenError('Acción restringida: el usuario no tiene permisos para consultar el resumen del estudiante');
+    }
+
+    if (query.context === 'CLASS') {
+      const res = await this.pool.query(
+        `SELECT presence, punctuality, justification
+         FROM app.class_results
+         WHERE school_id = $1 AND student_id = $2 AND school_day BETWEEN $3 AND $4 AND status = 'ACTIVE'`,
+        [schoolId, query.studentId, query.from, query.to]
+      );
+
+      let presentOrEntry = 0;
+      let absentOrNoEntry = 0;
+      let justifiedAbsences = 0;
+      let late = 0;
+      let onTime = 0;
+      let undetermined = 0;
+      let pendingOrReview = 0;
+      let exempt = 0;
+
+      for (const row of res.rows) {
+        if (row.presence === 'PRESENT') {
+          presentOrEntry++;
+          if (row.punctuality === 'ON_TIME') onTime++;
+          else if (row.punctuality === 'LATE') late++;
+          else undetermined++;
+        } else if (row.presence === 'ABSENT') {
+          absentOrNoEntry++; // La ausencia justificada SIGUE en el total de ausencias
+          if (row.justification === 'JUSTIFIED') {
+            justifiedAbsences++; // Desglose de justificadas
+          }
+        } else if (row.presence === 'EXEMPT') {
+          exempt++;
+        } else if (row.presence === 'PENDING' || row.presence === 'PENDING_REVIEW') {
+          pendingOrReview++;
+        }
+      }
+
+      const totalExpected = presentOrEntry + absentOrNoEntry;
+      const rate = totalExpected > 0 ? Number((presentOrEntry / totalExpected).toFixed(4)) : null;
+
+      return {
+        context: 'CLASS',
+        from: query.from,
+        to: query.to,
+        presentOrEntry,
+        absentOrNoEntry,
+        justifiedAbsences,
+        late,
+        onTime,
+        undetermined,
+        pendingOrReview,
+        exempt,
+        rate,
+      };
+    } else {
+      // GATE
+      const expRes = await this.pool.query(
+        `SELECT ge.exempt, ge.student_id, gd.school_day
+         FROM app.gate_expected ge
+         JOIN app.gate_days gd ON gd.id = ge.gate_day_id
+         WHERE ge.school_id = $1 AND ge.student_id = $2 AND gd.school_day BETWEEN $3 AND $4`,
+        [schoolId, query.studentId, query.from, query.to]
+      );
+
+      const entRes = await this.pool.query(
+        `SELECT punctuality, status
+         FROM app.gate_entries
+         WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+           AND gate_day_id IN (SELECT id FROM app.gate_days WHERE school_id = $1 AND school_day BETWEEN $3 AND $4)`,
+        [schoolId, query.studentId, query.from, query.to]
+      );
+
+      let presentOrEntry = entRes.rows.length;
+      let onTime = entRes.rows.filter((r) => r.punctuality === 'ON_TIME').length;
+      let late = entRes.rows.filter((r) => r.punctuality === 'LATE').length;
+      let undetermined = entRes.rows.filter((r) => r.punctuality === 'UNDETERMINED').length;
+      let exempt = expRes.rows.filter((r) => r.exempt).length;
+      let absentOrNoEntry = Math.max(0, expRes.rows.length - exempt - presentOrEntry);
+
+      const totalExpected = presentOrEntry + absentOrNoEntry;
+      const rate = totalExpected > 0 ? Number((presentOrEntry / totalExpected).toFixed(4)) : null;
+
+      return {
+        context: 'GATE',
+        from: query.from,
+        to: query.to,
+        presentOrEntry,
+        absentOrNoEntry,
+        justifiedAbsences: 0,
+        late,
+        onTime,
+        undetermined,
+        pendingOrReview: 0,
+        exempt,
+        rate,
+      };
+    }
+  }
 }
+
 

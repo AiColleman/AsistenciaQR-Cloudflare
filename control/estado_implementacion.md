@@ -51,7 +51,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-CLA-12 | 1 | DONE | [evidencias/T-CLA-12.md](evidencias/T-CLA-12.md) |
 | T-COR-01 | 1 | DONE | [evidencias/T-COR-01.md](evidencias/T-COR-01.md) |
 | T-COR-02 | 1 | DONE | [evidencias/T-COR-02.md](evidencias/T-COR-02.md) |
-| T-COR-03 | 1 | PENDING | — |
+| T-COR-03 | 1 | DONE | [evidencias/T-COR-03.md](evidencias/T-COR-03.md) |
 | T-COR-04 | 1 | PENDING | — |
 | T-SUP-01 | 1 | PENDING | — |
 | T-SUP-02 | 1 | PENDING | — |

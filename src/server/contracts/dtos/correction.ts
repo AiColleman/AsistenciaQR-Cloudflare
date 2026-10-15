@@ -108,3 +108,52 @@ export interface CorrectionPage {
   nextCursor: string | null;
 }
 
+export const ExemptionInputSchema = z
+  .object({
+    studentId: z.string().uuid({ message: 'studentId debe ser un UUID válido' }),
+    context: z.enum(['GATE', 'CLASS', 'BOTH']),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'from debe tener formato YYYY-MM-DD' }),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'to debe tener formato YYYY-MM-DD' }),
+    reason: z
+      .string()
+      .min(10, { message: 'El motivo debe tener al menos 10 caracteres' })
+      .max(1000),
+    evidenceKey: z.string().max(500).optional(),
+  })
+  .strict();
+
+export type ExemptionInput = z.infer<typeof ExemptionInputSchema>;
+
+export interface Exemption {
+  id: string;
+  studentId: string;
+  context: 'GATE' | 'CLASS' | 'BOTH';
+  from: string;
+  to: string;
+  active: boolean;
+  version: number;
+  reason?: string;
+  approvedBy?: string | null;
+}
+
+export interface ExemptionPage {
+  items: Exemption[];
+  nextCursor: string | null;
+}
+
+export interface AttendanceSummary {
+  context: 'GATE' | 'CLASS';
+  from: string;
+  to: string;
+  presentOrEntry: number;
+  absentOrNoEntry: number;
+  justifiedAbsences: number;
+  late: number;
+  onTime: number;
+  undetermined: number;
+  pendingOrReview: number;
+  exempt: number;
+  rate: number | null;
+}
+
+
