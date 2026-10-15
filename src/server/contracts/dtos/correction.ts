@@ -85,3 +85,26 @@ export interface CorrectionView {
   decisionReason: string | null;
   version: number;
 }
+
+export const UploadTicketInputSchema = z
+  .object({
+    purpose: z.enum(['IMPORT', 'JUSTIFICATION']),
+    fileName: z.string().min(1).max(200),
+    mime: z.string().min(1).max(100),
+    sizeBytes: z.number().int().min(1).max(10485760),
+  })
+  .strict();
+
+export type UploadTicketInput = z.infer<typeof UploadTicketInputSchema>;
+
+export interface UploadTicket {
+  objectKey: string;
+  uploadUrl: string;
+  expiresAt: string;
+}
+
+export interface CorrectionPage {
+  items: CorrectionView[];
+  nextCursor: string | null;
+}
+

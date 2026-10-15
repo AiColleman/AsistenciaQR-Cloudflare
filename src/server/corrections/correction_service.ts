@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
 import { GateService } from '../gate/gate_service.js';
@@ -9,6 +9,12 @@ import {
   DecisionInputSchema,
   DecisionInput,
   CorrectionView,
+  UploadTicketInputSchema,
+  UploadTicketInput,
+  UploadTicket,
+  CorrectionPage,
+  VersionedReasonSchema,
+  VersionedReason,
 } from '../contracts/dtos/index.js';
 import {
   ForbiddenError,
@@ -46,17 +52,86 @@ export class CorrectionService {
   }
 
   /**
+   * Genera un ticket temporal para carga de evidencia privada o importación (RF-STU-04, RF-COR-01).
+   */
+  async createUploadTicket(
+    actorId: string,
+    schoolId: string,
+    input: UploadTicketInput
+  ): Promise<UploadTicket> {
+    const validated = UploadTicketInputSchema.parse(input);
+
+    if (validated.purpose === 'IMPORT') {
+      await this.assertAdmin(actorId, schoolId);
+    } else if (validated.purpose === 'JUSTIFICATION') {
+      // Permiso AUTHORIZED_PURPOSE: ADMIN, TEACHER o GUARDIAN vinculado a la escuela
+      const today = this.clock.todaySchoolDay();
+      const roleRes = await this.pool.query(
+        `SELECT role FROM app.account_roles
+         WHERE account_id = $1
+           AND school_id = $2
+           AND role IN ('ADMIN', 'TEACHER', 'CONTROL_STAFF')
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [actorId, schoolId, today]
+      );
+
+      let isAuthorized = roleRes.rows.length > 0;
+
+      if (!isAuthorized) {
+        // Verificar si es apoderado con estudiantes activos en la escuela
+        const guardRes = await this.pool.query(
+          `SELECT 1 FROM app.guardians g
+           JOIN app.guardian_student_links gsl ON gsl.guardian_id = g.id
+           JOIN app.students s ON s.id = gsl.student_id
+           WHERE g.account_id = $1
+             AND s.school_id = $2
+             AND gsl.status = 'ACTIVE'
+             AND s.status = 'ACTIVE'`,
+          [actorId, schoolId]
+        );
+        if (guardRes.rows.length > 0) {
+          isAuthorized = true;
+        }
+      }
+
+      if (!isAuthorized) {
+        throw new ForbiddenError(
+          'Acción restringida: solo personal autorizado o apoderados con estudiantes activos pueden generar tickets de sustento'
+        );
+      }
+    }
+
+    const ticketId = randomUUID();
+    const safeName = validated.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const objectKey = `evidence/${schoolId}/${ticketId}_${safeName}`;
+    const expiresAt = new Date(this.clock.now().getTime() + 15 * 60 * 1000).toISOString();
+
+    return {
+      objectKey,
+      uploadUrl: `/api/uploads/evidence?ticket=${ticketId}`,
+      expiresAt,
+    };
+  }
+
+  /**
    * Verifica los permisos del solicitante de una corrección.
+   * - Apoderado: solo JUSTIFICATION sobre estudiante vinculado; requestedChange sin presencia/puntualidad/sustitución.
+   * - Docente: en CLASS restringido a secciones a su cargo o que enseña; en GATE requiere permisos de puerta.
+   * - Personal de puerta: solo GATE.
+   * - ADMIN: ambos contextos.
    */
   private async assertRequester(
     actorId: string,
     schoolId: string,
     context: 'GATE' | 'CLASS',
-    studentId: string
+    studentId: string,
+    type: string,
+    requestedChange: any
   ): Promise<void> {
     const today = this.clock.todaySchoolDay();
 
-    // 1. Roles del personal (ADMIN, CONTROL_STAFF, TEACHER)
+    // 1. Roles del personal
     const staffRes = await this.pool.query(
       `SELECT role FROM app.account_roles
        WHERE account_id = $1
@@ -67,28 +142,105 @@ export class CorrectionService {
       [actorId, schoolId, today]
     );
 
-    if (staffRes.rows.length > 0) {
-      return;
-    }
+    const staffRoles = staffRes.rows.map((r) => r.role);
+    const isAdmin = staffRoles.includes('ADMIN');
+    const isControlStaff = staffRoles.includes('CONTROL_STAFF');
+    const isTeacher = staffRoles.includes('TEACHER');
 
-    // 2. Apoderado: solo puede solicitar sobre su propio estudiante vinculado
+    // 2. Verificar vinculación de apoderado con el estudiante
     const guardRes = await this.pool.query(
-      `SELECT gs.relationship
-       FROM app.guardian_students gs
-       JOIN app.guardians g ON g.id = gs.guardian_id
+      `SELECT gsl.relationship
+       FROM app.guardian_student_links gsl
+       JOIN app.guardians g ON g.id = gsl.guardian_id
        WHERE g.account_id = $1
-         AND gs.student_id = $2
-         AND gs.status = 'ACTIVE'`,
+         AND gsl.student_id = $2
+         AND gsl.status = 'ACTIVE'`,
       [actorId, studentId]
     );
+    const isGuardian = guardRes.rows.length > 0;
 
-    if (guardRes.rows.length > 0) {
+    // Si no tiene rol de personal ni es apoderado del alumno:
+    if (staffRoles.length === 0 && !isGuardian) {
+      throw new ForbiddenError(
+        'Acción restringida: el usuario no tiene permisos para solicitar correcciones sobre este estudiante'
+      );
+    }
+
+    // 3. Reglas específicas para apoderado (o usuario actuando como apoderado)
+    if (!isAdmin && !isControlStaff && isGuardian && !isTeacher) {
+      if (type !== 'JUSTIFICATION') {
+        throw new ForbiddenError(
+          'Acción restringida: el apoderado solo puede solicitar justificaciones (JUSTIFICATION) para sus estudiantes vinculados'
+        );
+      }
+      if (
+        requestedChange.presence !== undefined ||
+        requestedChange.punctuality !== undefined ||
+        requestedChange.replacementStudentId !== undefined
+      ) {
+        throw new ValidationError(
+          'El apoderado no puede solicitar cambios de presencia, puntualidad ni sustitución de estudiante'
+        );
+      }
       return;
     }
 
-    throw new ForbiddenError(
-      'Acción restringida: el usuario no tiene permisos para solicitar correcciones sobre este estudiante'
-    );
+    // 4. Reglas específicas para docente (TEACHER sin ADMIN)
+    if (isTeacher && !isAdmin) {
+      if (context === 'GATE') {
+        if (isGuardian && type === 'JUSTIFICATION') {
+          if (
+            requestedChange.presence !== undefined ||
+            requestedChange.punctuality !== undefined ||
+            requestedChange.replacementStudentId !== undefined
+          ) {
+            throw new ValidationError(
+              'El apoderado no puede solicitar cambios de presencia, puntualidad ni sustitución de estudiante'
+            );
+          }
+          return;
+        }
+        if (!isControlStaff) {
+          throw new ForbiddenError(
+            'Acción restringida: un docente no tiene permisos para solicitar correcciones en el contexto de puerta'
+          );
+        }
+      } else if (context === 'CLASS') {
+        // Verificar que el estudiante pertenezca a una sección asignada al docente
+        const assignRes = await this.pool.query(
+          `SELECT 1 FROM app.enrollments e
+           JOIN app.section_staff_assignments ssa ON ssa.section_id = e.section_id
+           WHERE e.student_id = $1
+             AND ssa.account_id = $2
+             AND ssa.status = 'ACTIVE'
+             AND ssa.valid_from <= $3
+             AND (ssa.valid_to IS NULL OR ssa.valid_to >= $3)
+           UNION
+           SELECT 1 FROM app.class_sessions cs
+           JOIN app.enrollments e ON e.section_id = cs.section_id
+           WHERE e.student_id = $1
+             AND (cs.owner_id = $2 OR cs.opened_by = $2 OR cs.closed_by = $2)`,
+          [studentId, actorId, today]
+        );
+
+        if (assignRes.rows.length === 0) {
+          throw new ForbiddenError(
+            'Acción restringida: el docente solo puede solicitar correcciones de aula para secciones asignadas o a su cargo'
+          );
+        }
+        return;
+      }
+    }
+
+    // 5. Personal de puerta en aula (sin rol de docente/admin)
+    if (isControlStaff && !isAdmin && !isTeacher && context === 'CLASS') {
+      if (isGuardian && type === 'JUSTIFICATION') {
+        return;
+      }
+      throw new ForbiddenError(
+        'Acción restringida: el personal de puerta no puede solicitar correcciones en el contexto de aula'
+      );
+    }
   }
 
   /**
@@ -133,7 +285,33 @@ export class CorrectionService {
     options?: { idempotencyKey?: string }
   ): Promise<CorrectionView> {
     const validated = CorrectionInputSchema.parse(input);
-    await this.assertRequester(actorId, schoolId, validated.context, validated.studentId);
+
+    // 1. Idempotencia previa si se suministró clave
+    if (options?.idempotencyKey) {
+      const existingIdem = await this.pool.query(
+        `SELECT resource_id, response_body FROM app.idempotency_records
+         WHERE actor_id = $1 AND operation_name = 'requestCorrection' AND idempotency_key = $2 AND state = 'COMPLETED'`,
+        [actorId, options.idempotencyKey]
+      );
+      if (existingIdem.rows.length > 0) {
+        if (existingIdem.rows[0].resource_id) {
+          return this.getCorrection(actorId, schoolId, existingIdem.rows[0].resource_id);
+        }
+        if (existingIdem.rows[0].response_body) {
+          const body = existingIdem.rows[0].response_body;
+          return typeof body === 'string' ? JSON.parse(body) : body;
+        }
+      }
+    }
+
+    await this.assertRequester(
+      actorId,
+      schoolId,
+      validated.context,
+      validated.studentId,
+      validated.type,
+      validated.requestedChange
+    );
 
     // Validar que el estudiante exista y esté activo en la institución
     const stuRes = await this.pool.query(
@@ -155,6 +333,17 @@ export class CorrectionService {
       );
       if (gdRes.rows.length === 0) {
         throw new NotFoundError('Jornada de puerta no encontrada');
+      }
+    }
+
+    // Si el contexto es CLASS y se especificó targetId, validar sesión de clase
+    if (validated.context === 'CLASS' && validated.targetId) {
+      const csRes = await this.pool.query(
+        `SELECT id, state, section_id, school_day FROM app.class_sessions WHERE id = $1 AND school_id = $2`,
+        [validated.targetId, schoolId]
+      );
+      if (csRes.rows.length === 0) {
+        throw new NotFoundError('Sesión de clase no encontrada');
       }
     }
 
@@ -207,7 +396,7 @@ export class CorrectionService {
       ]
     );
 
-    return {
+    const result: CorrectionView = {
       id: correctionId,
       schoolId,
       context: validated.context,
@@ -226,7 +415,23 @@ export class CorrectionService {
       decisionReason: null,
       version: 1,
     };
+
+    // Guardar en app.idempotency_records si se suministró clave
+    if (options?.idempotencyKey) {
+      const requestHash = createHash('sha256').update(JSON.stringify(validated)).digest('hex');
+      await this.pool.query(
+        `INSERT INTO app.idempotency_records (
+           actor_id, operation_name, idempotency_key, request_hash, state, http_status, resource_id, response_body, expires_at
+         ) VALUES ($1, 'requestCorrection', $2, $3, 'COMPLETED', 201, $4, $5, NOW() + INTERVAL '7 days')
+         ON CONFLICT (actor_id, operation_name, idempotency_key) DO UPDATE
+         SET resource_id = EXCLUDED.resource_id, response_body = EXCLUDED.response_body`,
+        [actorId, options.idempotencyKey, requestHash, correctionId, JSON.stringify(result)]
+      );
+    }
+
+    return result;
   }
+
 
   /**
    * Resuelve una solicitud de corrección (RF-GAT-07, RF-COR-02).
@@ -541,42 +746,241 @@ export class CorrectionService {
   }
 
   /**
-   * Lista solicitudes de corrección con filtros opcionales.
+   * Retira una solicitud de corrección por parte del usuario solicitante (RF-COR-01).
+   * Solo el solicitante original puede retirarla mientras permanezca en estado SUBMITTED.
+   */
+  async withdrawCorrection(
+    actorId: string,
+    schoolId: string,
+    correctionId: string,
+    input: VersionedReason
+  ): Promise<{ ok: boolean }> {
+    const validated = VersionedReasonSchema.parse(input);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const corrRes = await client.query(
+        `SELECT * FROM app.corrections WHERE id = $1 AND school_id = $2 FOR UPDATE`,
+        [correctionId, schoolId]
+      );
+
+      if (corrRes.rows.length === 0) {
+        throw new NotFoundError('Solicitud de corrección no encontrada');
+      }
+
+      const correction = corrRes.rows[0];
+
+      // 1. Autorización: solo el solicitante puede retirar
+      if (correction.requested_by !== actorId) {
+        throw new ForbiddenError('Solo el usuario solicitante puede retirar la solicitud de corrección');
+      }
+
+      // 2. Solo mientras esté SUBMITTED
+      if (correction.status !== 'SUBMITTED') {
+        throw new ConflictError(
+          `La solicitud ya fue resuelta o retirada previamente (estado actual: ${correction.status})`
+        );
+      }
+
+      // 3. Concurrencia optimista
+      if (correction.version !== validated.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de concurrencia al retirar la corrección: versión actual (${correction.version}) difiere de la esperada (${validated.expectedVersion})`
+        );
+      }
+
+      const now = this.clock.now();
+      const newVersion = correction.version + 1;
+
+      await client.query(
+        `UPDATE app.corrections
+         SET status = 'WITHDRAWN',
+             decision_reason = $1,
+             version = $2,
+             updated_at = $3
+         WHERE id = $4`,
+        [validated.reason.trim(), newVersion, now, correctionId]
+      );
+
+      // Auditar retiro
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'CORRECTION_WITHDRAWN', 'CORRECTION', $3, gen_random_uuid(), $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          correctionId,
+          validated.reason.trim(),
+          JSON.stringify({
+            context: correction.context,
+            previousVersion: correction.version,
+            newVersion,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+      return { ok: true };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Lista solicitudes de corrección con autorización por ámbito y filtros (RF-COR-01).
+   * Devuelve CorrectionPage ({ items, nextCursor }).
    */
   async listCorrections(
     actorId: string,
     schoolId: string,
-    query?: { context?: string; studentId?: string; status?: string; limit?: number }
-  ): Promise<CorrectionView[]> {
-    const conditions: string[] = ['school_id = $1'];
+    query?: {
+      context?: string;
+      studentId?: string;
+      sectionId?: string;
+      status?: string;
+      state?: string;
+      cursor?: string;
+      limit?: number;
+    }
+  ): Promise<CorrectionPage> {
+    const today = this.clock.todaySchoolDay();
+
+    // 1. Roles del actor
+    const roleRes = await this.pool.query(
+      `SELECT role FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+
+    const roles = roleRes.rows.map((r) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isTeacher = roles.includes('TEACHER');
+
+    // 2. Verificar si es apoderado
+    const guardRes = await this.pool.query(
+      `SELECT gsl.student_id FROM app.guardians g
+       JOIN app.guardian_student_links gsl ON gsl.guardian_id = g.id
+       WHERE g.account_id = $1 AND gsl.status = 'ACTIVE'`,
+      [actorId]
+    );
+    const isGuardian = guardRes.rows.length > 0;
+    const guardianStudentIds = guardRes.rows.map((r) => r.student_id);
+
+    if (!isAdmin && !isTeacher && !isGuardian) {
+      throw new ForbiddenError('Acción restringida: el usuario no tiene permisos para consultar correcciones');
+    }
+
+    const conditions: string[] = ['c.school_id = $1'];
     const params: any[] = [schoolId];
+
+    // 3. Filtro de ámbito de autorización
+    if (isGuardian && !isAdmin && !isTeacher) {
+      if (query?.studentId) {
+        if (!guardianStudentIds.includes(query.studentId)) {
+          throw new ForbiddenError('El apoderado no puede consultar correcciones de estudiantes no vinculados');
+        }
+        params.push(query.studentId);
+        conditions.push(`c.student_id = $${params.length}`);
+      } else {
+        if (guardianStudentIds.length === 0) {
+          params.push(actorId);
+          conditions.push(`c.requested_by = $${params.length}`);
+        } else {
+          params.push(guardianStudentIds);
+          params.push(actorId);
+          conditions.push(`(c.student_id = ANY($${params.length - 1}) OR c.requested_by = $${params.length})`);
+        }
+      }
+    } else if (isTeacher && !isAdmin) {
+      if (query?.sectionId) {
+        // Verificar que la sección esté asignada al docente
+        const secRes = await this.pool.query(
+          `SELECT 1 FROM app.section_staff_assignments
+           WHERE account_id = $1 AND section_id = $2 AND status = 'ACTIVE'
+             AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+          [actorId, query.sectionId, today]
+        );
+        if (secRes.rows.length === 0) {
+          throw new ForbiddenError('El docente no puede consultar correcciones de una sección que no tiene asignada');
+        }
+      }
+
+      if (query?.studentId) {
+        params.push(query.studentId);
+        conditions.push(`c.student_id = $${params.length}`);
+      }
+    } else {
+      // ADMIN
+      if (query?.studentId) {
+        params.push(query.studentId);
+        conditions.push(`c.student_id = $${params.length}`);
+      }
+    }
 
     if (query?.context) {
       params.push(query.context);
-      conditions.push(`context = $${params.length}`);
+      conditions.push(`c.context = $${params.length}`);
     }
 
-    if (query?.studentId) {
-      params.push(query.studentId);
-      conditions.push(`student_id = $${params.length}`);
+    const statusFilter = query?.state || query?.status;
+    if (statusFilter) {
+      params.push(statusFilter);
+      conditions.push(`c.status = $${params.length}`);
     }
 
-    if (query?.status) {
-      params.push(query.status);
-      conditions.push(`status = $${params.length}`);
+    let joinEnrollment = '';
+    if (query?.sectionId) {
+      joinEnrollment = `JOIN app.enrollments enr ON enr.student_id = c.student_id AND enr.status = 'ACTIVE'`;
+      params.push(query.sectionId);
+      conditions.push(`enr.section_id = $${params.length}`);
+    }
+
+    if (query?.cursor) {
+      try {
+        const cursorDate = new Date(query.cursor);
+        if (!isNaN(cursorDate.getTime())) {
+          params.push(cursorDate);
+          conditions.push(`c.requested_at < $${params.length}`);
+        }
+      } catch {
+        // Ignorar cursor mal formado
+      }
     }
 
     const limit = Math.min(Math.max(query?.limit || 50, 1), 100);
-    params.push(limit);
+    params.push(limit + 1);
 
     const res = await this.pool.query(
-      `SELECT * FROM app.corrections
+      `SELECT c.* FROM app.corrections c
+       ${joinEnrollment}
        WHERE ${conditions.join(' AND ')}
-       ORDER BY requested_at DESC
+       ORDER BY c.requested_at DESC, c.id DESC
        LIMIT $${params.length}`,
       params
     );
 
-    return res.rows.map((r) => this.mapCorrectionRow(r));
+    let nextCursor: string | null = null;
+    let rows = res.rows;
+    if (rows.length > limit) {
+      rows = rows.slice(0, limit);
+      const lastRow = rows[rows.length - 1];
+      nextCursor = new Date(lastRow.requested_at).toISOString();
+    }
+
+    return {
+      items: rows.map((r) => this.mapCorrectionRow(r)),
+      nextCursor,
+    };
   }
 }
+
