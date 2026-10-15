@@ -11,3 +11,4 @@ export * from './supervision.js';
 export * from './portal.js';
 export * from './report.js';
 export * from './job.js';
+export * from './privacy.js';
