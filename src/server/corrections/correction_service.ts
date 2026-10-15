@@ -477,23 +477,74 @@ export class CorrectionService {
       }
 
       // 4. Verificación de permisos según el contexto (antes de reglas de dominio particulares)
+      const today = this.clock.todaySchoolDay();
+      const adminRes = await client.query(
+        `SELECT role FROM app.account_roles
+         WHERE account_id = $1
+           AND school_id = $2
+           AND role = 'ADMIN'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [actorId, schoolId, today]
+      );
+      const isAdmin = adminRes.rows.length > 0;
+
       if (correction.context === 'GATE') {
         // En contexto GATE, solo ADMIN puede decidir
-        const today = this.clock.todaySchoolDay();
-        const roleRes = await client.query(
-          `SELECT role FROM app.account_roles
-           WHERE account_id = $1
-             AND school_id = $2
-             AND role = 'ADMIN'
-             AND valid_from <= $3
-             AND (valid_to IS NULL OR valid_to >= $3)`,
-          [actorId, schoolId, today]
-        );
-
-        if (roleRes.rows.length === 0) {
+        if (!isAdmin) {
           throw new ForbiddenError(
             'Acción restringida: solo un administrador vigente de la institución puede decidir correcciones en el contexto de puerta'
           );
+        }
+      } else if (correction.context === 'CLASS') {
+        // En contexto CLASS, puede decidir ADMIN o el tutor vigente de la sección del estudiante
+        if (!isAdmin) {
+          let sectionId: string | null = null;
+          if (correction.target_id) {
+            const sessRes = await client.query(
+              `SELECT section_id FROM app.class_sessions WHERE id = $1 AND school_id = $2`,
+              [correction.target_id, schoolId]
+            );
+            if (sessRes.rows.length > 0) {
+              sectionId = sessRes.rows[0].section_id;
+            }
+          }
+
+          if (!sectionId) {
+            const enrRes = await client.query(
+              `SELECT section_id FROM app.enrollments
+               WHERE student_id = $1 AND school_id = $2 AND status = 'ACTIVE'
+                 AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)
+               ORDER BY valid_from DESC LIMIT 1`,
+              [correction.student_id, schoolId, correction.school_day]
+            );
+            if (enrRes.rows.length > 0) {
+              sectionId = enrRes.rows[0].section_id;
+            }
+          }
+
+          if (!sectionId) {
+            throw new ConflictError(
+              'No se encontró la sección correspondiente al estudiante para validar al tutor'
+            );
+          }
+
+          const tutorRes = await client.query(
+            `SELECT 1 FROM app.section_staff_assignments
+             WHERE section_id = $1
+               AND account_id = $2
+               AND role_type = 'TUTOR'
+               AND status = 'ACTIVE'
+               AND valid_from <= $3
+               AND (valid_to IS NULL OR valid_to >= $3)`,
+            [sectionId, actorId, correction.school_day]
+          );
+
+          if (tutorRes.rows.length === 0) {
+            throw new ForbiddenError(
+              'Acción restringida: solo el tutor vigente de la sección o un administrador puede decidir correcciones de aula'
+            );
+          }
         }
       }
 
@@ -618,23 +669,27 @@ export class CorrectionService {
           ]
         );
 
-        // Emitir evento outbox
+        const schoolDayStr = correction.school_day instanceof Date
+          ? correction.school_day.toISOString().split('T')[0]
+          : String(correction.school_day).slice(0, 10);
+
+        // Emitir evento outbox normativo GateEntryCorrected.v1
         const eventId = randomUUID();
         const correlationId = randomUUID();
         await client.query(
           `INSERT INTO app.outbox_events (
              event_id, event_type, schema_version, school_id, aggregate_type, aggregate_id, aggregate_version, correlation_id, payload, occurred_at
-           ) VALUES ($1, 'GateEntryExceptionalApproved.v1', 1, $2, 'GATE_ENTRY', $3, 1, $4, $5, $6)`,
+           ) VALUES ($1, 'GateEntryCorrected.v1', 1, $2, 'GATE_ENTRY', $3, 1, $4, $5, $6)`,
           [
             eventId,
             schoolId,
             entryId,
             correlationId,
             JSON.stringify({
-              entryId,
-              schoolId,
-              gateDayId,
               studentId: correction.student_id,
+              schoolDay: schoolDayStr,
+              context: 'GATE',
+              entryId,
               effectiveArrivalAt: effectiveArrival.toISOString(),
               recordedAt: now.toISOString(),
               method: 'EXCEPTIONAL',
@@ -661,6 +716,255 @@ export class CorrectionService {
               studentId: correction.student_id,
               declaredArrival: effectiveArrival.toISOString(),
               approvedAt: now.toISOString(),
+            }),
+            now,
+          ]
+        );
+      }
+
+      // 6b. Si es aprobada y el contexto es CLASS, aplicar el efecto en app.class_results
+      if (validated.decision === 'APPROVED' && correction.context === 'CLASS') {
+        const requestedChange = typeof correction.requested_change === 'string'
+          ? JSON.parse(correction.requested_change)
+          : correction.requested_change || {};
+
+        const schoolDayStr = correction.school_day instanceof Date
+          ? correction.school_day.toISOString().split('T')[0]
+          : String(correction.school_day).slice(0, 10);
+
+        // Resolver sesión de clase
+        let sessionId = correction.target_id;
+        if (!sessionId) {
+          const sessRes = await client.query(
+            `SELECT cs.id FROM app.class_sessions cs
+             JOIN app.enrollments e ON e.section_id = cs.section_id
+             WHERE cs.school_id = $1 AND cs.school_day = $2 AND e.student_id = $3
+             ORDER BY cs.created_at DESC LIMIT 1`,
+            [schoolId, correction.school_day, correction.student_id]
+          );
+          if (sessRes.rows.length > 0) {
+            sessionId = sessRes.rows[0].id;
+          }
+        }
+
+        if (!sessionId) {
+          throw new ConflictError(
+            'No se encontró una sesión de clase correspondiente para aplicar la corrección de aula'
+          );
+        }
+
+        let targetResultId: string = randomUUID();
+
+        if (correction.type === 'LATE_ARRIVAL') {
+          const effectiveArrival = requestedChange.effectiveArrivalAt
+            ? new Date(requestedChange.effectiveArrivalAt)
+            : now;
+          const punctuality = requestedChange.punctuality || 'UNDETERMINED';
+
+          const existingRes = await client.query(
+            `SELECT id FROM app.class_results
+             WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+             FOR UPDATE`,
+            [sessionId, correction.student_id]
+          );
+
+          if (existingRes.rows.length > 0) {
+            targetResultId = existingRes.rows[0].id;
+            await client.query(
+              `UPDATE app.class_results
+               SET presence = 'PRESENT',
+                   punctuality = $1,
+                   effective_arrival_at = $2,
+                   time_source = 'DECLARED_CORRECTION',
+                   method = 'EXCEPTIONAL',
+                   actor_id = $3,
+                   version = version + 1,
+                   updated_at = $4
+               WHERE id = $5`,
+              [punctuality, effectiveArrival, actorId, now, targetResultId]
+            );
+          } else {
+            await client.query(
+              `INSERT INTO app.class_results (
+                 id, school_id, session_id, student_id, school_day,
+                 presence, punctuality, justification, recorded_at,
+                 effective_arrival_at, time_source, method, actor_id,
+                 status, version, created_at, updated_at
+               ) VALUES (
+                 $1, $2, $3, $4, $5,
+                 'PRESENT', $6, 'NONE', $7,
+                 $8, 'DECLARED_CORRECTION', 'EXCEPTIONAL', $9,
+                 'ACTIVE', 1, $7, $7
+               )`,
+              [
+                targetResultId,
+                schoolId,
+                sessionId,
+                correction.student_id,
+                correction.school_day,
+                punctuality,
+                now,
+                effectiveArrival,
+                actorId,
+              ]
+            );
+          }
+        } else if (correction.type === 'JUSTIFICATION') {
+          const existingRes = await client.query(
+            `SELECT id FROM app.class_results
+             WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+             FOR UPDATE`,
+            [sessionId, correction.student_id]
+          );
+
+          if (existingRes.rows.length > 0) {
+            targetResultId = existingRes.rows[0].id;
+            await client.query(
+              `UPDATE app.class_results
+               SET justification = 'JUSTIFIED',
+                   actor_id = $1,
+                   version = version + 1,
+                   updated_at = $2
+               WHERE id = $3`,
+              [actorId, now, targetResultId]
+            );
+          } else {
+            await client.query(
+              `INSERT INTO app.class_results (
+                 id, school_id, session_id, student_id, school_day,
+                 presence, punctuality, justification, recorded_at,
+                 time_source, method, actor_id, status, version, created_at, updated_at
+               ) VALUES (
+                 $1, $2, $3, $4, $5,
+                 'ABSENT', 'UNDETERMINED', 'JUSTIFIED', $6,
+                 'NONE', 'MANUAL', $7, 'ACTIVE', 1, $6, $6
+               )`,
+              [
+                targetResultId,
+                schoolId,
+                sessionId,
+                correction.student_id,
+                correction.school_day,
+                now,
+                actorId,
+              ]
+            );
+          }
+        } else if (correction.type === 'WRONG_STUDENT') {
+          // Invalidar registro activo del alumno incorrecto
+          await client.query(
+            `UPDATE app.class_results
+             SET status = 'INVALIDATED',
+                 presence = 'INVALIDATED',
+                 observation = COALESCE(observation, '') || ' [Corregido por alumno equivocado: corrección ' || $1::text || ']',
+                 actor_id = $2,
+                 version = version + 1,
+                 updated_at = $3
+             WHERE session_id = $4 AND student_id = $5 AND status = 'ACTIVE'`,
+            [correctionId, actorId, now, sessionId, correction.student_id]
+          );
+
+          const repStudentId = requestedChange.replacementStudentId;
+          if (repStudentId) {
+            const repRes = await client.query(
+              `SELECT id FROM app.class_results WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+              [sessionId, repStudentId]
+            );
+            if (repRes.rows.length === 0) {
+              await client.query(
+                `INSERT INTO app.class_results (
+                   id, school_id, session_id, student_id, school_day,
+                   presence, punctuality, justification, recorded_at,
+                   effective_arrival_at, time_source, method, actor_id, status, version, created_at, updated_at
+                 ) VALUES (
+                   $1, $2, $3, $4, $5,
+                   'PRESENT', $6, 'NONE', $7,
+                   $7, 'DECLARED_CORRECTION', 'EXCEPTIONAL', $8, 'ACTIVE', 1, $7, $7
+                 )`,
+                [
+                  targetResultId,
+                  schoolId,
+                  sessionId,
+                  repStudentId,
+                  correction.school_day,
+                  requestedChange.punctuality || 'UNDETERMINED',
+                  now,
+                  actorId,
+                ]
+              );
+            } else {
+              targetResultId = repRes.rows[0].id;
+            }
+          }
+        } else if (correction.type === 'TIME_CORRECTION') {
+          const effectiveArrival = requestedChange.effectiveArrivalAt
+            ? new Date(requestedChange.effectiveArrivalAt)
+            : now;
+          const punctuality = requestedChange.punctuality || 'UNDETERMINED';
+
+          const existingRes = await client.query(
+            `SELECT id FROM app.class_results
+             WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+             FOR UPDATE`,
+            [sessionId, correction.student_id]
+          );
+
+          if (existingRes.rows.length > 0) {
+            targetResultId = existingRes.rows[0].id;
+            await client.query(
+              `UPDATE app.class_results
+               SET effective_arrival_at = $1,
+                   time_source = 'DECLARED_CORRECTION',
+                   punctuality = $2,
+                   actor_id = $3,
+                   version = version + 1,
+                   updated_at = $4
+               WHERE id = $5`,
+              [effectiveArrival, punctuality, actorId, now, targetResultId]
+            );
+          }
+        }
+
+        // Emitir evento outbox normativo ClassroomAttendanceCorrected.v1
+        const eventId = randomUUID();
+        const correlationId = randomUUID();
+        await client.query(
+          `INSERT INTO app.outbox_events (
+             event_id, event_type, schema_version, school_id, aggregate_type, aggregate_id, aggregate_version, correlation_id, payload, occurred_at
+           ) VALUES ($1, 'ClassroomAttendanceCorrected.v1', 1, $2, 'CLASS_RESULT', $3, 1, $4, $5, $6)`,
+          [
+            eventId,
+            schoolId,
+            targetResultId,
+            correlationId,
+            JSON.stringify({
+              studentId: correction.student_id,
+              schoolDay: schoolDayStr,
+              context: 'CLASS',
+              sessionId,
+              decidedBy: actorId,
+              correctionId,
+              type: correction.type,
+            }),
+            now,
+          ]
+        );
+
+        // Auditar en app.audit_events
+        await client.query(
+          `INSERT INTO app.audit_events (
+             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+           ) VALUES ($1, $2, 'CLASSROOM_ATTENDANCE_CORRECTED', 'CLASS_RESULT', $3, gen_random_uuid(), $4, $5, $6)`,
+          [
+            schoolId,
+            actorId,
+            targetResultId,
+            validated.reason.trim(),
+            JSON.stringify({
+              correctionId,
+              studentId: correction.student_id,
+              sessionId,
+              type: correction.type,
             }),
             now,
           ]
