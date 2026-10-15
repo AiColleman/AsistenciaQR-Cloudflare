@@ -132,3 +132,201 @@ export const FamilySummarySchema = z
 
 export type FamilySummary = z.infer<typeof FamilySummarySchema>;
 
+export const CalendarGateStateSchema = z.enum([
+  'ENTRY',
+  'NO_ENTRY',
+  'EXEMPT',
+  'PENDING',
+  'REQUIRES_REVIEW',
+  'NOT_APPLICABLE',
+  'FUTURE',
+]);
+export type CalendarGateState = z.infer<typeof CalendarGateStateSchema>;
+
+export const CalendarClassroomStateSchema = z.enum([
+  'PRESENT',
+  'ABSENT',
+  'EXEMPT',
+  'PENDING',
+  'REQUIRES_REVIEW',
+  'NOT_APPLICABLE',
+  'FUTURE',
+]);
+export type CalendarClassroomState = z.infer<typeof CalendarClassroomStateSchema>;
+
+export const CalendarGateDayIndicatorSchema = z
+  .object({
+    state: CalendarGateStateSchema,
+    label: z.string(),
+    icon: z.string(),
+    punctuality: PunctualitySchema.nullable().optional(),
+    recordedAt: z.string().nullable().optional(),
+  })
+  .strict();
+export type CalendarGateDayIndicator = z.infer<typeof CalendarGateDayIndicatorSchema>;
+
+export const CalendarClassroomDayIndicatorSchema = z
+  .object({
+    state: CalendarClassroomStateSchema,
+    label: z.string(),
+    icon: z.string(),
+    punctuality: PunctualitySchema.nullable().optional(),
+    justification: JustificationStateSchema.optional(),
+  })
+  .strict();
+export type CalendarClassroomDayIndicator = z.infer<typeof CalendarClassroomDayIndicatorSchema>;
+
+export const FamilyCalendarDaySchema = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    dayOfWeek: z.number().int().min(1).max(7),
+    isSchoolDay: z.boolean(),
+    dayType: z.enum(['REGULAR', 'WEEKEND', 'HOLIDAY', 'RECESS', 'SUSPENSION', 'NOT_ENROLLED']),
+    dayTypeLabel: z.string(),
+    isFuture: z.boolean(),
+    gate: CalendarGateDayIndicatorSchema,
+    classroom: CalendarClassroomDayIndicatorSchema,
+    notes: z.string().nullable().optional(),
+  })
+  .strict();
+export type FamilyCalendarDay = z.infer<typeof FamilyCalendarDaySchema>;
+
+export const CalendarLegendItemSchema = z
+  .object({
+    code: z.string(),
+    context: z.enum(['GATE', 'CLASS', 'GENERAL']),
+    label: z.string(),
+    description: z.string(),
+    icon: z.string(),
+  })
+  .strict();
+export type CalendarLegendItem = z.infer<typeof CalendarLegendItemSchema>;
+
+export const DEFAULT_CALENDAR_LEGEND: CalendarLegendItem[] = [
+  {
+    code: 'GATE_ENTRY_ON_TIME',
+    context: 'GATE',
+    label: 'Ingreso puntual',
+    description: 'Estudiante ingresó al colegio antes del límite de puntualidad',
+    icon: 'check-circle',
+  },
+  {
+    code: 'GATE_ENTRY_LATE',
+    context: 'GATE',
+    label: 'Ingreso tarde',
+    description: 'Estudiante ingresó al colegio con tardanza registrada',
+    icon: 'clock-alert',
+  },
+  {
+    code: 'GATE_NO_ENTRY',
+    context: 'GATE',
+    label: 'Sin ingreso registrado',
+    description: 'Jornada cerrada de puerta sin registro de entrada del menor',
+    icon: 'x-circle',
+  },
+  {
+    code: 'GATE_EXEMPT',
+    context: 'GATE',
+    label: 'Exonerado de ingreso',
+    description: 'Estudiante cuenta con exención formal aprobada para el ingreso general',
+    icon: 'shield-check',
+  },
+  {
+    code: 'GATE_PENDING',
+    context: 'GATE',
+    label: 'Ingreso en curso / pendiente',
+    description: 'Jornada de puerta abierta o en espera de consolidación',
+    icon: 'hourglass',
+  },
+  {
+    code: 'CLASS_PRESENT_ON_TIME',
+    context: 'CLASS',
+    label: 'Presente en aula (puntual)',
+    description: 'Asistencia confirmada al inicio de la jornada escolar en aula',
+    icon: 'user-check',
+  },
+  {
+    code: 'CLASS_PRESENT_LATE',
+    context: 'CLASS',
+    label: 'Presente en aula (tarde)',
+    description: 'Asistencia registrada con tardanza en el aula',
+    icon: 'user-clock',
+  },
+  {
+    code: 'CLASS_ABSENT_UNJUSTIFIED',
+    context: 'CLASS',
+    label: 'Falta injustificada',
+    description: 'Ausencia en sesión de aula cerrada sin justificación aprobada',
+    icon: 'user-x',
+  },
+  {
+    code: 'CLASS_ABSENT_JUSTIFIED',
+    context: 'CLASS',
+    label: 'Falta justificada',
+    description: 'Ausencia con justificación formal aprobada por la institución',
+    icon: 'file-text',
+  },
+  {
+    code: 'CLASS_EXEMPT',
+    context: 'CLASS',
+    label: 'Exonerado de aula',
+    description: 'Estudiante exento de asistencia en aula por disposición institucional',
+    icon: 'shield-check',
+  },
+  {
+    code: 'CLASS_PENDING',
+    context: 'CLASS',
+    label: 'Sesión en curso / pendiente',
+    description: 'Sesión de aula abierta, no iniciada o pendiente de cierre (nunca considerada falta)',
+    icon: 'hourglass',
+  },
+  {
+    code: 'NON_SCHOOL_DAY',
+    context: 'GENERAL',
+    label: 'Día no lectivo / feriado / fin de semana',
+    description: 'Fecha sin actividad escolar programada (no genera ausencias)',
+    icon: 'calendar-off',
+  },
+  {
+    code: 'FUTURE_DAY',
+    context: 'GENERAL',
+    label: 'Fecha futura',
+    description: 'Jornada escolar por transcurrir',
+    icon: 'calendar',
+  },
+];
+
+export const FamilyCalendarQuerySchema = z
+  .object({
+    month: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, 'Formato de mes debe ser YYYY-MM')
+      .optional(),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
+      .optional(),
+    academicYearId: z.string().uuid().optional(),
+  })
+  .strict();
+export type FamilyCalendarQuery = z.infer<typeof FamilyCalendarQuerySchema>;
+
+export const FamilyCalendarSchema = z
+  .object({
+    studentId: z.string().uuid(),
+    studentLabel: z.string(),
+    sectionLabel: z.string(),
+    startDate: z.string(),
+    endDate: z.string(),
+    days: z.array(FamilyCalendarDaySchema),
+    legend: z.array(CalendarLegendItemSchema),
+    computedAt: z.string(),
+  })
+  .strict();
+export type FamilyCalendar = z.infer<typeof FamilyCalendarSchema>;
+
+

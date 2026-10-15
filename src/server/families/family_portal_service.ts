@@ -18,6 +18,14 @@ import {
   FamilySummarySchema,
   FamilySummaryQuery,
   FamilySummaryQuerySchema,
+  FamilyCalendar,
+  FamilyCalendarSchema,
+  FamilyCalendarQuery,
+  FamilyCalendarQuerySchema,
+  FamilyCalendarDay,
+  CalendarGateState,
+  CalendarClassroomState,
+  DEFAULT_CALENDAR_LEGEND,
 } from '../contracts/dtos/portal.js';
 
 export class FamilyPortalService {
@@ -629,6 +637,424 @@ export class FamilyPortalService {
           lateRate: gtLateRate,
         },
       },
+      computedAt: this.clock.now().toISOString(),
+    };
+  }
+
+  /**
+   * Obtiene el calendario escolar familiar con los dos controles independientes (puerta y aula)
+   * por fecha, leyenda accesible y desglose veraz sin deducir ausencias ante datos faltantes (RF-POR-03).
+   */
+  async getFamilyCalendar(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    query?: FamilyCalendarQuery
+  ): Promise<FamilyCalendar> {
+    await this.assertActiveAccount(actorId);
+
+    const today = this.clock.todaySchoolDay();
+
+    const rolesRes = await this.pool.query(
+      `SELECT role FROM app.account_roles WHERE account_id = $1 AND school_id = $2`,
+      [actorId, schoolId]
+    );
+    const roles = rolesRes.rows.map((r: { role: string }) => r.role);
+    const isAdmin = roles.includes('ADMIN');
+    const isGuardian = roles.includes('GUARDIAN');
+
+    if (!isAdmin && !isGuardian) {
+      throw new ForbiddenError('Acceso denegado: rol no autorizado para portal familiar');
+    }
+
+    // 1. Obtener datos del estudiante
+    const studentRes = await this.pool.query(
+      `SELECT id, given_names, family_names, code
+       FROM app.students
+       WHERE id = $1 AND school_id = $2`,
+      [studentId, schoolId]
+    );
+
+    if (studentRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado');
+    }
+    const student = studentRes.rows[0];
+    const studentLabel = `${student.given_names} ${student.family_names}`;
+
+    // 2. Verificación de autorización por objeto (CURRENT_GUARDIAN_LINK)
+    if (isGuardian && !isAdmin) {
+      const linkCheck = await this.pool.query(
+        `SELECT l.id
+         FROM app.guardian_student_links l
+         JOIN app.guardians g ON g.id = l.guardian_id
+         WHERE g.account_id = $1
+           AND g.school_id = $2
+           AND g.status = 'ACTIVE'
+           AND l.student_id = $3
+           AND l.school_id = $2
+           AND l.status = 'ACTIVE'
+           AND l.valid_from <= $4
+           AND (l.valid_to IS NULL OR l.valid_to >= $4)`,
+        [actorId, schoolId, studentId, today]
+      );
+
+      if (linkCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso denegado: no cuenta con un vínculo familiar activo y vigente con el estudiante solicitado'
+        );
+      }
+    }
+
+    // 2. Resolver fechas del calendario
+    let startDate: string;
+    let endDate: string;
+
+    if (query?.month) {
+      const match = query.month.match(/^(\d{4})-(\d{2})$/);
+      if (!match) {
+        throw new ValidationError('Formato de mes debe ser YYYY-MM');
+      }
+      const y = parseInt(match[1], 10);
+      const m = parseInt(match[2], 10);
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      startDate = `${query.month}-01`;
+      endDate = `${query.month}-${String(lastDay).padStart(2, '0')}`;
+    } else if (query?.startDate && query?.endDate) {
+      if (query.startDate > query.endDate) {
+        throw new ValidationError('startDate no puede ser posterior a endDate');
+      }
+      startDate = query.startDate;
+      endDate = query.endDate;
+    } else {
+      // Default al mes escolar actual de 'today'
+      const match = today.match(/^(\d{4})-(\d{2})/);
+      const yearMonth = match ? match[0] : '2026-03';
+      const y = parseInt(yearMonth.slice(0, 4), 10);
+      const m = parseInt(yearMonth.slice(5, 7), 10);
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      startDate = `${yearMonth}-01`;
+      endDate = `${yearMonth}-${String(lastDay).padStart(2, '0')}`;
+    }
+
+    // 3. Matrícula activa del estudiante
+    const enrollmentRes = await this.pool.query(
+      `SELECT e.id, e.section_id, e.academic_year_id, e.valid_from, e.valid_to,
+              sec.name as section_name, sec.shift_id
+       FROM app.enrollments e
+       JOIN app.sections sec ON sec.id = e.section_id
+       WHERE e.school_id = $1 AND e.student_id = $2 AND e.status = 'ACTIVE'
+       ORDER BY e.valid_from DESC
+       LIMIT 1`,
+      [schoolId, studentId]
+    );
+
+    let sectionName = 'Sin sección';
+    let sectionId: string | null = null;
+    let shiftId: string | null = null;
+    let academicYearId: string | null = null;
+    let enrollmentValidFrom = '1970-01-01';
+    let enrollmentValidTo = '9999-12-31';
+
+    if (enrollmentRes.rows.length > 0) {
+      const enr = enrollmentRes.rows[0];
+      sectionId = enr.section_id;
+      shiftId = enr.shift_id;
+      academicYearId = enr.academic_year_id;
+      sectionName = enr.section_name;
+      enrollmentValidFrom = enr.valid_from instanceof Date
+        ? enr.valid_from.toISOString().slice(0, 10)
+        : String(enr.valid_from);
+      if (enr.valid_to) {
+        enrollmentValidTo = enr.valid_to instanceof Date
+          ? enr.valid_to.toISOString().slice(0, 10)
+          : String(enr.valid_to);
+      }
+    }
+
+    // 4. Consultar días base del calendario y overrides
+    const calDaysMap = new Map<string, { isSchoolDay: boolean; dayType: string; description: string | null }>();
+    if (academicYearId) {
+      const calDaysRes = await this.pool.query(
+        `SELECT date, is_school_day, day_type, description
+         FROM app.calendar_days
+         WHERE school_id = $1 AND academic_year_id = $2 AND date >= $3 AND date <= $4`,
+        [schoolId, academicYearId, startDate, endDate]
+      );
+      for (const row of calDaysRes.rows) {
+        const dStr = row.date instanceof Date ? row.date.toISOString().slice(0, 10) : String(row.date);
+        calDaysMap.set(dStr, {
+          isSchoolDay: row.is_school_day,
+          dayType: row.day_type,
+          description: row.description,
+        });
+      }
+    }
+
+    // Overrides de calendario (suspensiones, feriados extraordinarios)
+    const overridesMap = new Map<string, { isSchoolDay: boolean; kind: string; reason: string }>();
+    const overridesRes = await this.pool.query(
+      `SELECT start_date, end_date, is_school_day, kind, reason, precedence
+       FROM app.calendar_overrides
+       WHERE school_id = $1 AND status = 'ACTIVE'
+         AND start_date <= $3 AND end_date >= $2
+       ORDER BY precedence DESC`,
+      [schoolId, startDate, endDate]
+    );
+    for (const ov of overridesRes.rows) {
+      const s = ov.start_date instanceof Date ? ov.start_date.toISOString().slice(0, 10) : String(ov.start_date);
+      const e = ov.end_date instanceof Date ? ov.end_date.toISOString().slice(0, 10) : String(ov.end_date);
+      let cur = new Date(`${s}T00:00:00Z`);
+      const endD = new Date(`${e}T00:00:00Z`);
+      while (cur <= endD) {
+        const curStr = cur.toISOString().slice(0, 10);
+        if (!overridesMap.has(curStr)) {
+          overridesMap.set(curStr, {
+            isSchoolDay: ov.is_school_day,
+            kind: ov.kind,
+            reason: ov.reason,
+          });
+        }
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+    }
+
+    // 5. Exenciones del estudiante en el rango
+    const exemptionsRes = await this.pool.query(
+      `SELECT start_date, end_date, context, reason
+       FROM app.exemptions
+       WHERE school_id = $1 AND student_id = $2 AND status = 'APPROVED'
+         AND start_date <= $4 AND end_date >= $3`,
+      [schoolId, studentId, startDate, endDate]
+    );
+
+    // 6. Consultar entradas de puerta en el rango
+    const gateDaysRes = await this.pool.query(
+      `SELECT gd.id, gd.school_day, gd.state,
+              ge.punctuality, ge.observed_at
+       FROM app.gate_days gd
+       LEFT JOIN LATERAL (
+         SELECT punctuality, observed_at
+         FROM app.gate_entries
+         WHERE gate_day_id = gd.id AND student_id = $2 AND status = 'ACTIVE'
+         ORDER BY observed_at ASC
+         LIMIT 1
+       ) ge ON TRUE
+       WHERE gd.school_id = $1 AND gd.school_day >= $3 AND gd.school_day <= $4
+         ${shiftId ? 'AND gd.shift_id = $5' : ''}`,
+      shiftId ? [schoolId, studentId, startDate, endDate, shiftId] : [schoolId, studentId, startDate, endDate]
+    );
+    const gateDayMap = new Map<string, { state: string; punctuality: string | null; observedAt: string | null; hasEntry: boolean }>();
+    for (const row of gateDaysRes.rows) {
+      const dStr = row.school_day instanceof Date ? row.school_day.toISOString().slice(0, 10) : String(row.school_day);
+      gateDayMap.set(dStr, {
+        state: row.state,
+        punctuality: row.punctuality ?? null,
+        observedAt: row.observed_at ? (row.observed_at instanceof Date ? row.observed_at.toISOString() : String(row.observed_at)) : null,
+        hasEntry: !!row.observed_at,
+      });
+    }
+
+    // 7. Consultar sesiones y resultados de aula en el rango
+    const classSessionsRes = await this.pool.query(
+      `SELECT cs.id, cs.school_day, cs.state as session_state, cs.quality_status,
+              cr.presence, cr.punctuality, cr.justification, cr.recorded_at
+       FROM app.class_sessions cs
+       LEFT JOIN app.class_results cr ON cr.session_id = cs.id AND cr.student_id = $2 AND cr.status = 'ACTIVE'
+       WHERE cs.school_id = $1 AND cs.school_day >= $3 AND cs.school_day <= $4
+         ${sectionId ? 'AND cs.section_id = $5' : ''}`,
+      sectionId ? [schoolId, studentId, startDate, endDate, sectionId] : [schoolId, studentId, startDate, endDate]
+    );
+    const classSessionMap = new Map<string, {
+      sessionState: string;
+      qualityStatus: string;
+      presence: string | null;
+      punctuality: string | null;
+      justification: string | null;
+      recordedAt: string | null;
+    }>();
+    for (const row of classSessionsRes.rows) {
+      const dStr = row.school_day instanceof Date ? row.school_day.toISOString().slice(0, 10) : String(row.school_day);
+      classSessionMap.set(dStr, {
+        sessionState: row.session_state,
+        qualityStatus: row.quality_status,
+        presence: row.presence ?? null,
+        punctuality: row.punctuality ?? null,
+        justification: row.justification ?? null,
+        recordedAt: row.recorded_at ? (row.recorded_at instanceof Date ? row.recorded_at.toISOString() : String(row.recorded_at)) : null,
+      });
+    }
+
+    // 8. Construir cada día del calendario
+    const days: FamilyCalendarDay[] = [];
+    let curDate = new Date(`${startDate}T00:00:00Z`);
+    const endDateObj = new Date(`${endDate}T00:00:00Z`);
+
+    while (curDate <= endDateObj) {
+      const dateStr = curDate.toISOString().slice(0, 10);
+      const jsDay = curDate.getUTCDay(); // 0=Sunday, 1=Monday... 6=Saturday
+      const dayOfWeek = jsDay === 0 ? 7 : jsDay;
+      const isFuture = dateStr > today;
+
+      // Determinar si está matriculado en esta fecha
+      const isEnrolled = dateStr >= enrollmentValidFrom && dateStr <= enrollmentValidTo;
+
+      // Determinar si es día lectivo por calendario / overrides / fin de semana
+      let isSchoolDay = dayOfWeek >= 1 && dayOfWeek <= 5;
+      let dayType: 'REGULAR' | 'WEEKEND' | 'HOLIDAY' | 'RECESS' | 'SUSPENSION' | 'NOT_ENROLLED' =
+        dayOfWeek === 6 || dayOfWeek === 7 ? 'WEEKEND' : 'REGULAR';
+      let dayTypeLabel = dayOfWeek === 6 || dayOfWeek === 7 ? 'Fin de semana' : 'Día lectivo';
+
+      if (!isEnrolled) {
+        isSchoolDay = false;
+        dayType = 'NOT_ENROLLED';
+        dayTypeLabel = 'Antes de matrícula escolar';
+      } else if (overridesMap.has(dateStr)) {
+        const ov = overridesMap.get(dateStr)!;
+        isSchoolDay = ov.isSchoolDay;
+        dayType = ov.kind === 'SUSPENSION' ? 'SUSPENSION' : (ov.kind === 'HOLIDAY' ? 'HOLIDAY' : 'RECESS');
+        dayTypeLabel = ov.reason || 'Excepción de calendario';
+      } else if (calDaysMap.has(dateStr)) {
+        const cd = calDaysMap.get(dateStr)!;
+        isSchoolDay = cd.isSchoolDay;
+        dayType = cd.dayType as any;
+        dayTypeLabel = cd.description || (cd.isSchoolDay ? 'Día lectivo' : 'Día no lectivo');
+      }
+
+      // Exenciones para este día
+      const exForDay = exemptionsRes.rows.filter((ex: any) => {
+        const s = ex.start_date instanceof Date ? ex.start_date.toISOString().slice(0, 10) : String(ex.start_date);
+        const e = ex.end_date instanceof Date ? ex.end_date.toISOString().slice(0, 10) : String(ex.end_date);
+        return dateStr >= s && dateStr <= e;
+      });
+      const hasGateExemption = exForDay.some((ex: any) => ex.context === 'GATE' || ex.context === 'ALL');
+      const hasClassExemption = exForDay.some((ex: any) => ex.context === 'CLASS' || ex.context === 'ALL');
+
+      // Resolver indicador de Puerta
+      let gateIndicator: {
+        state: CalendarGateState;
+        label: string;
+        icon: string;
+        punctuality?: 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null;
+        recordedAt?: string | null;
+      };
+
+      if (!isEnrolled) {
+        gateIndicator = { state: 'NOT_APPLICABLE', label: 'Sin matrícula vigente', icon: 'minus-circle' };
+      } else if (isFuture) {
+        gateIndicator = { state: 'FUTURE', label: 'Fecha futura', icon: 'calendar' };
+      } else if (!isSchoolDay) {
+        gateIndicator = { state: 'NOT_APPLICABLE', label: dayTypeLabel, icon: 'calendar-off' };
+      } else if (hasGateExemption) {
+        gateIndicator = { state: 'EXEMPT', label: 'Exonerado de ingreso general', icon: 'shield-check' };
+      } else {
+        const gd = gateDayMap.get(dateStr);
+        if (gd && gd.hasEntry) {
+          const punct = (gd.punctuality || 'ON_TIME') as 'ON_TIME' | 'LATE' | 'UNDETERMINED';
+          const label = punct === 'LATE' ? 'Ingreso tarde' : (punct === 'ON_TIME' ? 'Ingreso puntual' : 'Ingreso registrado');
+          const icon = punct === 'LATE' ? 'clock-alert' : 'check-circle';
+          gateIndicator = {
+            state: 'ENTRY',
+            label,
+            icon,
+            punctuality: punct,
+            recordedAt: gd.observedAt,
+          };
+        } else if (gd && gd.state === 'CLOSED') {
+          gateIndicator = { state: 'NO_ENTRY', label: 'Sin ingreso registrado', icon: 'x-circle' };
+        } else if (gd && gd.state === 'REQUIRES_REVIEW') {
+          gateIndicator = { state: 'REQUIRES_REVIEW', label: 'Puerta en revisión', icon: 'alert-triangle' };
+        } else {
+          // Jornada de puerta en curso (OPEN) o día sin consolidar
+          gateIndicator = { state: 'PENDING', label: 'Ingreso pendiente o jornada en curso', icon: 'hourglass' };
+        }
+      }
+
+      // Resolver indicador de Aula
+      let classIndicator: {
+        state: CalendarClassroomState;
+        label: string;
+        icon: string;
+        punctuality?: 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null;
+        justification?: 'NONE' | 'PENDING' | 'JUSTIFIED' | 'REJECTED';
+      };
+
+      if (!isEnrolled) {
+        classIndicator = { state: 'NOT_APPLICABLE', label: 'Sin matrícula vigente', icon: 'minus-circle' };
+      } else if (isFuture) {
+        classIndicator = { state: 'FUTURE', label: 'Fecha futura', icon: 'calendar' };
+      } else if (!isSchoolDay) {
+        classIndicator = { state: 'NOT_APPLICABLE', label: dayTypeLabel, icon: 'calendar-off' };
+      } else if (hasClassExemption) {
+        classIndicator = { state: 'EXEMPT', label: 'Exonerado de asistencia en aula', icon: 'shield-check' };
+      } else {
+        const cs = classSessionMap.get(dateStr);
+        if (cs) {
+          if (cs.sessionState === 'CLOSED') {
+            if (cs.presence === 'PRESENT') {
+              const punct = (cs.punctuality || 'ON_TIME') as 'ON_TIME' | 'LATE' | 'UNDETERMINED';
+              const label = punct === 'LATE' ? 'Presente en aula (tarde)' : 'Presente en aula (puntual)';
+              const icon = punct === 'LATE' ? 'user-clock' : 'user-check';
+              classIndicator = {
+                state: 'PRESENT',
+                label,
+                icon,
+                punctuality: punct,
+              };
+            } else if (cs.presence === 'ABSENT') {
+              const just = (cs.justification || 'NONE') as 'NONE' | 'PENDING' | 'JUSTIFIED' | 'REJECTED';
+              const label = just === 'JUSTIFIED' ? 'Falta justificada' : 'Falta injustificada';
+              const icon = just === 'JUSTIFIED' ? 'file-text' : 'user-x';
+              classIndicator = {
+                state: 'ABSENT',
+                label,
+                icon,
+                justification: just,
+              };
+            } else if (cs.presence === 'EXEMPT') {
+              classIndicator = { state: 'EXEMPT', label: 'Exonerado de asistencia en aula', icon: 'shield-check' };
+            } else {
+              // Sin registro en sesión cerrada -> Falta injustificada
+              classIndicator = {
+                state: 'ABSENT',
+                label: 'Falta injustificada',
+                icon: 'user-x',
+                justification: 'NONE',
+              };
+            }
+          } else if (cs.qualityStatus === 'REQUIRES_REVIEW') {
+            classIndicator = { state: 'REQUIRES_REVIEW', label: 'Sesión en revisión / reconciliación', icon: 'alert-triangle' };
+          } else {
+            // Sesión no cerrada (PLANNED, OPEN, CLOSING)
+            classIndicator = { state: 'PENDING', label: 'Sesión de aula en curso', icon: 'hourglass' };
+          }
+        } else {
+          // CRITICAL S9: No convierte datos faltantes en ausencia
+          classIndicator = { state: 'PENDING', label: 'Sesión no iniciada / pendiente', icon: 'hourglass' };
+        }
+      }
+
+      days.push({
+        date: dateStr,
+        dayOfWeek,
+        isSchoolDay,
+        dayType,
+        dayTypeLabel,
+        isFuture,
+        gate: gateIndicator,
+        classroom: classIndicator,
+      });
+
+      curDate.setUTCDate(curDate.getUTCDate() + 1);
+    }
+
+    return {
+      studentId,
+      studentLabel,
+      sectionLabel: sectionName,
+      startDate,
+      endDate,
+      days,
+      legend: DEFAULT_CALENDAR_LEGEND,
       computedAt: this.clock.now().toISOString(),
     };
   }
