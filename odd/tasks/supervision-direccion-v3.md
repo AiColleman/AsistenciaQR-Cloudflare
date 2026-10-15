@@ -22,11 +22,21 @@
 - **S15:** "Cambio de nombre/rol actual no elimina identidad histórica de responsables."
 
 ## Tasks
-- T-SUP-01 (S1-S3): Panel general por contexto (RF-SUP-01) — Route: Direct inline — Status: DONE — Commit: badc872
-- T-SUP-02 (S4-S6): Supervisión del tutor (RF-SUP-02) — Route: Direct inline — Status: DONE — Commit: 00a3192
-- T-SUP-03 (S7-S9): Detección de discrepancias (RF-SUP-03) — Route: Direct inline — Status: DONE — Commit: 402feb2
-- T-SUP-04 (S10-S12): Gestión de discrepancias (RF-SUP-04) — Route: Direct inline — Status: PENDING — Commit: pending
-- T-SUP-05 (S13-S15): Historial de responsables (RF-SUP-05) — Route: Direct inline — Status: PENDING — Commit: pending
+
+| ID | Specs | Ruta | Estado | Commit/evidencia |
+|---|---|---|---|---|
+| T-SUP-01 | S1–S3 | inline | [x] DONE | `badc872`; [control/evidencias/T-SUP-01.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-SUP-01.md) |
+| T-SUP-02 | S4–S6 | inline | [x] DONE | `00a3192`; [control/evidencias/T-SUP-02.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-SUP-02.md) |
+| T-SUP-03 | S7–S9 | inline | [x] DONE | `402feb2`; [control/evidencias/T-SUP-03.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-SUP-03.md) |
+| T-SUP-04 | S10–S12 | inline | [ ] PENDING | — |
+| T-SUP-05 | S13–S15 | inline | [ ] PENDING | — |
+
+## Lista de Tareas
+- [x] **T-SUP-01**: Panel general por contexto (RF-SUP-01) — S1-S3 — Commit: `badc872` — Evidencia: [control/evidencias/T-SUP-01.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-SUP-01.md)
+- [x] **T-SUP-02**: Supervisión del tutor y doble control (RF-SUP-02) — S4-S6 — Commit: `00a3192` — Evidencia: [control/evidencias/T-SUP-02.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-SUP-02.md)
+- [x] **T-SUP-03**: Detección de discrepancias (RF-SUP-03) — S7-S9 — Commit: `402feb2` — Evidencia: [control/evidencias/T-SUP-03.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-SUP-03.md)
+- [ ] **T-SUP-04**: Gestión de discrepancias (RF-SUP-04) — S10-S12 — PENDING
+- [ ] **T-SUP-05**: Historial de responsables (RF-SUP-05) — S13-S15 — PENDING
 
 ## Log
 - L1: "EENTONCES CINTINUA CON EL SIGUIENTE BLOQUE" (autorización del usuario para avanzar con el siguiente bloque).
