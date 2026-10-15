@@ -2,7 +2,7 @@
 
 **Feature:** Reportes e Indicadores v3 (`reportes-indicadores-v3`)  
 **Fecha de inicio:** 2026-10-15  
-**Estado general:** IN_PROGRESS (1/4 tareas completadas)  
+**Estado general:** IN_PROGRESS (2/4 tareas completadas)  
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
@@ -32,10 +32,11 @@ Implementar el subsistema institucional de Reportes e Indicadores de Asistencia 
 
 ## Tasks
 - [x] **T-REP-01**: Cálculo de indicadores (RF-REP-01) — Specs: S1, S2, S3 — Route: Direct / Inline — Commit: `4549ee5` (feat)
-- [ ] **T-REP-02**: Reportes autorizados (RF-REP-02) — Specs: S4, S5 — Route: Direct / Inline — Commit: pending
+- [x] **T-REP-02**: Reportes autorizados (RF-REP-02) — Specs: S4, S5 — Route: Direct / Inline — Commit: `c639255` (feat)
 - [ ] **T-REP-03**: Exportación CSV (RF-REP-03) — Specs: S6, S7 — Route: Direct / Inline — Commit: pending
 - [ ] **T-REP-04**: Exportación PDF (RF-REP-04) — Specs: S8, S9 — Route: Direct / Inline — Commit: pending
 
 ## Log
 - **L1 (2026-10-15):** Usuario autoriza el inicio del Bloque 11 (Reportes e Indicadores). Se crea el documento de especificación y tracking ODD con 4 tareas y su espejo en Engram memory `odd/reportes-indicadores-v3/tasks`. Se inicia T-REP-01 (Cálculo de indicadores, RF-REP-01).
 - **L2 (2026-10-15):** T-REP-01 completada y verificada al 100% (11 tests passing en `tests/integration/report-rep-01.test.ts`, `tsc --noEmit` sin errores). Evidencia documentada en `control/evidencias/T-REP-01.md`. Métricas TDD del bloque: 0 previas + 11 nuevas = 11 total acumulado (100% Pass). Estado: DONE. Commit: `4549ee5`. Siguiente elegible: T-REP-02.
+- **L3 (2026-10-15):** T-REP-02 completada y verificada al 100% (9 tests passing en `tests/integration/report-rep-02.test.ts`, 20 tests acumulados en bloque 11, `tsc --noEmit` sin errores). Evidencia documentada en `control/evidencias/T-REP-02.md`. Métricas TDD del bloque: 11 previas + 9 nuevas = 20 total acumulado (100% Pass). Estado: DONE. Commit: `c639255`. Siguiente elegible: T-REP-03.
