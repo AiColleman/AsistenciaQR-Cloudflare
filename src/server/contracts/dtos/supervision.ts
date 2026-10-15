@@ -74,3 +74,43 @@ export const SupervisionPageSchema = z.object({
 }).strict();
 
 export type SupervisionPage = z.infer<typeof SupervisionPageSchema>;
+
+/**
+ * Información de doble control (puerta y aula) por alumno para supervisión del tutor (RF-SUP-02).
+ */
+export const StudentDualControlSchema = z.object({
+  studentId: z.string().uuid(),
+  code: z.string(),
+  givenNames: z.string(),
+  familyNames: z.string(),
+  gate: z.object({
+    entered: z.boolean(),
+    entryTime: z.string().nullable(),
+    gatePointName: z.string().nullable(),
+    method: z.string().nullable(),
+  }).strict(),
+  classroom: z.object({
+    presence: z.enum(['PRESENT', 'ABSENT', 'PENDING']),
+    punctuality: z.enum(['ON_TIME', 'LATE', 'UNDETERMINED', 'EXEMPT']).nullable(),
+    recordedAt: z.string().nullable(),
+    recordedByName: z.string().nullable(),
+    method: z.string().nullable(),
+  }).strict(),
+  exempt: z.boolean(),
+  justification: z.string().nullable(),
+}).strict();
+
+export type StudentDualControl = z.infer<typeof StudentDualControlSchema>;
+
+/**
+ * Detalle completo de supervisión de sección para el tutor y ADMIN (RF-SUP-02).
+ */
+export const SectionSupervisionDetailSchema = z.object({
+  session: SupervisionSessionItemSchema.extend({
+    openedByName: z.string().nullable().optional(),
+    closedByName: z.string().nullable().optional(),
+  }),
+  students: z.array(StudentDualControlSchema),
+}).strict();
+
+export type SectionSupervisionDetail = z.infer<typeof SectionSupervisionDetailSchema>;

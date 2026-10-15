@@ -13,6 +13,8 @@ import {
   SupervisionFilterSchema,
   SupervisionPage,
   SupervisionSessionItem,
+  SectionSupervisionDetail,
+  StudentDualControl,
 } from '../contracts/dtos/supervision.js';
 
 export class SupervisionService {
@@ -328,6 +330,248 @@ export class SupervisionService {
       items,
       nextCursor,
       total,
+    };
+  }
+
+  /**
+   * Consulta el detalle de supervisión y doble control (puerta y aula) por sección (RF-SUP-02).
+   * - ADMIN: consulta cualquier sección del colegio.
+   * - TUTOR: restringido a su sección asignada activa para la fecha.
+   * - Permite observar quién inició y cerró cada fecha sin poder editar puerta.
+   * - Verifica revocación de asignación en tiempo real.
+   */
+  async getSectionSupervisionDetail(
+    actorId: string,
+    schoolId: string,
+    sectionId: string,
+    schoolDay?: string
+  ): Promise<SectionSupervisionDetail> {
+    const today = this.clock.todaySchoolDay();
+    const targetSchoolDay = schoolDay || today;
+
+    // 1. Verificar existencia de la sección
+    const secRes = await this.pool.query(
+      `SELECT sec.id, sec.name AS section_name, sec.shift_id,
+              g.id AS grade_id, g.name AS grade_name,
+              lvl.id AS level_id, lvl.name AS level_name,
+              sh.id AS shift_id, sh.name AS shift_name
+       FROM app.sections sec
+       JOIN app.grades g ON g.id = sec.grade_id
+       JOIN app.levels lvl ON lvl.id = g.level_id
+       JOIN app.shifts sh ON sh.id = sec.shift_id
+       WHERE sec.id = $1 AND sec.school_id = $2`,
+      [sectionId, schoolId]
+    );
+    if (secRes.rows.length === 0) {
+      throw new NotFoundError('Sección no encontrada en la institución');
+    }
+
+    // 2. Verificar cuenta del actor
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    // 3. Verificar autorización (ADMIN o TUTOR de la sección)
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, targetSchoolDay]
+    );
+    const isAdmin = adminCheck.rows.length > 0;
+
+    if (!isAdmin) {
+      const tutorCheck = await this.pool.query(
+        `SELECT 1 FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND section_id = $2
+           AND account_id = $3
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $4
+           AND (valid_to IS NULL OR valid_to >= $4)`,
+        [schoolId, sectionId, actorId, targetSchoolDay]
+      );
+      if (tutorCheck.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: asignación de tutor revocada o inexistente para la sección'
+        );
+      }
+    }
+
+    // 4. Asegurar sesión materializada
+    await this.ensurePlannedSessionsMaterialized(schoolId, targetSchoolDay, [sectionId]);
+
+    // 5. Consultar sesión y responsables
+    const sessionRes = await this.pool.query(
+      `SELECT
+         cs.*,
+         sec.name AS section_name,
+         g.id AS grade_id, g.name AS grade_name,
+         lvl.id AS level_id, lvl.name AS level_name,
+         sh.id AS shift_id, sh.name AS shift_name,
+         CASE WHEN owner_acc.id IS NOT NULL THEN CONCAT(owner_acc.given_names, ' ', owner_acc.family_names) ELSE NULL END AS owner_name,
+         CASE WHEN open_acc.id IS NOT NULL THEN CONCAT(open_acc.given_names, ' ', open_acc.family_names) ELSE NULL END AS opened_by_name,
+         CASE WHEN close_acc.id IS NOT NULL THEN CONCAT(close_acc.given_names, ' ', close_acc.family_names) ELSE NULL END AS closed_by_name
+       FROM app.class_sessions cs
+       JOIN app.sections sec ON sec.id = cs.section_id
+       JOIN app.grades g ON g.id = sec.grade_id
+       JOIN app.levels lvl ON lvl.id = g.level_id
+       JOIN app.shifts sh ON sh.id = sec.shift_id
+       LEFT JOIN app.accounts owner_acc ON owner_acc.id = cs.owner_id
+       LEFT JOIN app.accounts open_acc ON open_acc.id = cs.opened_by
+       LEFT JOIN app.accounts close_acc ON close_acc.id = cs.closed_by
+       WHERE cs.school_id = $1 AND cs.section_id = $2 AND cs.school_day = $3`,
+      [schoolId, sectionId, targetSchoolDay]
+    );
+
+    if (sessionRes.rows.length === 0) {
+      throw new NotFoundError('Sesión de clase no encontrada para la fecha solicitada');
+    }
+    const sRow = sessionRes.rows[0];
+
+    // 6. Consultar estudiantes y ambos controles (puerta + aula)
+    const studentsRes = await this.pool.query(
+      `SELECT
+         cr.student_id,
+         st.code,
+         st.given_names,
+         st.family_names,
+         cr.exempt,
+         -- Puerta
+         ge.id AS gate_entry_id,
+         ge.observed_at AS gate_observed_at,
+         ge.gate_point_name,
+         ge.method AS gate_method,
+         -- Aula
+         r.presence AS class_presence,
+         r.punctuality AS class_punctuality,
+         r.recorded_at AS class_recorded_at,
+         r.method AS class_method,
+         r.justification AS class_justification,
+         CASE WHEN r_acc.id IS NOT NULL THEN CONCAT(r_acc.given_names, ' ', r_acc.family_names) ELSE NULL END AS recorded_by_name
+       FROM app.class_roster cr
+       JOIN app.students st ON st.id = cr.student_id
+       LEFT JOIN LATERAL (
+         SELECT ge.*, gp.name AS gate_point_name
+         FROM app.gate_entries ge
+         JOIN app.gate_days gd ON gd.id = ge.gate_day_id
+         LEFT JOIN app.gate_points gp ON gp.id = ge.gate_point_id
+         WHERE ge.student_id = cr.student_id
+           AND ge.school_id = cr.school_id
+           AND gd.school_day = $1
+           AND ge.status = 'ACTIVE'
+         ORDER BY ge.observed_at ASC
+         LIMIT 1
+       ) ge ON TRUE
+       LEFT JOIN app.class_results r ON r.session_id = cr.session_id AND r.student_id = cr.student_id AND r.status = 'ACTIVE'
+       LEFT JOIN app.accounts r_acc ON r_acc.id = r.actor_id
+       WHERE cr.session_id = $2
+       ORDER BY st.family_names ASC, st.given_names ASC`,
+      [targetSchoolDay, sRow.id]
+    );
+
+    let presentCount = 0;
+    let absentCount = 0;
+    let pendingCount = 0;
+    let exemptCount = 0;
+    let gateCount = 0;
+
+    const students: StudentDualControl[] = studentsRes.rows.map((row) => {
+      const isExempt = Boolean(row.exempt);
+      if (isExempt) exemptCount++;
+
+      const gateEntered = Boolean(row.gate_entry_id);
+      if (gateEntered) gateCount++;
+
+      let presence: 'PRESENT' | 'ABSENT' | 'PENDING' = 'PENDING';
+      if (row.class_presence) {
+        presence = row.class_presence;
+      } else if (sRow.state === 'CLOSED') {
+        presence = isExempt ? 'PENDING' : 'ABSENT';
+      }
+
+      if (presence === 'PRESENT') presentCount++;
+      else if (presence === 'ABSENT') absentCount++;
+      else if (!isExempt) pendingCount++;
+
+      return {
+        studentId: row.student_id,
+        code: row.code,
+        givenNames: row.given_names,
+        familyNames: row.family_names,
+        gate: {
+          entered: gateEntered,
+          entryTime: row.gate_observed_at ? new Date(row.gate_observed_at).toISOString() : null,
+          gatePointName: row.gate_point_name || null,
+          method: row.gate_method || null,
+        },
+        classroom: {
+          presence,
+          punctuality: row.class_punctuality || null,
+          recordedAt: row.class_recorded_at ? new Date(row.class_recorded_at).toISOString() : null,
+          recordedByName: row.recorded_by_name || null,
+          method: row.class_method || null,
+        },
+        exempt: isExempt,
+        justification: row.class_justification && row.class_justification !== 'NONE' ? row.class_justification : null,
+      };
+    });
+
+    const corrRes = await this.pool.query(
+      `SELECT COUNT(*)::int AS count FROM app.corrections WHERE target_id = $1 AND status = 'SUBMITTED'`,
+      [sRow.id]
+    );
+    const pendingCorrectionsCount = corrRes.rows[0]?.count || 0;
+
+    const totalRoster = students.length;
+
+    const schoolDayStr = sRow.school_day.toISOString
+      ? sRow.school_day.toISOString().split('T')[0]
+      : String(sRow.school_day).slice(0, 10);
+
+    return {
+      session: {
+        id: sRow.id,
+        schoolId: sRow.school_id,
+        sectionId: sRow.section_id,
+        sectionName: sRow.section_name,
+        gradeId: sRow.grade_id,
+        gradeName: sRow.grade_name,
+        levelId: sRow.level_id,
+        levelName: sRow.level_name,
+        shiftId: sRow.shift_id,
+        shiftName: sRow.shift_name,
+        schoolDay: schoolDayStr,
+        state: sRow.state,
+        qualityStatus: sRow.quality_status,
+        ownerId: sRow.owner_id || null,
+        ownerName: sRow.owner_name || null,
+        openedByName: sRow.opened_by_name || null,
+        closedByName: sRow.closed_by_name || null,
+        ownershipVersion: Number(sRow.ownership_version),
+        openedAt: sRow.opened_at ? new Date(sRow.opened_at).toISOString() : null,
+        closedAt: sRow.closed_at ? new Date(sRow.closed_at).toISOString() : null,
+        rosterVersion: Number(sRow.roster_version),
+        version: Number(sRow.version),
+        counts: {
+          totalRoster,
+          present: presentCount,
+          absent: absentCount,
+          pending: pendingCount,
+          exempt: exemptCount,
+          gateEntries: gateCount,
+        },
+        pendingCorrectionsCount,
+      },
+      students,
     };
   }
 
