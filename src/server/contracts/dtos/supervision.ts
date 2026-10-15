@@ -114,3 +114,72 @@ export const SectionSupervisionDetailSchema = z.object({
 }).strict();
 
 export type SectionSupervisionDetail = z.infer<typeof SectionSupervisionDetailSchema>;
+
+/**
+ * Tipos de discrepancia interna entre Puerta y Aula (RF-SUP-03).
+ */
+export const DiscrepancyTypeSchema = z.enum(['ENTRY_ABSENT', 'NO_ENTRY_PRESENT']);
+export type DiscrepancyType = z.infer<typeof DiscrepancyTypeSchema>;
+
+/**
+ * Estados del ciclo de vida de una discrepancia (RF-SUP-04).
+ */
+export const DiscrepancyStatusSchema = z.enum(['OPEN', 'INVESTIGATING', 'RESOLVED', 'DISMISSED']);
+export type DiscrepancyStatus = z.infer<typeof DiscrepancyStatusSchema>;
+
+/**
+ * Filtros de consulta de discrepancias.
+ */
+export const DiscrepancyFilterSchema = z.object({
+  schoolDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD').optional(),
+  sectionId: z.string().uuid().optional(),
+  studentId: z.string().uuid().optional(),
+  status: DiscrepancyStatusSchema.optional(),
+  discrepancyType: DiscrepancyTypeSchema.optional(),
+  limit: z.number().int().min(1).max(100).default(50).optional(),
+  cursor: z.string().optional(),
+}).strict();
+
+export type DiscrepancyFilter = z.infer<typeof DiscrepancyFilterSchema>;
+
+/**
+ * Item detallado de discrepancia interna (RF-SUP-03).
+ */
+export const DiscrepancyItemSchema = z.object({
+  id: z.string().uuid(),
+  schoolId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  studentCode: z.string(),
+  studentName: z.string(),
+  sectionId: z.string().uuid(),
+  sectionName: z.string(),
+  schoolDay: z.string(),
+  discrepancyType: DiscrepancyTypeSchema,
+  gateState: z.string(),
+  classroomState: z.string(),
+  gateEntryId: z.string().uuid().nullable(),
+  classResultId: z.string().uuid().nullable(),
+  classSessionId: z.string().uuid(),
+  status: DiscrepancyStatusSchema,
+  assignedTo: z.string().uuid().nullable(),
+  assignedToName: z.string().nullable().optional(),
+  reason: z.string().nullable(),
+  notes: z.string().nullable().optional(),
+  correctionId: z.string().uuid().nullable().optional(),
+  version: z.number().int().positive(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+}).strict();
+
+export type DiscrepancyItem = z.infer<typeof DiscrepancyItemSchema>;
+
+/**
+ * Página de resultados de discrepancias.
+ */
+export const DiscrepancyPageSchema = z.object({
+  items: z.array(DiscrepancyItemSchema),
+  nextCursor: z.string().nullable(),
+  total: z.number().int().nonnegative(),
+}).strict();
+
+export type DiscrepancyPage = z.infer<typeof DiscrepancyPageSchema>;

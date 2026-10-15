@@ -15,6 +15,10 @@ import {
   SupervisionSessionItem,
   SectionSupervisionDetail,
   StudentDualControl,
+  DiscrepancyFilter,
+  DiscrepancyFilterSchema,
+  DiscrepancyItem,
+  DiscrepancyPage,
 } from '../contracts/dtos/supervision.js';
 
 export class SupervisionService {
@@ -572,6 +576,395 @@ export class SupervisionService {
         pendingCorrectionsCount,
       },
       students,
+    };
+  }
+
+  /**
+   * Ejecuta la detección idempotente de discrepancias entre Puerta y Aula (RF-SUP-03).
+   * - Solo evalúa sesiones formalmente concluidas (state = 'CLOSED').
+   * - Sesiones en estado OPEN, PLANNED o con calidad REQUIRES_REVIEW no generan discrepancia definitiva.
+   * - Compara de forma no acusatoria (motivo neutral sin calificar conducta como "fuga").
+   * - Idempotente: actualiza discrepancias existentes sin duplicar registros.
+   */
+  async detectDiscrepancies(
+    actorId: string,
+    schoolId: string,
+    input?: { schoolDay?: string; sectionId?: string }
+  ): Promise<DiscrepancyItem[]> {
+    const today = this.clock.todaySchoolDay();
+    const targetSchoolDay = input?.schoolDay || today;
+
+    // 1. Validar actor
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    // 2. Verificar rol (ADMIN o TUTOR)
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1
+         AND school_id = $2
+         AND role = 'ADMIN'
+         AND valid_from <= $3
+         AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, targetSchoolDay]
+    );
+    const isAdmin = adminCheck.rows.length > 0;
+
+    let targetSectionIds: string[] = [];
+
+    if (!isAdmin) {
+      const tutorAssignments = await this.pool.query(
+        `SELECT section_id FROM app.section_staff_assignments
+         WHERE school_id = $1
+           AND account_id = $2
+           AND role_type = 'TUTOR'
+           AND status = 'ACTIVE'
+           AND valid_from <= $3
+           AND (valid_to IS NULL OR valid_to >= $3)`,
+        [schoolId, actorId, targetSchoolDay]
+      );
+      if (tutorAssignments.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: requiere rol de administrador o asignación vigente de tutor de sección'
+        );
+      }
+      const allowed = tutorAssignments.rows.map((r) => r.section_id);
+      if (input?.sectionId) {
+        if (!allowed.includes(input.sectionId)) {
+          throw new ForbiddenError(
+            'Acceso restringido: el tutor no tiene asignación vigente sobre la sección solicitada'
+          );
+        }
+        targetSectionIds = [input.sectionId];
+      } else {
+        targetSectionIds = allowed;
+      }
+    } else {
+      if (input?.sectionId) {
+        targetSectionIds = [input.sectionId];
+      } else {
+        const secRes = await this.pool.query(
+          `SELECT id FROM app.sections WHERE school_id = $1`,
+          [schoolId]
+        );
+        targetSectionIds = secRes.rows.map((r) => r.id);
+      }
+    }
+
+    if (targetSectionIds.length === 0) {
+      return [];
+    }
+
+    const detectedItems: DiscrepancyItem[] = [];
+
+    // 3. Inspeccionar cada sección
+    for (const sectionId of targetSectionIds) {
+      const sessionRes = await this.pool.query(
+        `SELECT id, state, quality_status FROM app.class_sessions
+         WHERE school_id = $1 AND section_id = $2 AND school_day = $3`,
+        [schoolId, sectionId, targetSchoolDay]
+      );
+
+      if (sessionRes.rows.length === 0) {
+        continue;
+      }
+
+      const session = sessionRes.rows[0];
+
+      // Invariante normativo: Si el aula no está concluida (OPEN o PLANNED) o la calidad está en revisión,
+      // NO se genera discrepancia definitiva.
+      if (session.state !== 'CLOSED') {
+        continue;
+      }
+      if (session.quality_status === 'REQUIRES_REVIEW') {
+        continue;
+      }
+
+      // 4. Comparar puerta y aula por estudiante en el padrón fijado
+      const compareRes = await this.pool.query(
+        `SELECT
+           cr.student_id,
+           st.code AS student_code,
+           CONCAT(st.given_names, ' ', st.family_names) AS student_name,
+           sec.id AS section_id,
+           sec.name AS section_name,
+           cr.exempt,
+           -- Puerta
+           ge.id AS gate_entry_id,
+           -- Aula
+           r.id AS class_result_id,
+           r.presence AS class_presence
+         FROM app.class_roster cr
+         JOIN app.students st ON st.id = cr.student_id
+         JOIN app.sections sec ON sec.id = $1
+         LEFT JOIN LATERAL (
+           SELECT ge.id
+           FROM app.gate_entries ge
+           JOIN app.gate_days gd ON gd.id = ge.gate_day_id
+           WHERE ge.student_id = cr.student_id
+             AND ge.school_id = $2
+             AND gd.school_day = $3
+             AND ge.status = 'ACTIVE'
+           LIMIT 1
+         ) ge ON TRUE
+         LEFT JOIN app.class_results r
+           ON r.session_id = cr.session_id
+          AND r.student_id = cr.student_id
+          AND r.status = 'ACTIVE'
+         WHERE cr.session_id = $4`,
+        [sectionId, schoolId, targetSchoolDay, session.id]
+      );
+
+      for (const row of compareRes.rows) {
+        if (row.exempt) {
+          continue;
+        }
+
+        const hasGateEntry = Boolean(row.gate_entry_id);
+        const presence = row.class_presence;
+
+        let discType: 'ENTRY_ABSENT' | 'NO_ENTRY_PRESENT' | null = null;
+        let gateState = hasGateEntry ? 'ENTRY' : 'NO_ENTRY';
+        let classroomState = presence || 'ABSENT';
+        let reason = '';
+
+        if (hasGateEntry && presence === 'ABSENT') {
+          discType = 'ENTRY_ABSENT';
+          reason =
+            'Revisión interna de diferencia: ingreso registrado en puerta y ausencia en aula cerrada; no constituye acusación de conducta.';
+        } else if (!hasGateEntry && presence === 'PRESENT') {
+          discType = 'NO_ENTRY_PRESENT';
+          reason =
+            'Revisión interna de diferencia: presencia registrada en aula sin registro de ingreso en puerta.';
+        }
+
+        if (discType) {
+          const upsertRes = await this.pool.query(
+            `INSERT INTO app.discrepancies (
+               school_id, student_id, section_id, school_day, discrepancy_type,
+               gate_state, classroom_state, gate_entry_id, class_result_id, class_session_id,
+               status, reason, version, updated_at
+             ) VALUES (
+               $1, $2, $3, $4, $5,
+               $6, $7, $8, $9, $10,
+               'OPEN', $11, 1, NOW()
+             )
+             ON CONFLICT (school_id, student_id, school_day, discrepancy_type)
+             DO UPDATE SET
+               gate_state = EXCLUDED.gate_state,
+               classroom_state = EXCLUDED.classroom_state,
+               gate_entry_id = EXCLUDED.gate_entry_id,
+               class_result_id = EXCLUDED.class_result_id,
+               class_session_id = EXCLUDED.class_session_id,
+               updated_at = NOW()
+             RETURNING *`,
+            [
+              schoolId,
+              row.student_id,
+              sectionId,
+              targetSchoolDay,
+              discType,
+              gateState,
+              classroomState,
+              row.gate_entry_id || null,
+              row.class_result_id || null,
+              session.id,
+              reason,
+            ]
+          );
+
+          const saved = upsertRes.rows[0];
+          detectedItems.push(this.mapDiscrepancyRow(saved, row.student_code, row.student_name, row.section_name));
+        }
+      }
+    }
+
+    return detectedItems;
+  }
+
+  /**
+   * Consulta paginada y filtrada de discrepancias internas (RF-SUP-03, RF-SUP-04).
+   */
+  async listDiscrepancies(
+    actorId: string,
+    schoolId: string,
+    filters?: DiscrepancyFilter
+  ): Promise<DiscrepancyPage> {
+    const parsed = DiscrepancyFilterSchema.safeParse(filters || {});
+    if (!parsed.success) {
+      throw new ValidationError(
+        `Filtros de discrepancias inválidos: ${parsed.error.errors.map((e) => e.message).join(', ')}`
+      );
+    }
+    const cleanFilters = parsed.data;
+
+    const limit = cleanFilters.limit ?? 50;
+    let offset = 0;
+    if (cleanFilters.cursor) {
+      try {
+        const decoded = Buffer.from(cleanFilters.cursor, 'base64').toString('utf8');
+        const parsedOffset = parseInt(decoded, 10);
+        if (isNaN(parsedOffset) || parsedOffset < 0) throw new Error();
+        offset = parsedOffset;
+      } catch {
+        throw new ValidationError('Cursor de paginación inválido');
+      }
+    }
+
+    const today = this.clock.todaySchoolDay();
+    const targetSchoolDay = cleanFilters.schoolDay || today;
+
+    const accountRes = await this.pool.query(
+      `SELECT id, active FROM app.accounts WHERE id = $1`,
+      [actorId]
+    );
+    if (accountRes.rows.length === 0 || !accountRes.rows[0].active) {
+      throw new ForbiddenError('Acceso denegado: cuenta inexistente o inactiva');
+    }
+
+    const adminCheck = await this.pool.query(
+      `SELECT 1 FROM app.account_roles
+       WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
+         AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+      [actorId, schoolId, targetSchoolDay]
+    );
+    const isAdmin = adminCheck.rows.length > 0;
+
+    let allowedSectionIds: string[] | null = null;
+    if (!isAdmin) {
+      const tutorAssignments = await this.pool.query(
+        `SELECT section_id FROM app.section_staff_assignments
+         WHERE school_id = $1 AND account_id = $2 AND role_type = 'TUTOR'
+           AND status = 'ACTIVE' AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+        [schoolId, actorId, targetSchoolDay]
+      );
+      if (tutorAssignments.rows.length === 0) {
+        throw new ForbiddenError(
+          'Acceso restringido: requiere rol de administrador o asignación vigente de tutor de sección'
+        );
+      }
+      allowedSectionIds = tutorAssignments.rows.map((r) => r.section_id);
+
+      if (cleanFilters.sectionId && !allowedSectionIds.includes(cleanFilters.sectionId)) {
+        throw new ForbiddenError(
+          'Acceso restringido: el tutor no tiene asignación vigente sobre la sección solicitada'
+        );
+      }
+    }
+
+    const whereClauses: string[] = [`d.school_id = $1`];
+    const queryParams: any[] = [schoolId];
+    let paramIndex = 2;
+
+    if (cleanFilters.schoolDay) {
+      whereClauses.push(`d.school_day = $${paramIndex++}`);
+      queryParams.push(cleanFilters.schoolDay);
+    }
+
+    if (cleanFilters.sectionId) {
+      whereClauses.push(`d.section_id = $${paramIndex++}`);
+      queryParams.push(cleanFilters.sectionId);
+    } else if (allowedSectionIds) {
+      whereClauses.push(`d.section_id = ANY($${paramIndex++})`);
+      queryParams.push(allowedSectionIds);
+    }
+
+    if (cleanFilters.studentId) {
+      whereClauses.push(`d.student_id = $${paramIndex++}`);
+      queryParams.push(cleanFilters.studentId);
+    }
+
+    if (cleanFilters.status) {
+      whereClauses.push(`d.status = $${paramIndex++}`);
+      queryParams.push(cleanFilters.status);
+    }
+
+    if (cleanFilters.discrepancyType) {
+      whereClauses.push(`d.discrepancy_type = $${paramIndex++}`);
+      queryParams.push(cleanFilters.discrepancyType);
+    }
+
+    const whereSql = whereClauses.join(' AND ');
+
+    const countRes = await this.pool.query(
+      `SELECT COUNT(*)::int AS total FROM app.discrepancies d WHERE ${whereSql}`,
+      queryParams
+    );
+    const total = countRes.rows[0]?.total || 0;
+
+    const dataSql = `
+      SELECT
+        d.*,
+        st.code AS student_code,
+        CONCAT(st.given_names, ' ', st.family_names) AS student_name,
+        sec.name AS section_name,
+        CASE WHEN acc.id IS NOT NULL THEN CONCAT(acc.given_names, ' ', acc.family_names) ELSE NULL END AS assigned_to_name
+      FROM app.discrepancies d
+      JOIN app.students st ON st.id = d.student_id
+      JOIN app.sections sec ON sec.id = d.section_id
+      LEFT JOIN app.accounts acc ON acc.id = d.assigned_to
+      WHERE ${whereSql}
+      ORDER BY d.school_day DESC, d.created_at DESC, d.id ASC
+      LIMIT $${paramIndex++} OFFSET $${paramIndex++}
+    `;
+    queryParams.push(limit, offset);
+
+    const dataRes = await this.pool.query(dataSql, queryParams);
+
+    const items: DiscrepancyItem[] = dataRes.rows.map((r) =>
+      this.mapDiscrepancyRow(r, r.student_code, r.student_name, r.section_name, r.assigned_to_name)
+    );
+
+    const hasMore = offset + items.length < total;
+    const nextCursor = hasMore ? Buffer.from(String(offset + limit)).toString('base64') : null;
+
+    return {
+      items,
+      nextCursor,
+      total,
+    };
+  }
+
+  private mapDiscrepancyRow(
+    r: any,
+    studentCode: string,
+    studentName: string,
+    sectionName: string,
+    assignedToName?: string | null
+  ): DiscrepancyItem {
+    const schoolDayStr = r.school_day.toISOString
+      ? r.school_day.toISOString().split('T')[0]
+      : String(r.school_day).slice(0, 10);
+
+    return {
+      id: r.id,
+      schoolId: r.school_id,
+      studentId: r.student_id,
+      studentCode,
+      studentName,
+      sectionId: r.section_id,
+      sectionName,
+      schoolDay: schoolDayStr,
+      discrepancyType: r.discrepancy_type,
+      gateState: r.gate_state,
+      classroomState: r.classroom_state,
+      gateEntryId: r.gate_entry_id || null,
+      classResultId: r.class_result_id || null,
+      classSessionId: r.class_session_id,
+      status: r.status,
+      assignedTo: r.assigned_to || null,
+      assignedToName: assignedToName || null,
+      reason: r.reason || null,
+      notes: r.notes || null,
+      correctionId: r.correction_id || null,
+      version: Number(r.version),
+      createdAt: new Date(r.created_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString(),
     };
   }
 
