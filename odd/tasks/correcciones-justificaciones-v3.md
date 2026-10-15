@@ -20,7 +20,7 @@
 
 ## Tasks
 - T-COR-01 (S1-S3): Solicitudes posteriores al cierre (RF-COR-01) — Route: Direct inline — Status: DONE — Commit: a8c67c3
-- T-COR-02 (S4-S6): Decisión de corrección (RF-COR-02) — Route: Direct inline — Status: PENDING — Commit: pending
+- T-COR-02 (S4-S6): Decisión de corrección (RF-COR-02) — Route: Direct inline — Status: DONE — Commit: 2604a57
 - T-COR-03 (S7-S9): Exenciones y justificaciones (RF-COR-03) — Route: Direct inline — Status: PENDING — Commit: pending
 - T-COR-04 (S10-S12): Enmienda de padrón (RF-COR-04) — Route: Direct inline — Status: PENDING — Commit: pending
 
