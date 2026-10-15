@@ -62,7 +62,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-POR-02 | 1 | DONE | [evidencias/T-POR-02.md](evidencias/T-POR-02.md) |
 | T-POR-03 | 1 | DONE | [evidencias/T-POR-03.md](evidencias/T-POR-03.md) |
 | T-POR-04 | 1 | DONE | [evidencias/T-POR-04.md](evidencias/T-POR-04.md) |
-| T-REP-01 | 1 | PENDING | — |
+| T-REP-01 | 1 | DONE | [evidencias/T-REP-01.md](evidencias/T-REP-01.md) |
 | T-REP-02 | 1 | PENDING | — |
 | T-REP-03 | 1 | PENDING | — |
 | T-REP-04 | 1 | PENDING | — |
