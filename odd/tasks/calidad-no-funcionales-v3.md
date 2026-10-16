@@ -1,0 +1,34 @@
+# Bloque CAL — Calidad y Requisitos No Funcionales v3
+Objetivo autorizado: implementar y verificar T-NF-01 (Integridad y concurrencia). Rama: `feature/fundacion-v3`.
+Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + transacciones/concurrencia; riesgos ítems 1 y 4.
+
+## Specs
+
+- **S1:** El propietario autorizó: «ENTONCES ADELANTE», tras la explicación general del bloque de calidad y requisitos no funcionales.
+- **S2:** Fuente normativa: backlog/13_calidad.md, T-NF-01, RNF-01, docs/12 y docs/19: «Garantizar restricciones DB y commits coherentes en ambos contextos».
+- **S3:** Pasos de implementación: Carreras de inicio/confirmación/cierre respetan invariantes; orden transaccional estable (reserva idempotente -> bloqueo agregado -> revalidación -> escritura atómica -> commit).
+- **S4:** Aceptación positiva TC-RNF-01-P: «Carreras de inicio/confirmación/cierre respetan invariantes».
+- **S5:** Negativo/fallo obligatorio TC-RNF-01-N: «No certificar con mocks una transacción real ni aceptar cierre parcial».
+
+## Tasks
+
+Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-NF-01.
+
+| ID | Specs | Ruta | Estado | Commit/evidencia |
+|---|---|---|---|---|
+| T-NF-01 | S1–S5 | inline; verificación de concurrencia real, commits atómicos y transacciones en PostgreSQL | DONE | `86fd368` ([evidencias/T-NF-01.md](../../control/evidencias/T-NF-01.md)) |
+| T-NF-02 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-03 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-04 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-05 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-06 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-07 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-08 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-09 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-10 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+
+## Log
+
+- **L1 — 2026-10-15, solicitud original:** «ENTONCES ADELANTE».
+- **L2 — 2026-10-15, autorización T-NF-01:** Se inicia exclusivamente la tarea T-NF-01 (Integridad y concurrencia, RNF-01). Ruta: inline. Riesgos: ítem 1 (integridad de datos y restricciones DB) e ítem 4 (concurrencia, carreras e interbloqueos transaccionales).
+- **L3 — 2026-10-15, cierre T-NF-01:** Implementada y certificada la verificación de concurrencia e integridad transaccional en PostgreSQL 18.6 real con 5 pruebas en `tests/integration/concurrency-integrity-nf-01.test.ts` (100% pass en 5.8s, `tsc --noEmit` limpio). Commit `86fd368`. Estado: DONE. Evidencia: `control/evidencias/T-NF-01.md`. Riesgos: ítem 1 (integridad de datos y restricciones DB) e ítem 4 (concurrencia, carreras e interbloqueos transaccionales). Próxima tarea elegible: T-NF-02.
