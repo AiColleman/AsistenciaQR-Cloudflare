@@ -24,3 +24,4 @@ export * from './minimization.js';
 export * from './maintainability.js';
 export * from './observability.js';
 export * from './sustainability.js';
+export * from './stitch_quality.js';
