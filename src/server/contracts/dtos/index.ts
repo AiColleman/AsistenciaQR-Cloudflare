@@ -17,3 +17,4 @@ export * from './restore.js';
 export * from './monitoring.js';
 export * from './deployment.js';
 export * from './handover.js';
+export * from './capacity.js';
