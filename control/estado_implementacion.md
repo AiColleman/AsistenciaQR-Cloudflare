@@ -83,7 +83,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-NF-04 | 1 | DONE | [evidencias/T-NF-04.md](evidencias/T-NF-04.md) |
 | T-NF-05 | 1 | DONE | [evidencias/T-NF-05.md](evidencias/T-NF-05.md) |
 | T-NF-06 | 1 | DONE | [evidencias/T-NF-06.md](evidencias/T-NF-06.md) |
-| T-NF-07 | 1 | PENDING | — |
+| T-NF-07 | 1 | DONE | [evidencias/T-NF-07.md](evidencias/T-NF-07.md) |
 | T-NF-08 | 1 | PENDING | — |
 | T-NF-09 | 1 | PENDING | — |
 | T-NF-10 | 1 | PENDING | — |
