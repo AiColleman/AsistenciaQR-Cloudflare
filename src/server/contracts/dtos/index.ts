@@ -22,3 +22,4 @@ export * from './accessibility.js';
 export * from './recovery.js';
 export * from './minimization.js';
 export * from './maintainability.js';
+export * from './observability.js';
