@@ -17,7 +17,7 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 | ID | Specs | Ruta | Estado | Commit/evidencia |
 |---|---|---|---|---|
 | T-NF-01 | S1–S5 | inline; verificación de concurrencia real, commits atómicos y transacciones en PostgreSQL | DONE | `86fd368` ([evidencias/T-NF-01.md](../../control/evidencias/T-NF-01.md)) |
-| T-NF-02 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-NF-02 | S2–S3, RNF-02, TC-RNF-02-P/N | inline; matriz rol×acción×ámbito×vigencia, IDOR guard y seguridad DB | DONE | `7a5fada` ([evidencias/T-NF-02.md](../../control/evidencias/T-NF-02.md)) |
 | T-NF-03 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-NF-04 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-NF-05 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
@@ -32,3 +32,5 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 - **L1 — 2026-10-15, solicitud original:** «ENTONCES ADELANTE».
 - **L2 — 2026-10-15, autorización T-NF-01:** Se inicia exclusivamente la tarea T-NF-01 (Integridad y concurrencia, RNF-01). Ruta: inline. Riesgos: ítem 1 (integridad de datos y restricciones DB) e ítem 4 (concurrencia, carreras e interbloqueos transaccionales).
 - **L3 — 2026-10-15, cierre T-NF-01:** Implementada y certificada la verificación de concurrencia e integridad transaccional en PostgreSQL 18.6 real con 5 pruebas en `tests/integration/concurrency-integrity-nf-01.test.ts` (100% pass en 5.8s, `tsc --noEmit` limpio). Commit `86fd368`. Estado: DONE. Evidencia: `control/evidencias/T-NF-01.md`. Riesgos: ítem 1 (integridad de datos y restricciones DB) e ítem 4 (concurrencia, carreras e interbloqueos transaccionales). Próxima tarea elegible: T-NF-02.
+- **L4 — 2026-10-15, autorización T-NF-02:** El usuario autorizó («SI»); se inicia exclusivamente la tarea T-NF-02 (Seguridad por objeto, RNF-02). Ruta: inline. Riesgos: ítem 2 (seguridad, autenticación, permisos, guards y matriz rol×acción×ámbito×vigencia).
+- **L5 — 2026-10-15, cierre T-NF-02:** Implementada y certificada la matriz rol×acción×ámbito×vigencia, protección contra IDOR en portal familiar y seguridad por objeto en PostgreSQL 18.6 real con 6 pruebas en `tests/integration/security-object-nf-02.test.ts` (100% pass en 7.85s, `tsc --noEmit` limpio). Commit de código `7a5fada`. Estado: DONE. Evidencia: `control/evidencias/T-NF-02.md`. Riesgos: ítem 2 (seguridad, autenticación, permisos, guards y matriz rol×acción×ámbito×vigencia). Próxima tarea elegible: T-NF-03.
