@@ -18,3 +18,4 @@ export * from './monitoring.js';
 export * from './deployment.js';
 export * from './handover.js';
 export * from './capacity.js';
+export * from './accessibility.js';
