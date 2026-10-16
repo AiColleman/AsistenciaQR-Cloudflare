@@ -75,7 +75,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-OPS-07 | 1 | DONE | [evidencias/T-OPS-07.md](evidencias/T-OPS-07.md) |
 | T-OPS-08 | 1 | DONE | [evidencias/T-OPS-08.md](evidencias/T-OPS-08.md) |
 | T-OPS-09 | 1 | DONE | [evidencias/T-OPS-09.md](evidencias/T-OPS-09.md) |
-| T-OPS-10 | 1 | PENDING | — |
+| T-OPS-10 | 1 | DONE | [evidencias/T-OPS-10.md](evidencias/T-OPS-10.md) |
 | T-OPS-11 | 1 | PENDING | — |
 | T-NF-01 | 1 | PENDING | — |
 | T-NF-02 | 1 | PENDING | — |

@@ -1,5 +1,5 @@
 # Bloque OPS — operación y seguridad v3
-Objetivo autorizado: implementar y verificar T-OPS-09 (Monitoreo y contingencia). Rama: `feature/fundacion-v3`.
+Objetivo autorizado: implementar y verificar T-OPS-10 (Despliegue reproducible). Rama: `feature/fundacion-v3`.
 Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + eventos/leases; riesgos ítems 1 y 4.
 
 ## Specs
@@ -23,10 +23,12 @@ Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + ev
 - **S17:** Fuente normativa: backlog/12_operacion.md, T-OPS-08, RF-OPS-08, docs/18 §4 y docs/19: «Restaurar aislado, verificar integridad y definir punto recuperado con envíos deshabilitados». Pasos: Restaurar DB y objetos en entorno aislado con envíos deshabilitados; verificar hashes, vínculos, ambas asistencias, sesiones/cierres y punto recuperado. Aceptación positiva: «Ensayo recupera ambos controles, vínculos y artefactos». Negativo/fallo obligatorio: «Replay tras restore no despacha historial de asistencia ni invitaciones antiguas».
 - **S18:** El propietario autorizó: «si» para iniciar la tarea T-OPS-09.
 - **S19:** Fuente normativa: backlog/12_operacion.md, T-OPS-09, RF-OPS-09, docs/18 §5–§6: «Medir latencia, errores, pendientes, cuota y backups; protocolo institucional». Operaciones `createIncident`, `resolveIncident`, `liveness`, `readiness` con autorización por objeto. Aceptación positiva: «Incidente distingue puerta/aula y mantiene resultados desconocidos visibles». Negativo/fallo obligatorio: «Caída técnica no produce éxito local ni faltas automáticas».
+- **S20:** El propietario autorizó: «adeloante» para iniciar la tarea T-OPS-10.
+- **S21:** Fuente normativa: backlog/12_operacion.md, T-OPS-10, RF-OPS-10, docs/18 §1: «Entornos aislados, CI, migraciones, rollback compatible y secretos externos». Operaciones `bootstrapSyntheticEnvironment`, `verifyEnvironmentConfiguration`, `validateMigrationDeployment`, `validateBillingConfig`, `verifyRollbackCompatibility`. Aceptación positiva: «Desde repositorio limpio se prepara entorno sintético documentado». Negativo/fallo obligatorio: «No desplegar migración destructiva sin respaldo/reconciliación ni habilitar gastos».
 
 ## Tasks
 
-Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-09.
+Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-10.
 
 | ID | Specs | Ruta | Estado | Commit/evidencia |
 |---|---|---|---|---|
@@ -39,7 +41,7 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 | T-OPS-07 | S14–S15 | inline; manifest con checksums, fotos/carnets y separación de destino | DONE | `c396682`; control/evidencias/T-OPS-07.md |
 | T-OPS-08 | S16–S17 | inline; verificación de restauración aislada, punto recuperado y bloqueo de replay | DONE | `9ea7f38`; control/evidencias/T-OPS-08.md |
 | T-OPS-09 | S18–S19 | inline; medición de métricas, incidentes segregados y salud del sistema | DONE | `38917a4`; control/evidencias/T-OPS-09.md |
-| T-OPS-10 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-OPS-10 | S20–S21 | inline; bootstrap de entorno sintético, guardias de migración destructiva y facturación | DONE | `9e83c6a`; control/evidencias/T-OPS-10.md |
 | T-OPS-11 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 
 ## Log
@@ -72,4 +74,6 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 - **L26 — 2026-10-15, cierre T-OPS-08:** commit de implementación `9ea7f38` (`feat(operations): implement T-OPS-08 isolated restoration rehearsal and replay prevention (RF-OPS-08)`). Verificados 7/7 tests en `tests/integration/restore-ops-08.test.ts` (100% GREEN en 2.25s), migración 041 aplicada, `tsc --noEmit` limpio (0 errores). Cumplidos S16–S17 y RF-OPS-08 (`executeRestoreRehearsal` en entorno aislado con envíos deshabilitados, verificación de ambos controles de asistencia en puerta y aula, vínculos familiares estudiante-apoderado, artefactos fotos y credenciales QR, sesiones/cierres, e invariante negativo obligatorio que previene el replay tras restore expirando/desactivando invitaciones antiguas y bloqueando despachos de asistencia históricos hacia redes externas con 0 llamadas y corte `deliveryEnabledFrom`). T-OPS-08 DONE; T-OPS-09–11 permanecen PENDING.
 - **L27 — 2026-10-15, autorización T-OPS-09:** El propietario autoriza «si». Se inicia la tarea T-OPS-09 (Monitoreo y contingencia, RF-OPS-09). Ruta: inline. Riesgos: ítem 2 (autorización y segregación de incidentes por rol) e ítem 3 (contratos y estados de salud pública e interna).
 - **L28 — 2026-10-15, cierre T-OPS-09:** commit de implementación `38917a4` (`feat(operations): implement T-OPS-09 operational incidents, health probes and monitoring metrics (RF-OPS-09)`). Verificados 10/10 tests en `tests/integration/monitoring-ops-09.test.ts` (100% GREEN en 1.37s), `tsc --noEmit` limpio (0 errores). Cumplidos S18–S19 y RF-OPS-09 (`createIncident` para registrar incidencias distinguiendo contexto GATE/CLASS/BOTH y manteniendo resultados desconocidos visibles sin cerrar falsas faltas; `resolveIncident` con VersionedReason y OCC versioning restringido a ADMIN/SERVICE; sondas `liveness` pública y `readiness` con monitoreo de DB e incidentes activos; `getOperationalMetrics` consolidando latencia, incidentes por contexto, sesiones sin cierre, jobs pendientes, discrepancias y estado de backups/restores sin exponer PII de menores de edad; e invariante negativo obligatorio que asegura que ante una caída técnica no se fabriquen éxitos locales ni faltas automáticas). T-OPS-09 DONE; T-OPS-10–11 permanecen PENDING.
+- **L29 — 2026-10-15, autorización T-OPS-10:** El propietario autoriza «adeloante». Se inicia la tarea T-OPS-10 (Despliegue reproducible, RF-OPS-10). Ruta: inline. Riesgos: ítem 1 (migraciones, rollback compatible y esquema de datos) e ítem 5 (configuración de despliegue, entorno y facturación).
+- **L30 — 2026-10-15, cierre T-OPS-10:** commit de implementación `9e83c6a` (`feat(operations): implement T-OPS-10 reproducible deployment, synthetic bootstrap and migration guards (RF-OPS-10)`). Verificados 10/10 tests en `tests/integration/deployment-ops-10.test.ts` (100% GREEN en 0.87s), `tsc --noEmit` limpio (0 errores). Cumplidos S20–S21 y RF-OPS-10 (`bootstrapSyntheticEnvironment` para preparar entorno sintético documentado completo desde repositorio limpio con escuela, niveles, turnos, grados, secciones y estudiantes sin PII de menores; `verifyEnvironmentConfiguration` validando variables requeridas y aislamiento de DB; `validateMigrationDeployment` y `assertSafeMigrationDeployment` bloqueando migraciones destructivas sin respaldo verificado reciente o sin plan de reconciliación aprobado; y `validateBillingConfig` / `assertNoBillingEnabled` impidiendo habilitar facturación o planes con costo en Fase 1). T-OPS-10 DONE; T-OPS-11 permanece PENDING.
 
