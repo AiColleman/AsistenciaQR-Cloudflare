@@ -13,3 +13,5 @@ export * from './report.js';
 export * from './job.js';
 export * from './privacy.js';
 export * from './backup.js';
+export * from './restore.js';
+export * from './monitoring.js';
