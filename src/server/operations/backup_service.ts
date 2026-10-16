@@ -17,6 +17,19 @@ import {
   ValidationError,
 } from '../contracts/errors.js';
 
+export const secondaryStorageMock = new Map<string, Buffer>();
+
+export function canonicalJson(obj: any): string {
+  if (obj === null || typeof obj !== 'object') {
+    return JSON.stringify(obj);
+  }
+  if (Array.isArray(obj)) {
+    return '[' + obj.map(canonicalJson).join(',') + ']';
+  }
+  const keys = Object.keys(obj).sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalJson(obj[k])).join(',') + '}';
+}
+
 export class BackupService {
   constructor(
     private readonly pool: Pool,
@@ -233,6 +246,8 @@ export class BackupService {
 
     // 6. Destino separado (almacenamiento secundario independiente)
     const destinationPath = `s3-secondary-cold-storage/backups/${schoolId}/${backupId}.pkg.enc`;
+    secondaryStorageMock.set(destinationPath, encryptedBuffer);
+    secondaryStorageMock.set(backupId, encryptedBuffer);
 
     // 7. Ensamble de manifest y checksum de manifest
     const manifestDraft = {
@@ -262,7 +277,7 @@ export class BackupService {
     };
 
     const manifestChecksumSha256 = createHash('sha256')
-      .update(JSON.stringify(manifestDraft))
+      .update(canonicalJson(manifestDraft))
       .digest('hex');
 
     const manifest: BackupManifest = {
@@ -352,7 +367,7 @@ export class BackupService {
     // 1. Validar checksum del manifest
     const { manifestChecksumSha256, ...manifestDraft } = manifest;
     const recalculatedManifestSha = createHash('sha256')
-      .update(JSON.stringify(manifestDraft))
+      .update(canonicalJson(manifestDraft))
       .digest('hex');
 
     const isManifestValid = recalculatedManifestSha === manifestChecksumSha256;
