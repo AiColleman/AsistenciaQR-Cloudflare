@@ -15,3 +15,4 @@ export * from './privacy.js';
 export * from './backup.js';
 export * from './restore.js';
 export * from './monitoring.js';
+export * from './deployment.js';
