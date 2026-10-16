@@ -1,5 +1,5 @@
 # Bloque OPS — operación y seguridad v3
-Objetivo autorizado: implementar y verificar T-OPS-07 (Respaldo completo). Rama: `feature/fundacion-v3`.
+Objetivo autorizado: implementar y verificar T-OPS-08 (Restauración y reconciliación). Rama: `feature/fundacion-v3`.
 Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + eventos/leases; riesgos ítems 1 y 4.
 
 ## Specs
@@ -19,10 +19,12 @@ Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + ev
 - **S13:** Fuente normativa: backlog/12_operacion.md, T-OPS-06, RF-OPS-06, docs/14 §6: «Solicitudes verificadas, política por categoría, dry-run y ejecución autorizada». Operaciones `createRetentionPolicy`, `listRetentionPolicies`, `createPrivacyRequest`, `listPrivacyRequests`, `decidePrivacyRequest`, `previewRetention`, `executeRetention`. Aceptación positiva: Simulación informa filas/objetos afectados sin borrarlos. Aceptación negativa obligatoria: Apoderado no ejecuta purga directa ni elimina datos ajenos.
 - **S14:** El propietario autorizó: «SIGUIENTE» para iniciar la tarea T-OPS-07.
 - **S15:** Fuente normativa: backlog/12_operacion.md, T-OPS-07, RF-OPS-07, docs/18 §4: «Respaldar DB/objetos/config necesaria, cifrar, verificar y separar destino». Operaciones `createFullBackup`, `verifyBackup`, `listBackups`. Aceptación positiva: Manifest y checksum cubren fotos, carnets y relaciones. Aceptación negativa obligatoria: Dump SQL sin objetos no se declara copia completa.
+- **S16:** El propietario autorizó: «si» para iniciar la tarea T-OPS-08.
+- **S17:** Fuente normativa: backlog/12_operacion.md, T-OPS-08, RF-OPS-08, docs/18 §4 y docs/19: «Restaurar aislado, verificar integridad y definir punto recuperado con envíos deshabilitados». Pasos: Restaurar DB y objetos en entorno aislado con envíos deshabilitados; verificar hashes, vínculos, ambas asistencias, sesiones/cierres y punto recuperado. Aceptación positiva: «Ensayo recupera ambos controles, vínculos y artefactos». Negativo/fallo obligatorio: «Replay tras restore no despacha historial de asistencia ni invitaciones antiguas».
 
 ## Tasks
 
-Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-07.
+Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-08.
 
 | ID | Specs | Ruta | Estado | Commit/evidencia |
 |---|---|---|---|---|
@@ -33,7 +35,7 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 | T-OPS-05 | S10–S11 | inline; verificación de contratos, concurrencia y reintentos idempotentes | DONE | `ca4a378`; control/evidencias/T-OPS-05.md |
 | T-OPS-06 | S12–S13 | inline; simulación dry-run, verificación de vínculos y purga autorizada | DONE | `fa7610d`; control/evidencias/T-OPS-06.md |
 | T-OPS-07 | S14–S15 | inline; manifest con checksums, fotos/carnets y separación de destino | DONE | `c396682`; control/evidencias/T-OPS-07.md |
-| T-OPS-08 | S2–S3 (registro solo) | no iniciada | PENDING | — |
+| T-OPS-08 | S16–S17 | inline; verificación de restauración aislada, punto recuperado y bloqueo de replay | DONE | `9ea7f38`; control/evidencias/T-OPS-08.md |
 | T-OPS-09 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-10 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-11 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
@@ -64,3 +66,6 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 - **L22 — 2026-10-15, cierre T-OPS-06:** commit de implementación `fa7610d` (`feat(operations): implement T-OPS-06 privacy requests and retention policies (RF-OPS-06)`). Verificados 12/12 tests en `tests/integration/privacy-ops-06.test.ts` (100% GREEN en 4.23s), migración 039 aplicada, `tsc --noEmit` limpio (0 errores). Cumplidos S12–S13 y RF-OPS-06 (políticas de retención por categoría institucional según Ley 29733 / DS 016-2024-JUS, solicitudes de privacidad ARCO restringidas a apoderados con vínculo verificado o administradores, decisión con motivo mínimo 10 caracteres y control de versión optimista, simulación dry-run previewRetention que informa filas y objetos afectados sin borrarlos, y ejecución de purga autorizada exclusiva de administradores que respeta excepciones por controversia activa y preserva la inmutabilidad de la auditoría; apoderados rechazados con ForbiddenError ante intento de purga directa o acceso a estudiantes ajenos). T-OPS-06 DONE; T-OPS-07–11 permanecen PENDING.
 - **L23 — 2026-10-15, autorización T-OPS-07:** El propietario autoriza «SIGUIENTE». Se inicia la tarea T-OPS-07 (Respaldo completo, RF-OPS-07). Ruta: inline.
 - **L24 — 2026-10-15, cierre T-OPS-07:** commit de implementación `c396682` (`feat(operations): implement T-OPS-07 full verified encrypted backup (RF-OPS-07)`). Verificados 10/10 tests en `tests/integration/backup-ops-07.test.ts` (100% GREEN en 2.65s), migración 040 aplicada, `tsc --noEmit` limpio (0 errores). Cumplidos S14–S15 y RF-OPS-07 (`createFullBackup` con manifest y checksums SHA-256 independientes para DB relacional, fotos y credenciales QR/carnets; cifrado AES-256-GCM y separación a destino secundario independiente `ISOLATED_SECONDARY_STORAGE`; verificación `verifyBackup` que audita integridad criptográfica y completitud; e invariante negativo obligatorio que rechaza declarar como copia completa dumps SQL sin objetos de almacenamiento o backups que omitan fotos y carnets). T-OPS-07 DONE; T-OPS-08–11 permanecen PENDING.
+- **L25 — 2026-10-15, autorización T-OPS-08:** El propietario autoriza «si». Se inicia la tarea T-OPS-08 (Restauración y reconciliación, RF-OPS-08). Ruta: inline. Riesgos: ítem 1 (persistencia, integridad de datos restaurados y aislamiento) e ítem 4 (concurrencia, prevención de replay de eventos y entregas).
+- **L26 — 2026-10-15, cierre T-OPS-08:** commit de implementación `9ea7f38` (`feat(operations): implement T-OPS-08 isolated restoration rehearsal and replay prevention (RF-OPS-08)`). Verificados 7/7 tests en `tests/integration/restore-ops-08.test.ts` (100% GREEN en 2.25s), migración 041 aplicada, `tsc --noEmit` limpio (0 errores). Cumplidos S16–S17 y RF-OPS-08 (`executeRestoreRehearsal` en entorno aislado con envíos deshabilitados, verificación de ambos controles de asistencia en puerta y aula, vínculos familiares estudiante-apoderado, artefactos fotos y credenciales QR, sesiones/cierres, e invariante negativo obligatorio que previene el replay tras restore expirando/desactivando invitaciones antiguas y bloqueando despachos de asistencia históricos hacia redes externas con 0 llamadas y corte `deliveryEnabledFrom`). T-OPS-08 DONE; T-OPS-09–11 permanecen PENDING.
+
