@@ -1,5 +1,5 @@
 # Bloque OPS — operación y seguridad v3
-Objetivo autorizado: implementar y verificar T-OPS-08 (Restauración y reconciliación). Rama: `feature/fundacion-v3`.
+Objetivo autorizado: implementar y verificar T-OPS-09 (Monitoreo y contingencia). Rama: `feature/fundacion-v3`.
 Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + eventos/leases; riesgos ítems 1 y 4.
 
 ## Specs
@@ -21,10 +21,12 @@ Entrega: `ask-on-risk`, sin PR autorizado. Runner: Vitest + PostgreSQL real + ev
 - **S15:** Fuente normativa: backlog/12_operacion.md, T-OPS-07, RF-OPS-07, docs/18 §4: «Respaldar DB/objetos/config necesaria, cifrar, verificar y separar destino». Operaciones `createFullBackup`, `verifyBackup`, `listBackups`. Aceptación positiva: Manifest y checksum cubren fotos, carnets y relaciones. Aceptación negativa obligatoria: Dump SQL sin objetos no se declara copia completa.
 - **S16:** El propietario autorizó: «si» para iniciar la tarea T-OPS-08.
 - **S17:** Fuente normativa: backlog/12_operacion.md, T-OPS-08, RF-OPS-08, docs/18 §4 y docs/19: «Restaurar aislado, verificar integridad y definir punto recuperado con envíos deshabilitados». Pasos: Restaurar DB y objetos en entorno aislado con envíos deshabilitados; verificar hashes, vínculos, ambas asistencias, sesiones/cierres y punto recuperado. Aceptación positiva: «Ensayo recupera ambos controles, vínculos y artefactos». Negativo/fallo obligatorio: «Replay tras restore no despacha historial de asistencia ni invitaciones antiguas».
+- **S18:** El propietario autorizó: «si» para iniciar la tarea T-OPS-09.
+- **S19:** Fuente normativa: backlog/12_operacion.md, T-OPS-09, RF-OPS-09, docs/18 §5–§6: «Medir latencia, errores, pendientes, cuota y backups; protocolo institucional». Operaciones `createIncident`, `resolveIncident`, `liveness`, `readiness` con autorización por objeto. Aceptación positiva: «Incidente distingue puerta/aula y mantiene resultados desconocidos visibles». Negativo/fallo obligatorio: «Caída técnica no produce éxito local ni faltas automáticas».
 
 ## Tasks
 
-Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-08.
+Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea no autoriza iniciarla. La única tarea autorizada en esta entrega es T-OPS-09.
 
 | ID | Specs | Ruta | Estado | Commit/evidencia |
 |---|---|---|---|---|
@@ -36,7 +38,7 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 | T-OPS-06 | S12–S13 | inline; simulación dry-run, verificación de vínculos y purga autorizada | DONE | `fa7610d`; control/evidencias/T-OPS-06.md |
 | T-OPS-07 | S14–S15 | inline; manifest con checksums, fotos/carnets y separación de destino | DONE | `c396682`; control/evidencias/T-OPS-07.md |
 | T-OPS-08 | S16–S17 | inline; verificación de restauración aislada, punto recuperado y bloqueo de replay | DONE | `9ea7f38`; control/evidencias/T-OPS-08.md |
-| T-OPS-09 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
+| T-OPS-09 | S18–S19 | inline; medición de métricas, incidentes segregados y salud del sistema | DONE | `38917a4`; control/evidencias/T-OPS-09.md |
 | T-OPS-10 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 | T-OPS-11 | S2–S3 (registro solamente) | no iniciada | PENDING | — |
 
@@ -68,4 +70,6 @@ Estos estados reflejan `control/estado_implementacion.md`; registrar una tarea n
 - **L24 — 2026-10-15, cierre T-OPS-07:** commit de implementación `c396682` (`feat(operations): implement T-OPS-07 full verified encrypted backup (RF-OPS-07)`). Verificados 10/10 tests en `tests/integration/backup-ops-07.test.ts` (100% GREEN en 2.65s), migración 040 aplicada, `tsc --noEmit` limpio (0 errores). Cumplidos S14–S15 y RF-OPS-07 (`createFullBackup` con manifest y checksums SHA-256 independientes para DB relacional, fotos y credenciales QR/carnets; cifrado AES-256-GCM y separación a destino secundario independiente `ISOLATED_SECONDARY_STORAGE`; verificación `verifyBackup` que audita integridad criptográfica y completitud; e invariante negativo obligatorio que rechaza declarar como copia completa dumps SQL sin objetos de almacenamiento o backups que omitan fotos y carnets). T-OPS-07 DONE; T-OPS-08–11 permanecen PENDING.
 - **L25 — 2026-10-15, autorización T-OPS-08:** El propietario autoriza «si». Se inicia la tarea T-OPS-08 (Restauración y reconciliación, RF-OPS-08). Ruta: inline. Riesgos: ítem 1 (persistencia, integridad de datos restaurados y aislamiento) e ítem 4 (concurrencia, prevención de replay de eventos y entregas).
 - **L26 — 2026-10-15, cierre T-OPS-08:** commit de implementación `9ea7f38` (`feat(operations): implement T-OPS-08 isolated restoration rehearsal and replay prevention (RF-OPS-08)`). Verificados 7/7 tests en `tests/integration/restore-ops-08.test.ts` (100% GREEN en 2.25s), migración 041 aplicada, `tsc --noEmit` limpio (0 errores). Cumplidos S16–S17 y RF-OPS-08 (`executeRestoreRehearsal` en entorno aislado con envíos deshabilitados, verificación de ambos controles de asistencia en puerta y aula, vínculos familiares estudiante-apoderado, artefactos fotos y credenciales QR, sesiones/cierres, e invariante negativo obligatorio que previene el replay tras restore expirando/desactivando invitaciones antiguas y bloqueando despachos de asistencia históricos hacia redes externas con 0 llamadas y corte `deliveryEnabledFrom`). T-OPS-08 DONE; T-OPS-09–11 permanecen PENDING.
+- **L27 — 2026-10-15, autorización T-OPS-09:** El propietario autoriza «si». Se inicia la tarea T-OPS-09 (Monitoreo y contingencia, RF-OPS-09). Ruta: inline. Riesgos: ítem 2 (autorización y segregación de incidentes por rol) e ítem 3 (contratos y estados de salud pública e interna).
+- **L28 — 2026-10-15, cierre T-OPS-09:** commit de implementación `38917a4` (`feat(operations): implement T-OPS-09 operational incidents, health probes and monitoring metrics (RF-OPS-09)`). Verificados 10/10 tests en `tests/integration/monitoring-ops-09.test.ts` (100% GREEN en 1.37s), `tsc --noEmit` limpio (0 errores). Cumplidos S18–S19 y RF-OPS-09 (`createIncident` para registrar incidencias distinguiendo contexto GATE/CLASS/BOTH y manteniendo resultados desconocidos visibles sin cerrar falsas faltas; `resolveIncident` con VersionedReason y OCC versioning restringido a ADMIN/SERVICE; sondas `liveness` pública y `readiness` con monitoreo de DB e incidentes activos; `getOperationalMetrics` consolidando latencia, incidentes por contexto, sesiones sin cierre, jobs pendientes, discrepancias y estado de backups/restores sin exponer PII de menores de edad; e invariante negativo obligatorio que asegura que ante una caída técnica no se fabriquen éxitos locales ni faltas automáticas). T-OPS-09 DONE; T-OPS-10–11 permanecen PENDING.
 
