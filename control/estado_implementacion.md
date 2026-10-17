@@ -94,7 +94,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-05 | 2 | PENDING | — |
 | T-UX-00-D | 1 | REVIEW | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 propuesta local 01 en `3d2492e`, pendiente aprobación |
 | T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing en `39932e1`, verificada y pendiente de revisión; navegación autenticada pendiente |
-| T-UX-01-D | 1 | REVIEW | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): acceso, propuesta local 01 pendiente aprobación |
+| T-UX-01-D | 1 | REVIEW | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): acceso, propuesta local 01 en `36fec26`, pendiente aprobación |
 | T-UX-01-I | 1 | PENDING | — |
 | T-UX-02-D | 1 | PENDING | — |
 | T-UX-02-I | 1 | PENDING | — |

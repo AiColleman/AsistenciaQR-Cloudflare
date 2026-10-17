@@ -23,6 +23,6 @@ Estado: **REVIEW**, aprobación del propietario pendiente. Fecha: 2026-10-17, Am
 
 No se autentican usuarios ni se consulta información real. Las variantes son demostrativas; no se procesa contraseña contra un servidor. Recuperación/activación solo señalan navegación futura ST-02. Rollback acotado a los archivos nuevos de propuesta/pruebas y los registros de esta entrega; sin efecto sobre APIs, sesiones o datos.
 
-Commit de propuesta: `feat(design): propose distinctive institutional sign-in`; su identidad concreta se registra al crear el commit. Runtime de autenticación: no aplicable a esta tarea de diseño. Siguiente paso: aprobación o ajustes de la revisión 01, antes de T-UX-01-I.
+Commit de propuesta: `36fec26`, `feat(design): propose distinctive institutional sign-in`. Runtime de autenticación: no aplicable a esta tarea de diseño. Siguiente paso: aprobación o ajustes de la revisión 01, antes de T-UX-01-I.
 
 Risk: none (prototipo aislado sin cambio de contratos, permisos, dependencias o autenticación reales).

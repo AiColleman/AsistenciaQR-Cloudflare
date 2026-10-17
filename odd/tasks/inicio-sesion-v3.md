@@ -12,7 +12,7 @@ Entrega: `single-pr` como una revisión de diseño coherente (~600 líneas propi
 
 ## Tasks
 
-- **T-UX-01-D** · S1–S5 · REVIEW · inline, alcance entendido con referencias y requisitos disponibles; no trigger de delegación · propuesta 01 y pruebas enfocadas completas; commit `feat(design): propose distinctive institutional sign-in`. Aprobación explícita pendiente; no iniciar T-UX-01-I.
+- **T-UX-01-D** · S1–S5 · REVIEW · inline, alcance entendido con referencias y requisitos disponibles; no trigger de delegación · propuesta 01 y pruebas enfocadas completas; commit `36fec26` (`feat(design): propose distinctive institutional sign-in`). Aprobación explícita pendiente; no iniciar T-UX-01-I.
 
 ## Log
 
@@ -24,3 +24,4 @@ Entrega: `single-pr` como una revisión de diseño coherente (~600 líneas propi
 - **L6 — comprobaciones observadas:** RED 6/6 ENOENT antes del prototipo. GREEN inicial 6/6 (28 ms; runner 875 ms), final 6/6 (34 ms; runner 896 ms) con `node node_modules/vitest/vitest.mjs run tests/unit/st01-design.test.ts`. Incluye DOM simulado, errores/foco, mostrar contraseña, carga y envío sin autenticación. Sintaxis, IDs, recursos, enlaces y diffcheck PASS. Sin inspección visual, contraste certificado ni responsive observado.
 - **L7 — vista local:** primer HTTP bloqueado por permisos del socket; reintento autorizado reveló servidor detenido. Se restableció `npm run dev -- --hostname 127.0.0.1 --port 47833`. HTML/CSS/JS de la propuesta y foto aprobada responden HTTP 200. Se conserva el servidor para la revisión del propietario, sin abrir navegador.
 - **L8 — continuación:** presentar `/design/st-01/index.html` y esperar aprobación o ajustes. La aprobación de la dirección autoriza elaborar esta propuesta, no su integración. Recuperación y activación siguen siendo referencias futuras ST-02. Archivos ajenos `documentacion_completa.txt` y `next-env.d.ts` preservados fuera del commit. Sin push ni PR nuevos.
+- **L9 — commit de propuesta:** `36fec26`, 12 archivos, 506 inserciones y 3 eliminaciones (509 líneas propias, dentro de la previsión aproximada). Unidad de diseño single-pr; no se abrió PR. RDD permanece desactivado. Espejo de recuperación y comprobaciones estructurales conservados.
