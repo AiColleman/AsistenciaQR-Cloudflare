@@ -11,7 +11,7 @@ Rama: `feature/fundacion-v3`. Entrega: `single-pr` como unidad visual coherente;
 
 ## Tasks
 
-- **T-UX-00-I / entrega landing** · S1–S4 · inline tras mapa delegado por necesidad de conocer rutas y dependencias · REVIEW · implementación de landing verificada; commit pendiente de registrar. El alcance completo del ID sigue pendiente de navegación autenticada, roles y estados; no se cierra con esta entrega parcial.
+- **T-UX-00-I / entrega landing** · S1–S4 · inline tras mapa delegado por necesidad de conocer rutas y dependencias · REVIEW · implementación de landing verificada; commit `39932e1`. El alcance completo del ID sigue pendiente de navegación autenticada, roles y estados; no se cierra con esta entrega parcial.
 
 ## Log
 
@@ -25,3 +25,5 @@ Rama: `feature/fundacion-v3`. Entrega: `single-pr` como unidad visual coherente;
 - **L7 — comprobaciones:** RED de ruta ausente antes de implementar; GREEN final 5/5 pruebas (43 ms, runner 1.20 s). Typecheck PASS tras archivar tipos Next obsoletos. Build aislado PASS; corrección posterior de HTML/rotulación y documentación con sintaxis y regresión enfocada PASS. Verificador independiente confirmó correcciones de S2/S4. Navegador: HTTP200, WebGL, controles independientes, preview/confirmación, secundaria/familia sincronizadas, responsive 360/390/768/1440, diálogo/teclado y consola sin errores. Evidencia completa en control/evidencias/T-UX-00-I.md.
 - **L8 — límite de entorno:** validador documental completo no inició: falta PyYAML en Python del usuario y runtime incluido. JSON/IDs únicos, enlaces de entrega y diffcheck PASS. No se instalaron paquetes ni ejecutaron suites DB/globales.
 - **L9 — continuación:** landing lista para revisión del propietario; navegación autenticada y variantes completas de ST-00 pendientes. RDD sigue off/global. Preview local del proyecto en 127.0.0.1:47833 para revisión; no hay despliegue.
+
+- **L10 — commit:** `39932e1`, `feat(landing): integrate approved institutional homepage`; 62 archivos, 3382 inserciones y 569 eliminaciones (3951 líneas acumuladas, incluyendo la referencia aprobada copiada). Estrategia single-pr conservada para la unidad visual; no se creó PR. Normalización limitada a espacios finales de seis líneas vacías del HTML; no cambió lógica. Estado REVIEW para el resultado presentado y el alcance pendiente de ST-00.

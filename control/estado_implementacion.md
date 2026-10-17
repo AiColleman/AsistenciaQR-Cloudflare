@@ -93,7 +93,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
 | T-UX-00-D | 1 | REVIEW | [aprobaciones_stitch.md](aprobaciones_stitch.md) (ST-00) |
-| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): entrega acotada de landing aprobada; navegación autenticada pendiente |
+| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing en `39932e1`, verificada y pendiente de revisión; navegación autenticada pendiente |
 | T-UX-01-D | 1 | PENDING | — |
 | T-UX-01-I | 1 | PENDING | — |
 | T-UX-02-D | 1 | PENDING | — |

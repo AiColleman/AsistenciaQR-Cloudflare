@@ -41,10 +41,12 @@ El acceso institucional todavía no tiene pantalla implementada: el botón abre 
 
 Se preservan CDN de Tailwind, Three.js r128, GSAP 3.12.5 y Lenis 1.1.18, fuentes Google y dos referencias Unsplash de la maqueta. No se cambiaron dependencias npm. El guard histórico `stitch_quality_service` no es consumidor de esta portada ni certifica el origen local; su evolución general no forma parte de esta entrega.
 
-Pendiente: aceptación del propietario sobre la implementación mostrada y auditoría documental completa cuando esté disponible el entorno de tools/requirements-docs.txt. Commit de entrega: pendiente de registrar. No iniciar otra pantalla ni marcar T-UX-00-D o el alcance completo T-UX-00-I como DONE.
+Pendiente: aceptación del propietario sobre la implementación mostrada y auditoría documental completa cuando esté disponible el entorno de tools/requirements-docs.txt. Commit de entrega: `39932e1` — `feat(landing): integrate approved institutional homepage`. No iniciar otra pantalla ni marcar T-UX-00-D o el alcance completo T-UX-00-I como DONE.
 
 Risk: item 5 (recursos frontend externos incorporados a la aplicación).
 
 ## Corrección acotada
 
 La única tanda corrigió las instrucciones activas restantes de MCP en auditoría/credenciales/fundación y la identidad/etiquetas del teléfono al alternar estudiante. No se cambiaron contratos API, autenticación, DB ni dependencias npm. La función completa del carnet conserva 16963 caracteres idénticos a la referencia. La prueba final y el navegador corroboraron el paso de aula activo al cambiar nivel.
+
+Normalización final: eliminados espacios finales de seis líneas vacías del HTML copiado; scripts ejecutables sin cambios. `git diff --cached --check` pasó antes del commit.
