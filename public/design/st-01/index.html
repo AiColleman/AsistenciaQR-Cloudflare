@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#FFF7F1">
+  <title>Acceso institucional · Propuesta ST-01 / 01</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./prototype.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir al acceso</a>
+  <div class="review-bar" aria-label="Controles de revisión del prototipo">
+    <span><strong>ST-01 / 01</strong><span class="review-description">Propuesta de diseño · Usa solo datos ficticios</span></span>
+    <label for="review-state">Estado <select id="review-state">
+      <option value="ready">Normal</option><option value="loading">Cargando</option>
+      <option value="invalid">Credencial inválida</option><option value="rate-limited">Bloqueo temporal</option>
+      <option value="disabled">Cuenta desactivada</option><option value="offline">Sin conexión</option>
+      <option value="unavailable">Servidor no disponible</option><option value="expired">Sesión expirada</option>
+    </select></label>
+  </div>
+
+  <div class="access-layout">
+    <aside class="institution" aria-label="Identidad institucional">
+      <img class="institution-photo" src="/landing/unnamed.webp" alt="Fotografía institucional de la referencia aprobada" fetchpriority="high">
+      <div class="institution-shade"></div>
+      <div class="institution-top"><span class="monogram" aria-hidden="true">MPB</span><span class="institution-kicker">UNA COMUNIDAD.<br>UN MISMO ESPACIO.</span></div>
+      <div class="institution-caption">
+        <div class="caption-rule" aria-hidden="true"></div>
+        <p class="institution-type">INSTITUCIÓN EDUCATIVA PRIVADA</p>
+        <h2>María Parado<br>de Bellido<span>.</span></h2>
+        <div class="institution-location"><span>AYACUCHO, PERÚ</span><span aria-hidden="true">↗</span></div>
+      </div>
+      <span class="photo-edge" aria-hidden="true"></span>
+    </aside>
+
+    <div class="access-pane">
+      <header class="access-header">
+        <a class="mobile-brand" href="/" aria-label="I.E.P. María Parado de Bellido, portada">
+          <span class="small-monogram" aria-hidden="true">MPB</span><span>I.E.P. María Parado<br>de Bellido</span>
+        </a>
+        <span class="system-label"><span aria-hidden="true"></span>SISTEMA DE ASISTENCIA</span>
+        <a class="back-link" href="/" aria-label="Volver al inicio"><span aria-hidden="true">←</span><span class="desktop-return">Volver al inicio</span><span class="mobile-return">Inicio</span></a>
+      </header>
+
+      <main id="main" class="form-wrap" tabindex="-1">
+        <div class="form-heading">
+          <p class="eyebrow">PERSONAL Y FAMILIAS</p>
+          <h1>Acceso<br>institucional<span>.</span></h1>
+          <p class="intro">Ingresa con el correo registrado en el colegio.</p>
+        </div>
+
+        <div id="state-message" class="state-message" role="status" aria-live="polite" hidden>
+          <span class="state-symbol" aria-hidden="true">!</span><div><strong id="state-title"></strong><p id="state-copy"></p></div>
+        </div>
+
+        <form id="login-form" novalidate autocomplete="off" aria-label="Acceso institucional de ejemplo">
+          <div class="field-group">
+            <label for="email">Correo electrónico</label>
+            <div class="input-line"><input id="email" type="email" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tu.correo@ejemplo.pe" required aria-describedby="email-error"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></div>
+            <p id="email-error" class="field-error" hidden></p>
+          </div>
+          <div class="field-group">
+            <div class="label-row"><label for="password">Contraseña</label><button id="recovery" class="text-button recovery" type="button">¿Olvidaste tu contraseña?</button></div>
+            <div class="input-line password-line"><input id="password" type="password" autocomplete="off" placeholder="Tu contraseña" required aria-describedby="password-error"><button id="toggle-password" type="button" aria-controls="password" aria-label="Mostrar contraseña" aria-pressed="false">Mostrar</button></div>
+            <p id="password-error" class="field-error" hidden></p>
+          </div>
+          <button id="submit" class="submit-button" type="submit">
+            <span id="submit-label">Iniciar sesión</span><span class="submit-symbol" aria-hidden="true"><svg id="submit-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg><span id="spinner" class="spinner" hidden></span></span>
+          </button>
+        </form>
+
+        <div class="first-access"><span>¿Es tu primer ingreso?</span><button id="activation" class="text-button" type="button">Activa tu cuenta <span aria-hidden="true">↗</span></button></div>
+        <p id="review-note" class="review-note" role="status" aria-live="polite">Vista de diseño. El acceso real se integrará después de la aprobación.</p>
+      </main>
+
+      <footer class="access-footer"><span>Tu cuenta es personal.</span><span class="footer-mark">MARÍA PARADO DE BELLIDO <span aria-hidden="true">/</span> AYACUCHO</span></footer>
+    </div>
+  </div>
+  <noscript><p class="noscript">Esta propuesta requiere JavaScript para revisar sus interacciones. No ingreses credenciales reales.</p></noscript>
+</body>
+</html>

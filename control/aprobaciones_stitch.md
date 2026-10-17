@@ -5,7 +5,7 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | Superficie | Estado | Proyecto/pantalla/revisión | Aprobación explícita | Implementación validada |
 |---|---|---|---|---|
 | ST-00 | REVISION_PRESENTADA | [Propuesta local 01](../design/ST-00/revision-01.md) / `public/design/st-00/index.html` | PENDIENTE | Solo prototipo; integración pendiente |
-| ST-01 | SIN_DISENO | — | — | — |
+| ST-01 | REVISION_PRESENTADA | [Propuesta local 01](../design/ST-01/revision-01.md) / `public/design/st-01/index.html` | PENDIENTE | Prototipo; integración posterior a aprobación |
 | ST-02 | SIN_DISENO | — | — | — |
 | ST-03 | SIN_DISENO | — | — | — |
 | ST-04 | SIN_DISENO | — | — | — |
