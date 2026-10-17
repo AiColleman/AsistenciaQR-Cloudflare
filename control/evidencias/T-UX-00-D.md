@@ -23,6 +23,6 @@ Estado: **REVIEW**. Propuesta preparada; aprobación del propietario pendiente. 
 
 El selector de rol no autentica ni concede permisos. No se inventó un endpoint de cambio de rol: SessionView solo enumera roles, sin contexto activo/grants. La integración deberá usar permisos vigentes y validación de servidor; esto se documenta para T-UX-00-I sin implementarlo ahora.
 
-Commit de esta unidad: `feat(design): propose ST-00 visual system and navigation`; rollback acotado a los archivos nuevos de diseño/pruebas y sus registros documentales. La landing, APIs y datos existentes no cambian. Runtime de producto: no aplicable, diseño sin integración; comportamiento demostrativo comprobado con Vitest.
+Commit de esta unidad: `3d2492e`, `feat(design): propose ST-00 visual system and navigation`; rollback acotado a los archivos nuevos de diseño/pruebas y sus registros documentales. La landing, APIs y datos existentes no cambian. Runtime de producto: no aplicable, diseño sin integración; comportamiento demostrativo comprobado con Vitest.
 
 Risk: none (prototipo aislado, sin cambios de permisos, contratos, datos o dependencias).

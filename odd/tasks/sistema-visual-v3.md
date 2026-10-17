@@ -12,7 +12,7 @@ Entrega: `single-pr`, una propuesta de diseño coherente (~600 líneas propias p
 
 ## Tasks
 
-- **T-UX-00-D** · S1–S5 · REVIEW · inline tras mapa delegado de roles/contratos, requerido para decidir navegación · propuesta 01 preparada y comprobada; commit `feat(design): propose ST-00 visual system and navigation`. Aprobación explícita pendiente; T-UX-00-I no se inicia.
+- **T-UX-00-D** · S1–S5 · REVIEW · inline tras mapa delegado de roles/contratos, requerido para decidir navegación · propuesta 01 preparada y comprobada; commit `3d2492e` (`feat(design): propose ST-00 visual system and navigation`). Aprobación explícita pendiente; T-UX-00-I no se inicia.
 
 ## Log
 
@@ -23,3 +23,4 @@ Entrega: `single-pr`, una propuesta de diseño coherente (~600 líneas propias p
 - **L5 — pruebas observadas:** RED por archivo todavía ausente (6/6 ENOENT). GREEN inicial 12/12; comprobación final con `node node_modules/vitest/vitest.mjs run tests/unit/st00-design.test.ts tests/unit/landing.test.ts`: 13/13 PASS (7 ST-00 y 6 landing), 402 ms de pruebas, runner 3.04 s. Incluye renderizado con DOM simulado y retirada del ejemplo al denegar acceso. No equivale a inspección de navegador.
 - **L6 — entrega:** revisión en `design/ST-00/revision-01.md`; prototipo servido en `/design/st-00/index.html`, CSS y JS locales. HTTP 200 para los tres recursos después de restablecer el servidor anterior, que rechazaba conexión. Sintaxis JS, referencias DOM, IDs y recursos PASS; diffcheck PASS. Servidor retenido para el propietario, sin abrir navegador. Fuentes usan fallbacks locales; aprobar fidelidad/contraste y recorrido real queda pendiente. La revisión es una unidad coherente, sin dividirla artificialmente por líneas; estrategia single-pr, sin PR ni push nuevos.
 - **L7 — continuación:** esperar aprobación explícita de la revisión 01. Si se acepta, cerrar T-UX-00-D y recién iniciar T-UX-00-I. La autorización actual no aprueba anticipadamente la navegación ni habilita login. Archivo no relacionado `next-env.d.ts` preservado fuera del commit.
+- **L8 — commit de revisión:** `3d2492e`, 12 archivos, 665 inserciones y 3 eliminaciones (668 líneas propias). Supera la previsión aproximada de 600 al incluir variantes, pruebas y documentación; se conserva la unidad single-pr de diseño. Sin push ni PR; RDD sigue desactivado. Enlaces y espejo Engram comprobados.
