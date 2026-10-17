@@ -4,6 +4,8 @@
 
 La instrucción posterior del propietario reemplaza Stitch: Codex genera las pantallas directamente, tomando public/landing/index.html como base visual aprobada. La referencia original es compacto.html (aprobación del 2026-10-16). Cada pantalla conserva su brief, revisión local y aprobación explícita; no se requieren MCP ni IDs de Stitch.
 
+Por instrucción posterior del propietario, las comprobaciones visuales, la apertura del navegador y las capturas se realizan solo cuando las solicita explícitamente. Por defecto se verifica código y comportamiento con pruebas enfocadas. Los pasos visuales y sus evidencias indicados en este documento quedan condicionados a esa solicitud; la aprobación humana pendiente no se inventa ni se sustituye por pruebas automáticas.
+
 Por superficie: leer reglas/contratos → leer la referencia local aprobada → completar brief → generar/refinar directamente con Codex → revisar estados/móvil/accesibilidad → presentar revisión concreta → obtener aprobación explícita → registrar evidencia → integrar → probar comportamiento y fidelidad → presentar implementación funcional. Cambios visibles repiten aprobación de la revisión afectada. Corrección interna sin cambio visual consulta la referencia aprobada y comprueba fidelidad; no exige rediseño artificial.
 
 La falta de Stitch MCP no bloquea frontend. Si falta la referencia o la aprobación explícita del alcance visible, dejar esa superficie en REVIEW y continuar únicamente trabajo independiente autorizado. No aprobar por silencio. Un conjunto de variantes puede aprobarse de forma explícita, enumerado. No generar una aplicación entera antes de revisar el primer flujo crítico.

@@ -2273,6 +2273,7 @@
       if (!pre) return;
       const bar = pre.querySelector('.track span');
       const hide = () => {
+        document.dispatchEvent(new Event('preloader:reveal'));
         pre.style.transition = 'opacity .6s ease, transform .6s ease';
         pre.style.opacity = '0';
         pre.style.transform = 'translateY(-12px)';
@@ -2362,7 +2363,7 @@
 
       }
       if (document.getElementById('preloader')) {
-        document.addEventListener('preloader:done', playHeroEntrance, { once: true });
+        document.addEventListener('preloader:reveal', playHeroEntrance, { once: true });
       } else { playHeroEntrance(); }
 
 

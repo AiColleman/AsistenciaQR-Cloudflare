@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GET } from '../../src/app/route.js';
 
 async function demo() {
@@ -94,6 +94,73 @@ describe('approved public landing', () => {
       expect(element('operational-class-label').textContent).toContain(child ? '3.° A' : '4.° B');
       expect(element('screen-role-kicker').textContent).toContain(child ? '3.° A' : '4.° B');
       expect(element('phone-nav-2').textContent).toContain(child ? '3°A' : '4°B');
+    }
+  });
+
+  it('starts the hero once before the loading overlay reveals the page', async () => {
+    const html = await (await GET()).text();
+    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
+    const events = new Map<string, Array<{ callback: () => void; once?: boolean }>>();
+    const order: string[] = [];
+    const elements = new Map<string, any>();
+    let removed = false;
+    const preloader = {
+      style: new Proxy({}, { set(target: any, property, value) {
+        if (property === 'opacity' && value === '0') order.push('loader-fade');
+        target[property] = value;
+        return true;
+      } }),
+      querySelector: () => ({ style: {} }),
+      remove: () => { removed = true; },
+    };
+    const document = {
+      readyState: 'complete',
+      getElementById(id: string) {
+        if (id === 'threejs-card-stage') return null;
+        if (id === 'preloader') return removed ? null : preloader;
+        if (!elements.has(id)) elements.set(id, {
+          textContent: '', value: '', style: {},
+          classList: { toggle() {}, add() {}, remove() {} },
+          addEventListener() {}, setAttribute() {},
+        });
+        return elements.get(id);
+      },
+      querySelector: (selector: string) => selector.startsWith('#modulos-sistema')
+        ? { offsetWidth: 100, offsetHeight: 40, offsetLeft: 0, offsetTop: 0 } : null,
+      querySelectorAll: (selector: string) => ['.step-selector-card', '#preguntas details'].includes(selector)
+        ? [{ parentElement: {} }] : [],
+      addEventListener(type: string, callback: () => void, options?: { once?: boolean }) {
+        events.set(type, [...(events.get(type) || []), { callback, once: options?.once }]);
+      },
+      dispatchEvent(event: { type: string }) {
+        const handlers = events.get(event.type) || [];
+        events.set(event.type, handlers.filter((handler) => !handler.once));
+        handlers.forEach((handler) => handler.callback());
+      },
+    };
+    vi.useFakeTimers();
+    try {
+      const context: Record<string, any> = {
+        document, Event, setTimeout, clearTimeout,
+        ResizeObserver: class { observe() {} },
+        requestAnimationFrame: (callback: () => void) => callback(),
+        window: { matchMedia: () => ({ matches: false }), addEventListener() {} },
+        gsap: {
+          registerPlugin() {}, to() {}, fromTo() {}, killTweensOf() {}, set() {},
+          from(target: string) { order.push(target); },
+        },
+        ScrollTrigger: { create() {} },
+      };
+      runInNewContext(await readFile('public/landing/demo.js', 'utf8'), context);
+      runInNewContext(scripts[scripts.length - 1][1], context);
+      document.dispatchEvent({ type: 'DOMContentLoaded' });
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(order).toEqual(['.hero-anim-left > :not(h1)', '.hero-anim-right', 'loader-fade']);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(removed).toBe(true);
+      expect(order).toEqual(['.hero-anim-left > :not(h1)', '.hero-anim-right', 'loader-fade']);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

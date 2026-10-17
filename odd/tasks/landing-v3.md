@@ -1,17 +1,18 @@
 # Landing institucional aprobada — T-UX-00-I
 Objetivo: integrar la landing aprobada en `/`, conservando su identidad y corrigiendo exclusivamente las inconsistencias de su demostración.
-Rama: `feature/fundacion-v3`. Entrega: `single-pr` como unidad visual coherente; no autoriza publicar ni abrir PR. Runner: Vitest enfocado, typecheck, build y revisión local en navegador.
+Rama: `feature/fundacion-v3`. Entrega: `single-pr` como unidad visual coherente; push autorizado expresamente, sin PR ni despliegue. Runner: Vitest enfocado; las comprobaciones visuales requieren solicitud explícita del propietario.
 
 ## Specs
 
 - **S1:** «entonces adelnate con la implementacion de la lading». Integrar la referencia aprobada `C:/Users/yaran/Downloads/compracto/compacto.html` en la aplicación existente. Mantener composición, paleta, animaciones y carnet 3D con láser QR. Verificar `/`, recursos locales y navegación de la portada.
 - **S2:** «ya no lo haremos con stich» y «este lading va ser la base para generar el retso de pantallas». Generación directa por Codex; alinear las instrucciones frontend pertinentes. Las demás pantallas requieren su propia revisión; no se implementan aquí.
 - **S3:** «okey eso aplicaremos al sistem real, guardalo en engram». Aprobación visual de la referencia registrada en Engram 728; no equivale a aprobar todo ST-00 ni autenticar usuarios. Mantener T-UX-00-D en revisión para el sistema visual/navegación completos.
-- **S4:** Reglas v3 preservadas: puerta/aula independientes, primaria mañana/secundaria tarde, preview y confirmación separados, sin éxito persistido ficticio. La portada usa únicamente datos demostrativos; no realiza escrituras de asistencia ni procesa credenciales. Pruebas enfocadas de estos comportamientos y comprobación visual.
+- **S4:** Reglas v3 preservadas: puerta/aula independientes, primaria mañana/secundaria tarde, preview y confirmación separados, sin éxito persistido ficticio. La portada usa únicamente datos demostrativos; no realiza escrituras de asistencia ni procesa credenciales. Pruebas enfocadas de estos comportamientos; comprobación visual solo por solicitud explícita.
+- **S5:** «pushea, y hay un error que al cargar la pagina por primera vez hay doble animacion en la entrada nose sisera asi, revisalo y corrigelo, no verifiques visualmente ya que te demoras demasiado y quemas tokens, solo deves verificar visualmente ciando yo lo digo». Corregir la secuencia de entrada, verificarla sin navegador y publicar los commits en la rama remota existente.
 
 ## Tasks
 
-- **T-UX-00-I / entrega landing** · S1–S4 · inline tras mapa delegado por necesidad de conocer rutas y dependencias · REVIEW · implementación de landing verificada; commit `39932e1`. El alcance completo del ID sigue pendiente de navegación autenticada, roles y estados; no se cierra con esta entrega parcial.
+- **T-UX-00-I / entrega landing** · S1–S5 · inline tras mapa delegado inicial; corrección local de entrada inline · REVIEW · implementación de landing verificada; commit `39932e1`. Corrección de entrada: RED de orden incorrecto y GREEN 6/6; commit identificable por `fix(landing): coordinate initial hero reveal`. El alcance completo del ID sigue pendiente de navegación autenticada, roles y estados; no se cierra con esta entrega parcial.
 
 ## Log
 
@@ -27,3 +28,5 @@ Rama: `feature/fundacion-v3`. Entrega: `single-pr` como unidad visual coherente;
 - **L9 — continuación:** landing lista para revisión del propietario; navegación autenticada y variantes completas de ST-00 pendientes. RDD sigue off/global. Preview local del proyecto en 127.0.0.1:47833 para revisión; no hay despliegue.
 
 - **L10 — commit:** `39932e1`, `feat(landing): integrate approved institutional homepage`; 62 archivos, 3382 inserciones y 569 eliminaciones (3951 líneas acumuladas, incluyendo la referencia aprobada copiada). Estrategia single-pr conservada para la unidad visual; no se creó PR. Normalización limitada a espacios finales de seis líneas vacías del HTML; no cambió lógica. Estado REVIEW para el resultado presentado y el alcance pendiente de ST-00.
+- **L11 — corrección solicitada, 2026-10-16:** «pushea, y hay un error que al cargar la pagina por primera vez hay doble animacion en la entrada nose sisera asi, revisalo y corrigelo, no verifiques visualmente ya que te demoras demasiado y quemas tokens, solo deves verificar visualmente ciando yo lo digo».
+- **L12 — causa y prueba:** el preloader comenzaba a desaparecer y la entrada de la portada se iniciaba 650 ms después, ocultando contenido ya expuesto. Se añade `preloader:reveal` antes del fade y se conserva `preloader:done` al retirar el elemento. RED de orden reproducido; GREEN con `node node_modules/vitest/vitest.mjs run tests/unit/landing.test.ts`: 6/6, 125 ms de pruebas, runner 1.73 s. Los intentos iniciales fallaron por limitaciones del DOM simulado, no por la aserción. No se abrió navegador, no se generaron capturas ni se repitió build o suite global. Preferencia incorporada a AGENTS.md y documento 15. RDD continúa desactivado. Risk: none (coordinación local de animación sin cambiar contratos compartidos, datos ni dependencias).

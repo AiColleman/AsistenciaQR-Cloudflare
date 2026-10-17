@@ -5,7 +5,7 @@ Estado: REVIEW (landing implementada; aceptación visual del resultado y alcance
 ## Referencia y autorización
 
 - Fecha: 2026-10-16, America/Lima. Rama: `feature/fundacion-v3`.
-- Especificación S1–S4 y log: [odd/tasks/landing-v3.md](../../odd/tasks/landing-v3.md).
+- Especificación S1–S5 y log: [odd/tasks/landing-v3.md](../../odd/tasks/landing-v3.md).
 - Aprobación literal: «okey eso aplicaremos al sistem real, guardalo en engram»; referencia conservada en Engram 728. Implementación autorizada: «entonces adelnate con la implementacion de la lading».
 - Origen: `C:/Users/yaran/Downloads/compracto/compacto.html`, SHA256 `BCD403D3791BF3AEFFE3728F21DDDD282751312D620993FBBBE831021F67BE67`.
 - Foto local: `unnamed.webp`, 34362 bytes. No contiene datos de asistencia ni credenciales. Dos imágenes adicionales de Unsplash se conservan como referencias ilustrativas; no acreditan fotos reales del colegio.
@@ -50,3 +50,11 @@ Risk: item 5 (recursos frontend externos incorporados a la aplicación).
 La única tanda corrigió las instrucciones activas restantes de MCP en auditoría/credenciales/fundación y la identidad/etiquetas del teléfono al alternar estudiante. No se cambiaron contratos API, autenticación, DB ni dependencias npm. La función completa del carnet conserva 16963 caracteres idénticos a la referencia. La prueba final y el navegador corroboraron el paso de aula activo al cambiar nivel.
 
 Normalización final: eliminados espacios finales de seis líneas vacías del HTML copiado; scripts ejecutables sin cambios. `git diff --cached --check` pasó antes del commit.
+
+## Corrección de entrada — 2026-10-16
+
+El propietario solicitó corregir la doble entrada y hacer push, sin comprobación visual. La animación de la portada esperaba `preloader:done`, emitido 650 ms después de comenzar a desaparecer la pantalla de carga; `gsap.from` volvía a ocultar contenido expuesto. La entrada ahora se inicia con `preloader:reveal` antes del fade; el evento final se conserva y el listener continúa ejecutándose una sola vez.
+
+Regresión por el script real con reloj simulado: RED observado porque comenzaba el fade sin preparar la entrada; GREEN 6/6 con `node node_modules/vitest/vitest.mjs run tests/unit/landing.test.ts` (125 ms, runner 1.73 s). La prueba también avanza hasta retirar el preloader y confirma que no se repite la entrada. Los intentos previos de preparar el DOM simulado fallaron por mocks incompletos y no cuentan como RED funcional. Sin navegador, capturas, nuevo build ni suite global, conforme instrucción explícita. Regla permanente registrada en AGENTS.md y documento 15. Commit: `fix(landing): coordinate initial hero reveal` en la misma rama. No se modifica el estado REVIEW del alcance pendiente.
+
+Risk: none (animación local; sin cambios en contratos, backend ni dependencias).

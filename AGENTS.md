@@ -20,6 +20,7 @@ Prioridad: instrucción posterior del propietario > DEC confirmadas > reglas v3 
 - Sin datos reales de menores en pruebas, IA, Stitch, memoria externa, logs o capturas públicas.
 - Avance estrictamente tarea por tarea: ejecutar y cerrar cada tarea de forma individual y secuencial (por ejemplo, las 6 tareas de 00_fundacion.md se abordan una a una); prohibido agrupar, adelantar o dar por avanzadas tareas en paralelo sin verificación, evidencia y commit de la tarea previa.
 - Pruebas rápidas y enfocadas por tarea: durante la ejecución tarea por tarea, correr únicamente la prueba enfocada del módulo correspondiente (1 a 2 segundos). Prohibido correr en cada tarea pruebas pesadas que levantan servidores web completos (como audit-http-ops-01.test.ts de 35s); la suite global completa se ejecuta únicamente al cerrar un bloque o hito completo de producto.
+- Verificar visualmente, abrir el navegador o generar capturas solo cuando el propietario lo solicite explícitamente. Por defecto, comprobar código y comportamiento con pruebas enfocadas; no interpretar una solicitud de implementación o corrección como autorización para inspección visual automática.
 
 ## Ejecución por tarea
 
