@@ -56,7 +56,7 @@ Establecer identidad institucional y distinguir contextos de trabajo.
 
 ## ST-01 — Inicio de sesión
 
-**Revisión actual:** [Propuesta local 01](../design/ST-01/revision-01.md), pendiente aprobación; autenticación sin integrar. La primera pantalla de acceso tras la landing sigue siendo ST-01.
+**Revisión actual:** [Revisión 06 aprobada](../design/ST-01/revision-06.md) para integrar; el funcionamiento real se valida por separado en T-UX-01-I. La primera pantalla de acceso tras la landing sigue siendo ST-01.
 
 Acceso individual seguro con mensajes claros.
 

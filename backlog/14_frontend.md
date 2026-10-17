@@ -61,9 +61,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-01-D — Diseñar y aprobar Inicio de sesión
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
 
-**Revisión propuesta 2026-10-17:** [ST-01 revisión 01](../design/ST-01/revision-01.md), por prioridad posterior explícita del propietario. Prototipo aislado; pendiente aprobación antes de integrar. T-UX-00-D no se declara aprobado. Ver [evidencia](../control/evidencias/T-UX-01-D.md).
+**Revisión aprobada 2026-10-17:** [ST-01 revisión 06](../design/ST-01/revision-06.md), aprobada explícitamente para integrar por el propietario. La aprobación no cierra T-UX-01-I ni declara ST-00 aprobado. Ver [evidencia](../control/evidencias/T-UX-01-D.md).
 
 **Requisitos:** RF-IAM-01, RNF-02
 

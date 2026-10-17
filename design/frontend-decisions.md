@@ -1,0 +1,38 @@
+# Decisiones frontend aprobadas
+
+Referencia reutilizable del propietario para diseñar las próximas pantallas. La landing y ST-01 revisión 06 están aprobadas; esto no aprueba automáticamente otras superficies ni sustituye contratos o permisos.
+
+## Identidad y composición
+
+| Aspecto | Decisión |
+|---|---|
+| Base | Landing en `public/landing/index.html`; acceso en `public/design/st-01/revision-06.html`. |
+| Carácter | Profesional, expresivo e institucional; evitar composiciones genéricas o paneles vacíos. |
+| Color | Borgoña `#7A243A`, marfil `#FFF7F1`, durazno `#E8B49A`, tinta `#2C2320`; respetar variantes de superficie de la referencia. |
+| Tipografía | Fraunces para títulos e identidad; Inter para lectura, campos y acciones. |
+| Fotografía | Fachada institucional existente, tratada como fondo tenue; no sustituirla por fotografías genéricas. |
+| Acceso | Izquierda con identidad/foto/carnet 3D; derecha con título con presencia, contexto útil y formulario abierto. Evitar marcos y tarjetas anidadas. |
+| Contenido | Personal y familias tienen igual prioridad. Explicar acciones reales y permisos con texto útil; no inventar capacidades o promesas de seguridad. |
+| Móvil | Dar prioridad al formulario, controles familiares, etiquetas legibles y acciones estables; adaptar la composición sin cambiar sus reglas. |
+
+## Movimiento
+
+- Entrada perceptible al cargar: una sola secuencia coordinada de aproximadamente 700 ms. En ST-01, el título se descubre con máscara y el formulario se acomoda suavemente.
+- La entrada no se repite al escribir ni al mostrar mensajes. Contenido visible y utilizable si la animación no está disponible.
+- El escáner del carnet barre continuamente mientras la superficie esté visible; no introducir pausas periódicas. Mantener una alternativa para movimiento reducido.
+- Campos, botones y mensajes usan transiciones breves; los mensajes no desplazan las acciones principales.
+- Recuperación/cambio de vista conserva continuidad; no añadir efectos constantes al formulario.
+
+## Proceso de aprobación
+
+1. Crear una propuesta HTML directa y mostrar su revisión concreta. No correr pruebas ni builds sobre bocetos pendientes de aprobación.
+2. Esperar aprobación explícita antes de integrar. Una instrucción para proponer no aprueba la implementación real.
+3. Implementar con ODD tarea por tarea: evidencia, pruebas enfocadas y commit por tarea; seguridad requiere verificación independiente.
+4. Abrir navegador, verificar visualmente o generar capturas solamente cuando el propietario lo solicite. La integración no autoriza una inspección visual automática.
+5. Guardar decisiones duraderas aquí y en Engram; actualizar la revisión vigente y la evidencia sin borrar el historial.
+
+## Aprobación vigente
+
+ST-01 revisión 06 aprobada el 2026-10-17: «okey implementalo, eso si usa odd, debes estar guardado desiciones de como me gusta el frontend para hacer el resto de pntallas mas facil».
+
+La integración debe retirar controles de revisión y simulaciones. Un estado autenticado exige respuesta real del servidor; la aprobación visual no acredita sesión, MFA, contexto ni permisos. ST-00 y ST-02 conservan su propio estado de aceptación.
