@@ -1,6 +1,6 @@
 # 16. Catálogo de superficies y evidencia de diseño
 
-Todas las superficies están SIN_DISENO y SIN_APROBACION. El catálogo describe cobertura, no pantallas existentes. El índice de tareas incluye diseño y posterior integración por separado.
+El catálogo describe cobertura; el estado vigente y la aprobación de cada revisión se consultan en [control de implementación](../control/estado_implementacion.md) y [aprobaciones visuales](../control/aprobaciones_stitch.md). ST-00 tiene una propuesta local en REVIEW; esto no acredita integración ni aprobación del resto de superficies. El índice de tareas incluye diseño y posterior integración por separado.
 
 | ID | Superficie | Requisitos | Brief |
 |---|---|---|---|
@@ -41,6 +41,8 @@ Todas las superficies están SIN_DISENO y SIN_APROBACION. El catálogo describe 
 | ST-34 | Privacidad y conservación | RF-OPS-06 | [Brief](../prompts/stitch/ST-34.md) |
 
 ## ST-00 — Sistema visual y navegación
+
+**Revisión actual:** [Propuesta local 01](../design/ST-00/revision-01.md), pendiente de aprobación explícita; sin inspección visual automática.
 
 Establecer identidad institucional y distinguir contextos de trabajo.
 

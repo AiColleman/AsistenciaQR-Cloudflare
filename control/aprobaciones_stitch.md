@@ -4,7 +4,7 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 
 | Superficie | Estado | Proyecto/pantalla/revisión | Aprobación explícita | Implementación validada |
 |---|---|---|---|---|
-| ST-00 | REVISION_PRESENTADA | Project `1830632976657913360` / Screens: Desktop `259b624252d44270be6e5918ada45dda`, Mobile `6349987db7a74e539a5ca7b5dcb4ce47` | PENDIENTE (Presentada al usuario) | PENDIENTE DE APROBACIÓN |
+| ST-00 | REVISION_PRESENTADA | [Propuesta local 01](../design/ST-00/revision-01.md) / `public/design/st-00/index.html` | PENDIENTE | Solo prototipo; integración pendiente |
 | ST-01 | SIN_DISENO | — | — | — |
 | ST-02 | SIN_DISENO | — | — | — |
 | ST-03 | SIN_DISENO | — | — | — |
@@ -41,6 +41,8 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | ST-34 | SIN_DISENO | — | — | — |
 
 ## Base visual aprobada — landing
+
+Antecedente sustituido para ST-00: Project Stitch `1830632976657913360`; pantallas Desktop `259b624252d44270be6e5918ada45dda` y Mobile `6349987db7a74e539a5ca7b5dcb4ce47`, presentadas sin aprobación. Se conserva su identidad histórica; no corresponden a la propuesta local 01.
 
 El propietario aprobó `C:/Users/yaran/Downloads/compracto/compacto.html` con «okey eso aplicaremos al sistem real, guardalo en engram» (2026-10-16, Engram 728). Después indicó «ya no lo haremos con stich» y autorizó «entonces adelnate con la implementacion de la lading».
 

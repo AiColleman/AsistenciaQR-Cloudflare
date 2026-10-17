@@ -12,6 +12,8 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
 
+**Revisión propuesta 2026-10-16:** [ST-00 revisión 01](../design/ST-00/revision-01.md), generada directamente desde la landing aprobada. Prototipo aislado en `public/design/st-00/index.html`; [evidencia](../control/evidencias/T-UX-00-D.md). Pendiente aprobación explícita; sin inspección visual automática ni integración de T-UX-00-I.
+
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
 
 **Pasos de implementación:**

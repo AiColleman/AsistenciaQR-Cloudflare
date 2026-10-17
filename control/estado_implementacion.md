@@ -92,7 +92,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-03 | 2 | PENDING | — |
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
-| T-UX-00-D | 1 | REVIEW | [aprobaciones_stitch.md](aprobaciones_stitch.md) (ST-00) |
+| T-UX-00-D | 1 | REVIEW | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 propuesta local 01, pendiente aprobación |
 | T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing en `39932e1`, verificada y pendiente de revisión; navegación autenticada pendiente |
 | T-UX-01-D | 1 | PENDING | — |
 | T-UX-01-I | 1 | PENDING | — |
@@ -173,3 +173,5 @@ T-UX-00-I tiene una entrega acotada a la landing pública, autorizada explícita
 La ruta raíz sirve HTML y datos de demostración, sin autenticación ficticia ni escrituras de asistencia. Ver [evidencia](evidencias/T-UX-00-I.md) y [especificación de la entrega](../odd/tasks/landing-v3.md) para comprobaciones y punto exacto de continuación.
 
 Corrección posterior autorizada: coordinar la entrada de la portada con la salida del preloader; regresión enfocada 6/6 PASS, sin comprobación visual. El propietario autorizó push de `feature/fundacion-v3`; no se abrió otra pantalla ni se cerró el alcance completo de T-UX-00-I. A partir de esta instrucción, navegador y capturas requieren solicitud explícita del propietario. Próximo punto: revisión del propietario y continuación de ST-00 pendiente.
+
+T-UX-00-D retomada por «okeya delante .»: propuesta local ST-00 revisión 01 en `public/design/st-00/index.html`, con perfiles, contextos, componentes y estados ficticios. Ver [revisión](../design/ST-00/revision-01.md) y [evidencia](evidencias/T-UX-00-D.md). Pruebas enfocadas 13/13 PASS (7 ST-00, 6 landing); HTML/CSS/JS HTTP 200. Estado REVIEW por aprobación pendiente; no iniciar T-UX-00-I ni login hasta cerrar esta tarea. No se efectuó inspección visual. Continuación exacta: aprobación o ajustes de la propuesta 01.

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#E8B49A">
+  <title>ST-00 · Sistema visual y navegación · Propuesta 01</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./prototype.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir al contenido</a>
+  <div class="review-banner">
+    <span><strong>ST-00 / Propuesta 01</strong> <span class="banner-detail">Revisión de diseño · datos ficticios</span></span>
+    <a href="/">Ver portada <span aria-hidden="true">↗</span></a>
+  </div>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Barra institucional">
+      <a class="brand" href="/" aria-label="María Parado de Bellido, portada">
+        <span class="brand-mark" aria-hidden="true">MPB</span>
+        <span>María Parado<br>de Bellido<small>ASISTENCIA ESCOLAR</small></span>
+      </a>
+      <div class="sidebar-caption">ESPACIO INSTITUCIONAL</div>
+      <nav id="navigation" aria-label="Navegación principal"></nav>
+      <div class="sidebar-footer">
+        <a href="#components">Guía de componentes <span aria-hidden="true">↗</span></a>
+        <span>Puerta y aula, controles independientes.</span>
+      </div>
+    </aside>
+    <div class="work-area">
+      <header class="topbar">
+        <button id="menu-toggle" class="icon-button mobile-menu" type="button" aria-controls="navigation" aria-expanded="false" aria-label="Abrir navegación">☰</button>
+        <p class="breadcrumb">Institución <span aria-hidden="true">/</span> <strong id="breadcrumb">Mis secciones</strong></p>
+        <span class="account"><span class="avatar" aria-hidden="true">DE</span><span>Cuenta de ejemplo<small id="active-role">Docente · Tutor de sección</small></span></span>
+      </header>
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <div><p class="eyebrow">UN ESPACIO PARA CADA JORNADA</p><h1 id="page-title">Mis secciones</h1><p id="page-description" class="muted">El contexto correcto, antes de cada acción.</p></div>
+          <span class="pill review-pill"><span aria-hidden="true">◇</span> Propuesta de interfaz</span>
+        </div>
+
+        <details class="review-controls" open>
+          <summary>Controles de revisión <span>Perfiles y estados de ejemplo</span></summary>
+          <div class="review-fields">
+            <label>Perfil de ejemplo<select id="role">
+              <option value="ADMIN">Administrador</option><option value="TEACHER" selected>Docente</option>
+              <option value="CONTROL_STAFF">Personal de control</option><option value="GUARDIAN">Apoderado</option>
+            </select></label>
+            <label>Estado de ejemplo<select id="status">
+              <option value="ready">Contenido disponible</option><option value="loading">Carga</option>
+              <option value="empty">Sin contexto asignado</option><option value="field-error">Error de campo</option>
+              <option value="unavailable">Servidor no disponible</option><option value="offline">Sin conexión</option>
+              <option value="expired">Sesión expirada</option><option value="forbidden">Sin permisos</option>
+              <option value="success">Confirmación recibida</option><option value="conflict">Versión actualizada</option>
+            </select></label>
+            <div class="assignment-options">
+              <label id="tutor-option"><input id="tutor" type="checkbox" checked> Tutor de sección</label>
+              <label id="gate-option"><input id="gateGrant" type="checkbox"> Con permiso de puerta</label>
+              <label id="class-option" hidden><input id="classGrant" type="checkbox"> Con permiso de aula</label>
+            </div>
+          </div>
+          <p>Cambiar el perfil solo cambia esta demostración. No inicia sesión ni concede permisos.</p>
+        </details>
+
+        <section id="context-panel" class="context-panel" aria-labelledby="context-heading">
+          <div class="context-intro"><span class="context-symbol" aria-hidden="true">◷</span><div><h2 id="context-heading">Contexto de trabajo</h2><p id="context-note">Conservado al navegar dentro del mismo ámbito.</p></div></div>
+          <div class="context-fields">
+            <label>Fecha de ejemplo<input id="date" type="date" value="2026-10-16" required aria-describedby="date-error"></label>
+            <label id="section-field">Sección de ejemplo<select id="section"></select></label>
+            <label id="shift-field" hidden>Turno de ejemplo<select id="shift"><option value="primary">Primaria · Mañana</option><option value="secondary">Secundaria · Tarde</option></select></label>
+          </div>
+          <p id="date-error" class="field-error" hidden>Selecciona una fecha válida para el ejemplo.</p>
+        </section>
+
+        <div id="view-content" aria-live="polite" aria-atomic="true"></div>
+
+        <section id="components" class="component-guide" aria-labelledby="components-title">
+          <div class="section-heading"><div><p class="eyebrow">BASE COMPARTIDA / ST-00</p><h2 id="components-title">Una misma forma de trabajar</h2></div><span class="muted">Componentes de referencia</span></div>
+          <div class="component-grid">
+            <article class="sample"><h3>Acciones con jerarquía</h3><p>Una decisión principal. Alternativas claras y cancelación visible.</p><div class="button-samples"><button class="button primary" type="button" disabled>Confirmar</button><button class="button secondary" type="button" disabled>Volver</button><button class="button quiet" type="button" disabled>Cancelar</button></div><small>Muestra de estilo · acciones desactivadas</small></article>
+            <article class="sample"><h3>Estados que se entienden</h3><p>Texto e indicador juntos. Un pendiente nunca se convierte en ausencia.</p><div class="status-samples"><span class="pill pending">◷ Pendiente</span><span class="pill confirmed">✓ Confirmado</span><span class="pill neutral">— Sin ingreso</span><span class="pill absent">! Ausencia confirmada</span></div><small>Ejemplos de etiquetas · sin asistencia registrada</small></article>
+            <article class="sample"><h3>Color, ritmo y lectura</h3><div class="swatches" aria-label="Paleta de la landing"><span style="--swatch:#E8B49A">Perla</span><span style="--swatch:#FFF7F1">Marfil</span><span style="--swatch:#2C2320" class="light-label">Tinta</span><span style="--swatch:#7A243A" class="light-label">Carmín</span></div><p><span class="serif-sample">Claridad institucional.</span> Lectura cotidiana, contexto visible y espacios constantes.</p></article>
+          </div>
+        </section>
+        <footer class="page-footer"><span>I.E.P. María Parado de Bellido</span><span>Revisión local · Sin conexión con registros reales</span></footer>
+      </main>
+    </div>
+  </div>
+  <noscript><p class="noscript">Activa JavaScript para cambiar perfiles y estados en esta propuesta. No hay una sesión iniciada.</p></noscript>
+</body>
+</html>
