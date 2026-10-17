@@ -25,7 +25,7 @@ El proyecto pertenece al curso de servicio social. Su evaluación debe incluir u
 | DEC-11 | Tutor y administrador consultan responsables, tiempos e historial; tutor solo su ámbito. | Supervisión trazable y permisos por sección. |
 | DEC-12 | Portal familiar: hoy, resumen, calendario e historial; solo estudiantes vinculados. | Contadores separados de puerta y aula. |
 | DEC-13 | Notificaciones automáticas de asistencia en tiempo real son fase 2. | Fase 1 guarda eventos y permite consulta; no envía avisos de asistencia por push, WhatsApp, SMS o correo. |
-| DEC-14 | Frontend mediante Stitch MCP y aprobación visual humana. | Briefs, revisiones y evidencias por superficie; no diseños declarados aprobados de antemano. |
+| DEC-14 | Frontend generado directamente por Codex desde la landing aprobada, con revisión visual humana. | Briefs, revisiones y evidencias por superficie; no diseños declarados aprobados de antemano. |
 | DEC-15 | El paquete v2 es referencia, no límite ni norma concurrente. | Esta v3 sustituye sus reglas incompatibles para el nuevo desarrollo. |
 
 ## 3. Alcance completo de fase 1

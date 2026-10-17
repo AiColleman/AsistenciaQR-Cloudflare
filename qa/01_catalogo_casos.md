@@ -1538,7 +1538,7 @@ Requisito: RNF-10 · Fase 1 · Estado: NO EJECUTADO.
 
 **Preparación:** fixtures sintéticos y permisos/estado necesarios para diseño aprobado con stitch; fijar reloj si la regla depende del tiempo.
 
-**Acción y resultado esperado:** MCP ausente/silencio del usuario no habilita frontend genérico.
+**Acción y resultado esperado:** Referencia o aprobación ausente no habilita una pantalla; el silencio no es aprobación.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 

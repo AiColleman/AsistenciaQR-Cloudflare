@@ -4,7 +4,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-00-D — Diseñar y aprobar Sistema visual y navegación
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** REVIEW
 
 **Requisitos:** RNF-04, RNF-10
 
@@ -16,25 +16,27 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-00 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-00 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
 ## T-UX-00-I — Integrar y validar Sistema visual y navegación
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
 
 **Requisitos:** RNF-04, RNF-10
 
 **Dependencias:** [T-UX-00-D](14_frontend.md), [T-FND-04](00_fundacion.md)
+
+**Entrega autorizada 2026-10-16:** integrar únicamente la landing aprobada, según instrucción posterior del propietario. El resto del sistema visual y navegación permanece pendiente; ver [evidencia](../control/evidencias/T-UX-00-I.md).
 
 **Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
 
@@ -42,7 +44,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Cambio de rol; móvil estrecho; teclado; sesión expirada; sin permisos.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -69,15 +71,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-01 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-01 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -95,7 +97,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Credencial inválida; bloqueo temporal; cuenta desactivada; red caída; carga.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -122,15 +124,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-02 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-02 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -148,7 +150,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Token vencido/usado; código inválido; correo no recibido; respuesta genérica; recuperación asistida.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -175,15 +177,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-03 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-03 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -201,7 +203,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Grupo duplicado; salón ocupado en mismo turno; año cerrado; datos usados; vacío.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -228,15 +230,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-04 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-04 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -254,7 +256,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Horario inválido; suspensión retroactiva; contexto aula/puerta/ambos; conflicto de versión.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -281,15 +283,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-05 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-05 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -307,7 +309,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Sin foto; código duplicado; archivo rechazado; nombre largo; edición concurrente.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -334,15 +336,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-06 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-06 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -360,7 +362,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Solapamiento; jornada ya abierta; alumno sin destino; año cerrado; cambios masivos.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -387,15 +389,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-07 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-07 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -413,7 +415,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Archivo peligroso; contactos repetidos; fila cambiada desde preview; reintento; trabajo detenido.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -440,15 +442,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-08 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-08 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -466,7 +468,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Grant vencido; cuenta inactiva; rol incompatible; cambio concurrente; revocación confirmada.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -493,15 +495,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-09 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-09 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -519,7 +521,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Dos tutores titulares solapados; sustituto sin permiso; día sin responsable; vigencia terminada.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -546,15 +548,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-10 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-10 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -572,7 +574,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Contacto sin cuenta; vínculo pendiente; hermanos; dos apoderados; intento de autovinculación.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -599,15 +601,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-11 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-11 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -625,7 +627,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: PDF fallido; credencial PENDING; carnet revocado; lote parcial; sin foto.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -652,15 +654,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-12 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-12 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -678,7 +680,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Sin cámara; permiso denegado; turno equivocado; jornada cerrada/no lectiva; sesión expirada.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -705,15 +707,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-13 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-13 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -731,7 +733,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: QR ajeno/revocado; preview vencido; duplicado; timeout desconocido; identidad dudosa.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -758,15 +760,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-14 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-14 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -784,7 +786,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Cierre con previews previos; incidencia de red; solicitud rechazada; registro ya existente.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -811,15 +813,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-15 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-15 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -837,7 +839,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Sesión ya abierta por otro; sección finalizada; sin padrón; día no lectivo; autorización vencida.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -864,15 +866,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-16 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-16 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -890,7 +892,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Alumno de otra sección; sin ingreso de puerta permitido; duplicado; dueño cambiado; cierre concurrente.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -917,15 +919,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-17 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-17 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -943,7 +945,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Identidad dudosa; alumno fuera del padrón; sesión CLOSED; edición obsoleta; ya registrado.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -970,15 +972,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-18 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-18 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -996,7 +998,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Preview QR pendiente; resumen obsoleto; incidencia abierta; timeout; cierre ya realizado.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1023,15 +1025,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-19 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-19 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1049,7 +1051,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Sesión incompleta histórica; reapertura señalada; datos en revisión; acceso revocado.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1076,15 +1078,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-20 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-20 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1102,7 +1104,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Receptor sin permiso; transferencia cancelada; preview invalidado; dueño anterior bloqueado.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1129,15 +1131,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-21 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-21 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1155,7 +1157,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Autoaprobación bloqueada; tutor intenta puerta; evidencia vencida; solicitud ya decidida.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1182,15 +1184,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-22 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-22 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1208,7 +1210,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Datos cambiaron; alumno con resultado en otra sección; operación repetida; falta de permiso.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1235,15 +1237,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-23 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-23 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1261,7 +1263,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Aula sin iniciar; sesión abierta al día siguiente; red caída; consulta fallida; cero real.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1288,15 +1290,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-24 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-24 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1314,7 +1316,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Asignación vencida; registro fuente corregido; aula pendiente; tutor sin permiso de edición de puerta.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1341,15 +1343,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-25 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-25 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1367,7 +1369,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Denominador cero; revisión; exportación fallida; formato independiente; permiso revocado.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1394,15 +1396,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-26 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-26 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1420,7 +1422,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Sin hijos vinculados; matrícula futura; no lectivo; aula pendiente; ingreso faltante con presencia de aula.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1447,15 +1449,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-27 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-27 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1473,7 +1475,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Futuro; exención; falta justificada; tardanza indeterminada; solo teclado; falla de carga.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1500,15 +1502,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-28 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-28 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1526,7 +1528,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Vínculo revocado; solicitud pendiente/rechazada; archivo rechazado; información corregida.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1553,15 +1555,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-29 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-29 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1579,7 +1581,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Token vencido; intento de cambiar vínculos/roles; contacto no verificado; sin correo usable.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1606,15 +1608,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-30 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-30 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1632,7 +1634,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Sin resultados; acceso denegado; PII restringida; evento no editable.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1659,15 +1661,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-31 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-31 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1685,7 +1687,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Lease expirado; error de proveedor; cuota; backup incompleto; tarea pendiente.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1712,15 +1714,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-32 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-32 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1738,7 +1740,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Nombre largo; foto ausente; múltiples páginas; QR con margen insuficiente; cero registros.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1765,15 +1767,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-33 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-33 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1791,7 +1793,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Sin éxito local; datos privados ocultos; enlaces de ayuda; foco y anuncios accesibles.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
@@ -1818,15 +1820,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar contexto visual por MCP.
-2. Generar/refinar ST-34 y sus variantes de carga, error, permiso, móvil y escritorio.
+1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
+2. Generar/refinar directamente con Codex ST-34 y sus variantes de carga, error, permiso, móvil y escritorio.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
-**Aceptación positiva:** Diseño/variantes aprobados con referencias reales de Stitch y prompt conservado.
+**Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
 
-**Negativo/fallo obligatorio:** MCP ausente o falta de aprobación deja BLOCKED/REVIEW; no cierra por silencio.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente deja REVIEW; no cierra por silencio ni exige Stitch MCP.
 
-**Entregables:** Brief final, recursos/versiones MCP y aprobación de la revisión.
+**Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
@@ -1844,7 +1846,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Recuperar por MCP la revisión aprobada y adaptar sus componentes a la aplicación.
+1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
 3. Cubrir estados específicos: Retención por controversia; política sin aprobación; solicitud ajena; resultado cambió desde simulación.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.

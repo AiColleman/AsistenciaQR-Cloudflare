@@ -254,7 +254,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-## T-NF-10 — Diseño aprobado con Stitch
+## T-NF-10 — Diseño con referencia y aprobación visual
 
 **Fase:** 1 · **Tipo:** QUALITY · **Estado:** PENDING
 
@@ -262,13 +262,13 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-IAM-01](01_identidad.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md), [T-UX-00-I](14_frontend.md), [T-UX-01-I](14_frontend.md), [T-UX-02-I](14_frontend.md), [T-UX-03-I](14_frontend.md), [T-UX-04-I](14_frontend.md), [T-UX-05-I](14_frontend.md), [T-UX-06-I](14_frontend.md), [T-UX-07-I](14_frontend.md), [T-UX-08-I](14_frontend.md), [T-UX-09-I](14_frontend.md), [T-UX-10-I](14_frontend.md), [T-UX-11-I](14_frontend.md), [T-UX-12-I](14_frontend.md), [T-UX-13-I](14_frontend.md), [T-UX-14-I](14_frontend.md), [T-UX-15-I](14_frontend.md), [T-UX-16-I](14_frontend.md), [T-UX-17-I](14_frontend.md), [T-UX-18-I](14_frontend.md), [T-UX-19-I](14_frontend.md), [T-UX-20-I](14_frontend.md), [T-UX-21-I](14_frontend.md), [T-UX-22-I](14_frontend.md), [T-UX-23-I](14_frontend.md), [T-UX-24-I](14_frontend.md), [T-UX-25-I](14_frontend.md), [T-UX-26-I](14_frontend.md), [T-UX-27-I](14_frontend.md), [T-UX-28-I](14_frontend.md), [T-UX-29-I](14_frontend.md), [T-UX-30-I](14_frontend.md), [T-UX-31-I](14_frontend.md), [T-UX-32-I](14_frontend.md), [T-UX-33-I](14_frontend.md), [T-UX-34-I](14_frontend.md)
 
-**Objetivo:** Cada superficie tiene origen MCP, revisión aprobada y fidelidad funcional.
+**Objetivo:** Cada superficie tiene referencia local verificable, revisión aprobada y fidelidad funcional.
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Cada superficie tiene origen MCP, revisión aprobada y fidelidad funcional.
+1. Resolver el comportamiento: Cada superficie tiene referencia local verificable, revisión aprobada y fidelidad funcional.
 2. Implementar reglas y validaciones del caso: Evidencia conecta brief, resultado, aprobación y pantalla implementada.
 3. Aplicar este requisito en sus componentes y procesos; no inventar un endpoint solo para cubrir la tarea.
 4. Ejecutar el escenario positivo y el negativo TC-RNF-10-P/N, más casos cruzados pertinentes.
@@ -276,7 +276,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Aceptación positiva:** Evidencia conecta brief, resultado, aprobación y pantalla implementada.
 
-**Negativo/fallo obligatorio:** MCP ausente/silencio del usuario no habilita frontend genérico.
+**Negativo/fallo obligatorio:** Referencia o aprobación ausente no habilita una pantalla; el silencio no es aprobación.
 
 **Entregables:** Implementación/configuración del comportamiento y pruebas proporcionales; Migración/contrato actualizado cuando corresponda; evidencia de resultado.
 

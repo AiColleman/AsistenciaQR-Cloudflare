@@ -222,7 +222,7 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [09](../docs/09_datos_maestros_importacion_y_carnets.md), [15](../docs/15_experiencia_y_stitch_mcp.md)
 
-**Contrato:** Generar/reimprimir PDF privado con plantilla Stitch aprobada y job para lote.
+**Contrato:** Generar/reimprimir PDF privado con plantilla visual aprobada y job para lote.
 
 **Aceptación positiva:** Carnet legible se escanea en puerta y aula usando el mismo token.
 
@@ -914,15 +914,15 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Verificación:** `TC-RNF-09-P` y `TC-RNF-09-N`; tarea `T-NF-09` más superficies relacionadas.
 
-## RNF-10 — Diseño aprobado con Stitch
+## RNF-10 — Diseño con referencia y aprobación visual
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [15](../docs/15_experiencia_y_stitch_mcp.md)
 
-**Contrato:** Cada superficie tiene origen MCP, revisión aprobada y fidelidad funcional.
+**Contrato:** Cada superficie tiene referencia local verificable, revisión aprobada y fidelidad funcional.
 
 **Aceptación positiva:** Evidencia conecta brief, resultado, aprobación y pantalla implementada.
 
-**Aceptación negativa:** MCP ausente/silencio del usuario no habilita frontend genérico.
+**Aceptación negativa:** Referencia o aprobación ausente no habilita una pantalla; el silencio no es aprobación.
 
 **Verificación:** `TC-RNF-10-P` y `TC-RNF-10-N`; tarea `T-NF-10` más superficies relacionadas.
 

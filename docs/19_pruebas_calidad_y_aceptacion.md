@@ -20,7 +20,7 @@ Casos por requisito en [catálogo QA](../qa/01_catalogo_casos.md), más escenari
 
 ## 4. Definición de terminado
 
-Artefacto/código presente; reglas y contratos cubiertos; casos pertinentes ejecutados; migración reproducible; permisos y errores revisados; evidencia de comando/entorno/resultado y commit; documentación actualizada; revisión visual Stitch y validación funcional cuando aplique. Pruebas omitidas o bloqueadas se declaran; no marcar completo por compilar o por tener capturas.
+Artefacto/código presente; reglas y contratos cubiertos; casos pertinentes ejecutados; migración reproducible; permisos y errores revisados; evidencia de comando/entorno/resultado y commit; documentación actualizada; revisión visual aprobada y validación funcional cuando aplique. Pruebas omitidas o bloqueadas se declaran; no marcar completo por compilar o por tener capturas.
 
 ## 5. Gates de entrega
 

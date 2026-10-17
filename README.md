@@ -34,7 +34,7 @@ No necesitas aprobar cada archivo ni leer todos antes de revisar el flujo princi
 3. Entrega al agente el texto completo de [prompts/00_inicio_agente.md](prompts/00_inicio_agente.md).
 4. Comienza por **T-FND-01** y sigue el [backlog por dependencias](backlog/00_indice.md). Usa la lectura específica de cada tarea, sus criterios positivos/negativos y sus contratos.
 5. Registra trabajo y evidencia en [control/estado_implementacion.md](control/estado_implementacion.md). Una tarea escrita no es una tarea terminada.
-6. Para frontend, usa Stitch MCP con los briefs individuales, aprobación concreta del diseño y validación posterior de la interfaz funcionando. Una herramienta no disponible se registra como bloqueo del trabajo afectado.
+6. Para frontend, Codex genera las pantallas desde la landing aprobada, con briefs individuales, aprobación concreta del diseño y validación posterior de la interfaz funcionando. Stitch MCP ya no es obligatorio.
 
 La documentación no ordena iniciar gastos, cargar datos reales ni publicar un sistema sin la configuración y autorización necesarias. El agente puede avanzar en desarrollo reversible y datos sintéticos dentro de lo autorizado.
 
@@ -58,3 +58,7 @@ Los 82 requisitos se dividen en 77 de fase 1 y 5 de fase 2. Estos conteos descri
 Cada función debe poder seguirse así: **necesidad → requisito → regla/contrato → tarea → caso de aceptación → evidencia real**. La [matriz de trazabilidad](docs/22_matriz_de_trazabilidad.md) conecta esas piezas. Un cambio actualiza todas las afectadas; no se deja una regla distinta en un prompt o en un archivo antiguo.
 
 La revisión de este paquete está en [control/INFORME_AUDITORIA.md](control/INFORME_AUDITORIA.md). Explica qué se comprobó y qué deberá demostrar la aplicación. Los [cambios respecto de v2](control/cambios_v2_v3.md) ayudan a revisar la evolución.
+
+## Landing local
+
+La portada aprobada se sirve en `/` con `npm run dev`. Su referencia está en `public/landing/index.html` y su fotografía en `public/landing/unnamed.webp`. Las interacciones son demostraciones con datos ficticios; no guardan asistencia ni autentican. Se conservan los CDN de estilos, efectos y fuentes de la referencia; requieren conexión. La revisión y los límites están en [la evidencia T-UX-00-I](control/evidencias/T-UX-00-I.md).

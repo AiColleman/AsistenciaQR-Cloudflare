@@ -26,7 +26,7 @@ Hay tres categorías: **DEC** recoge acuerdos; **DT/ADR** propone decisiones té
 | [12. Modelo de datos](12_modelo_de_datos_y_transacciones.md) | Entidades, restricciones, transacciones y concurrencia. |
 | [13. API y contratos](13_api_y_contratos.md) | Validación, autorización, versiones, idempotencia y errores. |
 | [14. Seguridad y privacidad](14_seguridad_privacidad_y_continuidad.md) | Amenazas, información de menores y controles de acceso. |
-| [15. Experiencia y Stitch MCP](15_experiencia_y_stitch_mcp.md) | Procedimiento de diseño, aprobación e integración verificable. |
+| [15. Experiencia y diseño aprobado](15_experiencia_y_stitch_mcp.md) | Procedimiento de diseño, aprobación e integración verificable. |
 | [16. Catálogo de superficies](16_catalogo_de_pantallas.md) | 35 superficies con recorrido, estados y brief individual. |
 | [17. Preparación de fase 2](17_eventos_y_preparacion_fase2.md) | Eventos internos y límites de la futura comunicación familiar. |
 | [18. Despliegue y operación](18_despliegue_costos_y_operacion.md) | Capacidad, costos, respaldo, restauración e incidentes. |

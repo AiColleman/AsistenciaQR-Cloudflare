@@ -38,13 +38,13 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-QR-01](05_credenciales.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md), [T-UX-32-D](14_frontend.md)
 
-**Objetivo:** Generar/reimprimir PDF privado con plantilla Stitch aprobada y job para lote.
+**Objetivo:** Generar/reimprimir PDF privado con plantilla visual aprobada y job para lote.
 
 **Lectura necesaria:** [09](../docs/09_datos_maestros_importacion_y_carnets.md), [15](../docs/15_experiencia_y_stitch_mcp.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Generar/reimprimir PDF privado con plantilla Stitch aprobada y job para lote.
+1. Resolver el comportamiento: Generar/reimprimir PDF privado con plantilla visual aprobada y job para lote.
 2. Implementar reglas y validaciones del caso: Carnet legible se escanea en puerta y aula usando el mismo token.
 3. Implementar/verificar operaciones `getCard`, `createCardBatch`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-QR-02-P/N, más casos cruzados pertinentes.

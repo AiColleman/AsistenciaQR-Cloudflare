@@ -26,16 +26,16 @@ Prioridad: instrucción posterior del propietario > DEC confirmadas > reglas v3 
 1. Elegir una única tarea elegible en backlog por orden estricto de dependencias y revisar dependencias/evidencia; estado inicial PENDING. Prohibido ejecutar múltiples tareas simultáneamente.
 2. Leer requisitos, reglas, contrato API/eventos y modelo afectado; escribir intención y pruebas relevantes.
 3. Construir unidad verificable. Para reglas críticas escribir pruebas de comportamiento antes/junto al código. Usar PostgreSQL real en integridad/concurrencia/RLS.
-4. Implementar errores, permisos y recuperación, no solo recorrido feliz. Si hay UI, seguir el gate Stitch.
+4. Implementar errores, permisos y recuperación, no solo recorrido feliz. Si hay UI, seguir el flujo de referencia local y aprobación visual explícita.
 5. Ejecutar verificaciones necesarias (usando la prueba enfocada del módulo, 1–2 segundos; no levantar suites pesadas de servidor HTTP en cada paso); corregir fallos y revisar exposición de datos/secretos.
 6. Registrar evidencia real, actualizar trazabilidad y estado. DONE solo con aceptación completa; si falta aprobación visual, REVIEW.
 7. Continuar con la siguiente tarea elegible dentro de lo autorizado, una por una. No pedir permiso por cada cambio técnico reversible; sí para cambio de alcance, diseño que requiere aprobación y gastos/despliegue no autorizados.
 
 No desarrollar todas las capas de todo el producto antes de validar un recorrido: integrar pantalla y backend de una capacidad cuando sus dependencias estén listas. No agrupar tareas para ocultar aceptación incumplida; cada tarea se cierra con su propia evidencia y commit antes de iniciar la siguiente. Trabajo adicional no definido requiere requisito y trazabilidad.
 
-## Stitch MCP
+## Generación directa de frontend
 
-Toda tarea frontend recupera contexto por MCP. Para cambio visible generar/refinar, revisar estados y presentar revisión al usuario antes de integrar. Guardar prompt, proyecto/pantalla/revisión reales y aprobación explícita. Implementar revisión aprobada, conectar API y validar resultado funcional. Silencio no es aprobación. MCP ausente bloquea frontend, no autoriza alternativa genérica. Usar briefs en prompts/stitch.
+Codex genera las pantallas directamente tomando la landing aprobada en public/landing/index.html como base visual. Para cambios visibles, revisar estados y presentar la revisión al usuario antes de integrar; guardar brief, archivo/revisión y aprobación explícita. Implementar la revisión aprobada, conectar contratos reales cuando corresponda y validar funcionamiento. Silencio no es aprobación. Stitch MCP ya no es obligatorio por instrucción posterior del propietario. Se conserva prompts/stitch como ruta histórica de briefs; sus IDs ST no cambian.
 
 ## Integridad técnica
 

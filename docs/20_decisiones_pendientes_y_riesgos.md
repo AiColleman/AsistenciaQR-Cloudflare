@@ -2,7 +2,7 @@
 
 ## 1. Lo que no se vuelve a discutir
 
-Independencia de controles; una asistencia de aula al día; primaria mañana/secundaria tarde; cuatro roles; tutor como asignación; ciclo iniciar/cerrar; familia con historial separado; notificaciones fase 2; Stitch MCP y aprobación. Estos acuerdos están en documento 01.
+Independencia de controles; una asistencia de aula al día; primaria mañana/secundaria tarde; cuatro roles; tutor como asignación; ciclo iniciar/cerrar; familia con historial separado; notificaciones fase 2; generación directa y aprobación visual. Estos acuerdos están en documento 01.
 
 ## 2. Pendientes sin inventar aprobaciones
 

@@ -1,6 +1,6 @@
 # Aprobaciones visuales
 
-No se ha ejecutado Stitch ni aprobado una pantalla en la elaboración de este paquete.
+Registro histórico de revisiones y aprobaciones. Desde la instrucción del propietario del 2026-10-16, Codex genera las pantallas directamente desde la landing aprobada. Los IDs históricos no acreditan aprobación de la nueva referencia.
 
 | Superficie | Estado | Proyecto/pantalla/revisión | Aprobación explícita | Implementación validada |
 |---|---|---|---|---|
@@ -39,3 +39,11 @@ No se ha ejecutado Stitch ni aprobado una pantalla en la elaboración de este pa
 | ST-32 | SIN_DISENO | — | — | — |
 | ST-33 | SIN_DISENO | — | — | — |
 | ST-34 | SIN_DISENO | — | — | — |
+
+## Base visual aprobada — landing
+
+El propietario aprobó `C:/Users/yaran/Downloads/compracto/compacto.html` con «okey eso aplicaremos al sistem real, guardalo en engram» (2026-10-16, Engram 728). Después indicó «ya no lo haremos con stich» y autorizó «entonces adelnate con la implementacion de la lading».
+
+La copia integrada está en `public/landing/index.html`; conserva composición, paleta, animaciones y el bloque WebGL del carnet. La aprobación corresponde a esta base de landing, no a todas las variantes operativas de ST-00. Las revisiones Stitch de la tabla quedan como antecedentes; no son la revisión implementada. Se conserva el nombre del archivo para no romper enlaces históricos.
+
+Validación funcional y estado de la entrega: [evidencia T-UX-00-I](evidencias/T-UX-00-I.md). No se declara aprobado el resto del sistema visual, las pantallas de acceso ni la navegación autenticada.

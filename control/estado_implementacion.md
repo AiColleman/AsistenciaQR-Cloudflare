@@ -93,7 +93,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
 | T-UX-00-D | 1 | REVIEW | [aprobaciones_stitch.md](aprobaciones_stitch.md) (ST-00) |
-| T-UX-00-I | 1 | PENDING | — |
+| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): entrega acotada de landing aprobada; navegación autenticada pendiente |
 | T-UX-01-D | 1 | PENDING | — |
 | T-UX-01-I | 1 | PENDING | — |
 | T-UX-02-D | 1 | PENDING | — |
@@ -165,3 +165,9 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-REL-01 | 1 | PENDING | — |
 | T-REL-02 | 1 | PENDING | — |
 | T-REL-03 | 1 | PENDING | — |
+
+## Continuación frontend — 2026-10-16
+
+T-UX-00-I tiene una entrega acotada a la landing pública, autorizada explícitamente por el propietario. T-UX-00-D sigue REVIEW para el sistema visual y navegación completos; la aprobación de `compacto.html` habilita únicamente su integración como portada. El resto de pantallas no se inició. La generación será directa con Codex, usando esta landing como base; Stitch ya no es obligatorio.
+
+La ruta raíz sirve HTML y datos de demostración, sin autenticación ficticia ni escrituras de asistencia. Ver [evidencia](evidencias/T-UX-00-I.md) y [especificación de la entrega](../odd/tasks/landing-v3.md) para comprobaciones y punto exacto de continuación.

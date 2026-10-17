@@ -1,12 +1,12 @@
-# 15. Experiencia de uso y Stitch MCP
+# 15. Experiencia de uso y diseño aprobado
 
 ## 1. Flujo obligatorio
 
-El usuario exige Stitch por MCP para toda tarea frontend. Estos documentos contienen briefs, no diseños ya generados. El agente verifica las herramientas realmente expuestas en su editor; no inventa comandos, screen IDs ni conexión operativa.
+La instrucción posterior del propietario reemplaza Stitch: Codex genera las pantallas directamente, tomando public/landing/index.html como base visual aprobada. La referencia original es compacto.html (aprobación del 2026-10-16). Cada pantalla conserva su brief, revisión local y aprobación explícita; no se requieren MCP ni IDs de Stitch.
 
-Por superficie: leer reglas/contratos → recuperar diseño aprobado por MCP → completar brief → generar/refinar → revisar estados/móvil/accesibilidad → presentar revisión concreta → obtener aprobación explícita → registrar evidencia → implementar → probar comportamiento y fidelidad → presentar implementación funcional. Cambios visibles repiten aprobación de la revisión afectada. Corrección interna sin cambio visual recupera contexto MCP y comprueba fidelidad; no exige rediseño artificial.
+Por superficie: leer reglas/contratos → leer la referencia local aprobada → completar brief → generar/refinar directamente con Codex → revisar estados/móvil/accesibilidad → presentar revisión concreta → obtener aprobación explícita → registrar evidencia → integrar → probar comportamiento y fidelidad → presentar implementación funcional. Cambios visibles repiten aprobación de la revisión afectada. Corrección interna sin cambio visual consulta la referencia aprobada y comprueba fidelidad; no exige rediseño artificial.
 
-Si MCP falla, bloquear solo frontend afectado y continuar tareas independientes autorizadas. No sustituir por UI genérica ni aprobar por silencio. Un conjunto de variantes puede aprobarse de forma explícita, enumerado. No generar una aplicación entera antes de revisar el primer flujo crítico.
+La falta de Stitch MCP no bloquea frontend. Si falta la referencia o la aprobación explícita del alcance visible, dejar esa superficie en REVIEW y continuar únicamente trabajo independiente autorizado. No aprobar por silencio. Un conjunto de variantes puede aprobarse de forma explícita, enumerado. No generar una aplicación entera antes de revisar el primer flujo crítico.
 
 ## 2. Dirección visual
 
@@ -20,8 +20,12 @@ Carga, vacío, error, permisos insuficientes, red interrumpida, sesión expirada
 
 ## 4. Diseño reutilizable
 
-Sistema visual y componentes se aprueban primero; cada pantalla reutiliza versiones aprobadas, con estados específicos. Guardar tokens, navegación, recursos, nombres y referencias reales. Briefs individuales en `prompts/stitch/`. El catálogo de superficies de documento 16 enlaza requisitos y tareas. Un carnet o PDF con diseño visible también utiliza Stitch según el requisito del usuario.
+Sistema visual y componentes se aprueban primero; cada pantalla reutiliza versiones aprobadas, con estados específicos. Guardar tokens, navegación, recursos, nombres y referencias reales. Briefs individuales en `prompts/stitch/`. El catálogo de superficies de documento 16 enlaza requisitos y tareas. Un carnet o PDF con diseño visible también requiere referencia y revisión humana aprobadas.
 
 ## 5. Evidencia
 
-Registrar tarea, superficie, prompt exacto, herramienta real, proyecto, pantalla, revisión, capturas sintéticas, variantes cubiertas, aprobación literal/fecha, commit, pruebas y validación funcional. Estado inicial de todas las pantallas: SIN_DISENO. No enviar fotos/datos de menores, tokens o claves a servicios de diseño.
+Registrar tarea, superficie, prompt exacto, referencia y archivo local, revisión, capturas sintéticas, variantes cubiertas, aprobación literal/fecha, commit, pruebas y validación funcional. Conservar IDs de proveedor únicamente como antecedentes cuando existan. Estado inicial de todas las pantallas: SIN_DISENO. No enviar fotos/datos de menores, tokens o claves a servicios de diseño.
+
+## 6. Continuidad de la landing
+
+La landing pública es una entrega acotada de T-UX-00-I; no cierra las variantes de navegación autenticada de ST-00. La aprobación anterior de compacto.html se conserva en control/aprobaciones_stitch.md. Los nombres de archivo y la carpeta prompts/stitch son localizadores históricos, no requisitos de proveedor. El servicio stitch_quality_service conserva su contrato histórico para registros Stitch; no lo utiliza la ruta pública ni acredita por sí solo el nuevo flujo directo. No inventar mcpConnected ni IDs para una referencia local.

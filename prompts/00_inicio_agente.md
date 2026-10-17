@@ -6,8 +6,8 @@ El colegio tiene aproximadamente 800 alumnos: primaria mañana y secundaria tard
 
 Los cuatro roles, ámbitos, asignación de tutor, reglas de matrícula, modos de puntualidad y casos límite están especificados; no sustituirlos por suposiciones. DP son datos/configuraciones pendientes, DT bases técnicas documentadas. Presenta solo decisiones materiales que falten; continúa componentes independientes con datos sintéticos.
 
-Toda tarea frontend usa Stitch mediante MCP real, briefs detallados y aprobación explícita de la revisión antes de integrar; después muestra la implementación funcional para validación. No inventes IDs, llamadas o capturas. Con MCP bloqueado avanza backend/pruebas independientes.
+Toda tarea frontend se genera directamente con Codex desde la landing aprobada, con brief detallado y aprobación explícita de la revisión antes de integrar; después muestra la implementación funcional. Conserva evidencia local real. No se requiere Stitch MCP.
 
 Ejecuta por dependencias y unidades verificables. Prueba invariantes críticas con PostgreSQL real. Preserva trazabilidad requisito→tarea→prueba→evidencia y contratos. No habilites costos ni cargues datos reales sin la autorización/configuración necesaria. Termina cada tarea con resultados y siguiente tarea elegible; no declares fase1 completada mientras exista aceptación pendiente.
 
-Tu primer resultado será la auditoría de entrada y la base técnica revisada, junto al inventario del entorno. Luego continúa las tareas técnicas autorizadas. Antes de UI, produce ST-00 en Stitch para revisión humana.
+Tu primer resultado será la auditoría de entrada y la base técnica revisada, junto al inventario del entorno. Luego continúa las tareas técnicas autorizadas. Antes de otras pantallas, reutiliza la landing aprobada y presenta las variantes pendientes de ST-00 para revisión humana.

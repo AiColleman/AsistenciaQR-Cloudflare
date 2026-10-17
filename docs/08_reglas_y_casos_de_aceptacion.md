@@ -18,7 +18,7 @@
 | RN-12 | Una repetición segura no duplica asistencia/eventos. |
 | RN-13 | Familias solo acceden a sus vínculos vigentes autorizados. |
 | RN-14 | No hay notificaciones de asistencia en fase 1. |
-| RN-15 | Diseño visible proviene de Stitch MCP y revisión aprobada. |
+| RN-15 | Diseño visible deriva de la referencia local aprobada y cuenta con revisión humana explícita. |
 | RN-16 | No se usa información real de menores en prompts, fixtures ni evidencia pública. |
 
 ## 2. Tabla de decisión de cierre

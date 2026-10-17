@@ -134,6 +134,8 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-FND-06 — Verificar MCP Stitch y preparar evidencia
 
+**Antecedente histórico:** esta tarea documentó el acceso a Stitch al preparar el entorno. Su evidencia y sus IDs se conservan; desde la instrucción del propietario del 2026-10-16, ese procedimiento no es requisito vigente ni bloquea frontend. El flujo actual es generación directa con Codex desde la landing aprobada y revisión humana explícita (docs/15).
+
 **Fase:** 1 · **Tipo:** FOUNDATION · **Estado:** PENDING
 
 **Requisitos:** Fundación o gate transversal; ver alcance de la tarea.

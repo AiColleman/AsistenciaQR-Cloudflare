@@ -1,0 +1,99 @@
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import { GET } from '../../src/app/route.js';
+
+async function demo() {
+  const context: Record<string, any> = {};
+  runInNewContext(await readFile('public/landing/demo.js', 'utf8'), context);
+  return context.LandingDemo.create();
+}
+
+describe('approved public landing', () => {
+  it('serves the approved document and local resources without collecting credentials', async () => {
+    const response = await GET();
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(html).toContain('id="threejs-card-stage"');
+    expect(html).toContain('/landing/unnamed.webp');
+    expect(html).toContain('/landing/demo.js');
+    expect(html).toContain('Datos ficticios');
+    expect(html).not.toMatch(/<iframe|type="password"|Sesión institucional verificada correctamente/);
+    expect((await readFile('public/landing/unnamed.webp')).length).toBeGreaterThan(0);
+  });
+
+  it('keeps classroom attendance independent of door preview and confirmation', async () => {
+    const state = await demo();
+    state.markClass(0);
+    expect(state.snapshot(0).classPresent).toBe(true);
+    expect(state.snapshot(0).gate).toBeNull();
+    state.previewGate(0, 'tarde');
+    expect(state.snapshot(0).gate).toBeNull();
+    expect(state.snapshot(0).preview.kind).toBe('tarde');
+    state.confirmGate(0);
+    expect(state.snapshot(0).gate.kind).toBe('tarde');
+    expect(state.snapshot(0).classPresent).toBe(true);
+    state.reset(0);
+    state.previewGate(0, 'puntual');
+    state.confirmGate(0);
+    expect(state.snapshot(0).classPresent).toBe(false);
+  });
+
+  it('requires a preview before door confirmation and keeps students isolated', async () => {
+    const state = await demo();
+    expect(state.confirmGate(0)).toBe(false);
+    state.previewGate(0, 'manual');
+    state.confirmGate(0);
+    expect(state.snapshot(0).gate.kind).toBe('manual');
+    expect(state.snapshot(1).gate).toBeNull();
+    expect(state.snapshot(1).classPresent).toBe(false);
+  });
+
+  it('uses morning and afternoon examples consistently in live and historical family views', async () => {
+    const state = await demo();
+    for (const child of [0, 1]) {
+      state.previewGate(child, 'puntual');
+      state.confirmGate(child);
+      const live = state.snapshot(child);
+      expect(live.gate.time).toBe(child === 0 ? '07:38 AM' : '01:38 PM');
+      const historical = state.snapshot(child, 1);
+      expect(historical.gate.time).toBe(child === 0 ? '07:53 AM' : '01:53 PM');
+      expect(state.snapshot(child, 2).gate).toBeNull();
+      expect(state.snapshot(child, 2).classPresent).toBe(false);
+      expect(state.snapshot(child, 0).gate.time).toBe(live.gate.time);
+    }
+  });
+
+  it('synchronizes the operational identity and classroom labels when changing the student', async () => {
+    const html = await (await GET()).text();
+    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
+    const elements = new Map<string, any>();
+    function element(id: string) {
+      if (id === 'threejs-card-stage' || id === 'preloader') return null;
+      if (!elements.has(id)) elements.set(id, {
+        textContent: '', value: '', style: {},
+        classList: { toggle() {}, add() {}, remove() {} },
+        addEventListener() {}, setAttribute() {},
+      });
+      return elements.get(id);
+    }
+    const context: Record<string, any> = {
+      document: { getElementById: element, querySelectorAll: () => [], addEventListener() {} },
+      window: { matchMedia: () => ({ matches: true }), addEventListener() {} },
+      setTimeout: () => 0, clearTimeout() {},
+    };
+    runInNewContext(await readFile('public/landing/demo.js', 'utf8'), context);
+    runInNewContext(scripts[scripts.length - 1][1], context);
+    context.selectHowStep(2);
+    for (const child of [1, 0]) {
+      context.switchCredentialShift(child);
+      expect(element('operational-name').textContent).toBe(child ? 'Huamán Rojas, Mateo' : 'Quispe Mendoza, Valeria');
+      expect(element('operational-grade').textContent).toContain(child ? 'Secundaria' : 'Primaria');
+      expect(element('operational-code').textContent).toBe(child ? 'Estudiante ficticio · SEC-002' : 'Estudiante ficticio · PRI-001');
+      expect(element('operational-class-label').textContent).toContain(child ? '3.° A' : '4.° B');
+      expect(element('screen-role-kicker').textContent).toContain(child ? '3.° A' : '4.° B');
+      expect(element('phone-nav-2').textContent).toContain(child ? '3°A' : '4°B');
+    }
+  });
+});
