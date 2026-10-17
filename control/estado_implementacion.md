@@ -95,7 +95,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-00-D | 1 | REVIEW | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 propuesta local 01 en `3d2492e`, pendiente aprobación |
 | T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing en `39932e1`, verificada y pendiente de revisión; navegación autenticada pendiente |
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
-| T-UX-01-I | 1 | PENDING | — |
+| T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso real verificado; contexto/MFA pendientes |
 | T-UX-02-D | 1 | PENDING | — |
 | T-UX-02-I | 1 | PENDING | — |
 | T-UX-03-D | 1 | PENDING | — |
@@ -181,3 +181,11 @@ T-UX-00-D retomada por «okeya delante .»: propuesta local ST-00 revisión 01 e
 Instrucción posterior «empecemos por inicio de sesion» y «hazlo, despues se implementa con mi provación»: se prepara únicamente T-UX-01-D, sustituyendo la espera anterior para diseñar login. ST-00 permanece REVIEW; no se declara aprobado ni se integra. Nueva propuesta en `/design/st-01/index.html`, con [revisión](../design/ST-01/revision-01.md) y [evidencia](evidencias/T-UX-01-D.md). Prueba enfocada 6/6 PASS; sin inspección visual de esta propuesta. T-UX-01-I sigue PENDING. Continuación exacta: aprobación o ajustes de la revisión 01 de acceso.
 
 La revisión de acceso y sus recursos responden HTTP 200 en la vista local, tras restablecer el servidor detenido. La fotografía usada es la existente de la landing, sin fallback externo de aula. No se modificaron el archivo de referencia aportado, la landing ni el backend.
+
+## Integración de acceso — 2026-10-17
+
+La aprobación explícita de revisión 06 sustituye el punto de continuación anterior: T-UX-01-D quedó DONE en `e40932a`. T-UX-01-I conecta `/login` y los accesos de la landing con login, consulta de sesión y logout reales. La tabla PostgreSQL de límites distribuidos está aplicada localmente; configuración privada fuera de Git.
+
+Pruebas enfocadas: 18 unitarias/landing y 12 PostgreSQL PASS; typecheck PASS. Verificación independiente en copia temporal: mismos resultados y tres probes adicionales PASS, sin bloqueos reproducidos. Corrección posterior del restablecimiento de contraseña/accesibilidad: RED observado, GREEN y recheck independiente de cuatro tests PASS. Sin build, suite global, navegador ni capturas. RDD continúa OFF.
+
+T-UX-01-I queda REVIEW por el contexto de destino y MFA pendientes; recuperación/activación corresponden a ST-02. No se inició otra tarea. Continuación exacta: revisar el acceso integrado y resolver esas dependencias manteniendo esta tarea abierta, sin declarar aceptación completa de RF-IAM-01. Preferencias reutilizables: [decisiones frontend](../design/frontend-decisions.md). Sin push, PR o despliegue.

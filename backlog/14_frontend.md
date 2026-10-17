@@ -89,7 +89,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-01-I — Integrar y validar Inicio de sesión
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+
+**Integración 2026-10-17:** revisión 06 conectada a identidad LOCAL, con pruebas enfocadas y verificación independiente sin bloqueos reproducidos; [evidencia](../control/evidencias/T-UX-01-I.md). El destino de contexto y el recorrido MFA siguen pendientes; no marcar DONE por disponer solamente de login/me/logout.
 
 **Requisitos:** RF-IAM-01, RNF-02
 

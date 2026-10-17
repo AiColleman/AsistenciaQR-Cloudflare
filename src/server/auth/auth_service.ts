@@ -128,6 +128,7 @@ export class AuthService {
 
     // Protección contra enumeración de cuentas: si no existe o no tiene hash, verificar contraseña sintética
     if (accRes.rows.length === 0 || !accRes.rows[0].password_hash) {
+      this.verifyPassword(input.password, `${'0'.repeat(32)}:${'0'.repeat(128)}`);
       throw new AuthenticationError('Credenciales inválidas');
     }
 

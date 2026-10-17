@@ -1,0 +1,35 @@
+# T-UX-01-I — Acceso web conectado a identidad real
+
+Estado: **REVIEW**. Diseño aprobado: [ST-01 revisión 06](../../design/ST-01/revision-06.md), commit D `e40932a`. La integración del acceso superó sus comprobaciones enfocadas e independientes; el recorrido completo sigue pendiente del contexto ST-00 y MFA/recuperación/activación ST-02.
+
+## Comportamiento implementado
+
+- `/login` conserva la composición, recursos, entrada al cargar y carnet aprobados. Los accesos de la landing dirigen a esa ruta.
+- `POST /api/v1/auth/login`, `GET /api/v1/me` y `POST /api/v1/auth/logout` adaptan AuthService LOCAL existente y los DTO de OpenAPI.
+- Solo respuesta real y SessionView válido producen estado de sesión. Se muestran roles verificados, nunca se elige uno arbitrariamente ni se navega a un dashboard inexistente. MFA pendiente no se anuncia como acceso administrativo completo.
+- Cookie `school_session` HttpOnly/SameSite=Lax, Secure en producción; token y secreto fuera del cuerpo JSON/almacenamiento del cliente. Origen y JSON obligatorios en POST; payload acotado a 4 KiB, esquema estricto y errores públicos seguros.
+- Límite distribuido: 10 intentos por identidad en ventana de 15 minutos, contado atómicamente en PostgreSQL. Clave HMAC sin correo/contraseña en la tabla; ventanas expiradas se limpian en lotes acotados. No bloqueo por IP compartida. Respuesta 429 con Retry-After real.
+- El campo de contraseña se limpia al enviar; carga termina cuando llega la respuesta. Cierre de sesión exige revocación real y posterior estado anónimo. Recuperación/activación muestran disponibilidad pendiente, sin envíos ni temporizadores ficticios.
+- Se completó el trabajo de contraseña sintética que el servicio ya documentaba para cuentas desconocidas, evitando el rechazo inmediato sin scrypt.
+
+## Verificación observada
+
+RED inicial: módulos HTTP/cliente ausentes; 3 tests fallidos y suite HTTP sin cargar. RED de cuenta desconocida: verifyPassword no era llamado. GREEN posterior: `node node_modules/vitest/vitest.mjs run tests/unit/login.test.ts tests/unit/auth-http.test.ts tests/unit/landing.test.ts`, **18 PASS**, 175 ms de tests, runner 1,41 s.
+
+`npm run typecheck`: primer intento detectó tipado de fixtures de cabeceras; corregido y última ejecución exitosa. `tests/integration/auth-iam-01.test.ts`: primer intento EACCES por sandbox; reintento con acceso local autorizado, **10 PASS**, 1,74 s de tests. `tests/integration/auth-http-db.test.ts`: **2 PASS**, 602 ms, runner 1,36 s; sesión real, cookie, revocación, 20 intentos concurrentes y reapertura de ventana expirada.
+
+Migración local aplicada: únicamente `043_auth_login_limits`; estado previo 001–042 aplicado. Generada una clave de sesión aleatoria local en `.env.local`, ya ignorado por Git, sin sobrescribir configuración previa ni imprimir/guardar su valor. Ninguna cuenta de uso real fue creada; las verificaciones usan fixtures sintéticos.
+
+Verificador independiente `st01_security_verify`, baseline `e40932a`, copia aislada en directorio temporal: **18 tests unitarios/landing PASS**, **12 tests PostgreSQL PASS**, `npm run typecheck` PASS y **3 probes adicionales PASS**. Comprobó invariancia del hash de cuenta/epoch/límites después de rechazar origen, JSON o campos extra; sesiones MFA pendientes rechazadas por ambas entradas de auditoría antes de SQL; respuestas `/me` tardías no reemplazan un envío posterior. Ningún bloqueo causado por el cambio fue reproducido. El permiso OWNER de recuperación de operaciones conserva su comportamiento del baseline y no se confundió con ADMIN_MFA.
+
+Corrección acotada posterior: limpiar contraseña restablece también visibilidad y estado accesible del botón. RED observado con `type=text`; GREEN de las 18 pruebas enfocadas. Recheck independiente: `tests/unit/login.test.ts`, **4 PASS**, sin bloqueos nuevos. No se repitieron DB/typecheck por este cambio exclusivo de presentación. Comprobación final del padre: la misma prueba enfocada, **4 PASS**, 34 ms de tests, runner 1,03 s.
+
+Sin build, suite HTTP de servidor completo, suite global, navegador ni capturas. La calidad visual/responsive integrada no fue inspeccionada automáticamente, conforme a la instrucción del propietario. RDD desactivado; no se inició revisión nativa.
+
+## Configuración y aceptación pendiente
+
+En otra instalación ejecutar `npm run db:migrate` y configurar `SESSION_SECRET` privado de al menos 32 caracteres aleatorios; producción rechaza el secreto de desarrollo conocido. No publicar la clave ni incorporarla al cliente. El backend requiere PostgreSQL disponible; si falta configuración/dependencia, devuelve 503 seguro.
+
+T-UX-01-I no se marca DONE: falta el destino real de contexto y el recorrido MFA. Las referencias de recuperación/activación no completan ST-02. La aprobación visual no cubre funcionalidades ausentes. La sesión mostrada se revalida al cargar y cerrar; todavía no hay refresco periódico mientras permanece abierta, aunque las API revalidan autorización. Commit de integración pendiente de registro; sin push, PR o despliegue.
+
+Rollback: retirar rutas/activos de login y adaptador HTTP, devolver enlaces de acceso de landing y revertir exclusivamente migración 043 mediante el migrador después de retirar el código consumidor. No revertir el diseño aprobado ni sus preferencias. Risk: items 1, 2 y 4 (tabla de límites, sesión/credenciales y conteo concurrente).
