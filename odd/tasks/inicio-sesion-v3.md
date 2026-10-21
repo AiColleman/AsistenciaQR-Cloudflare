@@ -18,7 +18,7 @@ Entrega: `single-pr` ya elegida; previsión ampliada ~1.500 líneas propias más
 ## Tasks
 
 - **T-UX-01-D** · S1–S6 · DONE, aprobación 06 y decisiones registradas · inline; comprobación documental/estructural, tests no aplicables a este cierre · aprobación y guía en `e40932a`.
-- **T-UX-01-I** · S1, S3–S9 · REVIEW, integración y avisos de revisión 08 verificados; contexto/MFA pendientes · integración inicial en `fcf6062`; avisos 08 inline tras mapa contractual `st01_state_preview_map`, verificador `st01_notice_verify` PASS; Risk: items 2 y 4. Sin iniciar otra tarea.
+- **T-UX-01-I** · S1, S3–S9 · REVIEW, integración y avisos de revisión 08 verificados; contexto/MFA pendientes · integración inicial en `fcf6062`; avisos 08 inline tras mapa contractual `st01_state_preview_map`, verificador `st01_notice_verify` PASS; unidad 08 `762f7d5`; Risk: items 2 y 4. Sin iniciar otra tarea.
 
 ## Log
 
@@ -52,3 +52,5 @@ Entrega: `single-pr` ya elegida; previsión ampliada ~1.500 líneas propias más
 - **L25 — pruebas propias de integración 08:** RED observado: 9 fallos/3 aciertos antes de implementar (posición del aviso, estado de carga y espera de reintento). GREEN: `node node_modules/vitest/vitest.mjs run tests/unit/login.test.ts tests/unit/login-feedback.test.ts tests/unit/auth-http.test.ts`, 20/20 PASS, 288 ms de tests, runner 2,29 s. `npm run typecheck -- --incremental false` PASS. Transporte, cookie y permisos sin cambios; mensajes estructurados con slots de texto seguros, contador de operación existente y espera únicamente con Retry-After real. Sin build/suite global ni datos reales. Verificación independiente pendiente; riesgo items 2 y 4.
 
 - **L26 — verificación independiente y cierre de unidad 08:** `st01_notice_verify` comparó base `e9bd2fa` y candidato en copia temporal: 12/12 base, 20/20 candidato y 14 grupos de escenarios PASS, sin bloqueos causados por el cambio. S1–S5/S7–S9 cubiertos en alcance; S6 parcial únicamente por contexto/MFA preexistentes. Se incorporaron tres regresiones útiles (Retry-After no utilizable, sesión inicial tardía y MFA tras autenticación). Spot check del padre: tres archivos enfocados, 23/23 PASS, 289 ms de tests, runner 1,13 s; typecheck PASS. Fuente de producción sin cambios desde la verificación independiente. RDD OFF, sin native review, navegador nuevo, build, suite global ni otros módulos. Preparado commit de unidad con pruebas y aprobación 08; T-UX-01-I permanece REVIEW. Risk: items 2 y 4.
+
+- **L27 — unidad 08 guardada:** `762f7d567fac82af8fcac05a30153932ef05f9da`, `feat(auth): integrate approved sign-in feedback states`, 11 archivos, 1.309 inserciones y 12 eliminaciones; incluye referencia HTML aprobada de 1.026 líneas. Estrategia `single-pr` conservada, sin crear PR ni push. Comprobación de diff staged PASS; pruebas 23/23, tipos e independiente PASS según L26. T-UX-01-I sigue REVIEW únicamente por dependencias de contexto/MFA; próximo paso dentro de esta misma tarea, sin adelantar otro ID.

@@ -2,6 +2,8 @@
 
 ## Integración de avisos aprobados — revisión 08, 2026-10-20
 
+Commit de unidad: `762f7d567fac82af8fcac05a30153932ef05f9da`, `feat(auth): integrate approved sign-in feedback states`.
+
 Autorización: «esta bien implemntalo»; [referencia aprobada](../../design/ST-01/revision-08.md). El acceso real coloca los avisos encima de los campos, con icono, título y superficie diferenciada. Carga responde a la petición pendiente; bloqueo utiliza Retry-After real y vuelve a habilitar el envío, sin cuenta regresiva inventada. Se conservan respuesta genérica de credenciales/cuenta inactiva, borrado de contraseña, sesión, MFA y recuperación de errores; no se llevan controles de revisión al acceso real.
 
 RED observado antes del cambio; GREEN de `login.test.ts`, `login-feedback.test.ts` y `auth-http.test.ts`: **20/20 PASS**, 288 ms de tests, runner 2,29 s. Typecheck sin emisión incremental PASS. Verificación independiente en copia temporal contra `e9bd2fa`: candidato 20/20, base 12/12 y 14 grupos de escenarios PASS, sin bloqueos nuevos. Tres escenarios útiles se incorporaron como regresiones; comprobación final del padre 23/23 PASS (runner 1,13 s), typecheck PASS. Sin build/suite global. Risk: items 2 y 4 por presentación de identidad y temporización de reintento. La aceptación global sigue REVIEW por contexto/MFA.
