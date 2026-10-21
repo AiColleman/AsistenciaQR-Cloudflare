@@ -55,7 +55,7 @@ describe('ST01 real login client', () => {
     respond(Response.json({ error:{} },{ status:401 }));
     await pending;
     expect(elements.get('login-submit').disabled).toBe(false);
-    expect(elements.get('login-feedback').textContent).toContain('No pudimos iniciar sesión');
+    expect(elements.get('login-feedback-title').textContent).toBe('No pudimos iniciar sesión');
     expect(elements.get('session-roles').replaceChildren).toHaveBeenCalledOnce();
   });
 

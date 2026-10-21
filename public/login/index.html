@@ -127,6 +127,25 @@
     @media(max-width:1000px) and (min-width:701px) { .welcome-title { white-space:normal; font-size:44px; } .activation { align-items:flex-start; flex-direction:column; gap:11px; } .activation-copy { max-width:none; } }
     @media(max-width:700px) { .access { padding-top:22px; padding-bottom:24px; } .access-content { padding:0 0 28px; } .welcome-title { font-size:clamp(35px,9.7vw,46px); } .welcome-copy { font-size:14px; line-height:1.75; margin-bottom:26px; } .activation { align-items:flex-start; flex-direction:column; gap:11px; } .activation-copy { max-width:none; } }
     @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important; animation:none!important; } }
+
+    .entry-form .feedback-slot { min-height:0; padding-top:0; margin:0 0 22px; }
+    .entry-form .feedback-slot:has(.feedback[hidden]) { margin:0; }
+    #login-feedback { gap:14px; padding:18px; border:1px solid #D5A59E; border-radius:12px; background:#F3DFD9; color:var(--wine); font-size:14px; }
+    #login-feedback::before { display:none; }
+    #login-feedback[data-state="rate-limited"] { border-color:#D3AF91; background:#F0E0D1; }
+    #login-feedback[data-state="offline"] { border-color:#C7B4A5; background:#EEE6DE; }
+    #login-feedback[data-tone="notice"] { border-color:#DFD0C3; background:#F5EEE7; }
+    #login-feedback .state-icon { display:flex; align-items:center; justify-content:center; width:40px; height:40px; flex:0 0 40px; border-radius:12px; background:var(--wine); color:var(--ivory); }
+    #login-feedback .state-icon svg { width:24px; height:24px; }
+    #login-feedback .state-copy { display:grid; gap:6px; }
+    #login-feedback .state-copy strong { color:var(--wine-deep); font:600 20px/1.25 Fraunces,Georgia,serif; letter-spacing:-.02em; }
+    #login-feedback .state-copy > span { color:#60473D; font-size:14px; line-height:1.65; }
+    #login-feedback[data-tone="notice"] .state-icon,#login-feedback[data-state="offline"] .state-icon { background:#E3D4C6; color:var(--wine-deep); }
+    #login-feedback[data-state="loading"] .state-copy strong { font-size:18px; }
+    #preview-form[data-state="rate-limited"] .enter:disabled { opacity:1; background:#E9DBD0; color:#684C40; box-shadow:none; }
+    #preview-form[data-state="offline"] .enter { background:var(--wine-deep); }
+    .entry-form .activation { margin-top:22px; }
+    @media(max-width:700px) { #login-feedback { padding:16px; gap:12px; } #login-feedback .state-copy strong { font-size:19px; } }
   </style>
 </head>
 <body>
@@ -153,6 +172,7 @@
           <p class="welcome-copy">Un acceso personal para el equipo del colegio y las familias. Consulta y gestiona la asistencia escolar según los permisos de tu cuenta.</p>
           <div class="entry-form">
           <h2 class="form-title">Iniciar sesión</h2>
+          <div class="feedback-slot"><p id="login-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true" hidden><span class="state-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle id="login-feedback-ring" cx="12" cy="12" r="9"/><path id="login-feedback-icon" d=""/></svg></span><span class="state-copy"><strong id="login-feedback-title"></strong><span id="login-feedback-description"></span></span></p></div>
           <form id="preview-form" autocomplete="on" novalidate>
             <div class="field">
               <div class="label-row"><label for="email">Correo electrónico</label></div>
@@ -165,7 +185,6 @@
             <div class="recovery-row"><button class="text-action" type="button" data-show-view="recovery">¿Olvidaste tu contraseña?</button></div>
             <button class="enter" id="login-submit" type="submit"><span class="button-label">Iniciar sesión</span><svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span class="button-spinner" aria-hidden="true"></span></button>
           </form>
-          <div class="feedback-slot"><p id="login-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p></div>
           <div class="activation"><div class="activation-copy"><strong>¿Aún no activaste tu cuenta?</strong><p>Comienza con la invitación que recibiste de la institución.</p></div><button class="text-action" type="button" data-show-view="activation">Activar cuenta<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></button></div>
           </div>
         </div>

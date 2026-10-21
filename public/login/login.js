@@ -45,6 +45,7 @@ var SchoolLogin = (function () {
     const password = doc.getElementById('password');
     const submit = doc.getElementById('login-submit');
     let activeView = 'login', operation = 0, transition = 0, busy = false, hadSession = false;
+    let retryTimer;
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function clearPassword() {
       password.value = '';
@@ -61,6 +62,34 @@ var SchoolLogin = (function () {
       unavailable:'El acceso no está disponible temporalmente. Inténtalo más tarde.',
       expired:'Tu sesión terminó. Inicia sesión nuevamente para continuar.',
     };
+    const notices = {
+      invalid:{ title:'No pudimos iniciar sesión', description:'Revisa tu correo y contraseña. Puedes corregirlos y volver a intentarlo.', icon:'M9 9l6 6m0-6-6 6' },
+      validation:{ title:'Revisa los datos del formulario', description:messages.validation, icon:'M12 7v6m0 4h.01' },
+      'rate-limited':{ title:'Hagamos una pausa', description:'Se realizaron varios intentos. Espera unos minutos antes de volver a ingresar.', icon:'M12 7v5l3 2' },
+      offline:{ title:'La conexión se interrumpió', description:'Revisa tu conexión a internet y vuelve a intentarlo cuando esté disponible.', icon:'M3 3l18 18M5 8a12 12 0 0 0-3 2m8-4a14 14 0 0 1 12 4M8 12a7 7 0 0 0-2 2m8-4a9 9 0 0 1 4 4M10 17a3 3 0 0 1 4 0m-2 3h.01', circle:false },
+      loading:{ title:'Estamos verificando tu acceso', description:'Espera un momento. No necesitas volver a enviar el formulario.', icon:'M12 7v5l3 2', tone:'notice' },
+      unavailable:{ title:'El acceso no está disponible', description:'Inténtalo de nuevo más tarde.', icon:'M12 7v6m0 4h.01' },
+      expired:{ title:'Tu sesión terminó', description:'Inicia sesión nuevamente para continuar.', icon:'M12 7v5l3 2', tone:'notice' },
+      closed:{ title:'Sesión cerrada', description:'La sesión se cerró.', icon:'M7 12l3 3 7-7', tone:'notice' },
+    };
+    function clearRetry() {
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      retryTimer = undefined;
+    }
+    function loginFeedback(state) {
+      const notice = state ? notices[state] || notices.unavailable : null;
+      const target = doc.getElementById('login-feedback');
+      target.getAnimations().forEach((animation) => animation.cancel());
+      target.hidden = !notice;
+      target.dataset.state = state || '';
+      target.dataset.tone = notice && notice.tone || 'error';
+      form.dataset.state = state || '';
+      doc.getElementById('login-feedback-title').textContent = notice ? notice.title : '';
+      doc.getElementById('login-feedback-description').textContent = notice ? notice.description : '';
+      doc.getElementById('login-feedback-icon').setAttribute('d',notice ? notice.icon : '');
+      doc.getElementById('login-feedback-ring').setAttribute('display',notice && notice.circle !== false ? 'inline' : 'none');
+      if (notice && !reduced()) target.animate([{ opacity:0 },{ opacity:1 }],{ duration:160 });
+    }
     function feedback(id,text,tone) {
       const target = doc.getElementById(id);
       target.getAnimations().forEach((animation) => animation.cancel());
@@ -70,10 +99,11 @@ var SchoolLogin = (function () {
     }
     function loading(value) {
       busy = value;
-      submit.disabled = value;
+      submit.disabled = value || retryTimer !== undefined;
       submit.dataset.loading = String(value);
       submit.querySelector('.button-label').textContent = value ? 'Verificando…' : 'Iniciar sesión';
       form.setAttribute('aria-busy',String(value));
+      loginFeedback(value ? 'loading' : null);
       doc.querySelectorAll('[data-show-view]').forEach((button) => { button.disabled = value; });
     }
     async function showView(name) {
@@ -100,6 +130,8 @@ var SchoolLogin = (function () {
     }
     async function render(result) {
       if (result.state === 'authenticated') {
+        clearRetry();
+        loginFeedback(null);
         hadSession = true;
         clearPassword();
         const pendingMfa = result.session.mfaRequired && !result.session.mfaVerified;
@@ -116,24 +148,42 @@ var SchoolLogin = (function () {
         feedback('session-feedback','');
         await showView('session');
       } else if (result.state === 'anonymous') {
+        clearRetry();
+        loginFeedback(null);
         const expired = hadSession;
         hadSession = false;
         clearPassword();
         doc.getElementById('session-roles').replaceChildren();
         await showView('login');
-        if (expired) feedback('login-feedback',messages.expired,'notice');
+        if (expired) loginFeedback('expired');
       } else {
-        feedback(activeView === 'session' ? 'session-feedback' : 'login-feedback',messages[result.state] || messages.unavailable);
+        if (activeView === 'session') feedback('session-feedback',messages[result.state] || messages.unavailable);
+        else {
+          loginFeedback(result.state);
+          submit.querySelector('.button-label').textContent = 'Volver a intentar';
+          if (result.state === 'rate-limited' && result.retryAfter > 0) {
+            clearRetry();
+            const version = operation;
+            submit.disabled = true;
+            submit.querySelector('.button-label').textContent = 'Inténtalo más tarde';
+            retryTimer = window.setTimeout(() => {
+              if (version !== operation) return;
+              retryTimer = undefined;
+              submit.disabled = busy;
+              submit.querySelector('.button-label').textContent = 'Volver a intentar';
+            },result.retryAfter * 1000);
+          }
+        }
       }
     }
     form.addEventListener('submit',async (event) => {
       event.preventDefault();
-      if (busy) return;
+      if (busy || retryTimer !== undefined) return;
       email.removeAttribute('aria-invalid'); password.removeAttribute('aria-invalid');
-      feedback('login-feedback','');
+      loginFeedback(null);
       if (!email.value.trim() || !email.validity.valid || !password.value || password.value.length > 256) {
         const field = !email.value.trim() || !email.validity.valid ? email : password;
-        field.setAttribute('aria-invalid','true'); feedback('login-feedback',messages.validation); field.focus(); return;
+        field.setAttribute('aria-invalid','true'); loginFeedback('validation'); field.focus(); return;
       }
       const version = ++operation;
       loading(true);
@@ -169,7 +219,7 @@ var SchoolLogin = (function () {
       if (version !== operation) return;
       busy = false; button.disabled = false; button.textContent = 'Cerrar sesión';
       await render(result);
-      if (result.state === 'anonymous') feedback('login-feedback','La sesión se cerró.','notice');
+      if (result.state === 'anonymous') loginFeedback('closed');
     });
     const initial = ++operation;
     api.me().then((result) => { if (initial === operation) render(result); });

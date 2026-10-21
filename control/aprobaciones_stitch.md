@@ -5,7 +5,7 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | Superficie | Estado | Proyecto/pantalla/revisión | Aprobación explícita | Implementación validada |
 |---|---|---|---|---|
 | ST-00 | REVISION_PRESENTADA | [Propuesta local 01](../design/ST-00/revision-01.md) / `public/design/st-00/index.html` | PENDIENTE | Solo prototipo; integración pendiente |
-| ST-01 | APROBADA | [Revisión 06](../design/ST-01/revision-06.md) / `public/design/st-01/revision-06.html` | 2026-10-17: «okey implementalo, eso si usa odd, debes estar guardado desiciones de como me gusta el frontend para hacer el resto de pntallas mas facil» | Diseño aprobado; T-UX-01-I se valida por separado |
+| ST-01 | APROBADA | [Revisión 08: avisos](../design/ST-01/revision-08.md) / `public/design/st-01/revision-08.html`; composición de revisión 06 conservada | 2026-10-20: «esta bien implemntalo» | Avisos aprobados; T-UX-01-I sigue REVIEW por contexto/MFA |
 | ST-02 | SIN_DISENO | — | — | — |
 | ST-03 | SIN_DISENO | — | — | — |
 | ST-04 | SIN_DISENO | — | — | — |
