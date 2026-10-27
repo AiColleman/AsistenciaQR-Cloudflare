@@ -87,3 +87,11 @@ Entrar por `/login` con una cuenta existente autorizada; tras MFA cuando corresp
 Rollback: rutas/activos/DTO/servicio workspace, destino y versión JS del login y registros/contrato de esta unidad. Login/API anteriores, datos y migraciones conservados. Risk: item 2 (lectura de contexto autenticado); item 3 (cliente de login compartido).
 
 Commit de integración: e14afce (feat(workspace): integrate approved institutional workspace). Diseño cerrado antes en 564f224. Parent spot check del recheck: 1 PASS, 10 omitidas por filtro, 8 ms de prueba. Sin push ni PR.
+
+## Cuenta local de revisión — 2026-10-27
+
+Solicitud explícita: «DAME CREDENCIALES PARA ENTRAR». Provisionados únicamente registros sintéticos nuevos en PostgreSQL local: una cuenta TEACHER, colegio de revisión, sección 4.° B, asignación TUTOR y un grant class.start para esa sección; sin ADMIN ni estudiantes. No se alteran cuentas reales, guardas o política MFA. Contraseña aleatoria con hash scrypt; secreto entregado solo al propietario en chat, sin guardarlo en documentación/memoria externa.
+
+Comprobación real HTTP en `http://localhost:3000`: login 200, lectura workspace 200 con un único colegio/contexto propios y logout 200. El alias 127.0.0.1 devuelve 403 en login por la comprobación de origen: se usa localhost sin relajar protecciones. Navegador abierto en esa entrada. Verificación independiente mediante consultas en transacción READ ONLY y rollback: cuenta/colegio activos, un rol TEACHER vigente, cero ADMIN, una asignación TUTOR vigente no revocada, un grant class.start propio vigente no revocado, cero estudiantes y cero apoderados de esa cuenta. Sin cambios de código ni suites nuevas: configuración de fixture local verificada por recorrido real y lectura independiente.
+
+Cuenta técnica de revisión: `1a61d193-b81e-4163-b263-5a049be2316d`; colegio `58e492f8-cd80-4605-a61b-10fe20f6c9ea`. Estos IDs permiten identificar únicamente los registros creados para esta revisión. T-UX-00-I permanece REVIEW. Los ajustes de legibilidad del login siguen pendientes de autorización.
