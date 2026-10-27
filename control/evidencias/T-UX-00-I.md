@@ -85,3 +85,5 @@ Next local en `http://127.0.0.1:3000`: `/workspace`, `/login` y JS real HTTP 200
 Entrar por `/login` con una cuenta existente autorizada; tras MFA cuando corresponda, ir a `/workspace`. Las cuentas sin ámbitos vigentes muestran un estado vacío real. La interfaz de MFA y las pantallas de negocio conservan sus tareas; no se habilita ningún bypass. Pendiente: revisión del propietario de lo integrado; no iniciar otra tarea. Sin push, PR, despliegue ni gastos. Servidor Next PID 8248, puerto 3000; puede detenerse con `Stop-Process -Id 8248` al terminar la revisión.
 
 Rollback: rutas/activos/DTO/servicio workspace, destino y versión JS del login y registros/contrato de esta unidad. Login/API anteriores, datos y migraciones conservados. Risk: item 2 (lectura de contexto autenticado); item 3 (cliente de login compartido).
+
+Commit de integración: e14afce (feat(workspace): integrate approved institutional workspace). Diseño cerrado antes en 564f224. Parent spot check del recheck: 1 PASS, 10 omitidas por filtro, 8 ms de prueba. Sin push ni PR.
