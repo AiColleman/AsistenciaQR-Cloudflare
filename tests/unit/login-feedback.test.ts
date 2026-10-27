@@ -149,7 +149,8 @@ describe('approved login feedback', () => {
     expect(fixture.elements.get('password').value).toBe('');
     expect(fixture.elements.get('session-title').textContent).toBe('Verificación adicional');
     expect(fixture.elements.get('session-message').textContent).toContain('Debes completar MFA');
-    expect(fixture.elements.get('session-next-step').textContent).toBe('La pantalla de verificación adicional aún no está habilitada.');
+    expect(fixture.elements.get('session-next-step').textContent).toContain('código de verificación adicional');
+    expect(fixture.elements.get('mfa-form').hidden).toBe(false);
   });
 
 });

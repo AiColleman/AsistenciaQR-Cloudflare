@@ -216,6 +216,10 @@
           <p class="intro" id="session-message" role="status" aria-live="polite"></p>
           <ul id="session-roles" class="view-description" aria-label="Roles disponibles de la cuenta"></ul>
           <p class="view-description" id="session-next-step">El espacio de trabajo aún no está habilitado.</p>
+          <form id="mfa-form" hidden novalidate>
+            <div class="field"><div class="label-row"><label for="mfa-code">Código de verificación</label></div><div class="input-box"><input id="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required aria-describedby="session-feedback" placeholder="Código de 6 dígitos"></div></div>
+            <button class="enter" id="mfa-submit" type="submit">Verificar y entrar</button>
+          </form>
           <button class="enter" id="logout-button" type="button">Cerrar sesión</button>
           <div class="feedback-slot"><p id="session-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p></div>
         </div>
@@ -767,6 +771,6 @@
     })();
 
   </script>
-  <script src="/login/login.js?v=workspace-1" defer></script>
+  <script src="/login/login.js?v=demo-mfa-1" defer></script>
 </body>
 </html>

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export async function GET(request?: Request): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   if (process.env.NODE_ENV === 'development' && request?.headers.get('host')) {
     try {
       const canonical = new URL(process.env.APP_URL || 'http://localhost:3000');

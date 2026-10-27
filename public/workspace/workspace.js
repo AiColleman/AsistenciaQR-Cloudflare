@@ -53,8 +53,9 @@ var SchoolWorkspace = (function () {
     const desiredRole = changes.role || previous.role;
     const role = school && (school.roles.includes(desiredRole) ? desiredRole : school.roles[0]) || '';
     const nav = navigation(school,role);
-    const desiredPage = changes.role && changes.role !== previous.role ? homes[role] : changes.page || previous.page;
-    const page = nav.some(item => item.id === desiredPage) ? desiredPage : homes[role] || '';
+    const home = role === 'CONTROL_STAFF' && nav.some(item => item.id === 'puerta') ? 'puerta' : homes[role] || '';
+    const desiredPage = changes.role && changes.role !== previous.role ? home : changes.page || previous.page;
+    const page = nav.some(item => item.id === desiredPage) ? desiredPage : home;
     const contexts = school ? school.contexts.filter(item => item.role === role && (page === 'puerta' ? item.kind === 'GATE_SHIFT' : item.kind !== 'GATE_SHIFT')) : [];
     const contextMemory = { ...(previous.contextMemory || {}) };
     const memoryKey = `${school ? school.id : ''}:${role}:${page === 'puerta' ? 'gate' : 'section'}`;

@@ -43,6 +43,13 @@ async function controller(fetcher: ReturnType<typeof vi.fn>) {
 }
 
 describe('ST00 authenticated workspace', () => {
+  it('opens the authorized gate context for a control account instead of an empty section home', async () => {
+    const {model}=await client();
+    const gate={...view.schools[0].contexts[0],role:'CONTROL_STAFF',kind:'GATE_SHIFT',capabilities:['gate'],tutor:false};
+    const data={...view,schools:[{...view.schools[0],roles:['CONTROL_STAFF'],contexts:[gate]}]};
+    const state=model.select(data);
+    expect(state.page).toBe('puerta');expect(state.contextId).toBe(gate.id);
+  });
   it('serves the approved empty shell without prototype controls or embedded identity', async () => {
     const response = await GET();
     const html = await response.text();

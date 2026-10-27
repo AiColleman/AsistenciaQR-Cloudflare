@@ -1,17 +1,19 @@
 import type { AuthService } from './auth_service.js';
 import { AuthService as LocalAuthService } from './auth_service.js';
-import { LoginInputSchema, SessionViewSchema } from '../contracts/dtos/auth.js';
+import { AckSchema, LoginInputSchema, MfaInputSchema, SessionViewSchema } from '../contracts/dtos/auth.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { AppError, AuthenticationError, DependencyUnavailableError, ForbiddenError, ValidationError } from '../contracts/errors.js';
 import { getAppPool } from '../db/pool.js';
 import { SystemClock } from '../utils/clock.js';
 import { createHmac } from 'node:crypto';
 
-type IdentityPort = Pick<AuthService, 'login' | 'getMe' | 'logout'>;
+type IdentityPort = Pick<AuthService, 'login' | 'getMe' | 'logout'> & Partial<Pick<AuthService, 'verifyMfa'>>;
 interface AuthHttpDependencies {
   service: () => IdentityPort;
   allowLogin: (email: string) => Promise<number>;
   secure: boolean;
+  allowMfa?: (accountId: string) => Promise<number>;
+  claimMfa?: (accountId: string, code: string) => Promise<boolean>;
 }
 const cookieName = 'school_session';
 const genericCredentials = 'No pudimos iniciar sesión. Revisa tus datos e inténtalo de nuevo.';
@@ -29,7 +31,7 @@ function requireJsonOrigin(request: Request): void {
   }
 }
 
-async function readLogin(request: Request) {
+async function readJson(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
   if (!reader) throw new ValidationError();
   const chunks: Uint8Array[] = [];
@@ -51,7 +53,11 @@ async function readLogin(request: Request) {
   for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength; }
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(data)); } catch { throw new ValidationError(); }
-  const parsed = LoginInputSchema.safeParse(body);
+  return body;
+}
+
+async function readLogin(request: Request) {
+  const parsed = LoginInputSchema.safeParse(await readJson(request));
   if (!parsed.success) throw new ValidationError();
   return parsed.data;
 }
@@ -126,6 +132,29 @@ export function createAuthHandlers(deps: AuthHttpDependencies) {
         return Response.json(SessionViewSchema.parse(view), { headers: responseHeaders });
       } catch (error) { return failure(error, responseHeaders, true); }
     },
+    async verifyMfa(request: Request): Promise<Response> {
+      const responseHeaders = headers(request);
+      try { requireJsonOrigin(request); } catch { return rejectOrigin(responseHeaders); }
+      try {
+        const token = sessionToken(request);
+        const service = deps.service();
+        const current = SessionViewSchema.parse(await service.getMe(token));
+        if (!service.verifyMfa || !deps.allowMfa || !deps.claimMfa) throw new DependencyUnavailableError();
+        const retryAfter = await deps.allowMfa(current.accountId);
+        if (!Number.isFinite(retryAfter) || retryAfter < 0) throw new DependencyUnavailableError();
+        if (retryAfter > 0) throw new LoginLimitError(Math.ceil(retryAfter));
+        const input = MfaInputSchema.safeParse(await readJson(request));
+        if (!input.success) throw new ValidationError();
+        const result = await service.verifyMfa(token, input.data, responseHeaders.get('x-correlation-id')!);
+        const ack = AckSchema.parse(result.ack);
+        const verified = SessionViewSchema.parse(await service.getMe(result.sessionToken));
+        const lifetime = Math.min(28800, Math.floor((Date.parse(verified.expiresAt) - Date.now()) / 1000));
+        if (!verified.mfaVerified || verified.accountId !== current.accountId || lifetime <= 0) throw new DependencyUnavailableError();
+        if (!await deps.claimMfa(current.accountId, input.data.code)) throw new LoginLimitError(30);
+        responseHeaders.set('Set-Cookie', cookie(result.sessionToken, lifetime));
+        return Response.json(ack, { headers: responseHeaders });
+      } catch (error) { return failure(error, responseHeaders); }
+    },
     async logout(request: Request): Promise<Response> {
       const responseHeaders = headers(request);
       try { requireJsonOrigin(request); } catch { return rejectOrigin(responseHeaders); }
@@ -173,8 +202,23 @@ export async function consumeLoginAttempt(email: string): Promise<number> {
   return Number(blocked.rows[0]?.seconds ?? 1);
 }
 
+// Successful codes are claimed atomically for longer than their TOTP window.
+// Only keyed hashes are persisted; concurrent replay cannot mint a second browser cookie.
+export async function claimMfaCode(accountId: string, code: string): Promise<boolean> {
+  const key = createHmac('sha256', configuredSecret()).update(`mfa-code:${accountId}:${code}`).digest('hex');
+  const result = await getAppPool().query(`
+    INSERT INTO app.auth_login_limits(key_hash,attempts,expires_at)
+    VALUES($1,1,clock_timestamp() + interval '90 seconds')
+    ON CONFLICT(key_hash) DO UPDATE SET attempts=1,expires_at=EXCLUDED.expires_at
+    WHERE auth_login_limits.expires_at <= clock_timestamp()
+    RETURNING key_hash`, [key]);
+  return Boolean(result.rowCount);
+}
+
 export const authHttp = createAuthHandlers({
   service: () => new LocalAuthService(getAppPool(), new SystemClock(), configuredSecret()),
   allowLogin: consumeLoginAttempt,
   secure: process.env.NODE_ENV === 'production',
+  allowMfa: accountId => consumeLoginAttempt(`mfa:${accountId}`),
+  claimMfa: claimMfaCode,
 });

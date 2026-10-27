@@ -14,7 +14,9 @@
     "lint": "next lint",
     "db:migrate": "tsx db/cli.ts up",
     "db:rollback": "tsx db/cli.ts down",
-    "db:status": "tsx db/cli.ts status"
+    "db:status": "tsx db/cli.ts status",
+    "demo:seed": "tsx tools/seed_local_demos.ts",
+    "demo:code": "tsx tools/seed_local_demos.ts --code"
   },
   "dependencies": {
     "next": "^15.1.0",

@@ -97,3 +97,19 @@ Comprobación real HTTP en `http://localhost:3000`: login 200, lectura workspace
 Cuenta técnica de revisión: `1a61d193-b81e-4163-b263-5a049be2316d`; colegio `58e492f8-cd80-4605-a61b-10fe20f6c9ea`. Estos IDs permiten identificar únicamente los registros creados para esta revisión. T-UX-00-I permanece REVIEW. Los ajustes de legibilidad del login siguen pendientes de autorización.
 
 Corrección de ingreso local por solicitud de demos por rol: GET /login redirige el alias de loopback al APP_URL canónico localhost únicamente en desarrollo y con el mismo puerto. No cambia POST/CSRF, cookies ni producción. RED 200 frente a 307 observado; GREEN 11/11 pruebas enfocadas (origen y auth HTTP), 195 ms de tests. HTTP real 127.0.0.1/login confirma 307 a localhost/login.
+
+## Demos por rol y MFA real — 2026-10-27
+
+Solicitud: «POR QUE TE DEMORAS EN CREAR CREDENCIALES CORRECTAS, POR EJEMPLO DEBE HABER UNO DE ADMINISTRADOR , PORTERO, PARA CADA ROL UNA DEMO». La corrección del alias local se cerró primero en `32c31fb`. Se mantiene el mismo T-UX-00-I en REVIEW y se amplía únicamente el acceso necesario para revisar cada rol, sin completar otros módulos.
+
+La ruta POST `/auth/mfa/verify` conecta el servicio existente y conserva contrato MfaInput → Ack; valida sesión/origen/JSON y emite cookie HttpOnly rotada solo después de validar la nueva sesión y el claim. Límite por cuenta usando namespace separado de intentos de login; código correcto almacenado solo como HMAC para claim atómico con TTL 90 s. El cliente vuelve a `/me` y entra al workspace solo con MFA verificado. Se reutilizan estilos de formulario del acceso aprobado. No se implementó recuperación/enrolamiento público ni se desactivó MFA.
+
+`npm run demo:seed` y `npm run demo:code` tienen ayuda con `--help`. Seed solo de desarrollo con PostgreSQL loopback explícito, sin sobrescribir cuentas ajenas. Crea cuatro roles/cuentas, colegio/sección/grants/vínculo sintéticos. Claves generadas y TOTP solo en archivo privado `scratch/local-demo-access.json` ignorado por Git; no se publican en servidor o repositorio. El administrador queda enrolado en MFA mediante el servicio real. No se guardan secretos en esta evidencia.
+
+Pruebas enfocadas: 51/51 PASS y `npm run typecheck` PASS. Verificador independiente: 51/51 candidato, 29/29 regresión base, tipos PASS; ocho claims concurrentes produjeron un ganador y siete rechazos. Probes privados de origen/cuerpo/limiter/identidad revocada/Ack malformado/cookie no verificada y cambio de cuenta incorporados. Detectó guard de conexión remota abierto cuando connectionString dejaba host vacío: RED reproducido con query simulada y sin red; corregido parsing explícito antes de I/O. Siete probes PASS y tipos PASS; recheck limitado 1 PASS/1 omitida por filtro, sin bloqueos restantes. Fallo inicial del fixture seed por UUID/text se corrigió tras rollback, sin producir datos parciales.
+
+Prueba HTTP real de cada rol: login 200, workspace 200 con su colegio/rol/contexto y logout 200. ADMIN pendiente recibe 403 de workspace, su código válido devuelve MFA 200 y el mismo código repetido devuelve 429 sin cookie. Se verificaron cuatro roles distintos y un vínculo familiar propio con consultas read-only. Un portero con permiso de puerta abre el turno autorizado.
+
+Reproducción del problema reportado por el propietario: la pestaña conservaba el formulario antiguo en 127.0.0.1. Al recargar, GET redirigió a localhost; se ingresó con la cuenta demo docente y se comprobó por UI el destino `/workspace`, perfil, sección y navegación reales. La sesión se dejó abierta al propietario. No se inspeccionaron otras vistas o datos reales.
+
+Continuación: propietario revisa las cuatro demos; cerrar sesión para cambiar de rol. Tipografía/contraste heredados del login siguen sin modificación. Sin build, suite global, nuevas dependencias/migraciones, PR/push/despliegue. Risk: items 2, 3 y 4.

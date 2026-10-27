@@ -29,12 +29,19 @@ var SchoolLogin = (function () {
       let value;
       try { value = await response.json(); } catch { return { state:'unavailable' }; }
       if (mode === 'logout') return { state:value && value.status === 'OK' ? 'anonymous' : 'unavailable' };
+      if (mode === 'mfa') return { state:value && value.status === 'OK' ? 'verified' : 'unavailable' };
       return isSession(value) ? { state:'authenticated', session:value } : { state:'unavailable' };
     }
     return {
       login:(email,password) => request('auth/login',{ email,password },'login'),
       me:() => request('me',undefined,'me'),
       logout:() => request('auth/logout',{},'logout'),
+      verifyMfa:async (code) => {
+        const result = await request('auth/mfa/verify',{ code },'mfa');
+        if (result.state !== 'verified') return result;
+        const current = await request('me',undefined,'me');
+        return current.state === 'authenticated' && !current.session.mfaVerified ? { state:'unavailable' } : current;
+      },
     };
   }
 
@@ -144,8 +151,10 @@ var SchoolLogin = (function () {
           ? 'Tu identidad fue verificada. Debes completar MFA antes de acceder a funciones protegidas.'
           : 'Tu identidad y los roles vigentes de tu cuenta fueron verificados por el servidor.';
         doc.getElementById('session-next-step').textContent = pendingMfa
-          ? 'La pantalla de verificación adicional aún no está habilitada.'
+          ? 'Ingresa el código de verificación adicional de tu aplicación de autenticación.'
           : 'El espacio de trabajo para tu contexto aún no está habilitado.';
+        doc.getElementById('mfa-form').hidden = !pendingMfa;
+        doc.getElementById('mfa-code').value = '';
         const list = doc.getElementById('session-roles');
         list.replaceChildren();
         result.session.roles.forEach((role) => { const item = doc.createElement('li'); item.textContent = roleLabels[role]; list.appendChild(item); });
@@ -156,6 +165,8 @@ var SchoolLogin = (function () {
         loginFeedback(null);
         const expired = hadSession;
         hadSession = false;
+        doc.getElementById('mfa-form').hidden = true;
+        doc.getElementById('mfa-code').value = '';
         clearPassword();
         doc.getElementById('session-roles').replaceChildren();
         await showView('login');
@@ -213,6 +224,26 @@ var SchoolLogin = (function () {
     });
     doc.getElementById('invitation-help').addEventListener('click',() => {
       feedback('activation-feedback','La activación asistida aún no está habilitada. Solicita ayuda a la institución.','notice');
+    });
+    doc.getElementById('mfa-form').addEventListener('submit',async (event) => {
+      event.preventDefault();
+      if (busy) return;
+      const field = doc.getElementById('mfa-code');
+      const code = field.value.trim();
+      if (!/^[0-9]{6}$/.test(code)) { feedback('session-feedback','Ingresa el código de 6 dígitos de tu aplicación.'); field.focus(); return; }
+      const version = ++operation;
+      const button = doc.getElementById('mfa-submit');
+      busy = true; button.disabled = true; field.value = '';
+      feedback('session-feedback','Verificando el código…','notice');
+      const result = await api.verifyMfa(code);
+      if (version !== operation) return;
+      busy = false; button.disabled = false;
+      if (result.state === 'authenticated' || result.state === 'anonymous') { await render(result); return; }
+      feedback('session-feedback',result.state === 'rate-limited' ? 'Espera antes de volver a intentar con un código nuevo.' : result.state === 'offline' ? messages.offline : result.state === 'unavailable' ? messages.unavailable : 'No pudimos verificar el código. Revisa tu aplicación e inténtalo nuevamente.');
+      if (result.state === 'rate-limited' && result.retryAfter > 0) {
+        clearRetry(); button.disabled = true;
+        retryTimer = window.setTimeout(() => { if (version === operation) button.disabled = false; },result.retryAfter * 1000);
+      }
     });
     doc.getElementById('logout-button').addEventListener('click',async (event) => {
       if (busy) return;
