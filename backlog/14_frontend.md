@@ -32,7 +32,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-00-I — Integrar y validar Sistema visual y navegación
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** UI · **Estado:** DONE (alcance de escritorio; revisión móvil postergada por el propietario)
 
 **Requisitos:** RNF-04, RNF-10
 
@@ -44,7 +44,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Integración 2026-10-27:** `/workspace` y lectura propia `/api/v1/workspace`, conectados al login real; contextos y roles vigentes por colegio, MFA exigido, datos mínimos y cierre de sesión. 35/35 pruebas enfocadas y typecheck PASS; verificación independiente y corrección de conservación de sección cerradas. La implementación queda REVIEW para revisión del propietario, sin dar por implementados los módulos posteriores ni la interfaz de MFA. Ver evidencia T-UX-00-I.
 
-**Revisión del propietario 2026-10-27:** «ST 00 PASA YA LO REVISE» aprueba la implementación revisada en escritorio. Recorrido básico de teclado comprobado con Tab y Enter en la cuenta demo de control; ver evidencia para el alcance exacto. La revisión móvil se posterga por instrucción expresa del propietario y no se declara realizada. El estado integral permanece REVIEW para la evidencia móvil postergada.
+**Revisión del propietario 2026-10-27:** «ST 00 PASA YA LO REVISE» aprueba la implementación revisada en escritorio. Recorrido básico de teclado comprobado con Tab y Enter en la cuenta demo de control; ver evidencia para el alcance exacto. Se cierra el alcance autorizado de escritorio. La revisión móvil se posterga por instrucción expresa del propietario y no se declara realizada.
 
 **Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
 
@@ -97,7 +97,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
 
-**Integración 2026-10-17:** revisión 06 conectada a identidad LOCAL, con pruebas enfocadas y verificación independiente sin bloqueos reproducidos; [evidencia](../control/evidencias/T-UX-01-I.md). El destino de contexto y el recorrido MFA siguen pendientes; no marcar DONE por disponer solamente de login/me/logout.
+**Integración y actualización 2026-10-27:** revisión 06 conectada a identidad LOCAL; destino real `/workspace` integrado en `e14afce` y verificación MFA de cuentas enroladas integrada en `0fc4cc2`, con demos por rol y comprobaciones HTTP. Ver [evidencia](../control/evidencias/T-UX-01-I.md). Falta la validación final de escritorio del acceso; activación, recuperación y enrolamiento de MFA pertenecen a ST-02 y no se declaran implementados en esta tarea.
 
 **Requisitos:** RF-IAM-01, RNF-02
 

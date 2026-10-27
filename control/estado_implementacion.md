@@ -93,9 +93,9 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
 | T-UX-00-D | 1 | DONE | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 revisión 03 aprobada explícitamente el 2026-10-27; integración separada |
-| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): ST-00 integrado y aprobado en escritorio; recorrido básico de teclado comprobado, revisión móvil postergada por instrucción del propietario |
+| T-UX-00-I | 1 | DONE | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): integración de escritorio aprobada y recorrido básico de teclado comprobado; revisión móvil expresamente postergada por el propietario |
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
-| T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso real verificado en `fcf6062`; contexto/MFA pendientes |
+| T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso y destino reales integrados; verificación de código MFA ya disponible para cuentas enroladas; validación final de escritorio pendiente |
 | T-UX-02-D | 1 | PENDING | — |
 | T-UX-02-I | 1 | PENDING | — |
 | T-UX-03-D | 1 | PENDING | — |

@@ -123,3 +123,7 @@ El propietario confirma «ST 00 PASA YA LO REVISE», después de revisar la impl
 ## Comprobación de teclado en escritorio — 2026-10-27
 
 El propietario solicitó la comprobación y autorizó usar la pestaña abierta. En la sesión demo de personal de control, Tab avanzó de Mis operaciones a Puerta y desde el contenido principal a Actualizar; el foco de Actualizar se observó con borde visible. Enter abrió Mis operaciones y luego Puerta; Escape dejó el foco en Actualizar. Se restauró Puerta. `node node_modules/vitest/vitest.mjs run tests/unit/workspace.test.ts`: 12/12 PASS. No se revisaron todos los roles o controles ni se hizo una auditoría integral de accesibilidad. La revisión móvil sigue postergada por instrucción del propietario, no aprobada ni probada en esta comprobación.
+
+## Cierre del alcance autorizado de escritorio — 2026-10-27
+
+El propietario solicita «ENOTNCES CORRIGE TODO LO QUE YA ESTA HECHO PARA CERRAR ESE BLOQUE», después de aprobar ST-00 y pedir postergar móvil. T-UX-00-I pasa a DONE para el alcance de escritorio: integración `e14afce`, autorización visual del propietario y comprobación básica de teclado anteriores. La revisión móvil queda expresamente diferida y no se presenta como realizada. La siguiente tarea de diseño según el índice es T-UX-02-D, sujeta a sus dependencias; T-UX-01-I continúa en REVIEW por su propia validación final.
