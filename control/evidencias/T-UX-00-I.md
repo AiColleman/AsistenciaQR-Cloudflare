@@ -113,3 +113,5 @@ Prueba HTTP real de cada rol: login 200, workspace 200 con su colegio/rol/contex
 Reproducción del problema reportado por el propietario: la pestaña conservaba el formulario antiguo en 127.0.0.1. Al recargar, GET redirigió a localhost; se ingresó con la cuenta demo docente y se comprobó por UI el destino `/workspace`, perfil, sección y navegación reales. La sesión se dejó abierta al propietario. No se inspeccionaron otras vistas o datos reales.
 
 Continuación: propietario revisa las cuatro demos; cerrar sesión para cambiar de rol. Tipografía/contraste heredados del login siguen sin modificación. Sin build, suite global, nuevas dependencias/migraciones, PR/push/despliegue. Risk: items 2, 3 y 4.
+
+Commit de demos/MFA: 0fc4cc2; entrada local previa: 32c31fb. Parent spot check del guard remoto: 1 PASS/1 omitida por filtro. RDD comprobado OFF global; no judgment-day/revisión nativa. Verificación de Codex finalizada, sin bloqueos.
