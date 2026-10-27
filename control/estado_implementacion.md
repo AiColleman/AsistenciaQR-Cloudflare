@@ -92,7 +92,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-03 | 2 | PENDING | — |
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
-| T-UX-00-D | 1 | REVIEW | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 propuesta local 01 en `3d2492e`, pendiente aprobación |
+| T-UX-00-D | 1 | DONE | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 revisión 03 aprobada explícitamente el 2026-10-27; integración separada |
 | T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing en `39932e1`, verificada y pendiente de revisión; navegación autenticada pendiente |
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso real verificado en `fcf6062`; contexto/MFA pendientes |
@@ -193,3 +193,34 @@ T-UX-01-I queda REVIEW por el contexto de destino y MFA pendientes; recuperació
 ## Avisos integrados — revisión 08, 2026-10-20
 
 El propietario aprobó «esta bien implemntalo». [Revisión 08](../design/ST-01/revision-08.md) integrada en el acceso real con avisos encima de los campos, icono/título/superficie y bloqueo recuperable mediante Retry-After real. Credenciales incorrectas y cuenta inactiva conservan el mismo error público. Comprobación final: 23/23 pruebas enfocadas y typecheck PASS; verificador independiente en copia temporal: 20/20 candidato, 12/12 base y 14 escenarios PASS, sin bloqueos nuevos. Sin build, suite global, push, PR ni despliegue. T-UX-01-I sigue REVIEW por contexto/MFA. Continuación: conservar esta tarea abierta y resolver sus dependencias antes de declarar aceptación completa; el tamaño de rótulos heredados sigue pendiente de decisión separada.
+
+## Continuación ST-00 — 2026-10-20
+
+T-UX-00-D sigue REVIEW. El propietario autorizó retomar la propuesta: «aya entonces adelante». Revisión 02 preparada en `public/design/st-00/revision-02.html`; brief `design/ST-00/revision-02.md` y evidencia `control/evidencias/T-UX-00-D.md`. Siguiente paso exacto: revisión del propietario y aprobación explícita antes de integrar T-UX-00-I. Sin tests, build, commit ni navegador del borrador; comprobaciones estructurales y recursos HTTP 200. El acceso aprobado permanece integrado en sus commits anteriores.
+
+## Continuación ST-00 revisión 03 — 2026-10-20
+
+T-UX-00-D sigue REVIEW. El propietario rechazó 02, pidió inspección visual y sugerencias, y autorizó otra propuesta con «entonces nuevamente haces ?». Revisión vigente: `public/design/st-00/revision-03.html`; brief `design/ST-00/revision-03.md`. Nueva composición y feedback de hover/foco/pulsación preparados; modelo ficticio conservado. Recursos HTTP 200, sintaxis y lectura estructural correctos. Sin tests, build, commit ni inspección visual de 03. Próximo paso: revisión/aprobación explícita del propietario antes de integrar T-UX-00-I.
+
+Actualización ST-00 revisión03: retirados foto, enlace a componentes y frase del pie lateral por instrucción del propietario. Encabezado conservado mientras se presenta recomendación tipográfica sin cápsula MPB y nombre en dos líneas. Punto pendiente: decisión sobre ese encabezado; sin integración real.
+
+Encabezado ST-00 aplicado por «entonces ya palicalo»: nombre en dos líneas, sin cápsula MPB, descriptor secundario y divisor antes del menú en revisión03. Fuente y HTML/CSS servidos HTTP200 correctos; sin tests, build, commit ni navegador. Sigue pendiente la aceptación completa de T-UX-00-D antes de integración.
+
+
+## Punto de cierre — 2026-10-20
+
+El propietario dice «guarda en engram que me voy a dormir». Detener aquí el trabajo; no continuar tareas durante su ausencia. ST-00 revisión03 sigue siendo un prototipo, no está integrado en la aplicación. Pie lateral eliminado; encabezado aprobado/aplicado con nombre en dos líneas, sin cápsula MPB. Los avisos de login08 sí se integraron antes en la aplicación, commits `762f7d5` y `32e0a97`, con 23/23 pruebas enfocadas y typecheck correctos.
+
+Logo oficial recibido (247×247 px), conservado como referencia en `design/ST-00/assets/school-logo-original.png`, sin enlazarlo a la UI. Recomendación presentada: colocarlo arriba del nombre, alineado a la izquierda, a 48–56 px de alto, preservando colores/proporciones. **Colocación aún no autorizada ni aplicada**. Primer paso al volver: retomar la decisión del logo y la revisión completa de ST-00 antes de integrar T-UX-00-I. URL de referencia: `http://127.0.0.1:47834/design/st-00/revision-03.html` (puede requerir reiniciar el servidor local). Los borradores02/03 y sus documentos siguen sin commit. No iniciar MFA ni otros módulos.
+
+## Vista ST-00 sin logo — 2026-10-27
+
+El propietario indica «correlo para verlo visualmente, va ir ya sin logo». Queda resuelta la decisión pendiente: conservar el encabezado tipográfico sin colocar el logo; el archivo original permanece como referencia. Servidor estático reiniciado en `http://127.0.0.1:47834`, limitado a `public/`. Revisión 03 HTTP 200, abierta y visible en el navegador integrado; captura de la vista docente confirma carga y encabezado sin logo. Sin cambios de código, pruebas, build ni commit. T-UX-00-D permanece REVIEW; próximo paso: revisión del propietario antes de integrar T-UX-00-I.
+
+Continuación: «adelante» aprueba la propuesta de firma institucional para el encabezado. Aplicada en revisión 03: «I.E.P.» pequeño arriba, nombre en dos líneas con Fraunces regular, descriptor separado y divisor tenue; carmín y decisión sin logo conservados. Ajuste del prototipo únicamente; próximo paso: revisión del propietario, con T-UX-00-D en REVIEW.
+
+Recuperación por «no noto ningun cambio»: reproducidos HTML anterior y CSS viejo en el navegador. Referencia de estilos versionada con `?v=20261027-brand`; pestaña recargada y nuevo encabezado confirmado con captura y estilos computados (Inter 11 px, nombre regular 24 px/30 px, descriptor separado 16 px). La vista actual ya está actualizada; aprobación completa de ST-00 sigue pendiente. Sin tests, build ni commit.
+
+## Aprobación ST-00 — 2026-10-27
+
+«si a nusro sistema, rapido» confirma la integración de toda la pantalla en la aplicación real. T-UX-00-D pasa a DONE con la revisión 03 sin logo. Cerrar primero su unidad y commit; después integrar T-UX-00-I de forma secuencial con contratos reales, pruebas enfocadas y verificación independiente del acceso. No trasladar perfiles, permisos ni asistencia ficticios del prototipo. Sin despliegue ni push autorizados por esta instrucción.

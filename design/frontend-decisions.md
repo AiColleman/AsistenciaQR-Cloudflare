@@ -38,6 +38,10 @@ ST-01 revisión 06 aprobada el 2026-10-17: «okey implementalo, eso si usa odd, 
 
 La integración debe retirar controles de revisión y simulaciones. Un estado autenticado exige respuesta real del servidor; la aprobación visual no acredita sesión, MFA, contexto ni permisos. ST-00 y ST-02 conservan su propio estado de aceptación.
 
+## Encabezado lateral ST-00
+
+El propietario confirmó «entonces ya palicalo» el 2026-10-20, tras la propuesta de quitar la cápsula MPB. En ST-00 revisión 03, usar el nombre «María Parado» / «de Bellido» en dos líneas Fraunces, descriptor «Asistencia escolar» secundario y separación fina antes del menú. El pie lateral no lleva fotografía, frase ni enlace a componentes. Esta decisión es específica del marco interno; no cambia la landing ni el acceso.
+
 ## Avisos aprobados — revisión 08
 
 Aprobación del propietario el 2026-10-20: «esta bien implemntalo». Los avisos del acceso van encima de los campos, debajo de «Iniciar sesión», con superficie teñida, icono de 24 px en soporte de 40 px y título Fraunces de 20 px (19 px móvil). Explicación Inter de 14 px y mayor contraste; carga con tratamiento neutro y entrada breve. Mantener información de cuenta y permisos gobernada por el servidor. El bloqueo solo espera el Retry-After real; una cuenta inactiva conserva el mismo error público que unas credenciales incorrectas. La aprobación de esta presentación no resuelve las dependencias de contexto/MFA.

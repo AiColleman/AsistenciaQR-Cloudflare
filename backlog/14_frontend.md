@@ -4,7 +4,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-00-D — Diseñar y aprobar Sistema visual y navegación
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
 
 **Requisitos:** RNF-04, RNF-10
 
@@ -12,7 +12,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
 
-**Revisión propuesta 2026-10-16:** [ST-00 revisión 01](../design/ST-00/revision-01.md), generada directamente desde la landing aprobada. Prototipo aislado en `public/design/st-00/index.html`; [evidencia](../control/evidencias/T-UX-00-D.md). Pendiente aprobación explícita; sin inspección visual automática ni integración de T-UX-00-I.
+**Revisión aprobada 2026-10-27:** [ST-00 revisión 03](../design/ST-00/revision-03.md), con firma institucional sin logo, área de trabajo protagonista e interacciones breves. El propietario confirma «si a nusro sistema, rapido» al preguntar por integrar toda la pantalla en la aplicación real. [Evidencia](../control/evidencias/T-UX-00-D.md). Revisiones anteriores preservadas; integración y validación corresponden a T-UX-00-I.
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
 
@@ -39,6 +39,8 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 **Dependencias:** [T-UX-00-D](14_frontend.md), [T-FND-04](00_fundacion.md)
 
 **Entrega autorizada 2026-10-16:** integrar únicamente la landing aprobada, según instrucción posterior del propietario. El resto del sistema visual y navegación permanece pendiente; ver [evidencia](../control/evidencias/T-UX-00-I.md).
+
+**Ampliación autorizada 2026-10-27:** «si a nusro sistema, rapido» aprueba integrar ST-00 revisión 03 en la aplicación real. Conectar sesión, navegación y contexto disponibles sin transferir datos ni controles ficticios de revisión. Mantener el ID T-UX-00-I y registrar su verificación por separado del diseño aprobado.
 
 **Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
 
