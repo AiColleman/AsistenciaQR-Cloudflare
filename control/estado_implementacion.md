@@ -93,7 +93,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
 | T-UX-00-D | 1 | DONE | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 revisión 03 aprobada explícitamente el 2026-10-27; integración separada |
-| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing y ST-00 integrados; sesión/contextos reales y navegación comprobados, pendiente revisión del propietario |
+| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): ST-00 integrado y aprobado por el propietario en escritorio; recorrido de teclado pendiente de comprobación y revisión móvil postergada por instrucción del propietario |
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso real verificado en `fcf6062`; contexto/MFA pendientes |
 | T-UX-02-D | 1 | PENDING | — |
@@ -234,6 +234,8 @@ Pruebas finales: 35/35 enfocadas PASS y typecheck PASS. Verificación independie
 Acceso de revisión solicitado con «DAME CREDENCIALES PARA ENTRAR»: cuenta local sintética creada con rol docente, colegio/sección propios y ningún estudiante. No se guarda contraseña en archivos o memoria externa. Entrada comprobada: `http://localhost:3000/login` (login/contexto/logout 200); usar este hostname, ya que el POST por `127.0.0.1` devuelve 403 de origen. Guardas y MFA intactos. Verificación independiente confirmó el ámbito mínimo y vigencias; navegador abierto en localhost. Próximo paso: revisión del propietario con la cuenta de prueba, T-UX-00-I sigue REVIEW.
 
 ## Demos por rol y acceso corregido — 2026-10-27
+
+Actualización posterior: el propietario confirma «ST 00 PASA YA LO REVISE». Aprobación de escritorio registrada en la evidencia de T-UX-00-I. Quedan pendientes la comprobación del recorrido de teclado integrado y, por instrucción expresa del propietario, la eventual revisión móvil al final de la integración web. No atribuir resultados que no se observaron.
 
 Solicitud posterior explícita: una demo para administrador, docente, portero y apoderado. Corrección de entrada en `32c31fb`: GET del alias local redirige al APP_URL canónico en desarrollo, sin relajar POST/CSRF ni producción. Implementada verificación MFA real con cookie rotada/Ack y refresco de sesión, límite de intentos por cuenta y claim atómico de código para impedir reutilización concurrente. La demo ADMIN exige este paso.
 

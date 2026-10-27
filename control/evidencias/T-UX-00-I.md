@@ -115,3 +115,7 @@ Reproducción del problema reportado por el propietario: la pestaña conservaba 
 Continuación: propietario revisa las cuatro demos; cerrar sesión para cambiar de rol. Tipografía/contraste heredados del login siguen sin modificación. Sin build, suite global, nuevas dependencias/migraciones, PR/push/despliegue. Risk: items 2, 3 y 4.
 
 Commit de demos/MFA: 0fc4cc2; entrada local previa: 32c31fb. Parent spot check del guard remoto: 1 PASS/1 omitida por filtro. RDD comprobado OFF global; no judgment-day/revisión nativa. Verificación de Codex finalizada, sin bloqueos.
+
+## Aprobación de escritorio — 2026-10-27
+
+El propietario confirma «ST 00 PASA YA LO REVISE», después de revisar la implementación. Esta aprobación corresponde a la revisión de escritorio; no acredita una prueba específica de teclado ni una revisión móvil. La instrucción previa «otro nada de movil despues ya ultimo cuando integremos web hai talvez se revise a movil por el momneto no» posterga toda revisión móvil. La comprobación del recorrido de teclado integrado permanece pendiente. T-UX-00-I conserva REVIEW para el alcance integral mientras faltan esas evidencias; no se repite la revisión visual del propietario ni se realizan nuevas pruebas en esta actualización documental.
