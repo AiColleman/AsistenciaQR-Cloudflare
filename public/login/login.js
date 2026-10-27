@@ -135,6 +135,10 @@ var SchoolLogin = (function () {
         hadSession = true;
         clearPassword();
         const pendingMfa = result.session.mfaRequired && !result.session.mfaVerified;
+        if (!pendingMfa) {
+          window.location.replace('/workspace');
+          return;
+        }
         doc.getElementById('session-title').textContent = pendingMfa ? 'Verificación adicional' : 'Sesión iniciada';
         doc.getElementById('session-message').textContent = pendingMfa
           ? 'Tu identidad fue verificada. Debes completar MFA antes de acceder a funciones protegidas.'

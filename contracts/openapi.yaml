@@ -142,6 +142,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /workspace:
+    get:
+      operationId: getWorkspace
+      summary: Contexto propio del espacio de trabajo
+      description: Sesión vigente y MFA completado cuando sea obligatorio. Devuelve identidad mínima, colegios, roles y contextos propios vigentes por colegio y fecha local. Un rol ADMIN no amplía los vínculos del perfil GUARDIAN. No devuelve documentos, correo, credenciales ni asistencia inferida. La selección del cliente no concede permisos operativos.
+      x-requirements:
+      - RNF-04
+      - RNF-10
+      - RF-IAM-01
+      x-permission: AUTHENTICATED
+      responses:
+        '200':
+          description: Contextos autorizados de la cuenta, con Cache-Control privado no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceView'
+        '401':
+          description: Sesión inválida o expirada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Acceso denegado o MFA pendiente (MFA_REQUIRED).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Contexto temporalmente no disponible; sin detalles privados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /me:
     get:
       operationId: getMe
@@ -12400,3 +12435,68 @@ components:
       required:
       - items
       - nextCursor
+
+    WorkspaceContext:
+      type: object
+      additionalProperties: false
+      required: [id, role, kind, label, detail, tutor, capabilities]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [ADMIN, TEACHER, CONTROL_STAFF, GUARDIAN]
+        kind:
+          type: string
+          enum: [SECTION, GATE_SHIFT, STUDENT]
+        label:
+          type: string
+        detail:
+          type: string
+        tutor:
+          type: boolean
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum: [classroom, gate, tutoring, reports, corrections]
+    WorkspaceSchool:
+      type: object
+      additionalProperties: false
+      required: [id, name, day, roles, contexts]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        day:
+          type: string
+          format: date
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [ADMIN, TEACHER, CONTROL_STAFF, GUARDIAN]
+        contexts:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceContext'
+    WorkspaceView:
+      type: object
+      additionalProperties: false
+      required: [accountId, displayName, expiresAt, schools]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        schools:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceSchool'

@@ -93,7 +93,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-F2-04 | 2 | PENDING | — |
 | T-F2-05 | 2 | PENDING | — |
 | T-UX-00-D | 1 | DONE | [evidencias/T-UX-00-D.md](evidencias/T-UX-00-D.md): ST-00 revisión 03 aprobada explícitamente el 2026-10-27; integración separada |
-| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing en `39932e1`, verificada y pendiente de revisión; navegación autenticada pendiente |
+| T-UX-00-I | 1 | REVIEW | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): landing y ST-00 integrados; sesión/contextos reales y navegación comprobados, pendiente revisión del propietario |
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso real verificado en `fcf6062`; contexto/MFA pendientes |
 | T-UX-02-D | 1 | PENDING | — |
@@ -224,3 +224,9 @@ Recuperación por «no noto ningun cambio»: reproducidos HTML anterior y CSS vi
 ## Aprobación ST-00 — 2026-10-27
 
 «si a nusro sistema, rapido» confirma la integración de toda la pantalla en la aplicación real. T-UX-00-D pasa a DONE con la revisión 03 sin logo. Cerrar primero su unidad y commit; después integrar T-UX-00-I de forma secuencial con contratos reales, pruebas enfocadas y verificación independiente del acceso. No trasladar perfiles, permisos ni asistencia ficticios del prototipo. Sin despliegue ni push autorizados por esta instrucción.
+
+## ST-00 integrado — 2026-10-27
+
+Diseño cerrado en `564f224`. `/workspace` integra la revisión 03 sin logo con identidad, roles por colegio, secciones/turnos/vínculos vigentes, selección compatible y cierre de sesión reales. `/api/v1/workspace` es una lectura propia privada, sin ampliar SessionView ni exponer documentos/correo/credenciales. Login dirige al espacio tras verificar sesión y MFA cuando corresponda. No se trasladan los controles ni registros ficticios; los módulos posteriores indican que no están habilitados. Fecha actual calculada por el servidor en la zona del colegio.
+
+Pruebas finales: 35/35 enfocadas PASS y typecheck PASS. Verificación independiente en copias temporales: 30/30 candidato inicial, 23/23 regresión base y 8/8 auth HTTP; detectó pérdida de sección al pasar por puerta, corregida con memoria separada por colegio/rol/tipo y regresión incorporada. Recheck limitado: 1 PASS, 10 omitidas por filtro, sin bloqueos restantes. Servidor Next local `127.0.0.1:3000`: workspace/login/JS HTTP 200 y API anónima 401. Sin build, suite global, navegador, despliegue ni push. T-UX-00-I queda REVIEW por revisión del propietario sobre la implementación; no iniciar otro módulo. MFA conserva su bloqueo existente y su interfaz pendiente. Risk: item 2 (contexto privado autenticado), item 3 (destino del cliente de login compartido).

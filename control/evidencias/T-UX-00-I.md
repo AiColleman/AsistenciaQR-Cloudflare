@@ -58,3 +58,30 @@ El propietario solicitó corregir la doble entrada y hacer push, sin comprobaci�
 Regresión por el script real con reloj simulado: RED observado porque comenzaba el fade sin preparar la entrada; GREEN 6/6 con `node node_modules/vitest/vitest.mjs run tests/unit/landing.test.ts` (125 ms, runner 1.73 s). La prueba también avanza hasta retirar el preloader y confirma que no se repite la entrada. Los intentos previos de preparar el DOM simulado fallaron por mocks incompletos y no cuentan como RED funcional. Sin navegador, capturas, nuevo build ni suite global, conforme instrucción explícita. Regla permanente registrada en AGENTS.md y documento 15. Commit: `fix(landing): coordinate initial hero reveal` en la misma rama. No se modifica el estado REVIEW del alcance pendiente.
 
 Risk: none (animación local; sin cambios en contratos, backend ni dependencias).
+
+## Integración ST-00 revisión 03 — 2026-10-27
+
+Autorización: «si a nusro sistema, rapido» confirma toda la pantalla en el sistema real. Diseño T-UX-00-D cerrado primero en `564f224`. Esta unidad mantiene T-UX-00-I y su estado REVIEW por revisión del propietario sobre la integración.
+
+### Comportamiento y archivos
+
+- `src/app/workspace/route.ts` y `public/workspace/index.html`, `workspace.css`, `workspace.js`: marco institucional aprobado sin logo, identidad/roles/contextos reales, navegación compatible, móvil/teclado, estados de carga/error/sesión/permisos y logout real. Sin controles de revisión ni filas ficticias. Módulos posteriores anuncian que todavía no están habilitados; no generan guardados ni asistencia.
+- `src/server/workspace/workspace_service.ts`, `workspace_http.ts`, DTO y ruta API: lectura propia `/api/v1/workspace`, usando la cookie y validación existentes, MFA exigido y revalidado, respuesta privada no-store. Consulta SQL única con colegio/rol/ámbito/vigencia, asignaciones/grants/vínculos vigentes y zona horaria del colegio. ADMIN en otro colegio no amplía acceso; ADMIN+GUARDIAN no amplía vínculos familiares. No documentos, correo, fotos o credenciales.
+- `public/login/login.js` dirige al espacio cuando la sesión satisface MFA; mantiene la pantalla de verificación pendiente. Referencia JS versionada para evitar estilos/scripts anteriores en caché. SessionView y transporte/errores existentes no cambian.
+- Contrato OpenAPI, catálogo y operaciones JSON: `getWorkspace`/WorkspaceView, 129 operaciones; sin migraciones o dependencias nuevas. Fecha del contexto actual obtenida del servidor, sin consultas históricas inventadas.
+
+### Verificación observada
+
+RED inicial: importación del módulo workspace aún ausente. Prueba PostgreSQL usa datos sintéticos únicos en transacción con rollback. Fallos intermedios de fixtures (UUID/text y getAnimations del DOM simulado) corregidos; no constituyen RED funcional del producto.
+
+Comando final: `node --env-file-if-exists=.env.local node_modules/vitest/vitest.mjs run tests/unit/workspace.test.ts tests/unit/login.test.ts tests/unit/login-feedback.test.ts tests/integration/workspace-context.test.ts`: **35/35 PASS**, 1,88 s de runner, 1,18 s de tests. `npm run typecheck`: PASS. No suite global ni build por ser una tarea del bloque frontend aún abierto.
+
+Verificación independiente en copias aisladas TEMP: candidato inicial 30/30 PASS; regresión login/login-feedback/auth-http en base 23/23 PASS; auth-http candidato 8/8 PASS; typecheck PASS. Encontró pérdida de sección B al ir a puerta y volver a aula. Regresión incorporada y RED reproducido; corregido con memoria separada por colegio/rol/tipo, revalidada contra los contextos autorizados actuales. Recheck independiente limitado: **1 PASS, 10 omitidas por filtro**, 41 ms de prueba, sin bloqueos restantes. Probes adicionales incorporados: limpieza de datos tras 403/offline, respuesta tardía después de logout, vigencias y hash de datos intacto tras rechazo de sesión expirada.
+
+Next local en `http://127.0.0.1:3000`: `/workspace`, `/login` y JS real HTTP 200; API sin sesión HTTP 401. No navegador ni capturas de la integración, conforme preferencia vigente. El tamaño y contraste heredados del login aprobado no cambian; excepción tiny-text limitada a su archivo y otros avisos previos quedan documentados para decisión separada. No se amplió esta tarea para rediseñar acceso.
+
+### Continuación
+
+Entrar por `/login` con una cuenta existente autorizada; tras MFA cuando corresponda, ir a `/workspace`. Las cuentas sin ámbitos vigentes muestran un estado vacío real. La interfaz de MFA y las pantallas de negocio conservan sus tareas; no se habilita ningún bypass. Pendiente: revisión del propietario de lo integrado; no iniciar otra tarea. Sin push, PR, despliegue ni gastos. Servidor Next PID 8248, puerto 3000; puede detenerse con `Stop-Process -Id 8248` al terminar la revisión.
+
+Rollback: rutas/activos/DTO/servicio workspace, destino y versión JS del login y registros/contrato de esta unidad. Login/API anteriores, datos y migraciones conservados. Risk: item 2 (lectura de contexto autenticado); item 3 (cliente de login compartido).

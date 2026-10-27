@@ -7,6 +7,7 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `login` | `POST /auth/login` | PUBLIC | RF-IAM-01 | LoginInput → SessionView |
 | `logout` | `POST /auth/logout` | SELF | RF-IAM-01 | — → Ack |
 | `getMe` | `GET /me` | AUTHENTICATED | RF-IAM-01 | — → SessionView |
+| `getWorkspace` | `GET /workspace` | AUTHENTICATED | RNF-04, RNF-10, RF-IAM-01 | — → WorkspaceView |
 | `invite` | `POST /invitations` | ADMIN | RF-IAM-02 | InviteInput → Ack |
 | `acceptInvite` | `POST /invitations/accept` | PUBLIC | RF-IAM-02 | InviteAccept → Ack |
 | `requestRecovery` | `POST /auth/recovery` | PUBLIC | RF-IAM-02 | RecoveryInput → Ack |

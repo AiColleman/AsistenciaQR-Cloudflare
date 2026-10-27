@@ -1,0 +1,193 @@
+/* Private context comes exclusively from the authenticated self-read endpoint. */
+var SchoolWorkspace = (function () {
+  'use strict';
+  const roles = { ADMIN:'Administrador', TEACHER:'Docente', CONTROL_STAFF:'Personal de control', GUARDIAN:'Apoderado' };
+  const labels = { inicio:'Inicio', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Administración', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
+  const homes = { ADMIN:'inicio', TEACHER:'secciones', CONTROL_STAFF:'operaciones', GUARDIAN:'estudiantes' };
+  const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+  function isWorkspace(value) {
+    return value && uuid(value.accountId) && typeof value.displayName === 'string' && Date.parse(value.expiresAt) > Date.now() &&
+      Array.isArray(value.schools) && value.schools.every(school => uuid(school.id) && typeof school.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(school.day) &&
+        Array.isArray(school.roles) && school.roles.every(role => Object.hasOwn(roles,role)) && Array.isArray(school.contexts) && school.contexts.every(item =>
+          uuid(item.id) && school.roles.includes(item.role) && ['SECTION','GATE_SHIFT','STUDENT'].includes(item.kind) && typeof item.label === 'string' && typeof item.detail === 'string' && typeof item.tutor === 'boolean' &&
+          Array.isArray(item.capabilities) && item.capabilities.every(capability => ['classroom','gate','tutoring','reports','corrections'].includes(capability))));
+  }
+  function createClient(fetcher) {
+    async function request(logout) {
+      let response;
+      try { response = await fetcher(logout ? '/api/v1/auth/logout' : '/api/v1/workspace', {
+        method:logout ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store',
+        headers:logout ? { Accept:'application/json','Content-Type':'application/json' } : { Accept:'application/json' },
+        ...(logout ? { body:'{}' } : {}),
+      }); } catch { return { state:'offline' }; }
+      if (response.status === 401) return { state:'expired' };
+      if (response.status === 403) return { state:'forbidden' };
+      if (!response.ok) return { state:'unavailable' };
+      let body;
+      try { body = await response.json(); } catch { return { state:'unavailable' }; }
+      if (logout) return { state:body && body.status === 'OK' ? 'expired' : 'unavailable' };
+      if (body && typeof body.expiresAt === 'string' && Date.parse(body.expiresAt) <= Date.now()) return { state:'expired' };
+      return isWorkspace(body) ? { state:'ready',data:body } : { state:'unavailable' };
+    }
+    return { load:() => request(false), logout:() => request(true) };
+  }
+  function navigation(school, role) {
+    if (!school || !school.roles.includes(role)) return [];
+    const contexts = school.contexts.filter(item => item.role === role);
+    const capable = capability => contexts.some(item => item.capabilities.includes(capability));
+    let ids;
+    if (role === 'ADMIN') ids = ['inicio','puerta','aula','supervision','comunidad','reportes','administracion'];
+    else if (role === 'GUARDIAN') ids = ['estudiantes','hoy','resumen','calendario','historial','perfil'];
+    else {
+      ids = [homes[role]];
+      if (capable('gate')) ids.push('puerta');
+      if (capable('classroom')) ids.push('aula');
+      if (capable('corrections')) ids.push('solicitudes');
+      if (capable('tutoring')) ids.push('tutoria');
+      if (capable('reports')) ids.push('reportes');
+    }
+    return ids.map(id => ({ id,label:labels[id] }));
+  }
+  function select(data, previous = {}, changes = {}) {
+    const school = data.schools.find(item => item.id === (changes.schoolId || previous.schoolId)) || data.schools[0];
+    const desiredRole = changes.role || previous.role;
+    const role = school && (school.roles.includes(desiredRole) ? desiredRole : school.roles[0]) || '';
+    const nav = navigation(school,role);
+    const desiredPage = changes.role && changes.role !== previous.role ? homes[role] : changes.page || previous.page;
+    const page = nav.some(item => item.id === desiredPage) ? desiredPage : homes[role] || '';
+    const contexts = school ? school.contexts.filter(item => item.role === role && (page === 'puerta' ? item.kind === 'GATE_SHIFT' : item.kind !== 'GATE_SHIFT')) : [];
+    const contextMemory = { ...(previous.contextMemory || {}) };
+    const memoryKey = `${school ? school.id : ''}:${role}:${page === 'puerta' ? 'gate' : 'section'}`;
+    const sameKind = (page === 'puerta') === (previous.page === 'puerta');
+    const desiredContext = changes.contextId || (sameKind ? previous.contextId : contextMemory[memoryKey]);
+    const context = contexts.find(item => item.id === desiredContext) || contexts.find(item => item.id === contextMemory[memoryKey]) || contexts[0];
+    if (context) contextMemory[memoryKey] = context.id;
+    return { schoolId:school ? school.id : '', role, page, contextId:context ? context.id : '', contextMemory };
+  }
+  function init(doc) {
+    const api = createClient(window.fetch.bind(window));
+    const element = id => doc.getElementById(id);
+    const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[char]));
+    const symbol = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
+    let data = null;
+    let state = {};
+    let generation = 0;
+    let timer;
+    let signingOut = false;
+    function closeMenu() {
+      doc.querySelector('.workspace').classList.remove('menu-open');
+      element('menu-toggle').setAttribute('aria-expanded','false');
+      element('menu-toggle').setAttribute('aria-label','Abrir navegación');
+    }
+    function clearContext(status) {
+      data = null;
+      window.clearTimeout(timer);
+      element('workspace-content').hidden = true;
+      element('account').hidden = true;
+      ['account-name','active-role','avatar','school-name'].forEach(id => { element(id).textContent = ''; });
+      ['navigation','view-content','school','role','context'].forEach(id => { element(id).replaceChildren(); });
+      element('date').value = '';
+      element('breadcrumb').textContent = 'Inicio';
+      element('workspace-state').hidden = false;
+      element('workspace-state').setAttribute('aria-busy',String(status === 'loading'));
+      const messages = {
+        loading:['Cargando tu espacio','Estamos verificando tu sesión y tus asignaciones.'],
+        expired:['Tu sesión ha terminado','Vuelve a iniciar sesión para acceder a tu espacio.'],
+        forbidden:['Acceso pendiente','Tu cuenta no tiene acceso a este espacio o necesita completar la verificación adicional.'],
+        unavailable:['No pudimos cargar tu espacio','El servicio no está disponible temporalmente. Inténtalo nuevamente.'],
+        offline:['La conexión se interrumpió','Comprueba tu conexión y vuelve a intentarlo.'],
+      };
+      const message = messages[status] || messages.unavailable;
+      element('state-title').textContent = message[0];
+      element('state-description').textContent = message[1];
+      element('retry').hidden = !['offline','unavailable'].includes(status);
+      element('sign-in').hidden = !['expired','forbidden'].includes(status);
+      closeMenu();
+    }
+    function render() {
+      const school = data.schools.find(item => item.id === state.schoolId);
+      const contexts = school ? school.contexts.filter(item => item.role === state.role && (state.page === 'puerta' ? item.kind === 'GATE_SHIFT' : item.kind !== 'GATE_SHIFT')) : [];
+      const current = contexts.find(item => item.id === state.contextId);
+      element('workspace-state').hidden = true;
+      element('workspace-content').hidden = false;
+      element('account').hidden = false;
+      element('account-name').textContent = data.displayName;
+      element('active-role').textContent = (roles[state.role] || 'Sin perfil asignado') + (current && current.tutor ? ' · Tutor de sección' : '');
+      element('avatar').textContent = data.displayName.split(/\s+/).filter(Boolean).slice(0,2).map(part => part[0]).join('').toUpperCase();
+      element('school-field').hidden = data.schools.length < 2;
+      element('school').innerHTML = data.schools.map(item => `<option value="${item.id}">${escape(item.name)}</option>`).join('');
+      element('school').value = state.schoolId;
+      element('role').innerHTML = (school ? school.roles : []).map(role => `<option value="${role}">${roles[role]}</option>`).join('');
+      element('role').value = state.role;
+      element('role').disabled = !school || school.roles.length < 2;
+      element('date').value = school ? school.day : '';
+      element('school-name').textContent = school ? school.name : 'Sin colegio asignado';
+      element('context').innerHTML = contexts.length ? contexts.map(item => `<option value="${item.id}">${escape(item.label)}</option>`).join('') : '<option value="">Sin contexto asignado</option>';
+      element('context').value = state.contextId;
+      element('context').disabled = !contexts.length;
+      element('context-field').firstChild.textContent = state.role === 'GUARDIAN' ? 'Estudiante' : state.page === 'puerta' ? 'Turno de puerta' : 'Sección';
+      const nav = navigation(school,state.role);
+      element('navigation').innerHTML = nav.map(item => `<button class="nav-item" type="button" data-page="${item.id}" ${item.id === state.page ? 'aria-current="page"' : ''}><span class="nav-symbol">${symbol}</span><span>${item.label}</span></button>`).join('');
+      element('page-title').textContent = labels[state.page] || 'Mi espacio';
+      element('breadcrumb').textContent = labels[state.page] || 'Inicio';
+      element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
+      if (!school || !contexts.length) {
+        element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
+      } else if (state.page !== homes[state.role]) {
+        element('view-content').innerHTML = `<section class="state-panel"><h2>${labels[state.page]}</h2><p>Este módulo todavía no está habilitado.</p><p>Tu contexto seleccionado: ${escape(current.label)}.</p><button class="button secondary" type="button" data-page="${homes[state.role]}">Volver al inicio</button></section>`;
+      } else {
+        element('view-content').innerHTML = `<section class="workboard" aria-labelledby="workboard-title"><div class="workboard-heading"><div><h2 id="workboard-title">Tu espacio de trabajo</h2><p>Asignaciones y vínculos vigentes de tu cuenta.</p></div></div><table class="workspace-table"><caption class="sr-only">Contextos autorizados. Esta lista no representa un estado de asistencia.</caption><thead><tr><th scope="col">${state.role === 'GUARDIAN' ? 'Estudiante' : 'Sección autorizada'}</th><th scope="col">Detalle</th><th scope="col">Asignación</th><th scope="col"><span class="sr-only">Seleccionar contexto</span></th></tr></thead><tbody>${contexts.map(item => `<tr class="context-row" ${item.id === state.contextId ? 'data-selected="true"' : ''}><td><strong>${escape(item.label)}</strong></td><td data-label="Detalle">${escape(item.detail)}</td><td data-label="Asignación">${item.tutor ? 'Tutor de sección' : roles[item.role]}</td><td class="row-action"><button class="button secondary" type="button" data-context="${item.id}" ${item.id === state.contextId ? 'disabled' : ''}>${item.id === state.contextId ? 'Seleccionado' : 'Seleccionar'}</button></td></tr>`).join('')}</tbody></table></section>`;
+      }
+    }
+    async function refresh() {
+      if (signingOut) return;
+      const version = ++generation;
+      window.clearTimeout(timer);
+      if (!data) clearContext('loading');
+      element('refresh').disabled = true;
+      const result = await api.load();
+      if (version !== generation) return;
+      element('refresh').disabled = false;
+      if (result.state !== 'ready') { clearContext(result.state); return; }
+      data = result.data;
+      state = select(data,state);
+      render();
+      timer = window.setTimeout(refresh,Math.max(0,Math.min(60000,Date.parse(data.expiresAt) - Date.now())));
+    }
+    function navigate(changes) {
+      if (!data) return;
+      state = select(data,state,changes);
+      render(); closeMenu(); element('main').focus();
+    }
+    element('school').addEventListener('change',event => navigate({ schoolId:event.target.value }));
+    element('role').addEventListener('change',event => navigate({ role:event.target.value }));
+    element('context').addEventListener('change',event => navigate({ contextId:event.target.value }));
+    for (const id of ['navigation','view-content']) element(id).addEventListener('click',event => {
+      const page = event.target.closest('[data-page]');
+      const context = event.target.closest('[data-context]');
+      if (page) navigate({ page:page.dataset.page });
+      else if (context) navigate({ contextId:context.dataset.context });
+    });
+    element('retry').addEventListener('click',refresh);
+    element('refresh').addEventListener('click',refresh);
+    element('menu-toggle').addEventListener('click',() => {
+      const open = doc.querySelector('.workspace').classList.toggle('menu-open');
+      element('menu-toggle').setAttribute('aria-expanded',String(open));
+      element('menu-toggle').setAttribute('aria-label',open ? 'Cerrar navegación' : 'Abrir navegación');
+    });
+    doc.addEventListener('keydown',event => { if (event.key === 'Escape') { closeMenu(); element('menu-toggle').focus(); } });
+    doc.addEventListener('visibilitychange',() => { if (doc.visibilityState === 'visible') refresh(); });
+    element('logout').addEventListener('click',async () => {
+      if (signingOut) return;
+      signingOut = true; ++generation; clearContext('loading');
+      const result = await api.logout();
+      signingOut = false;
+      if (result.state === 'expired') window.location.replace('/login');
+      else { clearContext(result.state); element('state-description').textContent = 'No pudimos confirmar el cierre de sesión. Vuelve a intentar antes de dejar este equipo.'; element('account').hidden = false; element('account-name').textContent = ''; }
+    });
+    refresh();
+    return { refresh };
+  }
+  return { createClient,navigation,select,init };
+})();
+if (typeof document !== 'undefined' && document) SchoolWorkspace.init(document);

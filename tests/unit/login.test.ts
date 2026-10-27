@@ -13,6 +13,24 @@ async function client(fetcher: ReturnType<typeof vi.fn>) {
 }
 
 describe('ST01 real login client', () => {
+  it.each([[false,false,true],[true,true,true],[true,false,false]])('routes a verified session to workspace while preserving the MFA boundary (%s/%s)', async (mfaRequired,mfaVerified,redirects) => {
+    const elements = new Map<string,any>();
+    for (const match of (await readFile('public/login/index.html','utf8')).matchAll(/\bid="([^"]+)"/g)) elements.set(match[1], {
+      value:'',textContent:'',dataset:{},addEventListener:vi.fn(),setAttribute:vi.fn(),removeAttribute:vi.fn(),replaceChildren:vi.fn(),appendChild:vi.fn(),getAnimations:() => [],focus:vi.fn(),
+      querySelector:() => ({ textContent:'' }),
+    });
+    const heading = { id:'session-title',focus:vi.fn() };
+    const view = { hidden:false,getAnimations:() => [],querySelector:() => heading };
+    const location = { replace:vi.fn() };
+    const doc = { getElementById:(id: string) => elements.get(id),querySelectorAll:() => [],querySelector:() => ({ ...view,setAttribute:vi.fn() }),createElement:() => ({ textContent:'' }) };
+    runInNewContext(await readFile('public/login/login.js','utf8'), {
+      document:doc,window:{ location,matchMedia:() => ({ matches:true }),fetch:async () => Response.json({ ...session,roles:['TEACHER'],mfaRequired,mfaVerified }) },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    if (redirects) expect(location.replace).toHaveBeenCalledWith('/workspace');
+    else { expect(location.replace).not.toHaveBeenCalled(); expect(elements.get('session-next-step').textContent).toContain('verificación adicional'); }
+  });
+
   it('clears the password immediately and keeps the form pending until the real response arrives', async () => {
     const elements = new Map<string, any>();
     const html = await readFile('public/login/index.html', 'utf8');

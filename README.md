@@ -45,7 +45,7 @@ La documentación no ordena iniciar gastos, cargar datos reales ni publicar un s
 | `docs/` | Reglas funcionales, roles, arquitectura, datos, seguridad, operación y transferencia. |
 | `docs/adr/` | 13 decisiones técnicas razonadas, con alternativas y consecuencias. |
 | `backlog/` | 161 tareas: 156 de fase 1 y 5 de fase 2, con dependencias y aceptación. |
-| `contracts/` | OpenAPI 3.1.1 con 128 operaciones, esquema de eventos, catálogo legible y plantillas de importación. |
+| `contracts/` | OpenAPI 3.1.1 con 129 operaciones, esquema de eventos, catálogo legible y plantillas de importación. |
 | `prompts/stitch/` | 35 briefs de superficies y estados; todavía sin diseños ni aprobaciones. |
 | `qa/` | 200 escenarios de aceptación planificados: 189 de fase 1 y 11 de fase 2. |
 | `control/` | Trazabilidad de estado, evidencia, decisiones, aprobaciones y auditoría documental. |

@@ -51,6 +51,25 @@
     "description": ""
   },
   {
+    "method": "get",
+    "path": "/workspace",
+    "id": "getWorkspace",
+    "requirements": [
+      "RNF-04",
+      "RNF-10",
+      "RF-IAM-01"
+    ],
+    "permission": "AUTHENTICATED",
+    "body": null,
+    "result": "WorkspaceView",
+    "status": 200,
+    "query": [],
+    "public": false,
+    "service": false,
+    "business": false,
+    "description": "Contexto propio vigente; MFA completo cuando sea requerido. Sin datos de demostración ni permisos derivados del cliente."
+  },
+  {
     "method": "post",
     "path": "/invitations",
     "id": "invite",

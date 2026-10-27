@@ -42,6 +42,8 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Ampliación autorizada 2026-10-27:** «si a nusro sistema, rapido» aprueba integrar ST-00 revisión 03 en la aplicación real. Conectar sesión, navegación y contexto disponibles sin transferir datos ni controles ficticios de revisión. Mantener el ID T-UX-00-I y registrar su verificación por separado del diseño aprobado.
 
+**Integración 2026-10-27:** `/workspace` y lectura propia `/api/v1/workspace`, conectados al login real; contextos y roles vigentes por colegio, MFA exigido, datos mínimos y cierre de sesión. 35/35 pruebas enfocadas y typecheck PASS; verificación independiente y corrección de conservación de sección cerradas. La implementación queda REVIEW para revisión del propietario, sin dar por implementados los módulos posteriores ni la interfaz de MFA. Ver evidencia T-UX-00-I.
+
 **Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
