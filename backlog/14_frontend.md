@@ -44,7 +44,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Integración 2026-10-27:** `/workspace` y lectura propia `/api/v1/workspace`, conectados al login real; contextos y roles vigentes por colegio, MFA exigido, datos mínimos y cierre de sesión. 35/35 pruebas enfocadas y typecheck PASS; verificación independiente y corrección de conservación de sección cerradas. La implementación queda REVIEW para revisión del propietario, sin dar por implementados los módulos posteriores ni la interfaz de MFA. Ver evidencia T-UX-00-I.
 
-**Revisión del propietario 2026-10-27:** «ST 00 PASA YA LO REVISE» aprueba la implementación revisada en escritorio. La comprobación del recorrido de teclado integrado queda pendiente; la revisión móvil se posterga por instrucción expresa del propietario y no se declara realizada. El estado integral permanece REVIEW hasta contar con la evidencia pendiente.
+**Revisión del propietario 2026-10-27:** «ST 00 PASA YA LO REVISE» aprueba la implementación revisada en escritorio. Recorrido básico de teclado comprobado con Tab y Enter en la cuenta demo de control; ver evidencia para el alcance exacto. La revisión móvil se posterga por instrucción expresa del propietario y no se declara realizada. El estado integral permanece REVIEW para la evidencia móvil postergada.
 
 **Objetivo:** Establecer identidad institucional y distinguir contextos de trabajo.
 

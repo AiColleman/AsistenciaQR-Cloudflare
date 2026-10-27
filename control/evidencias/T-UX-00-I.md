@@ -119,3 +119,7 @@ Commit de demos/MFA: 0fc4cc2; entrada local previa: 32c31fb. Parent spot check d
 ## Aprobación de escritorio — 2026-10-27
 
 El propietario confirma «ST 00 PASA YA LO REVISE», después de revisar la implementación. Esta aprobación corresponde a la revisión de escritorio; no acredita una prueba específica de teclado ni una revisión móvil. La instrucción previa «otro nada de movil despues ya ultimo cuando integremos web hai talvez se revise a movil por el momneto no» posterga toda revisión móvil. La comprobación del recorrido de teclado integrado permanece pendiente. T-UX-00-I conserva REVIEW para el alcance integral mientras faltan esas evidencias; no se repite la revisión visual del propietario ni se realizan nuevas pruebas en esta actualización documental.
+
+## Comprobación de teclado en escritorio — 2026-10-27
+
+El propietario solicitó la comprobación y autorizó usar la pestaña abierta. En la sesión demo de personal de control, Tab avanzó de Mis operaciones a Puerta y desde el contenido principal a Actualizar; el foco de Actualizar se observó con borde visible. Enter abrió Mis operaciones y luego Puerta; Escape dejó el foco en Actualizar. Se restauró Puerta. `node node_modules/vitest/vitest.mjs run tests/unit/workspace.test.ts`: 12/12 PASS. No se revisaron todos los roles o controles ni se hizo una auditoría integral de accesibilidad. La revisión móvil sigue postergada por instrucción del propietario, no aprobada ni probada en esta comprobación.
