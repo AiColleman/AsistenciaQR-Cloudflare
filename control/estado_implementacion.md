@@ -97,7 +97,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso y destino reales integrados; verificación de código MFA ya disponible para cuentas enroladas; validación final de escritorio pendiente |
 | T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
-| T-UX-02-I | 1 | PENDING | — |
+| T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): revisión 01 conectada a identidad real; pruebas/tipos/verificación independiente correctos; pendiente validación de escritorio y cola/proveedor de correo; móvil postergado |
 | T-UX-03-D | 1 | PENDING | — |
 | T-UX-03-I | 1 | PENDING | — |
 | T-UX-04-D | 1 | PENDING | — |
@@ -250,3 +250,11 @@ Continuación ST-02: el propietario confirma «ESTA BIEN GUARDA EN NEGRAM PARA M
 «okey adelante» retoma el cierre documental y versionado de T-UX-02-D. Revisión 01 aprobada el 2026-10-27; misma maqueta aceptada, cinco vistas de muestra. Backlog, registro visual, brief y evidencia conciliados; T-UX-02-D DONE para escritorio. Sintaxis Node, IDs únicos, recursos locales y aislamiento de red/almacenamiento comprobados. No se ejecutan pruebas de identidad sobre la maqueta, navegador, capturas, móvil, build ni suite global. RDD global OFF comprobado.
 
 Diseño y cierre versionados en `4dee754` (`design(auth): save approved ST-02 desktop flows`); evidencia y log conservan esa identidad. Siguiente ID elegible T-UX-02-I; las demás dependencias están DONE. T-UX-01-I permanece REVIEW para validación final de escritorio, sin bloquear las dependencias de ST-02. Móvil sigue postergado. Sin push ni despliegue.
+
+## Integración ST-02 — 2026-10-28
+
+T-UX-02-I integra la revisión 01 aprobada en `/access` y la conecta desde login. Aceptación de invitación, nueva contraseña y setup/verificación MFA usan contratos reales; controles de revisión y confirmaciones ficticias retirados. El fragmento transitorio del enlace se elimina al leerlo; tokens solo en cuerpo POST, sin almacenamiento. Enrolamiento conserva el MFA vigente y rechaza sesiones revocadas; consumo de tokens serializado dentro de transacción.
+
+Comprobaciones: 50/50 enfocadas y typecheck PASS; verificación independiente en copia temporal: 67/67 candidato y módulos IAM existentes PASS, 3/3 límites y estado persistido PASS. Un bloqueo DOM por código MFA incorrecto tuvo una sola corrección; regresiones incorporadas, 14/14 enfocadas y typecheck PASS. Recheck independiente limitado: 4 PASS, 2 omitidas intencionalmente por filtro. Sin navegador, capturas, móvil, build, suite global, push ni despliegue; RDD global OFF.
+
+Continuación exacta: T-UX-02-I permanece REVIEW. Falta revisión final de escritorio del propietario y definir/configurar una entrega institucional de correo; la solicitud de recuperación responde 503 sin generar token mientras no exista una cola real. No se afirma correo enviado ni aceptación completa de RF-IAM-02. No iniciar otro ID. T-UX-01-I conserva su validación final de escritorio pendiente. Risk: items 2, 3 y 4 (autenticación/MFA, comportamiento compartido de identidad y consumo concurrente de tokens).

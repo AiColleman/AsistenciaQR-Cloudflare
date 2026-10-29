@@ -152,7 +152,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-02-I — Integrar y validar Invitación recuperación y MFA
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+
+**Integración 2026-10-28:** revisión 01 adaptada a `/access`, con enlaces desde login, aceptación de invitación, nueva contraseña y enrolamiento/verificación MFA conectados a contratos reales. Consumo de tokens serializado en PostgreSQL, sesiones canónicas y MFA existente conservados; [evidencia](../control/evidencias/T-UX-02-I.md). Pruebas enfocadas, typecheck y verificación independiente aprobados tras corregir el reintento de código MFA. Recuperación solicitada responde 503 sin generar tokens porque falta configurar la cola/proveedor de correo institucional. No se declara envío ni aceptación completa de RF-IAM-02. Faltan la validación expresa de escritorio y resolver ese límite operativo; móvil postergado por el propietario. No iniciar otra tarea.
 
 **Requisitos:** RF-IAM-02, RF-IAM-04
 

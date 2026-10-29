@@ -1,0 +1,156 @@
+(function (root) {
+  'use strict';
+  function createClient(fetcher) {
+    async function send(path, body, expected, accepted) {
+      try {
+        const response = await fetcher(path, { method:'POST', credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        if (response.status !== expected) {
+          const state = ({401:'anonymous',403:'forbidden',409:'conflict',410:'expired',422:'invalid',429:'rate-limited'})[response.status] || 'unavailable';
+          const delay = Number(response.headers.get('Retry-After'));
+          return { state, retryAfter: Number.isFinite(delay) && delay > 0 ? Math.min(86400, Math.ceil(delay)) : 30 };
+        }
+        let data;
+        try { data = await response.json(); } catch { return { state:'unavailable' }; }
+        return accepted(data);
+      } catch { return { state:'offline' }; }
+    }
+    const ack = data => data && data.status === 'OK' ? {state:'success'} : {state:'unavailable'};
+    return {
+      acceptInvite: (token,password) => send('/api/v1/invitations/accept',{token,password},200,ack),
+      completeRecovery: (token,newPassword) => send('/api/v1/auth/recovery/complete',{token,newPassword},200,ack),
+      requestRecovery: email => send('/api/v1/auth/recovery',{email},202,data => ({state:data && data.status === 'ACCEPTED' ? 'accepted' : 'unavailable'})),
+      setupMfa: () => send('/api/v1/auth/mfa/setup',{},200,data => {
+        try {
+          const uri = new URL(data.provisioningUri);
+          const secret = uri.searchParams.get('secret');
+          if (uri.protocol !== 'otpauth:' || uri.hostname !== 'totp' || !/^[A-Z2-7]{16,128}$/.test(secret || '') || !data.enrollmentId || !Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= Date.now()) return {state:'unavailable'};
+          return {state:'setup',secret,expiresAt:data.expiresAt};
+        } catch { return {state:'unavailable'}; }
+      }),
+      verifyMfa: async code => {
+        const result = await send('/api/v1/auth/mfa/verify',{code},200,ack);
+        if (!['success','anonymous'].includes(result.state)) return result;
+        try {
+          const response = await fetcher('/api/v1/me',{credentials:'same-origin',cache:'no-store'});
+          if (response.status === 401) return {state:'anonymous'};
+          if (response.status !== 200) return {state:'unavailable'};
+          const session = await response.json();
+          if (!session || typeof session.accountId !== 'string' || !Array.isArray(session.roles) || !session.roles.length || !(Date.parse(session.expiresAt) > Date.now())) return {state:'unavailable'};
+          // A wrong code and an expired session both return 401; canonical state distinguishes them.
+          if (result.state === 'anonymous') return {state:'invalid-code'};
+          return session.mfaVerified === true ? {state:'authenticated'} : {state:'unavailable'};
+        } catch { return {state:'offline'}; }
+      },
+    };
+  }
+  function readEntry(env) {
+    const url = new URL(env.location.href);
+    const permitted = ['invitation','recovery','reset','setup','mfa'];
+    const selected = url.searchParams.get('flow');
+    const flow = permitted.includes(selected) ? selected : 'invitation';
+    const token = new URLSearchParams(url.hash.slice(1)).get('token') || '';
+    url.hash = ''; url.searchParams.delete('token');
+    env.history.replaceState(null,'',url.pathname + url.search);
+    return {flow,token:token.length >= 32 && token.length <= 512 ? token : ''};
+  }
+  root.SchoolAccess = {createClient,readEntry};
+  if (typeof document === 'undefined') return;
+  const doc = document, env = window;
+  const entry = readEntry(env), flow = entry.flow;
+  let token = entry.token, busy = false, alive = true, retryTimer, expiryTimer;
+  entry.token = '';
+  const api = createClient(env.fetch.bind(env));
+  const view = [...doc.querySelectorAll('[data-view]')].find(item => item.dataset.view === flow);
+  doc.querySelectorAll('[data-view]').forEach(item => { item.hidden = item !== view; });
+  const form = view.querySelector('form'), primary = form.querySelector('.primary');
+  const notice = view.querySelector('[data-notice]');
+  const words = {
+    success:['Solicitud confirmada','Tu contraseña está guardada. Vuelve a iniciar sesión para continuar.'],
+    accepted:['Revisa tu correo','Si los datos corresponden a una cuenta, recibirás las indicaciones por el canal verificado.'],
+    expired:['Este enlace ya no está disponible','Puede haber vencido o haberse utilizado. Solicita nuevas indicaciones a la institución.'],
+    invalid:['No fue posible continuar','Revisa los datos. Si abriste un enlace, solicita uno nuevo a la institución.'],
+    'invalid-code':['No pudimos verificar el código','Revisa el código de tu aplicación e inténtalo nuevamente.'],
+    anonymous:['Tu sesión terminó','Vuelve a iniciar sesión para continuar con la verificación.'],
+    forbidden:['No es posible continuar','Solicita orientación a la institución para continuar con tu acceso.'],
+    conflict:['La acción ya fue procesada','Si ya configuraste la verificación, usa tu aplicación desde el inicio de sesión. Para recuperar un autenticador, solicita ayuda institucional.'],
+    'rate-limited':['Espera un momento','Has realizado varios intentos. Podrás volver a intentarlo cuando termine la espera.'],
+    offline:['La conexión se interrumpió','Revisa tu conexión y vuelve a intentarlo.'],
+    unavailable:['El servicio no está disponible','Solicita ayuda a la institución o inténtalo más tarde.'],
+    loading:['Estamos procesando tu solicitud','Espera un momento antes de volver a enviarla.'],
+    assisted:['Estamos para ayudarte','Comunícate con la institución para recibir orientación. La recuperación de un autenticador requiere verificación institucional.'],
+    'not-received':['¿Aún no recibiste el correo?','Revisa correo no deseado. Si no lo encuentras, solicita ayuda a la institución.'],
+  };
+  function show(state) {
+    const message = words[state] || words.unavailable;
+    notice.hidden = false;
+    notice.querySelector('[data-notice-title]').textContent = message[0];
+    notice.querySelector('[data-notice-copy]').textContent = message[1];
+    notice.dataset.tone = ['success','accepted','loading','assisted','not-received'].includes(state) ? 'neutral' : 'error';
+  }
+  function clearSetup() {
+    doc.getElementById('setup-secret').textContent = '';
+    doc.getElementById('setup-details').hidden = true;
+    env.clearTimeout(expiryTimer);
+  }
+  function clearInputs() { view.querySelectorAll('input[type="password"],input[inputmode="numeric"]').forEach(input => { input.value = ''; }); }
+  function complete(result) {
+    if (!alive) return;
+    busy = false; primary.disabled = false;
+    if (result.state === 'authenticated') { clearSetup(); env.location.replace('/workspace'); return; }
+    show(result.state);
+    if (['success','accepted'].includes(result.state)) {
+      token = ''; clearSetup(); form.hidden = true;
+      const link = doc.createElement('a'); link.href = '/login'; link.className = 'text-link result-link'; link.textContent = 'Volver al inicio de sesión';
+      form.after(link);
+    } else if (result.state === 'anonymous') {
+      clearSetup(); primary.disabled = true;
+    } else if (['expired','invalid'].includes(result.state) && ['invitation','reset'].includes(flow)) {
+      token = ''; primary.disabled = true;
+    } else if (result.state === 'rate-limited') {
+      primary.disabled = true;
+      retryTimer = env.setTimeout(() => { if (alive) primary.disabled = false; },result.retryAfter * 1000);
+    }
+    notice.scrollIntoView({block:'nearest'});
+  }
+  if (['invitation','reset'].includes(flow) && !token) { primary.disabled = true; show('expired'); }
+  if (flow === 'setup') {
+    primary.disabled = true;
+    const begin = doc.getElementById('setup-begin');
+    begin.addEventListener('click',async () => {
+      if (busy) return;
+      busy = true; begin.disabled = true; clearSetup(); show('loading');
+      const result = await api.setupMfa();
+      if (!alive) return;
+      busy = false; begin.disabled = false;
+      if (result.state !== 'setup') { complete(result); primary.disabled = true; return; }
+      doc.getElementById('setup-secret').textContent = result.secret;
+      doc.getElementById('setup-expiry').textContent = 'Esta configuración vence en diez minutos como máximo. Confírmala con el código de tu aplicación.';
+      doc.getElementById('setup-details').hidden = false;
+      notice.hidden = true; primary.disabled = false; begin.hidden = true;
+      expiryTimer = env.setTimeout(() => { if (alive) { clearSetup(); primary.disabled = true; begin.hidden = false; show('expired'); } },Math.min(600000,Date.parse(result.expiresAt) - Date.now()));
+    });
+  }
+  view.querySelectorAll('[data-state]').forEach(button => button.addEventListener('click',() => { if (!busy) show(button.dataset.state); }));
+  form.addEventListener('submit',async event => {
+    event.preventDefault();
+    if (busy || primary.disabled) return;
+    if (!form.reportValidity()) return;
+    let request;
+    if (flow === 'invitation' || flow === 'reset') {
+      const field = doc.getElementById(flow === 'invitation' ? 'new-password' : 'reset-password');
+      const confirm = doc.getElementById(flow === 'invitation' ? 'confirm-password' : 'reset-confirm');
+      if (field.value !== confirm.value) { show('invalid'); confirm.setAttribute('aria-invalid','true'); confirm.focus(); return; }
+      confirm.removeAttribute('aria-invalid');
+      request = flow === 'invitation' ? api.acceptInvite(token,field.value) : api.completeRecovery(token,field.value);
+    } else if (flow === 'recovery') request = api.requestRecovery(doc.getElementById('recovery-email').value.trim());
+    else {
+      const field = doc.getElementById(flow === 'setup' ? 'setup-code' : 'verification-code');
+      if (!/^[0-9]{6}$/.test(field.value)) { show('invalid'); field.focus(); return; }
+      request = api.verifyMfa(field.value);
+    }
+    busy = true; primary.disabled = true; clearInputs(); show('loading');
+    complete(await request);
+  });
+  env.addEventListener('pagehide',() => { alive = false; token = ''; clearInputs(); clearSetup(); env.clearTimeout(retryTimer); });
+  view.querySelector('h1').focus();
+})(globalThis);

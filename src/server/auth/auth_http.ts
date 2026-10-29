@@ -24,14 +24,14 @@ class LoginLimitError extends AppError {
   constructor(readonly retryAfter: number) { super('Espera antes de volver a intentarlo.'); }
 }
 
-function requireJsonOrigin(request: Request): void {
+export function requireJsonOrigin(request: Request): void {
   if (request.headers.get('origin') !== new URL(request.url).origin ||
       request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new ForbiddenError();
   }
 }
 
-async function readJson(request: Request): Promise<unknown> {
+export async function readJson(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
   if (!reader) throw new ValidationError();
   const chunks: Uint8Array[] = [];
@@ -62,7 +62,7 @@ async function readLogin(request: Request) {
   return parsed.data;
 }
 
-function sessionToken(request: Request): string {
+export function sessionToken(request: Request): string {
   const values = (request.headers.get('cookie') || '').split(';')
     .map((value) => value.trim()).filter((value) => value.startsWith(cookieName + '='));
   if (values.length !== 1) throw new AuthenticationError();
@@ -170,7 +170,7 @@ export function createAuthHandlers(deps: AuthHttpDependencies) {
   };
 }
 
-function configuredSecret(): string {
+export function configuredSecret(): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32 ||
       (process.env.NODE_ENV === 'production' && secret.startsWith('dev_session_secret_'))) {

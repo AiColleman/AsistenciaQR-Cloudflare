@@ -318,81 +318,79 @@ export class AuthService {
       await client.query('BEGIN');
 
       const invRes = await client.query(
-        `INSERT INTO app.invitations (
-           school_id, email, roles, guardian_id, token_hash, invited_by, expires_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id`,
-        [schoolId, input.email, input.roles, input.guardianId || null, tokenHash, adminAccountId, expiresAt]
+          `INSERT INTO app.invitations (
+             school_id, email, roles, guardian_id, token_hash, invited_by, expires_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING id`,
+          [schoolId, input.email, input.roles, input.guardianId || null, tokenHash, adminAccountId, expiresAt]
+        );
+        const invitationId = invRes.rows[0].id;
+
+        // Registrar auditoría append-only
+        await client.query(
+          `INSERT INTO app.audit_events (
+             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            schoolId,
+            adminAccountId,
+            'AUTH_INVITATION_CREATED',
+            'INVITATION',
+            invitationId,
+            corrId,
+            'Emisión de invitación institucional de un solo uso',
+            JSON.stringify({ email: input.email, roles: input.roles, guardianId: input.guardianId }),
+          ]
+        );
+
+        await client.query('COMMIT');
+
+        return {
+          ack: {
+            status: 'ACCEPTED',
+            resourceId: invitationId,
+            version: 1,
+          },
+          rawToken,
+        };
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
+
+    /**
+     * Operación POST /invitations/accept (RF-IAM-02, T-IAM-02).
+     * Consume invitación de un solo uso, crea/activa la cuenta y asigna roles.
+     */
+    async acceptInvite(rawInput: InviteAccept, correlationId?: string): Promise<Ack> {
+      const input = InviteAcceptSchema.parse(rawInput);
+      const tokenHash = createHash('sha256').update(input.token).digest('hex');
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        const invRes = await client.query(
+        `SELECT id, school_id, email, roles, guardian_id, expires_at, consumed_at
+         FROM app.invitations
+         WHERE token_hash = $1 FOR UPDATE`,
+        [tokenHash]
       );
-      const invitationId = invRes.rows[0].id;
 
-      // Registrar auditoría append-only
-      await client.query(
-        `INSERT INTO app.audit_events (
-           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [
-          schoolId,
-          adminAccountId,
-          'AUTH_INVITATION_CREATED',
-          'INVITATION',
-          invitationId,
-          corrId,
-          'Emisión de invitación institucional de un solo uso',
-          JSON.stringify({ email: input.email, roles: input.roles, guardianId: input.guardianId }),
-        ]
-      );
+      if (invRes.rows.length === 0) {
+        throw new ValidationError('Invitación no encontrada o token inválido');
+      }
 
-      await client.query('COMMIT');
+      const invitation = invRes.rows[0];
 
-      return {
-        ack: {
-          status: 'ACCEPTED',
-          resourceId: invitationId,
-          version: 1,
-        },
-        rawToken,
-      };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
+      if (invitation.consumed_at !== null) {
+        throw new ValidationError('La invitación ya ha sido consumida');
+      }
 
-  /**
-   * Operación POST /invitations/accept (RF-IAM-02, T-IAM-02).
-   * Consume invitación de un solo uso, crea/activa la cuenta y asigna roles.
-   */
-  async acceptInvite(rawInput: InviteAccept, correlationId?: string): Promise<Ack> {
-    const input = InviteAcceptSchema.parse(rawInput);
-    const tokenHash = createHash('sha256').update(input.token).digest('hex');
-
-    const invRes = await this.pool.query(
-      `SELECT id, school_id, email, roles, guardian_id, expires_at, consumed_at
-       FROM app.invitations
-       WHERE token_hash = $1`,
-      [tokenHash]
-    );
-
-    if (invRes.rows.length === 0) {
-      throw new ValidationError('Invitación no encontrada o token inválido');
-    }
-
-    const invitation = invRes.rows[0];
-
-    if (invitation.consumed_at !== null) {
-      throw new ValidationError('La invitación ya ha sido consumida');
-    }
-
-    if (new Date(invitation.expires_at).getTime() < this.clock.now().getTime()) {
-      throw new ValidationError('La invitación ha expirado');
-    }
-
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+      if (new Date(invitation.expires_at).getTime() <= this.clock.now().getTime()) {
+        throw new ValidationError('La invitación ha expirado');
+      }
 
       const hashedPassword = this.hashPassword(input.password);
       const today = this.clock.todaySchoolDay();
@@ -555,31 +553,29 @@ export class AuthService {
   async completeRecovery(rawInput: RecoveryComplete, correlationId?: string): Promise<Ack> {
     const input = RecoveryCompleteSchema.parse(rawInput);
     const tokenHash = createHash('sha256').update(input.token).digest('hex');
-
-    const tokenRes = await this.pool.query(
-      `SELECT id, account_id, expires_at, consumed_at
-       FROM app.account_recovery_tokens
-       WHERE token_hash = $1`,
-      [tokenHash]
-    );
-
-    if (tokenRes.rows.length === 0) {
-      throw new ValidationError('Token de recuperación inválido o inexistente');
-    }
-
-    const tokenRecord = tokenRes.rows[0];
-
-    if (tokenRecord.consumed_at !== null) {
-      throw new ValidationError('El token de recuperación ya ha sido utilizado');
-    }
-
-    if (new Date(tokenRecord.expires_at).getTime() < this.clock.now().getTime()) {
-      throw new ValidationError('El token de recuperación ha expirado');
-    }
-
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const tokenRes = await client.query(
+        `SELECT id, account_id, expires_at, consumed_at
+         FROM app.account_recovery_tokens
+         WHERE token_hash = $1 FOR UPDATE`,
+        [tokenHash]
+      );
+
+      if (tokenRes.rows.length === 0) {
+        throw new ValidationError('Token de recuperación inválido o inexistente');
+      }
+
+      const tokenRecord = tokenRes.rows[0];
+
+      if (tokenRecord.consumed_at !== null) {
+        throw new ValidationError('El token de recuperación ya ha sido utilizado');
+      }
+
+      if (new Date(tokenRecord.expires_at).getTime() <= this.clock.now().getTime()) {
+        throw new ValidationError('El token de recuperación ha expirado');
+      }
 
       const hashedPassword = this.hashPassword(input.newPassword);
       const corrId = correlationId || randomUUID();
@@ -1166,35 +1162,33 @@ export class AuthService {
       throw new AuthenticationError('La sesión ha expirado');
     }
 
-    const accRes = await this.pool.query(
-      `SELECT id, email, active FROM app.accounts WHERE id = $1`,
-      [payload.accountId]
-    );
-    if (accRes.rows.length === 0 || !accRes.rows[0].active) {
-      throw new ForbiddenError('Cuenta inactiva o no autorizada');
-    }
-    const account = accRes.rows[0];
-
-    const secret = this.generateBase32Secret();
-    const expiresAtDate = new Date(this.clock.now().getTime() + 10 * 60 * 1000);
-
-    const enrollRes = await this.pool.query(
-      `INSERT INTO app.mfa_enrollments (account_id, secret, expires_at)
-       VALUES ($1, $2, $3)
-       RETURNING id, expires_at`,
-      [account.id, secret, expiresAtDate.toISOString()]
-    );
-
-    const enrollment = enrollRes.rows[0];
-    const provisioningUri = `otpauth://totp/AsistenciaEscolar:${encodeURIComponent(
-      account.email
-    )}?secret=${secret}&issuer=AsistenciaEscolar`;
-
-    return {
-      enrollmentId: enrollment.id,
-      provisioningUri,
-      expiresAt: new Date(enrollment.expires_at).toISOString(),
-    };
+    await this.getMe(sessionToken);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Setup and verification take the account lock first, then pending enrolments.
+      const result = await client.query('SELECT id,email,active,session_epoch FROM app.accounts WHERE id=$1 FOR UPDATE', [payload.accountId]);
+      const account = result.rows[0];
+      if (!account?.active || Number(account.session_epoch) !== payload.epoch) throw new AuthenticationError();
+      if ((await client.query('SELECT account_id FROM app.account_mfa WHERE account_id=$1', [account.id])).rowCount) {
+        throw new ConflictError('La cuenta ya tiene verificación configurada. Usa tu aplicación o solicita ayuda institucional.');
+      }
+      let enrollment = (await client.query(`SELECT id,secret,expires_at FROM app.mfa_enrollments WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1`, [account.id])).rows[0];
+      if (!enrollment || new Date(enrollment.expires_at).getTime() <= this.clock.now().getTime()) {
+        await client.query('DELETE FROM app.mfa_enrollments WHERE account_id=$1', [account.id]);
+        enrollment = (await client.query(`INSERT INTO app.mfa_enrollments(account_id,secret,expires_at) VALUES($1,$2,$3) RETURNING id,secret,expires_at`,
+          [account.id, this.generateBase32Secret(), new Date(this.clock.now().getTime() + 600000)])).rows[0];
+      }
+      await client.query('COMMIT');
+      return {
+        enrollmentId: enrollment.id,
+        provisioningUri: `otpauth://totp/AsistenciaEscolar:${encodeURIComponent(account.email)}?secret=${enrollment.secret}&issuer=AsistenciaEscolar`,
+        expiresAt: new Date(enrollment.expires_at).toISOString(),
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
   }
 
   /**
@@ -1222,101 +1216,36 @@ export class AuthService {
   ): Promise<{ ack: Ack; sessionToken: string }> {
     const input = MfaInputSchema.parse(rawInput);
     const payload = this.parseSessionToken(sessionToken);
-    if (!payload) {
-      throw new AuthenticationError('Sesión inválida');
-    }
-    if (payload.expiresAt <= this.clock.now().getTime()) {
-      throw new AuthenticationError('La sesión ha expirado');
-    }
-
-    const accRes = await this.pool.query(
-      `SELECT id, active, session_epoch FROM app.accounts WHERE id = $1`,
-      [payload.accountId]
-    );
-    if (accRes.rows.length === 0) {
-      throw new AuthenticationError('Cuenta no encontrada');
-    }
-    const account = accRes.rows[0];
-    if (!account.active) {
-      throw new ForbiddenError('La cuenta ha sido desactivada');
-    }
-    if (Number(account.session_epoch) !== payload.epoch) {
-      throw new AuthenticationError('La sesión ha sido revocada (cambio de epoch)');
-    }
-
-    // 1. Comprobar si hay un enrolamiento pendiente en app.mfa_enrollments
-    const enrollRes = await this.pool.query(
-      `SELECT id, secret, expires_at FROM app.mfa_enrollments
-       WHERE account_id = $1
-       ORDER BY created_at DESC
-       LIMIT 1`,
-      [account.id]
-    );
-
-    if (enrollRes.rows.length > 0) {
-      const enrollment = enrollRes.rows[0];
-      if (new Date(enrollment.expires_at).getTime() <= this.clock.now().getTime()) {
-        throw new ValidationError('El proceso de enrolamiento MFA ha expirado. Inicie uno nuevo.');
+    if (!payload || payload.expiresAt <= this.clock.now().getTime()) throw new AuthenticationError();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query('SELECT id,active,session_epoch FROM app.accounts WHERE id=$1 FOR UPDATE', [payload.accountId]);
+      const account = result.rows[0];
+      if (!account) throw new AuthenticationError();
+      if (!account.active) throw new ForbiddenError('La cuenta ha sido desactivada');
+      if (Number(account.session_epoch) !== payload.epoch) throw new AuthenticationError();
+      const enrolled = (await client.query('SELECT secret FROM app.account_mfa WHERE account_id=$1', [account.id])).rows[0];
+      // An existing enrolment always wins; pending rows cannot replace its secret.
+      if (enrolled) {
+        if (input.code !== this.generateTotpCode(enrolled.secret)) throw new AuthenticationError('Código MFA incorrecto');
+      } else {
+        const pending = (await client.query(`SELECT id,secret,expires_at FROM app.mfa_enrollments WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1`, [account.id])).rows[0];
+        if (!pending || new Date(pending.expires_at).getTime() <= this.clock.now().getTime()) {
+          throw new ValidationError('El enrolamiento no está disponible. Inicia la configuración nuevamente.');
+        }
+        if (input.code !== this.generateTotpCode(pending.secret)) throw new AuthenticationError('Código MFA incorrecto');
+        const inserted = await client.query(`INSERT INTO app.account_mfa(account_id,secret,enrolled_at) VALUES($1,$2,NOW()) ON CONFLICT(account_id) DO NOTHING RETURNING account_id`, [account.id, pending.secret]);
+        if (!inserted.rowCount) throw new ConflictError('La verificación ya está configurada');
+        await client.query('DELETE FROM app.mfa_enrollments WHERE account_id=$1', [account.id]);
+        await client.query(`INSERT INTO app.audit_events(school_id,actor_id,action,object_type,object_id,correlation_id,reason,details)
+          VALUES(NULL,$1::uuid,'AUTH_MFA_ENROLLED','ACCOUNT',$1::uuid::text,$2,'Enrolamiento TOTP completado y verificado','{}')`, [account.id, correlationId || randomUUID()]);
       }
-      const expectedCode = this.generateTotpCode(enrollment.secret);
-      if (input.code !== expectedCode) {
-        throw new AuthenticationError('Código MFA incorrecto o inválido');
-      }
-
-      const client = await this.pool.connect();
-      try {
-        await client.query('BEGIN');
-        await client.query(
-          `INSERT INTO app.account_mfa (account_id, secret, enrolled_at)
-           VALUES ($1, $2, NOW())
-           ON CONFLICT (account_id) DO UPDATE SET secret = EXCLUDED.secret, enrolled_at = NOW()`,
-          [account.id, enrollment.secret]
-        );
-        await client.query(
-          `DELETE FROM app.mfa_enrollments WHERE account_id = $1`,
-          [account.id]
-        );
-        await client.query(
-          `INSERT INTO app.audit_events (
-             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-           ) VALUES (NULL, $1, 'AUTH_MFA_ENROLLED', 'ACCOUNT', $2, $3, 'Enrolamiento TOTP completado y verificado', '{}')`,
-          [account.id, account.id, correlationId || randomUUID()]
-        );
-        await client.query('COMMIT');
-      } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-      } finally {
-        client.release();
-      }
-    } else {
-      // 2. Comprobar si ya está enrolado en app.account_mfa
-      const mfaRes = await this.pool.query(
-        `SELECT secret FROM app.account_mfa WHERE account_id = $1`,
-        [account.id]
-      );
-      if (mfaRes.rows.length === 0) {
-        throw new ValidationError('No existe enrolamiento MFA previo o pendiente para esta cuenta');
-      }
-      const storedSecret = mfaRes.rows[0].secret;
-      const expectedCode = this.generateTotpCode(storedSecret);
-      if (input.code !== expectedCode) {
-        throw new AuthenticationError('Código MFA incorrecto o inválido');
-      }
-    }
-
-    // 3. Emitir nuevo token con mfaVerified = true
-    const newPayload: SessionTokenPayload = {
-      ...payload,
-      mfaVerified: true,
-    };
-    const newSessionToken = this.createSessionToken(newPayload);
-
-    return {
-      ack: { status: 'OK' },
-      sessionToken: newSessionToken,
-    };
+      await client.query('COMMIT');
+      return { ack: { status: 'OK' }, sessionToken: this.createSessionToken({ ...payload, mfaVerified: true }) };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
   }
 }
-
-
