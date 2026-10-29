@@ -2,7 +2,7 @@
 
 ## Alcance y estado — 2026-10-28
 
-**REVIEW.** «okey adelante» retoma ST-02 después del cierre secuencial de T-UX-02-D (`4dee754`, evidencia `6f46465`). Referencia: [revisión 01 aprobada](../../design/ST-02/revision-01.md), aceptación literal del propietario del 2026-10-27. [Especificación y log](../../odd/tasks/st-02-acceso-verificado.md), S5–S8. Esta entrega no declara validación visual del producto ni envío de correo.
+**REVIEW.** Pantallas y SMTP de recuperación implementados/verificados localmente. Pendientes: aceptación visual de escritorio y configuración SMTP real autorizada. «okey adelante» retomó ST-02 tras T-UX-02-D (`4dee754`, evidencia `6f46465`); «pues terminalo» amplió la misma tarea al envío. Referencia: [revisión 01 aprobada](../../design/ST-02/revision-01.md), aprobación del 2026-10-27. [Especificación y log](../../odd/tasks/st-02-acceso-verificado.md), S5–S9. No se declara revisión visual ni entrega externa.
 
 `/access?flow=invitation|recovery|reset|setup|mfa` conserva la composición aprobada de escritorio, sin selector de revisión ni estados ficticios. Login enlaza recuperación, invitación y primer enrolamiento. Las vistas de invitación/nueva contraseña consumen un token válido proporcionado por el canal institucional; el formato de enlace es `/access?flow=invitation#token=<token>` o `flow=reset`, con un marcador como ejemplo, nunca un token real. El fragmento se elimina antes de iniciar operaciones y no se aceptan tokens desde la query. No se almacena en navegador ni se incorpora a URLs de API. Formularios con método POST como respaldo; el cliente envía JSON al contrato real, limpia contraseñas/códigos y bloquea duplicados/carga.
 
@@ -11,7 +11,7 @@
 - POST `/api/v1/invitations/accept` y `/api/v1/auth/recovery/complete`: DTO estricto, origen propio, JSON acotado a 4 KB, límite de intentos y Ack real. Verificación y consumo del token bloqueado dentro de una única transacción, con auditoría. Recuperación conserva el MFA e incrementa epoch.
 - POST `/api/v1/auth/mfa/setup`: sesión canónica, mismo origen, cuerpo vacío o `{}` según contrato, límites por cuenta. Setup/verificación toman primero lock de cuenta; setup rechaza epoch revocado y cuenta ya enrolada. Verificación prioriza el secreto vigente sobre cualquier pendiente y no lo sustituye.
 - Se conserva POST `/api/v1/auth/mfa/verify`: solo tras Ack y consulta canónica se entra al espacio de trabajo. Un código incorrecto permite reintentar cuando la sesión sigue vigente; sesión terminada bloquea el formulario. Secretos temporales se limpian al vencer, confirmar o abandonar la página.
-- POST `/api/v1/auth/recovery`: responde 503 mientras no exista un adaptador que acepte duraderamente la solicitud en una cola de correo institucional. No genera tokens, consulta existencia de cuenta ni afirma envío en ese estado. El punto de integración de cola responde un Ack genérico únicamente después de aceptación real; ningún token, accountId o version internos se serializa. No se eligió proveedor ni configuraron credenciales.
+- POST `/api/v1/auth/recovery`: adaptador SMTP/cola implementado. Configuración válida permite persistir la solicitud cifrada y responder 202 genérico sin consultar la cuenta; el worker prepara y envía después. Configuración ausente o persistencia fallida conserva 503. Ningún token, accountId o version interno se serializa. No se eligió servicio de pago ni configuraron credenciales reales.
 - Respuestas privadas `no-store`, correlación y errores públicos sin detalles SQL/tokens; documento con CSP, política de referencia y recursos locales. El contrato OpenAPI existente no declara Idempotency-Key en estas cuatro operaciones; se conserva su interfaz y las garantías de consumo único, sin añadir cabeceras obligatorias.
 
 ## Evidencia observada
@@ -25,7 +25,7 @@ Entorno local Windows, Node/Vitest y PostgreSQL real, solo fixtures sintéticos.
 - `npm test -- tests/unit/access-dom.test.ts tests/unit/access-client.test.ts tests/integration/access-boundaries-st02.test.ts`: **14/14 PASS**, 3 archivos, 2,57 s. Recheck independiente limitado: `npm test -- tests/unit/access-dom.test.ts -t "wrong MFA code|genuinely expired session"`, **4 PASS / 2 omitidas intencionalmente por filtro**, salida 0, 1,00 s; bloqueo resuelto.
 - `node --check public/access/access.js` y `git diff --check`: correctos. RDD observado OFF global; sin review nativo ni cambio de preferencia.
 
-Sin navegador, capturas, revisión móvil, build, suite global ni suite que levante servidor HTTP. Los probes VM comprueban comportamiento, no acreditan fidelidad visual. No se enviaron correos, ejecutaron operaciones externas, publicaron cambios ni desplegó el sistema.
+Sin navegador, capturas, revisión móvil, build, suite global ni suite que levante servidor HTTP. Los probes VM comprueban comportamiento, no acreditan fidelidad visual. En la entrega inicial de pantallas no se enviaron correos; la continuación indicada debajo comprobó SMTP real de loopback. No se ejecutaron operaciones externas, publicaron cambios ni desplegó el sistema.
 
 ## Archivos y reversión
 
@@ -37,6 +37,18 @@ La unidad no cambia formatos persistidos ni requiere migraciones. Su reversión 
 
 ## Continuación exacta
 
-Mantener **T-UX-02-I REVIEW**. Faltan revisión expresa del propietario de la implementación de escritorio y resolver proveedor/cola de entrega de identidad. No se declara aceptación completa de RF-IAM-02 mientras el correo siga indisponible. Móvil continúa postergado; T-UX-01-I conserva su validación final de escritorio. No iniciar otro ID antes de resolver esta aceptación. Sin push, PR o despliegue autorizados.
+Mantener **T-UX-02-I REVIEW**. Código de SMTP/cola completo y probado localmente. Faltan revisión expresa de escritorio y datos/autorización de configuración SMTP real para comprobar entrega externa; [guía](../../docs/24_correo_de_identidad.md). Móvil postergado; T-UX-01-I conserva su validación final de escritorio. No iniciar otro ID antes de resolver esta aceptación. Sin push, PR o despliegue autorizados.
 
 **Risk: items 2, 3 y 4** — autenticación/secretos MFA, servicio de identidad compartido y consumo concurrente de tokens.
+
+## Continuación de correo — implementación cerrada, 2026-10-28
+
+Nodemailer 10.2.1, migración 044 aplicada solo en PostgreSQL de loopback, cola AES-256-GCM con clave dedicada y AAD, claims/fencing/leases, limpieza terminal y preparación atómica de token/hash/auditoría/payload. SMTP se ejecuta después del commit, con TLS verificado y deadline total de 25 segundos. Reintentos mantienen token, expiración y Message-ID. Worker CLI continuo o `--once`, opciones estrictas y salida saneada. Nuevos módulos `identity_mail_config.ts`, `identity_mail_queue.ts`, `identity_mail_sender.ts`, `tools/identity_mail_worker.ts`, migración 044 y pruebas/guía de operación; valores privados solo en entorno, sin leer `.env` real ni enviar externamente.
+
+Pruebas: primero 10/10 correo/configuración PASS y 33/33 del bloque enfocado PASS. Verificador independiente en copia temporal sobre `fbc148f`: 16/16 PASS y tipos PASS; probes 4 PASS/1 FAIL por limpieza bloqueante. Una corrección acotada añadió limpieza SKIP LOCKED y límites locales de locks/sentencias. El caso CLI de tres procesos excedió los 5000 ms del runner; se separó en tres casos sin aumentar timeouts ni cambiar assertions. Resultado final: **24/24 PASS**, 5 archivos, 8,22 s, más `npm run typecheck` y `git diff --check` PASS.
+
+Recheck independiente limitado: `npm test -- tests/integration/identity-mail-invariants-st02.test.ts -t "claims an unrelated|bounds preparation"`, salida 0, **2 PASS / 3 omitidas por filtro**, 2,99 s. Bloqueo resuelto. Se comprobó recepción SMTP local, uso único del enlace, contraseña nueva válida, sesión previa revocada, MFA conservado, retry/worker reiniciado con mismo token y Message-ID, ciphertext autenticado y rollback de token/auditoría/cola tras fallo. STARTTLS ausente impide AUTH/DATA. CLI real entregó a loopback y solo imprimió conteos.
+
+RDD global OFF. Sin navegador, móvil, build, suite global, credenciales de producción, SMTP externo, push, PR o despliegue. Reversión: retirar rutas de conexión/worker/config y migración nueva únicamente en entorno autorizado; su down elimina cola y requiere decisión explícita si contiene solicitudes. No se ejecutó down ni se cambió formato de datos existentes. Commit de esta continuación: se registra tras crearlo.
+
+**Risk: items 1, 2, 3, 4 y 5** — nueva tabla, secretos de identidad, conexión del contrato de recuperación, concurrencia y dependencia/operación SMTP.

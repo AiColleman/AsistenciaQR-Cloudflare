@@ -154,6 +154,10 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
 
+**Correo implementado y verificado:** cola cifrada PostgreSQL (migración 044), token/auditoría/preparación atómicos, SMTP con TLS, reintento estable y worker ejecutable. 24/24 pruebas enfocadas y typecheck PASS; recheck independiente: 2 PASS/3 omitidas por filtro, bloqueo resuelto. Entrega SMTP local y uso del enlace comprobados. [Guía de activación](../docs/24_correo_de_identidad.md). Pendientes: configuración SMTP real autorizada y revisión de escritorio. No falta implementar el adaptador ni se inicia otro ID.
+
+**Continuación 2026-10-28:** «pues terminalo» autoriza completar correo de recuperación dentro de esta misma tarea: SMTP configurable, cola durable y prueba local sintética. Sin SMTP externo, credenciales reales ni cambios visuales autorizados; se conserva la revisión final de escritorio pendiente.
+
 **Integración 2026-10-28:** revisión 01 adaptada a `/access`, con enlaces desde login, aceptación de invitación, nueva contraseña y enrolamiento/verificación MFA conectados a contratos reales. Consumo de tokens serializado en PostgreSQL, sesiones canónicas y MFA existente conservados; [evidencia](../control/evidencias/T-UX-02-I.md). Pruebas enfocadas, typecheck y verificación independiente aprobados tras corregir el reintento de código MFA. Recuperación solicitada responde 503 sin generar tokens porque falta configurar la cola/proveedor de correo institucional. No se declara envío ni aceptación completa de RF-IAM-02. Faltan la validación expresa de escritorio y resolver ese límite operativo; móvil postergado por el propietario. No iniciar otra tarea.
 
 **Requisitos:** RF-IAM-02, RF-IAM-04

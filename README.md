@@ -61,4 +61,6 @@ La revisión de este paquete está en [control/INFORME_AUDITORIA.md](control/INF
 
 ## Landing local
 
+Correo de recuperación: [configuración y operación de SMTP y worker](docs/24_correo_de_identidad.md). Su guía incluye el recorrido local verificable y los datos privados requeridos para activar entrega externa autorizada.
+
 La portada aprobada se sirve en `/` con `npm run dev`. Su referencia está en `public/landing/index.html` y su fotografía en `public/landing/unnamed.webp`. Las interacciones son demostraciones con datos ficticios; no guardan asistencia ni autentican. Se conservan los CDN de estilos, efectos y fuentes de la referencia; requieren conexión. La revisión y los límites están en [la evidencia T-UX-00-I](control/evidencias/T-UX-00-I.md).

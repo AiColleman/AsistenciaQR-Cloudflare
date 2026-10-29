@@ -6,7 +6,7 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 |---|---|---|---|---|
 | ST-00 | REVISION_PRESENTADA | [Propuesta local 01](../design/ST-00/revision-01.md) / `public/design/st-00/index.html` | PENDIENTE | Solo prototipo; integración pendiente |
 | ST-01 | APROBADA | [Revisión 08: avisos](../design/ST-01/revision-08.md) / `public/design/st-01/revision-08.html`; composición de revisión 06 conservada | 2026-10-20: «esta bien implemntalo» | Avisos aprobados; T-UX-01-I sigue REVIEW por contexto/MFA |
-| ST-02 | APROBADA (escritorio) | [Revisión 01](../design/ST-02/revision-01.md) / `public/design/st-02/index.html` | 2026-10-27: «ESTA BIEN GUARDA EN NEGRAM PARA MAS TARDE IMPLEMENTARLO» | Diseño cerrado; `/access` integrado, T-UX-02-I REVIEW por validación de escritorio y correo institucional pendiente; móvil postergado |
+| ST-02 | APROBADA (escritorio) | [Revisión 01](../design/ST-02/revision-01.md) / `public/design/st-02/index.html` | 2026-10-27: «ESTA BIEN GUARDA EN NEGRAM PARA MAS TARDE IMPLEMENTARLO» | `/access` y SMTP implementados/verificados localmente; T-UX-02-I REVIEW por validación de escritorio y configuración SMTP real autorizada; móvil postergado |
 | ST-03 | SIN_DISENO | — | — | — |
 | ST-04 | SIN_DISENO | — | — | — |
 | ST-05 | SIN_DISENO | — | — | — |

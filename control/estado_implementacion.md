@@ -97,7 +97,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso y destino reales integrados; verificación de código MFA ya disponible para cuentas enroladas; validación final de escritorio pendiente |
 | T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
-| T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): revisión 01 conectada a identidad real; pruebas/tipos/verificación independiente correctos; pendiente validación de escritorio y cola/proveedor de correo; móvil postergado |
+| T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): pantallas y correo SMTP implementados, entrega local comprobada; 24/24 pruebas, tipos y recheck independiente correctos; pendiente configuración SMTP real autorizada y revisión de escritorio; móvil postergado |
 | T-UX-03-D | 1 | PENDING | — |
 | T-UX-03-I | 1 | PENDING | — |
 | T-UX-04-D | 1 | PENDING | — |
@@ -258,3 +258,7 @@ T-UX-02-I integra la revisión 01 aprobada en `/access` y la conecta desde login
 Comprobaciones: 50/50 enfocadas y typecheck PASS; verificación independiente en copia temporal: 67/67 candidato y módulos IAM existentes PASS, 3/3 límites y estado persistido PASS. Un bloqueo DOM por código MFA incorrecto tuvo una sola corrección; regresiones incorporadas, 14/14 enfocadas y typecheck PASS. Recheck independiente limitado: 4 PASS, 2 omitidas intencionalmente por filtro. Sin navegador, capturas, móvil, build, suite global, push ni despliegue; RDD global OFF.
 
 Integración y pruebas versionadas en `60a48c9` (`feat(auth): integrate approved ST-02 access flows`). Continuación exacta: T-UX-02-I permanece REVIEW. Falta revisión final de escritorio del propietario y definir/configurar una entrega institucional de correo; la solicitud de recuperación responde 503 sin generar token mientras no exista una cola real. No se afirma correo enviado ni aceptación completa de RF-IAM-02. No iniciar otro ID. T-UX-01-I conserva su validación final de escritorio pendiente. Risk: items 2, 3 y 4 (autenticación/MFA, comportamiento compartido de identidad y consumo concurrente de tokens).
+
+## Correo ST-02 implementado — 2026-10-28
+
+SMTP configurable y worker de recuperación entregados, con cola cifrada y migración 044 aplicada en loopback. 24/24 pruebas enfocadas, tipos y diff correctos; recheck independiente de concurrencia 2 PASS/3 omitidas, bloqueo resuelto. La prueba recibió y consumió un enlace SMTP local, revocó sesión previa y conservó MFA. Guía: docs/24_correo_de_identidad.md. No falta código de entrega; faltan datos/autorización SMTP reales y revisión final de escritorio. T-UX-02-I REVIEW; no iniciar otro ID. Sin navegador, móvil, suite global, SMTP externo, push o despliegue. Risk: items 1–5.

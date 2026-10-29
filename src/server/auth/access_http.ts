@@ -6,6 +6,8 @@ import { AppError, DependencyUnavailableError, ForbiddenError, ValidationError }
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { getAppPool } from '../db/pool.js';
 import { SystemClock } from '../utils/clock.js';
+import { readIdentityMailConfig } from './identity_mail_config.js';
+import { RecoveryMailQueue } from './identity_mail_queue.js';
 
 type AccessService = Pick<AuthService, 'acceptInvite' | 'completeRecovery' | 'getMe' | 'setupMfa'>;
 interface AccessDependencies {
@@ -85,8 +87,12 @@ export function createAccessHandlers(deps: AccessDependencies) {
   };
 }
 
-// Email delivery is deliberately unavailable until an institutional adapter is configured.
 export const accessHttp = createAccessHandlers({
   service: () => new AuthService(getAppPool(), new SystemClock(), configuredSecret()),
   allowAttempt: consumeLoginAttempt,
+  queueRecovery: async (email,correlation) => {
+    const config=readIdentityMailConfig();
+    if (!config) throw new DependencyUnavailableError();
+    await new RecoveryMailQueue(getAppPool(),config).enqueue(email,correlation);
+  },
 });

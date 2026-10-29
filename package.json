@@ -16,10 +16,12 @@
     "db:rollback": "tsx db/cli.ts down",
     "db:status": "tsx db/cli.ts status",
     "demo:seed": "tsx tools/seed_local_demos.ts",
-    "demo:code": "tsx tools/seed_local_demos.ts --code"
+    "demo:code": "tsx tools/seed_local_demos.ts --code",
+    "identity:mail:worker": "tsx tools/identity_mail_worker.ts"
   },
   "dependencies": {
     "next": "^15.1.0",
+    "nodemailer": "10.2.1",
     "pg": "^8.13.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
