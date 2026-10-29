@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Revisión ST-02 · Acceso institucional</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./st02.css">
+</head>
+<body>
+  <header class="review-bar" aria-label="Controles de revisión del diseño">
+    <div class="review-label"><span class="review-dot"></span><strong>Revisión de diseño</strong><span>ST-02 · Datos de muestra</span></div>
+    <div class="review-options"><label for="flow">Vista</label><select id="flow"><option value="invitation">Invitación</option><option value="recovery">Recuperar acceso</option><option value="reset">Nueva contraseña</option><option value="setup">Configurar verificación</option><option value="mfa">Verificación adicional</option></select><label for="scenario">Estado</label><select id="scenario"></select></div>
+  </header>
+
+  <main class="portal">
+    <section class="identity" aria-label="Identidad institucional">
+      <div class="institution"><span>I.E.P.</span><strong>María Parado<br>de Bellido</strong><small>Ayacucho · Asistencia escolar</small></div>
+      <div class="identity-message">
+        <div class="rule"></div>
+        <p class="identity-title">Tu lugar en<br>la comunidad<br>comienza <em>aquí.</em></p>
+        <p class="identity-copy">Un acceso personal para acompañar cada jornada, dentro y fuera del colegio.</p>
+      </div>
+      <div class="identity-bottom"><div><strong>Una cuenta, tu espacio.</strong><span>Personal del colegio y familias</span></div><span class="identity-year">2026</span></div>
+    </section>
+
+    <section class="access" aria-label="Acceso institucional de muestra">
+      <div class="access-top"><span class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg> Volver al inicio de sesión</span><span>Cuenta personal</span></div>
+      <div class="content">
+        <div class="view" data-view="invitation">
+          <h1>Una cuenta <em>para ti.</em></h1>
+          <p class="lead">Tu invitación es el primer paso para formar parte del espacio del colegio.</p>
+          <div class="section-heading"><h2>Activar cuenta</h2><span></span></div>
+          <div class="notice" data-notice hidden role="status" aria-live="polite"><span class="notice-icon" aria-hidden="true">!</span><div><strong data-notice-title></strong><p data-notice-copy></p></div></div>
+          <div class="invitation-line"><span class="icon-frame"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><div><strong>Tu invitación institucional</strong><p>Abre el enlace que recibiste de la institución para continuar.</p></div></div>
+          <form class="sample-form" data-form="invitation">
+            <div class="field"><label for="new-password">Nueva contraseña</label><input id="new-password" type="password" autocomplete="off" placeholder="Crea una contraseña" aria-describedby="password-help"><p id="password-help" class="field-help">Elige una contraseña personal que puedas recordar.</p></div>
+            <div class="field"><label for="confirm-password">Confirma tu contraseña</label><input id="confirm-password" type="password" autocomplete="off" placeholder="Vuelve a escribirla"></div>
+            <button class="primary" type="submit">Continuar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          </form>
+          <div class="assistance"><div><strong>¿No encuentras tu invitación?</strong><p>Revisa el correo no deseado o solicita ayuda a la institución.</p></div><button type="button" class="text-link" data-state="not-received">Necesito ayuda <span aria-hidden="true">↗</span></button></div>
+        </div>
+
+        <div class="view" data-view="recovery" hidden>
+          <h1>Volvamos a <em>encontrarnos.</em></h1>
+          <p class="lead">Si olvidaste tu contraseña, te ayudamos a recuperar el acceso a tu cuenta.</p>
+          <div class="section-heading"><h2>Recuperar acceso</h2><span></span></div>
+          <div class="notice" data-notice hidden role="status" aria-live="polite"><span class="notice-icon" aria-hidden="true">!</span><div><strong data-notice-title></strong><p data-notice-copy></p></div></div>
+          <form class="sample-form" data-form="recovery">
+            <div class="field"><label for="recovery-email">Correo electrónico</label><input id="recovery-email" type="email" autocomplete="off" placeholder="tu.correo@ejemplo.pe"><p class="field-help">Usa el correo asociado a tu cuenta institucional.</p></div>
+            <button class="primary" type="submit">Continuar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          </form>
+          <div class="assistance"><div><strong>¿No puedes acceder a tu correo?</strong><p>La institución puede orientarte para recuperar tu cuenta.</p></div><button type="button" class="text-link" data-state="assisted">Ver ayuda <span aria-hidden="true">↗</span></button></div>
+        </div>
+
+        <div class="view" data-view="reset" hidden>
+          <h1>Elige una nueva <em>contraseña.</em></h1>
+          <p class="lead">Crea una contraseña personal para volver a ingresar a tu cuenta.</p>
+          <div class="section-heading"><h2>Restablecer contraseña</h2><span></span></div>
+          <div class="notice" data-notice hidden role="status" aria-live="polite"><span class="notice-icon" aria-hidden="true">!</span><div><strong data-notice-title></strong><p data-notice-copy></p></div></div>
+          <form class="sample-form" data-form="reset">
+            <div class="field"><label for="reset-password">Nueva contraseña</label><input id="reset-password" type="password" autocomplete="off" placeholder="Crea una contraseña"><p class="field-help">Elige una contraseña personal que puedas recordar.</p></div>
+            <div class="field"><label for="reset-confirm">Confirma tu contraseña</label><input id="reset-confirm" type="password" autocomplete="off" placeholder="Vuelve a escribirla"></div>
+            <button class="primary" type="submit">Guardar contraseña <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          </form>
+          <div class="assistance"><div><strong>¿El enlace ya no funciona?</strong><p>Solicita orientación para recuperar tu acceso.</p></div><button type="button" class="text-link" data-state="assisted">Ver ayuda <span aria-hidden="true">↗</span></button></div>
+        </div>
+
+        <div class="view" data-view="setup" hidden>
+          <h1>Prepara tu <em>verificación.</em></h1>
+          <p class="lead">Añade tu cuenta a una aplicación de autenticación para continuar con el acceso protegido.</p>
+          <div class="section-heading"><h2>Configurar verificación</h2><span></span></div>
+          <div class="notice" data-notice hidden role="status" aria-live="polite"><span class="notice-icon" aria-hidden="true">!</span><div><strong data-notice-title></strong><p data-notice-copy></p></div></div>
+          <div class="invitation-line"><span class="icon-frame"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg></span><div><strong>Vincula tu aplicación</strong><p>En el sistema, recibirás los datos necesarios para vincularla. Esta maqueta no contiene claves ni códigos reales.</p></div></div>
+          <form class="sample-form" data-form="setup">
+            <div class="field"><label for="setup-code">Código de la aplicación</label><input id="setup-code" class="code-input" type="text" inputmode="numeric" autocomplete="off" placeholder="000 000" maxlength="7"><p class="field-help">Después de vincularla, ingresa el código de seis dígitos.</p></div>
+            <button class="primary" type="submit">Confirmar configuración <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          </form>
+          <div class="assistance"><div><strong>¿Necesitas ayuda para configurarla?</strong><p>La institución puede orientarte durante el proceso.</p></div><button type="button" class="text-link" data-state="assisted">Ver ayuda <span aria-hidden="true">↗</span></button></div>
+        </div>
+
+        <div class="view" data-view="mfa" hidden>
+          <h1>Un paso <em>más cerca.</em></h1>
+          <p class="lead">Confirma tu identidad para continuar a tu espacio institucional.</p>
+          <div class="section-heading"><h2>Verificación adicional</h2><span></span></div>
+          <div class="notice" data-notice hidden role="status" aria-live="polite"><span class="notice-icon" aria-hidden="true">!</span><div><strong data-notice-title></strong><p data-notice-copy></p></div></div>
+          <div class="invitation-line"><span class="icon-frame"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg></span><div><strong>Aplicación de autenticación</strong><p>Abre tu aplicación e ingresa el código que aparece allí.</p></div></div>
+          <form class="sample-form" data-form="mfa">
+            <div class="field"><label for="verification-code">Código de verificación</label><input id="verification-code" class="code-input" type="text" inputmode="numeric" autocomplete="off" placeholder="000 000" maxlength="7"><p class="field-help">Ingresa el código de seis dígitos.</p></div>
+            <button class="primary" type="submit">Verificar y continuar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          </form>
+          <div class="assistance"><div><strong>¿No tienes acceso a tu aplicación?</strong><p>Solicita apoyo a la institución para recuperar tu acceso.</p></div><button type="button" class="text-link" data-state="assisted">Ver ayuda <span aria-hidden="true">↗</span></button></div>
+        </div>
+      </div>
+      <footer>Acceso para personal y familias <span>·</span> Cuenta personal</footer>
+    </section>
+  </main>
+  <script src="./st02.js"></script>
+</body>
+</html>

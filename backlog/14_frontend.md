@@ -124,7 +124,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-02-D — Diseñar y aprobar Invitación recuperación y MFA
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE (alcance de escritorio; móvil postergado por el propietario)
+
+**Diseño aprobado y cierre 2026-10-28:** [ST-02 revisión 01](../design/ST-02/revision-01.md), maqueta de escritorio en `public/design/st-02/index.html`, aceptada el 2026-10-27 con «ESTA BIEN GUARDA EN NEGRAM PARA MAS TARDE IMPLEMENTARLO». «okey adelante» autoriza retomar el cierre documental y versionado; [evidencia](../control/evidencias/T-UX-02-D.md). Sintaxis y estructura comprobadas. Móvil postergado. La maqueta no constituye integración ni ejecución real de identidad; T-UX-02-I es la siguiente tarea elegible y permanece PENDING.
 
 **Requisitos:** RF-IAM-02, RF-IAM-04
 

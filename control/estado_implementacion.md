@@ -96,7 +96,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-00-I | 1 | DONE | [evidencias/T-UX-00-I.md](evidencias/T-UX-00-I.md): integración de escritorio aprobada y recorrido básico de teclado comprobado; revisión móvil expresamente postergada por el propietario |
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso y destino reales integrados; verificación de código MFA ya disponible para cuentas enroladas; validación final de escritorio pendiente |
-| T-UX-02-D | 1 | PENDING | — |
+| T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
 | T-UX-02-I | 1 | PENDING | — |
 | T-UX-03-D | 1 | PENDING | — |
 | T-UX-03-I | 1 | PENDING | — |
@@ -239,6 +239,14 @@ Actualización posterior: el propietario confirma «ST 00 PASA YA LO REVISE». A
 
 Solicitud posterior explícita: una demo para administrador, docente, portero y apoderado. Corrección de entrada en `32c31fb`: GET del alias local redirige al APP_URL canónico en desarrollo, sin relajar POST/CSRF ni producción. Implementada verificación MFA real con cookie rotada/Ack y refresco de sesión, límite de intentos por cuenta y claim atómico de código para impedir reutilización concurrente. La demo ADMIN exige este paso.
 
+Continuación ST-02: el propietario confirma «ESTA BIEN GUARDA EN NEGRAM PARA MAS TARDE IMPLEMENTARLO». Revisión 01 de escritorio aceptada; guardar el punto exacto y no iniciar T-UX-02-I hasta que el propietario retome la implementación. Móvil permanece postergado. El cierre de T-UX-02-D y su commit están pendientes.
+
 `npm run demo:seed` provisiona cuatro cuentas sintéticas distintas en un colegio propio con sección/vínculo/grants correspondientes; no sobrescribe cuentas ajenas. Credenciales aleatorias y clave MFA quedan solo en `scratch/local-demo-access.json`, ignorado por Git. `npm run demo:code` devuelve el código actual del administrador; nunca existe un endpoint público para obtenerlo. Producción y destinos de DB no loopback/desconocidos se rechazan antes de I/O.
 
 51/51 pruebas enfocadas y tipos PASS; 7/7 probes independientes incorporados y tipos PASS después de corregir la validación del hostname de connectionString. Verificador: 51/51 candidato, 29/29 base y un solo ganador entre ocho claims concurrentes. Bloqueo del guard remoto reproducido RED, corregido y recheck limitado 1 PASS/1 omitida por filtro. Cuatro roles comprobados por HTTP real: login/contexto/logout 200; ADMIN pendiente 403, MFA 200, repetición de código 429. El ingreso de docente también se completó desde la pestaña del propietario tras recargar el formulario antiguo; quedó abierto `http://localhost:3000/workspace`. Revisar con el propietario, sin iniciar otra pantalla ni modificar la tipografía pendiente del login. Risk: items 2, 3 y 4 (autenticación/MFA, login compartido y claims concurrentes).
+
+## Cierre ST-02 de escritorio — 2026-10-28
+
+«okey adelante» retoma el cierre documental y versionado de T-UX-02-D. Revisión 01 aprobada el 2026-10-27; misma maqueta aceptada, cinco vistas de muestra. Backlog, registro visual, brief y evidencia conciliados; T-UX-02-D DONE para escritorio. Sintaxis Node, IDs únicos, recursos locales y aislamiento de red/almacenamiento comprobados. No se ejecutan pruebas de identidad sobre la maqueta, navegador, capturas, móvil, build ni suite global. RDD global OFF comprobado.
+
+Continuación exacta: registrar el commit de esta unidad en la evidencia y el log. Siguiente ID elegible T-UX-02-I; las demás dependencias están DONE. T-UX-01-I permanece REVIEW para validación final de escritorio, sin bloquear las dependencias de ST-02. Móvil sigue postergado. Sin push ni despliegue.
