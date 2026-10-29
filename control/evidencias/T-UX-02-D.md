@@ -16,7 +16,9 @@ El propietario confirma «ESTA BIEN GUARDA EN NEGRAM PARA MAS TARDE IMPLEMENTARL
 
 **Comprobaciones observadas:** en el entorno local Windows/Node, `node --check public/design/st-02/st02.js` correcto; lectura estructural mediante Node confirma IDs únicos, recursos relativos existentes y ausencia de APIs de red o almacenamiento en el script. La verificación final del índice incluye `git diff --cached --check`. Pruebas funcionales de identidad y RED/GREEN: no aplicables al diseño aislado; pertenecen a T-UX-02-I. Sin navegador/capturas, revisión móvil, build ni suite global. La disponibilidad HTTP documentada arriba pertenece a la sesión anterior y no se vuelve a afirmar como comprobación actual.
 
-**Archivos:** `public/design/st-02/{index.html,st02.css,st02.js}`, `design/ST-02/revision-01.md`, `prompts/stitch/ST-02.md`, `control/aprobaciones_stitch.md`, este archivo, `backlog/14_frontend.md`, `control/estado_implementacion.md` y `odd/tasks/st-02-acceso-verificado.md`. La identidad del commit de diseño se registra después de crearlo.
+**Commit:** `4dee754` — `design(auth): save approved ST-02 desktop flows`; 699 inserciones y 4 eliminaciones. `git diff --cached --check` correcto antes del commit.
+
+**Archivos:** `public/design/st-02/{index.html,st02.css,st02.js}`, `design/ST-02/revision-01.md`, `prompts/stitch/ST-02.md`, `control/aprobaciones_stitch.md`, este archivo, `backlog/14_frontend.md`, `control/estado_implementacion.md` y `odd/tasks/st-02-acceso-verificado.md`.
 
 **Reversión:** la unidad retira únicamente la maqueta ST-02 y sus registros de aprobación/cierre; no modifica rutas de identidad, datos, credenciales ni otros diseños. Runtime de identidad: no aplicable. RDD global OFF comprobado; no se inicia revisión ni se cambia la preferencia.
 

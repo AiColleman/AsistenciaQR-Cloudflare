@@ -12,7 +12,7 @@ Estrategia: `single-pr`, una sola unidad de diseño `T-UX-02-D`; comprobaciones 
 
 ## Tasks
 
-- **T-UX-02-D** · S1–S4 · inline · DONE · revisión 01 de escritorio aprobada; sintaxis, recursos, IDs y aislamiento comprobados. Cierre versionado en esta unidad; identidad del commit se registra tras crearlo. Integración separada.
+- **T-UX-02-D** · S1–S4 · inline · DONE · commit `4dee754`; revisión 01 de escritorio aprobada; sintaxis, recursos, IDs y aislamiento comprobados. Integración separada.
 
 ## Log
 
@@ -24,4 +24,4 @@ Estrategia: `single-pr`, una sola unidad de diseño `T-UX-02-D`; comprobaciones 
 - **L6 — petición y aceptación, 2026-10-27:** «ESTA BIEN GUARDA EN NEGRAM PARA MAS TARDE IMPLEMENTARLO». El propietario acepta la revisión 01 de escritorio y pide guardar el punto; no se inicia integración. Móvil sigue postergado. Cierre y commit de T-UX-02-D pendientes; T-UX-02-I sigue PENDING.
 - **L7 — continuación, 2026-10-28:** «okey adelante». Se retoma el cierre pendiente de T-UX-02-D; referencia aprobada sin cambios visuales. Exploración delegada de requisitos por exceder el presupuesto de lectura; registros editados inline, sin delegar escritura. Los registros de aprobación y brief se concilian con la aceptación explícita. La unidad ya preparada contiene más de 400 líneas, principalmente CSS del diseño aprobado; se conserva completa para que sea revisable sin fragmentar sus recursos. Sin PR, push o despliegue.
 - **L8 — evidencia de cierre, 2026-10-28:** `node --check public/design/st-02/st02.js` correcto; comprobación estructural de IDs únicos, recursos locales y ausencia de APIs de red/almacenamiento PASS. Pruebas de identidad: no aplicables a la maqueta; no se inventa RED/GREEN. Sin navegador, capturas, revisión móvil, build o suite global. RDD OFF global comprobado con `gentle-ai review mode status`. Risk: none; solo diseño demostrativo y trazabilidad, sin cambios en autenticación real.
-- **L9 — continuación exacta:** cerrar el commit y registrar su identidad; siguiente ID elegible T-UX-02-I, con T-FND-04, T-IAM-02, T-IAM-04 y T-UX-00-I ya DONE. T-UX-01-I sigue REVIEW para validación final de escritorio y no es dependencia de T-UX-02-I. No iniciar otra tarea dentro del cierre de diseño.
+- **L9 — cierre y continuación exacta:** commit `4dee754` (`design(auth): save approved ST-02 desktop flows`), 699 inserciones y 4 eliminaciones; `git diff --cached --check` correcto. Siguiente ID elegible T-UX-02-I, con T-FND-04, T-IAM-02, T-IAM-04 y T-UX-00-I ya DONE. T-UX-01-I sigue REVIEW para validación final de escritorio y no es dependencia de T-UX-02-I. No iniciar otra tarea antes de completar este cierre de diseño.
