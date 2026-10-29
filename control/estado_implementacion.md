@@ -98,7 +98,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso y destino reales integrados; verificación de código MFA ya disponible para cuentas enroladas; validación final de escritorio pendiente |
 | T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
 | T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): escritorio aprobado por el propietario; correo SMTP implementado y probado localmente; activación y prueba de correo real postergadas; móvil postergado |
-| T-UX-03-D | 1 | PENDING | — |
+| T-UX-03-D | 1 | REVIEW | [evidencias/T-UX-03-D.md](evidencias/T-UX-03-D.md): propuesta 01 de escritorio pendiente de revisión del propietario; móvil postergado |
 | T-UX-03-I | 1 | PENDING | — |
 | T-UX-04-D | 1 | PENDING | — |
 | T-UX-04-I | 1 | PENDING | — |
@@ -270,3 +270,7 @@ SMTP configurable y worker de recuperación entregados en `848df69`, con cola ci
 ## Aprobación ST-02 y continuación — 2026-10-29
 
 El propietario indica «ST-02 DALO POR APROBADO PARA CONINUAR CON LA SIGUIENE PANATALLA». Se registra su aprobación de escritorio y se autoriza iniciar T-UX-03-D. La activación y la prueba de SMTP real permanecen postergadas; por ese pendiente T-UX-02-I conserva REVIEW. Móvil postergado.
+
+## Propuesta ST-03 — 2026-10-29
+
+T-UX-03-D en REVIEW: revisión 01 de escritorio en `public/design/st-03/index.html`, brief `design/ST-03/revision-01.md` y evidencia `control/evidencias/T-UX-03-D.md`. La propuesta usa datos ficticios y separa sección académica y asignación física. Falta revisión y aprobación explícita del propietario; integración y móvil pendientes. No se abrió navegador ni se generaron capturas.
