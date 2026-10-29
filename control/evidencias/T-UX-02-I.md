@@ -29,7 +29,9 @@ Sin navegador, capturas, revisión móvil, build, suite global ni suite que leva
 
 ## Archivos y reversión
 
-Código: `src/server/auth/access_http.ts`, cambios acotados en `auth_http.ts`/`auth_service.ts`; cuatro rutas nuevas de identidad y `src/app/access/route.ts`; `public/access/{index.html,access.css,access.js}` y enlaces de `public/login/index.html`. Pruebas: tres archivos unitarios de acceso/DOM y dos integraciones ST-02. Backlog, brief, registro visual, estado y log mantienen el mismo ID de tarea. La identidad del commit se registra después de crearlo.
+**Commit:** `60a48c9` — `feat(auth): integrate approved ST-02 access flows`; 1346 inserciones y 223 eliminaciones. Comprobación final del índice `git diff --cached --check` correcta.
+
+Código: `src/server/auth/access_http.ts`, cambios acotados en `auth_http.ts`/`auth_service.ts`; cuatro rutas nuevas de identidad y `src/app/access/route.ts`; `public/access/{index.html,access.css,access.js}` y enlaces de `public/login/index.html`. Pruebas: tres archivos unitarios de acceso/DOM y dos integraciones ST-02. Backlog, brief, registro visual, estado y log mantienen el mismo ID de tarea.
 
 La unidad no cambia formatos persistidos ni requiere migraciones. Su reversión retira rutas/página/enlaces de ST-02 y restaura los métodos de identidad afectados; no revierte datos. Restaurar los métodos antiguos reintroduciría los defectos de consumo único/MFA documentados, por lo que no debe conservarse ninguna ruta nueva sobre esos métodos antiguos.
 
