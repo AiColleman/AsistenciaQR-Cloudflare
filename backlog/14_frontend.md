@@ -152,6 +152,8 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-02-I — Integrar y validar Invitación recuperación y MFA
 
+**Aprobación 2026-10-29:** el propietario indica «ST-02 DALO POR APROBADO PARA CONINUAR CON LA SIGUIENE PANATALLA». Escritorio aprobado; SMTP real permanece postergado y la tarea continúa REVIEW. Se autoriza avanzar a T-UX-03-D.
+
 **Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
 
 **Correo implementado y verificado:** cola cifrada PostgreSQL (migración 044), token/auditoría/preparación atómicos, SMTP con TLS, reintento estable y worker ejecutable. 24/24 pruebas enfocadas y typecheck PASS; recheck independiente: 2 PASS/3 omitidas por filtro, bloqueo resuelto. Entrega SMTP local y uso del enlace comprobados. [Guía de activación](../docs/24_correo_de_identidad.md). Pendientes: configuración SMTP real autorizada y revisión de escritorio. No falta implementar el adaptador ni se inicia otro ID.

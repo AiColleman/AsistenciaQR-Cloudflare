@@ -52,3 +52,7 @@ Recheck independiente limitado: `npm test -- tests/integration/identity-mail-inv
 RDD global OFF. Sin navegador, móvil, build, suite global, credenciales de producción, SMTP externo, push, PR o despliegue. Reversión: retirar rutas de conexión/worker/config y migración nueva únicamente en entorno autorizado; su down elimina cola y requiere decisión explícita si contiene solicitudes. No se ejecutó down ni se cambió formato de datos existentes. **Commit: `848df69` — `feat(auth): deliver recovery mail through durable SMTP queue`**, 709 inserciones y 12 eliminaciones; `git diff --cached --check` correcto.
 
 **Risk: items 1, 2, 3, 4 y 5** — nueva tabla, secretos de identidad, conexión del contrato de recuperación, concurrencia y dependencia/operación SMTP.
+
+## Aprobación de escritorio — 2026-10-29
+
+El propietario indica «ST-02 DALO POR APROBADO PARA CONINUAR CON LA SIGUIENE PANATALLA». La revisión de escritorio queda aprobada. La activación y prueba de SMTP real siguen postergadas por decisión anterior, por lo que T-UX-02-I permanece REVIEW hasta resolver ese pendiente. Se autoriza continuar con T-UX-03-D; móvil continúa postergado.

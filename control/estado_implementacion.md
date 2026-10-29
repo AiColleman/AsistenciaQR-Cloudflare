@@ -97,7 +97,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-01-D | 1 | DONE | [evidencias/T-UX-01-D.md](evidencias/T-UX-01-D.md): revisión 06 aprobada explícitamente el 2026-10-17; integración separada |
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso y destino reales integrados; verificación de código MFA ya disponible para cuentas enroladas; validación final de escritorio pendiente |
 | T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
-| T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): pantallas y correo SMTP implementados, entrega local comprobada; 24/24 pruebas, tipos y recheck independiente correctos; pendiente configuración SMTP real autorizada y revisión de escritorio; móvil postergado |
+| T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): escritorio aprobado por el propietario; correo SMTP implementado y probado localmente; activación y prueba de correo real postergadas; móvil postergado |
 | T-UX-03-D | 1 | PENDING | — |
 | T-UX-03-I | 1 | PENDING | — |
 | T-UX-04-D | 1 | PENDING | — |
@@ -266,3 +266,7 @@ SMTP configurable y worker de recuperación entregados en `848df69`, con cola ci
 ## Correo real postergado por el propietario
 
 «lo hay que dear para despues, que sigue» posterga crear/configurar la cuenta emisora y activar SMTP real. T-UX-02-I conserva REVIEW; código y prueba local ya entregados, sin aprobación visual inventada. Según backlog/00 puede proponerse una tarea independiente: T-UX-03-D (Estructura escolar y configuración), PENDING, con T-FND-06 y T-UX-00-D DONE. Esta consulta no inicia diseño ni integración. Móvil postergado, sin credenciales/SMTP externo. Siguiente acción: propuesta de escritorio ST-03 cuando el propietario indique avanzar.
+
+## Aprobación ST-02 y continuación — 2026-10-29
+
+El propietario indica «ST-02 DALO POR APROBADO PARA CONINUAR CON LA SIGUIENE PANATALLA». Se registra su aprobación de escritorio y se autoriza iniciar T-UX-03-D. La activación y la prueba de SMTP real permanecen postergadas; por ese pendiente T-UX-02-I conserva REVIEW. Móvil postergado.
