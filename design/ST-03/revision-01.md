@@ -1,8 +1,8 @@
 # ST-03 — Revisión 01 de escritorio
 
-**Estado:** REVIEW, pendiente de revisión y aprobación explícita del propietario.  
-**Referencia:** `public/design/st-03/index.html`.  
-**Base visual:** `public/landing/index.html` y el espacio institucional `public/design/st-00/revision-03.html`; paleta carmín y marfil, firma tipográfica y jerarquía de trabajo.  
+**Estado:** REVIEW, pendiente de revisión y aprobación explícita del propietario.
+**Referencia:** `public/design/st-03/index.html`.
+**Base visual:** `public/landing/index.html` y el espacio institucional `public/design/st-00/revision-03.html`; paleta carmín y marfil, firma tipográfica y jerarquía de trabajo.
 **Alcance:** propuesta local de escritorio con datos ficticios. El propietario postergó móvil; esta revisión no acredita aceptación móvil ni funcional.
 
 ## Intención
