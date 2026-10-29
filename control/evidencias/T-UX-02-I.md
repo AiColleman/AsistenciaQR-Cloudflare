@@ -37,7 +37,7 @@ La unidad no cambia formatos persistidos ni requiere migraciones. Su reversión 
 
 ## Continuación exacta
 
-Mantener **T-UX-02-I REVIEW**. Código de SMTP/cola completo y probado localmente. Faltan revisión expresa de escritorio y datos/autorización de configuración SMTP real para comprobar entrega externa; [guía](../../docs/24_correo_de_identidad.md). Móvil postergado; T-UX-01-I conserva su validación final de escritorio. No iniciar otro ID antes de resolver esta aceptación. Sin push, PR o despliegue autorizados.
+Mantener **T-UX-02-I REVIEW**. Código de SMTP/cola completo y probado localmente. Faltan revisión expresa de escritorio y datos/autorización de configuración SMTP real para comprobar entrega externa; [guía](../../docs/24_correo_de_identidad.md). Instrucción posterior «lo hay que dear para despues, que sigue»: creación de cuenta y activación SMTP postergadas; se puede proponer T-UX-03-D como diseño independiente, sin declararlo iniciado ni presumir aprobación visual de ST-02. Móvil postergado; T-UX-01-I conserva su validación final de escritorio. Sin push, PR o despliegue autorizados.
 
 **Risk: items 2, 3 y 4** — autenticación/secretos MFA, servicio de identidad compartido y consumo concurrente de tokens.
 
