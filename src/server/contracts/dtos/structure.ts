@@ -116,6 +116,8 @@ export const StructureItemSchema = z
     parentId: z.string().uuid().nullable(),
     code: z.string().optional(),
     active: z.boolean().optional(),
+    academicYearId: z.string().uuid().optional(),
+    shiftId: z.string().uuid().optional(),
     version: z.number().int().min(1),
   })
   .strict();
@@ -174,11 +176,18 @@ export const RoomAssignmentSchema = z
     shiftId: z.string().uuid(),
     validFrom: z.string(),
     validTo: z.string().nullable(),
+    endedAt: z.string().datetime().nullable().optional(),
     version: z.number().int().min(1),
   })
   .strict();
 
 export type RoomAssignment = z.infer<typeof RoomAssignmentSchema>;
+
+export const RoomAssignmentPageSchema = z.object({
+  items: z.array(RoomAssignmentSchema),
+  nextCursor: z.string().nullable(),
+}).strict();
+export type RoomAssignmentPage = z.infer<typeof RoomAssignmentPageSchema>;
 
 export const ScheduleContextEnumSchema = z.enum(['GATE', 'CLASS']);
 export type ScheduleContext = z.infer<typeof ScheduleContextEnumSchema>;

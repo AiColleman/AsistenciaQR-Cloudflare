@@ -966,6 +966,12 @@ paths:
             schema:
               $ref: '#/components/schemas/VersionedReason'
   /school/config:
+    parameters:
+    - name: schoolId
+      in: query
+      required: true
+      description: Colegio seleccionado, reautorizado contra la sesión y membresía vigentes.
+      schema: *id001
     get:
       operationId: getConfig
       summary: getConfig
@@ -1102,6 +1108,12 @@ paths:
             schema:
               $ref: '#/components/schemas/SchoolConfigInput'
   /academic-years:
+    parameters:
+    - name: schoolId
+      in: query
+      required: true
+      description: Colegio seleccionado, reautorizado contra la sesión y membresía vigentes.
+      schema: *id001
     get:
       operationId: listYears
       summary: listYears
@@ -1330,6 +1342,12 @@ paths:
             schema:
               $ref: '#/components/schemas/VersionedReason'
   /structure:
+    parameters:
+    - name: schoolId
+      in: query
+      required: true
+      description: Colegio seleccionado, reautorizado contra la sesión y membresía vigentes.
+      schema: *id001
     get:
       operationId: listStructure
       summary: listStructure
@@ -1490,6 +1508,50 @@ paths:
             schema:
               $ref: '#/components/schemas/StructureInput'
   /room-assignments:
+    parameters:
+    - name: schoolId
+      in: query
+      required: true
+      description: Colegio seleccionado, reautorizado contra la sesión y membresía vigentes.
+      schema: *id001
+    get:
+      operationId: listRoomAssignments
+      summary: Listar asignaciones de salón conservando historial
+      x-requirements: [RF-SCH-02]
+      x-permission: ADMIN
+      parameters:
+      - name: academicYearId
+        in: query
+        schema: *id001
+      - name: sectionId
+        in: query
+        schema: *id001
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      responses:
+        '200':
+          description: Página privada de asignaciones, incluidas las finalizadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomAssignmentPage'
+        '401':
+          description: Sesión inválida o revocada.
+        '403':
+          description: Sin permiso vigente en el colegio.
+        '422':
+          description: Filtro o cursor inválido.
+        '503':
+          description: Dependencia no disponible; no equivale a lista vacía.
     post:
       operationId: assignRoom
       summary: assignRoom
@@ -8852,6 +8914,12 @@ paths:
       security:
       - serviceIdentity: []
   /academic-years/{id}:
+    parameters:
+    - name: schoolId
+      in: query
+      required: true
+      description: Colegio seleccionado, reautorizado contra la sesión y membresía vigentes.
+      schema: *id001
     patch:
       operationId: updateYear
       summary: updateYear
@@ -8930,6 +8998,12 @@ paths:
             schema:
               $ref: '#/components/schemas/YearPatch'
   /structure/{id}:
+    parameters:
+    - name: schoolId
+      in: query
+      required: true
+      description: Colegio seleccionado, reautorizado contra la sesión y membresía vigentes.
+      schema: *id001
     patch:
       operationId: updateStructure
       summary: updateStructure
@@ -8994,6 +9068,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
+      - name: kind
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [LEVEL, GRADE, SHIFT, SECTION, ROOM, GATE_POINT]
       - name: id
         in: path
         required: true
@@ -9009,6 +9089,12 @@ paths:
             schema:
               $ref: '#/components/schemas/StructurePatch'
   /room-assignments/{id}/end:
+    parameters:
+    - name: schoolId
+      in: query
+      required: true
+      description: Colegio seleccionado, reautorizado contra la sesión y membresía vigentes.
+      schema: *id001
     post:
       operationId: endRoomAssignment
       summary: endRoomAssignment
@@ -10253,6 +10339,12 @@ components:
           anyOf:
           - *id001
           - type: 'null'
+        code:
+          type: string
+        active:
+          type: boolean
+        academicYearId: *id001
+        shiftId: *id001
         version: *id003
       required:
       - id
@@ -10260,6 +10352,39 @@ components:
       - name
       - parentId
       - version
+    RoomAssignment:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        sectionId: *id001
+        roomId: *id001
+        shiftId: *id001
+        validFrom: *id002
+        validTo:
+          anyOf:
+          - *id002
+          - type: 'null'
+        endedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        version: *id003
+      required: [id, sectionId, roomId, shiftId, validFrom, validTo, version]
+    RoomAssignmentPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomAssignment'
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required: [items, nextCursor]
     RoomAssignmentInput:
       type: object
       additionalProperties: false

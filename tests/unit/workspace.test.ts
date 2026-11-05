@@ -19,7 +19,7 @@ async function client(fetcher = vi.fn()) {
   return { model: context.SchoolWorkspace, api: context.SchoolWorkspace.createClient(fetcher) };
 }
 
-async function controller(fetcher: ReturnType<typeof vi.fn>) {
+async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any) {
   const elements = new Map<string, any>();
   for (const match of (await readFile('public/workspace/index.html','utf8')).matchAll(/\bid="([^"]+)"/g)) {
     const handlers: Record<string, (event: any) => unknown> = {};
@@ -36,13 +36,28 @@ async function controller(fetcher: ReturnType<typeof vi.fn>) {
   const doc = { getElementById:(id: string) => elements.get(id),addEventListener:vi.fn(),
     querySelector:() => ({ classList:{ remove:vi.fn(),toggle:() => true } }) };
   runInNewContext(await readFile('public/workspace/workspace.js','utf8'), {
-    document:doc,Date,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
+    document:doc,Date,SchoolStructure:structure,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
   });
   await new Promise(resolve => setImmediate(resolve));
   return { elements,location };
 }
 
 describe('ST00 authenticated workspace', () => {
+  it('mounts real ADMIN structure before empty contexts and preserves its forms across workspace refresh',async () => {
+    const dispose=vi.fn();const mount=vi.fn((_options:any)=>({dispose}));
+    const admin={...view,schools:[{...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]}]};
+    const fetcher=vi.fn(async()=>Response.json(admin));
+    const {elements}=await controller(fetcher,{mount});
+    const target={closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page:'administracion'}} : null};
+    await elements.get('navigation').fire('click',{target});
+    expect(mount).toHaveBeenCalledTimes(1);
+    expect(mount.mock.calls[0][0]).toMatchObject({schoolId:id,day:'2026-10-27'});
+    expect(elements.get('page-title').textContent).toBe('Estructura escolar');
+    await elements.get('refresh').fire('click');expect(mount).toHaveBeenCalledTimes(1);
+    elements.get('role').value='GUARDIAN';await elements.get('role').fire('change');
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(elements.get('view-content').innerHTML).toContain('Sin contexto asignado');
+  });
   it('opens the authorized gate context for a control account instead of an empty section home', async () => {
     const {model}=await client();
     const gate={...view.schools[0].contexts[0],role:'CONTROL_STAFF',kind:'GATE_SHIFT',capabilities:['gate'],tutor:false};

@@ -2,7 +2,7 @@
 var SchoolWorkspace = (function () {
   'use strict';
   const roles = { ADMIN:'Administrador', TEACHER:'Docente', CONTROL_STAFF:'Personal de control', GUARDIAN:'Apoderado' };
-  const labels = { inicio:'Inicio', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Administración', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
+  const labels = { inicio:'Inicio', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Estructura escolar', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
   const homes = { ADMIN:'inicio', TEACHER:'secciones', CONTROL_STAFF:'operaciones', GUARDIAN:'estudiantes' };
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
   function isWorkspace(value) {
@@ -75,12 +75,18 @@ var SchoolWorkspace = (function () {
     let generation = 0;
     let timer;
     let signingOut = false;
+    let structure;
+    function disposeStructure() {
+      if (structure) structure.controller.dispose();
+      structure = undefined;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
       element('menu-toggle').setAttribute('aria-label','Abrir navegación');
     }
     function clearContext(status) {
+      disposeStructure();
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -109,6 +115,8 @@ var SchoolWorkspace = (function () {
       const school = data.schools.find(item => item.id === state.schoolId);
       const contexts = school ? school.contexts.filter(item => item.role === state.role && (state.page === 'puerta' ? item.kind === 'GATE_SHIFT' : item.kind !== 'GATE_SHIFT')) : [];
       const current = contexts.find(item => item.id === state.contextId);
+      const showStructure = school && state.role === 'ADMIN' && state.page === 'administracion';
+      if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -132,7 +140,21 @@ var SchoolWorkspace = (function () {
       element('page-title').textContent = labels[state.page] || 'Mi espacio';
       element('breadcrumb').textContent = labels[state.page] || 'Inicio';
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
-      if (!school || !contexts.length) {
+      element('workspace-context').hidden = false;
+      element('context-heading').textContent = showStructure ? 'Institución' : 'Tu jornada';
+      element('date-field').hidden = !!showStructure;
+      element('context-field').hidden = !!showStructure;
+      element('workspace-notes').hidden = !!showStructure;
+      if (showStructure) {
+        element('page-description').textContent = 'Organiza las secciones y los espacios donde funcionan.';
+        if (!structure) {
+          if (typeof SchoolStructure === 'undefined') {
+            element('view-content').innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          } else {
+            structure = {schoolId:school.id,controller:SchoolStructure.mount({root:element('view-content'),doc,schoolId:school.id,day:school.day,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
+          }
+        } else if (structure.controller.updateContext) structure.controller.updateContext(school.day);
+      } else if (!school || !contexts.length) {
         element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
       } else if (state.page !== homes[state.role]) {
         element('view-content').innerHTML = `<section class="state-panel"><h2>${labels[state.page]}</h2><p>Este módulo todavía no está habilitado.</p><p>Tu contexto seleccionado: ${escape(current.label)}.</p><button class="button secondary" type="button" data-page="${homes[state.role]}">Volver al inicio</button></section>`;
@@ -170,13 +192,16 @@ var SchoolWorkspace = (function () {
       else if (context) navigate({ contextId:context.dataset.context });
     });
     element('retry').addEventListener('click',refresh);
-    element('refresh').addEventListener('click',refresh);
+    element('refresh').addEventListener('click',async () => {
+      await refresh();
+      if (structure && structure.controller.reload) await structure.controller.reload();
+    });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');
       element('menu-toggle').setAttribute('aria-expanded',String(open));
       element('menu-toggle').setAttribute('aria-label',open ? 'Cerrar navegación' : 'Abrir navegación');
     });
-    doc.addEventListener('keydown',event => { if (event.key === 'Escape') { closeMenu(); element('menu-toggle').focus(); } });
+    doc.addEventListener('keydown',event => { if (event.key === 'Escape' && !(event.target && event.target.closest && event.target.closest('dialog[open]'))) { closeMenu(); element('menu-toggle').focus(); } });
     doc.addEventListener('visibilitychange',() => { if (doc.visibilityState === 'visible') refresh(); });
     element('logout').addEventListener('click',async () => {
       if (signingOut) return;

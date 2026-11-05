@@ -7,7 +7,9 @@
   <meta name="theme-color" content="#7A243A">
   <title>Mi espacio · Asistencia escolar</title>
   <link rel="stylesheet" href="/workspace/workspace.css?v=1">
-  <script src="/workspace/workspace.js?v=3" defer></script>
+  <link rel="stylesheet" href="/workspace/structure.css?v=1">
+  <script src="/workspace/structure.js?v=1" defer></script>
+  <script src="/workspace/workspace.js?v=4" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir al contenido</a>
@@ -34,17 +36,17 @@
         </section>
         <div id="workspace-content" hidden>
           <div class="page-heading"><div><h1 id="page-title">Mi espacio</h1><p id="page-description"></p></div><button id="refresh" class="button quiet" type="button">Actualizar</button></div>
-          <section class="context-panel" aria-labelledby="context-heading">
+          <section id="workspace-context" class="context-panel" aria-labelledby="context-heading">
             <div class="context-intro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18"/></svg><div><h2 id="context-heading">Tu jornada</h2><p id="school-name"></p></div></div>
             <div class="context-fields">
               <label id="school-field" hidden>Colegio<select id="school"></select></label>
               <label>Perfil<select id="role"></select></label>
-              <label>Fecha del colegio<input id="date" type="date" readonly></label>
+              <label id="date-field">Fecha del colegio<input id="date" type="date" readonly></label>
               <label id="context-field">Contexto<select id="context"></select></label>
             </div>
           </section>
           <div id="view-content" aria-live="polite" aria-atomic="true"></div>
-          <section class="work-notes" aria-label="Reglas de la jornada"><div><span class="note-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16M6 21V3h12v18M10 12h1"/></svg></span><p><strong>Puerta</strong>Ingreso por fecha y turno, independiente del aula.</p></div><div><span class="note-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21l4-5 4 5M7 7h10M7 11h6"/></svg></span><p><strong>Aula</strong>Una sesión no iniciada permanece pendiente. No genera ausencias.</p></div></section>
+          <section id="workspace-notes" class="work-notes" aria-label="Reglas de la jornada"><div><span class="note-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16M6 21V3h12v18M10 12h1"/></svg></span><p><strong>Puerta</strong>Ingreso por fecha y turno, independiente del aula.</p></div><div><span class="note-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21l4-5 4 5M7 7h10M7 11h6"/></svg></span><p><strong>Aula</strong>Una sesión no iniciada permanece pendiente. No genera ausencias.</p></div></section>
           <footer class="page-footer"><span>I.E.P. María Parado de Bellido</span><span>Asistencia escolar</span></footer>
         </div>
       </main>

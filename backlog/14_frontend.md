@@ -215,7 +215,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-03-I — Integrar y validar Estructura escolar y configuración
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** IN_PROGRESS
 
 **Requisitos:** RF-SCH-01, RF-SCH-02
 
@@ -239,6 +239,8 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 **Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+**Continuación 2026-11-05:** revisión 02 aprobada por «implemena esa pantalla»; cierre de diseño `4d016e6`. Única tarea activa; especificación `odd/tasks/st-03-estructura-integrada.md`. Pruebas enfocadas y verificación independiente antes de declarar entrega.
 
 ## T-UX-04-D — Diseñar y aprobar Horarios calendario y exenciones
 

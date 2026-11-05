@@ -25,6 +25,7 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `closeYear` | `POST /academic-years/{id}/close` | ADMIN_MFA | RF-STU-06 | VersionedReason → Ack |
 | `listStructure` | `GET /structure` | SCOPED_READ | RF-SCH-01 | — → StructureItemPage |
 | `createStructure` | `POST /structure` | ADMIN | RF-SCH-01, RF-SCH-02 | StructureInput → StructureItem |
+| `listRoomAssignments` | `GET /room-assignments` | ADMIN | RF-SCH-02 | — → RoomAssignmentPage |
 | `assignRoom` | `POST /room-assignments` | ADMIN | RF-SCH-02 | RoomAssignmentInput → Ack |
 | `listAssignments` | `GET /assignments` | ADMIN_OR_SCOPED_TEACHER | RF-SCH-05 | — → AssignmentPage |
 | `createAssignment` | `POST /assignments` | ADMIN | RF-SCH-05 | AssignmentInput → Assignment |
@@ -135,3 +136,14 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `createRetentionPolicy` | `POST /retention/policies` | ADMIN_MFA | RF-OPS-06 | RetentionPolicyInput → RetentionPolicy |
 
 Las consultas de listas aplican paginación y filtro por ámbito aunque no se muestre school_id como parámetro. No permitir que omitir un filtro amplíe permisos. El listado de estructura resuelve niveles/grados/turnos/secciones/salones/puntos de control. Un catálogo utilizado se desactiva, no se elimina en cascada. Extensiones requieren actualizar contrato, tareas y pruebas antes de implementación.
+
+
+## Frontera HTTP ST-03
+
+Los endpoints de estructura usan el prefijo `/api/v1` y el parámetro `schoolId`, reautorizado mediante la cookie `school_session` y membresía vigente. `GET /school/config` requiere ADMIN; los años requieren membresía vigente. `GET /structure` conserva SCOPED_READ: ADMIN consulta el colegio; personal consulta sus secciones vigentes, ancestros de catálogo, salones relacionados y puertas concedidas. Una membresía sin ámbito no amplía la lectura. La verificación MFA de ADMIN sigue docs/03.
+
+`GET /room-assignments` admite `academicYearId`, `sectionId`, `cursor` y `limit` (1–100, predeterminado 50), retorna `{items,nextCursor}` e incluye `endedAt` nullable para conservar historia. Los listados de años y estructura también paginan. Una sección incluye opcionalmente `academicYearId` y `shiftId`; su identidad no es el salón físico. `PATCH /structure/{id}` requiere `kind` en query y mantiene `StructurePatch` en body. `active:false` conserva identidades, relaciones y auditoría; catálogos inactivos no reciben nuevos usos.
+
+Cada escritura requiere JSON del mismo origen e `Idempotency-Key` UUID. La transacción incluye revalidación de cuenta/epoch/MFA/ADMIN, cambio, auditoría y resultado idempotente confirmado; una reversión no reserva claves pendientes. El hash canónico vincula método, ruta, contexto y body. Reintentar la misma clave y solicitud recupera el resultado; reutilizarla con datos distintos retorna `409 IDEMPOTENCY_CONFLICT`. Los endpoints de asignación/fin conservan `Ack`; el cliente recarga después del commit. Los bloqueos de escuela serializan conservadoramente estas escrituras; salones compartidos entre turnos diferentes siguen permitidos.
+
+Años CLOSED rechazan edición, reapertura y cambios de sección/asignación (`YEAR_CLOSED`); el cierre revisado sigue en PromotionService. Otros conflictos seguros son `STRUCTURE_DUPLICATE`, `ROOM_OCCUPIED` y `VERSION_CONFLICT`. Todas las respuestas usan `Cache-Control: private, no-store`; los fallos usan `error.code/message/correlationId/retryable` y no exponen SQL ni se presentan como listas vacías.

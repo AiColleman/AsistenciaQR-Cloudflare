@@ -99,7 +99,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
 | T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): escritorio aprobado por el propietario; correo SMTP implementado y probado localmente; activación y prueba de correo real postergadas; móvil postergado |
 | T-UX-03-D | 1 | DONE | [evidencias/T-UX-03-D.md](evidencias/T-UX-03-D.md): revisión 02 de escritorio y encabezado lateral aprobados el 2026-11-05; móvil postergado |
-| T-UX-03-I | 1 | PENDING | — |
+| T-UX-03-I | 1 | IN_PROGRESS | [evidencias/T-UX-03-I.md](evidencias/T-UX-03-I.md): revisión 02 aprobada; integración ODD en curso |
 | T-UX-04-D | 1 | PENDING | — |
 | T-UX-04-I | 1 | PENDING | — |
 | T-UX-05-D | 1 | PENDING | — |
@@ -282,3 +282,7 @@ T-UX-03-D en REVIEW: revisión 01 de escritorio en `public/design/st-03/index.ht
 ## Cierre de diseño ST-03 — 2026-11-05
 
 «estas trabajando bajo la metodologia odd de gentle ai verdad?, implemena esa pantalla» aprueba ST-03 revisión 02 y autoriza implementación bajo ODD. T-UX-03-D DONE para escritorio; cierre y commit antes de iniciar T-UX-03-I. Sin nueva inspección visual. SMTP real y móvil siguen postergados.
+
+## Integración ST-03 autorizada — 2026-11-05
+
+T-UX-03-D cerrada en `4d016e6`; T-UX-03-I es el único ID en ejecución. Especificación y log: `odd/tasks/st-03-estructura-integrada.md`, con copia en Engram. Implementación acotada a cliente y servidor de esta capacidad; verificación independiente pendiente por datos, permisos, contratos y concurrencia. Sin pruebas globales, inspección visual automática, móvil, SMTP real, push ni despliegue.
