@@ -98,7 +98,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-01-I | 1 | REVIEW | [evidencias/T-UX-01-I.md](evidencias/T-UX-01-I.md): acceso y destino reales integrados; verificación de código MFA ya disponible para cuentas enroladas; validación final de escritorio pendiente |
 | T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
 | T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): escritorio aprobado por el propietario; correo SMTP implementado y probado localmente; activación y prueba de correo real postergadas; móvil postergado |
-| T-UX-03-D | 1 | REVIEW | [evidencias/T-UX-03-D.md](evidencias/T-UX-03-D.md): propuesta 01 de escritorio pendiente de revisión del propietario; móvil postergado |
+| T-UX-03-D | 1 | DONE | [evidencias/T-UX-03-D.md](evidencias/T-UX-03-D.md): revisión 02 de escritorio y encabezado lateral aprobados el 2026-11-05; móvil postergado |
 | T-UX-03-I | 1 | PENDING | — |
 | T-UX-04-D | 1 | PENDING | — |
 | T-UX-04-I | 1 | PENDING | — |
@@ -274,3 +274,11 @@ El propietario indica «ST-02 DALO POR APROBADO PARA CONINUAR CON LA SIGUIENE PA
 ## Propuesta ST-03 — 2026-10-29
 
 T-UX-03-D en REVIEW: revisión 01 de escritorio en `public/design/st-03/index.html`, brief `design/ST-03/revision-01.md` y evidencia `control/evidencias/T-UX-03-D.md`. La propuesta usa datos ficticios y separa sección académica y asignación física. Falta revisión y aprobación explícita del propietario; integración y móvil pendientes. No se abrió navegador ni se generaron capturas.
+
+## Revisión del lateral ST-03 — 2026-11-05
+
+«adelante, pero el lader no me esta gustando» solicita avanzar con un ajuste del encabezado señalado. T-UX-03-D permanece REVIEW con revisión 02: I.E.P., nombre en dos líneas y descriptor apilados, sin el flex horizontal heredado. El navegador de revisión solicitado muestra la propuesta actualizada. Sintaxis JavaScript, lectura estructural, detector de layout y diff correctos. Brief en `design/ST-03/revision-02.md`; ajuste sin commit. Continuación exacta: aprobación del encabezado revisado antes de cerrar T-UX-03-D e iniciar T-UX-03-I. SMTP real y móvil siguen postergados.
+
+## Cierre de diseño ST-03 — 2026-11-05
+
+«estas trabajando bajo la metodologia odd de gentle ai verdad?, implemena esa pantalla» aprueba ST-03 revisión 02 y autoriza implementación bajo ODD. T-UX-03-D DONE para escritorio; cierre y commit antes de iniciar T-UX-03-I. Sin nueva inspección visual. SMTP real y móvil siguen postergados.

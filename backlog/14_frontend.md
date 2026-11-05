@@ -187,9 +187,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-03-D — Diseñar y aprobar Estructura escolar y configuración
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
 
-**Revisión 01:** propuesta de escritorio `public/design/st-03/index.html`, brief `design/ST-03/revision-01.md` y [evidencia](../control/evidencias/T-UX-03-D.md). Pendiente aprobación explícita del propietario; móvil postergado.
+**Revisión 02:** escritorio aprobado el 2026-11-05 por «implemena esa pantalla»; `public/design/st-03/index.html`, brief `design/ST-03/revision-02.md` y [evidencia](../control/evidencias/T-UX-03-D.md). Móvil postergado; integración separada.
 
 **Requisitos:** RF-SCH-01, RF-SCH-02
 
