@@ -21,3 +21,5 @@ T-UX-03-D conserva REVIEW hasta aprobar explícitamente el encabezado revisado. 
 ## Aprobación y cierre — 2026-11-05
 
 «estas trabajando bajo la metodologia odd de gentle ai verdad?, implemena esa pantalla» aprueba la revisión 02 mostrada y autoriza su integración. La maqueta y el encabezado corregido quedan aceptados para escritorio; móvil postergado. Las comprobaciones estructurales y de sintaxis anteriores son aplicables a los mismos archivos aprobados. No corresponde prueba funcional de backend al cierre de diseño. Próximo ID: T-UX-03-I, después del commit de este cierre.
+
+Cierre de diseño versionado en `4d016e6`; integración posterior separada en `d296b4d`, con su propia evidencia T-UX-03-I.

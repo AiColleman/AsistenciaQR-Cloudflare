@@ -99,7 +99,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-02-D | 1 | DONE | [evidencias/T-UX-02-D.md](evidencias/T-UX-02-D.md): revisión 01 de escritorio aprobada; cierre documental y comprobaciones estructurales registrados; móvil postergado, integración separada |
 | T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): escritorio aprobado por el propietario; correo SMTP implementado y probado localmente; activación y prueba de correo real postergadas; móvil postergado |
 | T-UX-03-D | 1 | DONE | [evidencias/T-UX-03-D.md](evidencias/T-UX-03-D.md): revisión 02 de escritorio y encabezado lateral aprobados el 2026-11-05; móvil postergado |
-| T-UX-03-I | 1 | IN_PROGRESS | [evidencias/T-UX-03-I.md](evidencias/T-UX-03-I.md): revisión 02 aprobada; integración ODD en curso |
+| T-UX-03-I | 1 | REVIEW | [evidencias/T-UX-03-I.md](evidencias/T-UX-03-I.md): integrada en `d296b4d`; 67 pruebas enfocadas, tipos y verificación independiente correctos; revisión visual integrada pendiente |
 | T-UX-04-D | 1 | PENDING | — |
 | T-UX-04-I | 1 | PENDING | — |
 | T-UX-05-D | 1 | PENDING | — |
@@ -286,3 +286,9 @@ T-UX-03-D en REVIEW: revisión 01 de escritorio en `public/design/st-03/index.ht
 ## Integración ST-03 autorizada — 2026-11-05
 
 T-UX-03-D cerrada en `4d016e6`; T-UX-03-I es el único ID en ejecución. Especificación y log: `odd/tasks/st-03-estructura-integrada.md`, con copia en Engram. Implementación acotada a cliente y servidor de esta capacidad; verificación independiente pendiente por datos, permisos, contratos y concurrencia. Sin pruebas globales, inspección visual automática, móvil, SMTP real, push ni despliegue.
+
+## ST-03 integrada y verificada — 2026-11-05
+
+Implementación `d296b4d`: espacio del administrador → Estructura escolar, con datos/acciones reales de configuración, años, catálogos, secciones y salones; historial preservado, permisos/versiones y replay transaccional. Migración045 aplicada en loopback. Padre:38+26 pruebas enfocadas PASS y tipos PASS. Verificador independiente:64/64 candidato,25/25 baseline y3probes end-to-end PASS; snapshot ampliado1/1 PASS. Los3probes quedan conservados en `tests/integration/structure-st03-boundary.test.ts`, repetidos por el padre3/3 PASS;67 pruebas distintas en total y tipos correctos.
+
+T-UX-03-I REVIEW solo por validación visual del propietario sobre la integración; ninguna pantalla siguiente iniciada. Próximo paso exacto: revisión de escritorio integrada cuando el propietario la solicite. Móvil y SMTP real siguen postergados. Sin navegador/capturas en la integración, suite global/build, push o despliegue. Parser YAML opcional no disponible; revisión estructural registrada. Risk: items1–4.

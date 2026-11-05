@@ -1,6 +1,6 @@
 # Evidencia T-UX-03-I — Estructura escolar y configuración
 
-**Estado:** IN_PROGRESS.
+**Estado:** REVIEW (implementación y verificación funcional completas; aceptación visual integrada pendiente).
 **Fecha:** 2026-11-05.
 **Aprobación:** «estas trabajando bajo la metodologia odd de gentle ai verdad?, implemena esa pantalla» aprueba revisión 02 de escritorio. T-UX-03-D cerrada primero en `4d016e6`.
 **Especificación:** `odd/tasks/st-03-estructura-integrada.md`, S1–S6, mismo ID de backlog.
@@ -28,3 +28,15 @@ Comandos repetidos por el padre:
 - Comprobaciones propias de escritores: sintaxis de ambos JavaScript y `git diff --check` PASS.
 
 Evaluación nativa de riesgo: high/unassessable por archivos ajenos sin seguimiento que exigen declaración de inventario; no se reduce el riesgo. RDD global OFF: sin iniciar revisión nativa. Verificación independiente todavía pendiente. Parser YAML opcional no disponible en el entorno del escritor; contratos revisados estructuralmente. Sin build ni suite global por regla de pruebas enfocadas. Risk: items1–4 (persistencia, permisos, contrato compartido y concurrencia).
+
+## Verificación independiente y entrega
+
+**Código:** `d296b4d385e79c3127ee07e87fe009f41b1fea29` (`feat(school): integrate school structure workspace`). Cierre de diseño previo: `4d016e6`.
+
+Verificador independiente en copias temporales de los commits exactos: candidato64/64 pruebas y tipos PASS; baseline de SCH01/SCH02/workspace25/25 PASS. S1: integración aprobada y navegación DOM comprobadas, fidelidad visual pendiente del propietario. S2: uniones de datos y paginación reales PASS. S3: catálogos, actualizaciones, desactivación auditada e historial PASS. S4: duplicados, salón ocupado, año cerrado, vacío/error y autorización PASS. S5: replay, hash de cuerpo, concurrencia, rollback y éxito después del commit PASS; snapshots de datos, auditoría y replay permanecen idénticos tras rechazos. S6: límites de inspección y entorno respetados. Sin bloqueos atribuibles al cambio.
+
+Pruebas adicionales independientes:3/3 recorridos DOM→cliente→HTTP→PostgreSQL, navegación de administrador sin contextos, paginación y rechazos de sesión vencida/colegio ajeno/MFA incompleto. Snapshot ampliado:1/1 PASS con dos probes ajenos omitidos deliberadamente por filtro. Se incorporan los3probes portables en `tests/integration/structure-st03-boundary.test.ts`; ejecución del padre3/3 PASS (1387ms), seguida de `npm run typecheck` PASS. Total distinto de la entrega:67 pruebas enfocadas correctas. No se suman reejecuciones como pruebas nuevas.
+
+Parser YAML opcional no disponible sin instalar paquetes: no ejecutado; revisión estructural de contratos realizada. Sin build/suite global ni revisión móvil, conforme al alcance. No se abrió navegador ni se generaron capturas durante la integración. Sin push/despliegue o SMTP externo.
+
+T-UX-03-I queda REVIEW por revisión visual del propietario sobre la implementación real; no se inventa aceptación completa ni se inicia T-UX-04. Risk: items1–4 (persistencia, autorización, contrato compartido y concurrencia). La serialización por colegio reduce concurrencia de configuración para conservar integridad; no afecta al registro operativo independiente de asistencia.
