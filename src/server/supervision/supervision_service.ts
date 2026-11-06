@@ -1181,23 +1181,6 @@ export class SupervisionService {
       );
 
       if (existing.rows.length === 0) {
-        // Buscar horario aplicable
-        const schRes = await this.pool.query(
-          `SELECT id FROM app.schedules
-           WHERE school_id = $1
-             AND context = 'CLASS'
-             AND (
-               (scope_type = 'SECTION' AND scope_id = $2)
-               OR (scope_type = 'SHIFT' AND scope_id = $3)
-             )
-             AND status = 'ACTIVE'
-             AND effective_from <= $4
-           ORDER BY CASE WHEN scope_type = 'SECTION' THEN 1 ELSE 2 END, effective_from DESC
-           LIMIT 1`,
-          [schoolId, sec.id, sec.shift_id, schoolDay]
-        );
-        const scheduleVersionId = schRes.rows[0]?.id || null;
-
         const client = await this.pool.connect();
         try {
           await client.query('BEGIN');
@@ -1206,10 +1189,10 @@ export class SupervisionService {
             `INSERT INTO app.class_sessions (
                school_id, section_id, school_day, state, quality_status,
                owner_id, ownership_version, schedule_version_id, roster_version, version
-             ) VALUES ($1, $2, $3, 'PLANNED', 'NORMAL', NULL, 0, $4, 1, 1)
+             ) VALUES ($1, $2, $3, 'PLANNED', 'NORMAL', NULL, 0, NULL, 1, 1)
              ON CONFLICT (school_id, section_id, school_day) DO NOTHING
              RETURNING id`,
-            [schoolId, sec.id, schoolDay, scheduleVersionId]
+            [schoolId, sec.id, schoolDay]
           );
 
           if (sessionIdRes.rows.length > 0) {

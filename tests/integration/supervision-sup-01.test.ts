@@ -238,6 +238,19 @@ describe('T-SUP-01: Panel general por contexto (RF-SUP-01, TC-SUP-01-P/N)', () =
   });
 
   describe('TC-SUP-01-P: Escenarios positivos de panel general por contexto', () => {
+    it('DEC-17 crea listas pendientes sin adjuntar horarios históricos de aula', async () => {
+      const result = await supervisionService.getSupervision(adminAccountId, schoolId, { schoolDay });
+      expect(result.total).toBe(2);
+      const sessions = await pool.query(
+        'SELECT section_id, state, schedule_version_id FROM app.class_sessions WHERE school_id = $1 AND school_day = $2',
+        [schoolId, schoolDay],
+      );
+      expect(sessions.rows).toHaveLength(2);
+      expect(sessions.rows.every((row) => row.state === 'PLANNED' && row.schedule_version_id === null)).toBe(true);
+      const absences = await pool.query("SELECT count(*)::int AS n FROM app.class_results WHERE school_id = $1 AND school_day = $2 AND presence = 'ABSENT'", [schoolId, schoolDay]);
+      expect(absences.rows[0].n).toBe(0);
+    });
+
     it('ADMIN consulta panel y detecta sesiones con sus estados, avance y responsables reales', async () => {
       // Configuramos:
       // Sección 1: abierta por teacherAccountId con student1 PRESENT

@@ -1,5 +1,7 @@
 # Evidencia de Implementación: T-SUP-01 (RF-SUP-01)
 
+> **Actualización DEC-17, 2026-11-05:** las listas planificadas que crea supervisión ya no se vinculan a horarios anteriores de aula. Las sesiones ya existentes conservan sus referencias. En PostgreSQL temporal aislado se verificó que las listas nuevas quedan pendientes, sin horario de aula y sin faltas automáticas: la prueba nueva falló antes del cambio y pasó después. También pasó la regresión enfocada del panel de administrador; el resto del módulo no se ejecutó. Una revisión independiente de código no encontró bloqueos. No se hicieron pruebas de maqueta ni se usó la base de datos del proyecto.
+
 ## Datos de la Tarea
 - **ID:** T-SUP-01
 - **Requisito:** RF-SUP-01 (Panel general por contexto)
