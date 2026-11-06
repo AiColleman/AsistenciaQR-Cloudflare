@@ -1,5 +1,9 @@
 # Evidencia de Implementación — T-SCH-03: Horarios versionados independientes de puerta y aula
 
+> **Actualización DEC-17, 2026-11-05:** la evidencia original de este archivo es histórica. En el cambio actual se rechaza crear y reemplazar horarios de aula; los registros anteriores permanecen consultables y no se modifican. La creación y versionado de horarios de ingreso se conserva. El contrato OpenAPI indica la restricción. La asociación histórica de horarios de aula a sesiones existentes se conserva; su adaptación para sesiones nuevas es una tarea posterior.
+>
+> Se verificó `tests/integration/structure-sch-03.test.ts` en PostgreSQL temporal aislado: 9 pruebas aprobadas, incluidas dos nuevas de DEC-17. Ambas pruebas nuevas fallaron previamente porque el sistema aceptaba la creación y el reemplazo. El módulo se reejecutó tras ajustar la validación del contrato. Una revisión independiente del cambio no encontró bloqueos; examinó código y pruebas sin repetirlas. No se ejecutaron pruebas de la maqueta ni se tocó la base de datos del proyecto.
+
 ## 1. Identificación y Requisitos
 - **Tarea:** `T-SCH-03`
 - **Requisito Funcional:** `RF-SCH-03`

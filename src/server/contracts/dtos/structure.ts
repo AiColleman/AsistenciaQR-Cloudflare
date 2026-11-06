@@ -237,7 +237,11 @@ export const ScheduleInputSchema = z
       message: 'Incoherencia entre context, scopeType y punctualityMode (GATE requiere SHIFT + AT_ARRIVAL; CLASS requiere SECTION + ROLL_CALL)',
       path: ['context'],
     }
-  );
+  )
+  .refine((data) => data.context !== 'CLASS', {
+    message: 'El aula no requiere horarios configurados',
+    path: ['context'],
+  });
 
 export type ScheduleInput = z.infer<typeof ScheduleInputSchema>;
 

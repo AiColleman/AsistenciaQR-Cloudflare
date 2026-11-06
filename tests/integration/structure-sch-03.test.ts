@@ -170,8 +170,39 @@ describe('T-SCH-03: Horarios versionados independientes de puerta y aula (RF-SCH
     secSec3BId = sec3Res.rows[0].id;
   });
 
-  describe('TC-SCH-03-P: Creación y versionado de horarios independientes de puerta y aula', () => {
-    it('debe configurar horarios de puerta y aula independientes y versionar hacia el futuro sin alterar historia', async () => {
+  it('DEC-17 rechaza nuevos horarios de aula sin crear registros', async () => {
+    await expect(structureService.createSchedule(adminAccountId, schoolId, {
+      context: 'CLASS',
+      scopeType: 'SECTION',
+      scopeId: secPrim1AId,
+      effectiveFrom: '2026-03-01',
+      openTime: '07:50:00',
+      lateFrom: '08:00:00',
+      closeTime: '08:30:00',
+      punctualityMode: 'ROLL_CALL',
+    })).rejects.toThrow('El aula no requiere horarios configurados');
+    const result = await pool.query("SELECT count(*)::int AS n FROM app.schedules WHERE school_id = $1 AND context = 'CLASS'", [schoolId]);
+    expect(result.rows[0].n).toBe(0);
+  });
+
+  it('DEC-17 conserva el horario de aula histórico y rechaza su reemplazo', async () => {
+    const inserted = await pool.query(
+      `INSERT INTO app.schedules (school_id, context, scope_type, scope_id, effective_from, open_time, late_from, close_time, punctuality_mode)
+       VALUES ($1, 'CLASS', 'SECTION', $2, '2026-03-01', '07:50', '08:00', '08:30', 'ROLL_CALL') RETURNING id`,
+      [schoolId, secPrim1AId],
+    );
+    const scheduleId = inserted.rows[0].id;
+    await expect(structureService.supersedeSchedule(adminAccountId, schoolId, scheduleId, {
+      effectiveFrom: '2026-06-01', openTime: '08:00', lateFrom: '08:10', closeTime: '08:40',
+      expectedVersion: 1, reason: 'Cambio de horario de prueba',
+    })).rejects.toThrow('El aula no requiere horarios configurados');
+    const result = await pool.query("SELECT status, version, effective_to FROM app.schedules WHERE school_id = $1 AND context = 'CLASS'", [schoolId]);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({ status: 'ACTIVE', version: 1, effective_to: null });
+  });
+
+  describe('TC-SCH-03-P: Horarios de puerta e historial de aula', () => {
+    it('debe configurar y versionar horarios de puerta conservando la consulta del historial de aula', async () => {
       // 1. Horario de PUERTA para Turno Mañana (GATE / SHIFT / AT_ARRIVAL)
       const gateManana = await structureService.createSchedule(adminAccountId, schoolId, {
         context: 'GATE',
@@ -192,17 +223,13 @@ describe('T-SCH-03: Horarios versionados independientes de puerta y aula (RF-SCH
       expect(gateManana.version).toBe(1);
       expect(gateManana.status).toBe('ACTIVE');
 
-      // 2. Horario de AULA para Sección 1.° A (CLASS / SECTION / ROLL_CALL)
-      const classPrim1A = await structureService.createSchedule(adminAccountId, schoolId, {
-        context: 'CLASS',
-        scopeType: 'SECTION',
-        scopeId: secPrim1AId,
-        effectiveFrom: '2026-03-01',
-        openTime: '07:50:00',
-        lateFrom: '08:00:00',
-        closeTime: '08:30:00',
-        punctualityMode: 'ROLL_CALL',
-      });
+      // Horarios de aula existentes antes de DEC-17 permanecen consultables.
+      const historical = await pool.query(
+        `INSERT INTO app.schedules (school_id, context, scope_type, scope_id, effective_from, open_time, late_from, close_time, punctuality_mode)
+         VALUES ($1, 'CLASS', 'SECTION', $2, '2026-03-01', '07:50', '08:00', '08:30', 'ROLL_CALL') RETURNING id`,
+        [schoolId, secPrim1AId],
+      );
+      const classPrim1A = await structureService.getSchedule(adminAccountId, schoolId, historical.rows[0].id);
 
       expect(classPrim1A.id).toBeDefined();
       expect(classPrim1A.context).toBe('CLASS');
@@ -224,19 +251,6 @@ describe('T-SCH-03: Horarios versionados independientes de puerta y aula (RF-SCH
       });
       expect(gateTarde.context).toBe('GATE');
 
-      // 4. Horario de AULA para Sección 3.° B (Secundaria)
-      const classSec3B = await structureService.createSchedule(adminAccountId, schoolId, {
-        context: 'CLASS',
-        scopeType: 'SECTION',
-        scopeId: secSec3BId,
-        effectiveFrom: '2026-03-01',
-        openTime: '13:00:00',
-        lateFrom: '13:15:00',
-        closeTime: '13:45:00',
-        punctualityMode: 'ROLL_CALL',
-      });
-      expect(classSec3B.context).toBe('CLASS');
-
       // 5. Recuperación y listado de horarios
       const fetchedGate = await structureService.getSchedule(adminAccountId, schoolId, gateManana.id);
       expect(fetchedGate.id).toBe(gateManana.id);
@@ -250,7 +264,7 @@ describe('T-SCH-03: Horarios versionados independientes de puerta y aula (RF-SCH
       const classList = await structureService.listSchedules(adminAccountId, schoolId, {
         context: 'CLASS',
       });
-      expect(classList.items.length).toBe(2);
+      expect(classList.items.length).toBe(1);
 
       // 6. Versionado hacia el futuro (supersedeSchedule):
       // A partir de invierno (2026-06-01), se ajusta horario de puerta turno mañana:

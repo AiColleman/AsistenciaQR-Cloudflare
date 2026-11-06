@@ -1861,7 +1861,7 @@ paths:
     post:
       operationId: createSchedule
       summary: createSchedule
-      description: Aplicar permiso, contexto, versión y reglas del requisito indicado.
+      description: Crear horarios de ingreso por turno. Se rechazan nuevas configuraciones de horario de aula (DEC-17); los registros históricos de aula permanecen consultables.
       x-requirements:
       - RF-SCH-03
       x-permission: ADMIN
@@ -9176,7 +9176,7 @@ paths:
     post:
       operationId: supersedeSchedule
       summary: supersedeSchedule
-      description: Crea versión futura; no modifica horarios ya fijados en jornadas abiertas.
+      description: Crea una versión futura de horario de ingreso; no modifica horarios fijados ni reemplaza horarios históricos de aula (DEC-17).
       x-requirements:
       - RF-SCH-03
       x-permission: ADMIN
@@ -10461,6 +10461,12 @@ components:
     ScheduleInput:
       type: object
       additionalProperties: false
+      not:
+        properties:
+          context:
+            type: string
+            enum: [CLASS]
+        required: [context]
       properties:
         context: &id008
           type: string

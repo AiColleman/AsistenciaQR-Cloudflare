@@ -378,14 +378,6 @@ export class StructureService {
       if (shiftCheck.rows.length === 0) {
         throw new NotFoundError('Turno no encontrado');
       }
-    } else if (input.context === 'CLASS') {
-      const sectionCheck = await this.pool.query(
-        `SELECT id FROM app.sections WHERE id = $1 AND school_id = $2`,
-        [input.scopeId, schoolId]
-      );
-      if (sectionCheck.rows.length === 0) {
-        throw new NotFoundError('Sección no encontrada');
-      }
     }
 
     const normTime = (t: string) => (t.length === 5 ? `${t}:00` : t);
@@ -540,6 +532,10 @@ export class StructureService {
         throw new NotFoundError('Horario no encontrado');
       }
       const current = currentRes.rows[0];
+
+      if (current.context === 'CLASS') {
+        throw new ValidationError('El aula no requiere horarios configurados');
+      }
 
       if (Number(current.version) !== input.expectedVersion) {
         throw new ConflictError(
