@@ -17,8 +17,9 @@ El propietario indicó: «ADAPTALO A CODIGO, EN EL AULA NO EXISTE ARDANZA NI FAL
 - [x] **T-COR-01** · Verificada · Solicitudes nuevas de aula sin falta, exención ni puntualidad; puerta y replays preservados. Evidencia en `control/evidencias/T-COR-01.md`. Commit local `0d046d1`.
 - [x] **T-COR-02** · Verificada · Decisiones de aula sin nuevas faltas ni tardanzas; presencia omitida verificada y puerta/historial conservados. Evidencia en `control/evidencias/T-COR-02.md`. Commit local `594d4bb`.
 - [x] **T-COR-03** · Verificada · El resumen distingue «No registrado» de pendientes con lectura consistente; puerta e historial preservados. Evidencia en `control/evidencias/T-COR-03.md`. Commit local `1547bb9`.
-- [x] **T-SUP-02** · Verificada · El detalle distingue «No registrado» de pendientes y faltas históricas. Prueba y revisión independiente en `control/evidencias/T-SUP-02.md`. Commit local pendiente de registro.
-- [ ] **T-SUP-01 / T-SUP-03 / T-POR-02 / T-POR-03 / T-REP-01** · Pendientes de revisión secuencial · Evitar que las consultas o los reportes inventen faltas de aula; conservar resultados históricos.
+- [x] **T-SUP-02** · Verificada · El detalle distingue «No registrado» de pendientes y faltas históricas. Prueba y revisión independiente en `control/evidencias/T-SUP-02.md`. Commit local `2f23db6`.
+- [x] **T-SUP-01** · Verificada · El resumen cuenta «No registrado» en listas cerradas; prueba y revisión independiente en `control/evidencias/T-SUP-01.md`. Commit local pendiente de registro.
+- [ ] **T-SUP-03 / T-POR-02 / T-POR-03 / T-REP-01** · Pendientes de revisión secuencial · Evitar que las consultas o los reportes inventen faltas de aula; conservar resultados históricos.
 
 La siguiente tarea no comienza hasta verificar y registrar la anterior conforme al flujo del proyecto. El runner de esta adaptación es Vitest con PostgreSQL temporal; no utilizar la base predeterminada.
 

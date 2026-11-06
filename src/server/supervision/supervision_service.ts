@@ -227,6 +227,7 @@ export class SupervisionService {
         cs.version,
         COALESCE(roster_stats.total_roster, 0) AS total_roster,
         COALESCE(roster_stats.exempt_count, 0) AS exempt_count,
+        COALESCE(roster_stats.not_registered_count, 0) AS not_registered_count,
         COALESCE(res_stats.present_count, 0) AS present_count,
         COALESCE(res_stats.absent_count, 0) AS absent_count,
         COALESCE(gate_stats.gate_entries_count, 0) AS gate_entries_count,
@@ -240,7 +241,14 @@ export class SupervisionService {
       LEFT JOIN LATERAL (
         SELECT
           COUNT(*)::int AS total_roster,
-          COUNT(*) FILTER (WHERE exempt = TRUE)::int AS exempt_count
+          COUNT(*) FILTER (WHERE exempt = TRUE)::int AS exempt_count,
+          COUNT(*) FILTER (WHERE NOT cr.exempt AND NOT EXISTS (
+            SELECT 1 FROM app.class_results active_result
+            WHERE active_result.session_id = cr.session_id
+              AND active_result.student_id = cr.student_id
+              AND active_result.status = 'ACTIVE'
+              AND active_result.presence <> 'PENDING'
+          ))::int AS not_registered_count
         FROM app.class_roster cr
         WHERE cr.session_id = cs.id
       ) roster_stats ON TRUE
@@ -324,6 +332,7 @@ export class SupervisionService {
           present,
           absent,
           pending,
+          notRegistered: r.state === 'CLOSED' ? Number(r.not_registered_count) : 0,
           exempt,
           gateEntries,
         },

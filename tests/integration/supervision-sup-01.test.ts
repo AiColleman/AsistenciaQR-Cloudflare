@@ -344,6 +344,13 @@ describe('T-SUP-01: Panel general por contexto (RF-SUP-01, TC-SUP-01-P/N)', () =
       expect(sec2Item!.counts.present).toBe(0);
       expect(sec2Item!.counts.pending).toBe(1);
       expect(sec2Item!.counts.absent).toBe(0);
+
+      const preview = await classroomService.previewClassClose(teacherAccountId, schoolId, sessionId, { expectedVersion: 2 });
+      await classroomService.closeClassSession(teacherAccountId, schoolId, sessionId, {
+        closePreviewId: preview.id, expectedVersion: 2,
+      });
+      const closed = await supervisionService.getSupervision(adminAccountId, schoolId, { schoolDay, sectionId: section1Id });
+      expect(closed.items[0].counts).toMatchObject({ present: 1, absent: 0, pending: 0, notRegistered: 1, gateEntries: 1 });
     });
 
     it('permite filtrar por nivel educativo (levelId), turno (shiftId) y sección (sectionId)', async () => {
