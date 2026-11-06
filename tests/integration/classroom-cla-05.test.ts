@@ -6,13 +6,15 @@ import { StructureService } from '../../src/server/structure/structure_service.j
 import { StudentService } from '../../src/server/students/student_service.js';
 import { CredentialService } from '../../src/server/credentials/credential_service.js';
 import { ClassroomService } from '../../src/server/classroom/classroom_service.js';
-import { OperationService } from '../../src/server/operations/operation_service.js';
+import { computeCanonicalRequestHash, OperationService } from '../../src/server/operations/operation_service.js';
 import { OutboxService } from '../../src/server/operations/outbox_service.js';
 import {
   ForbiddenError,
   NotFoundError,
   ValidationError,
   ConflictError,
+  IdempotencyMismatchError,
+  OperationInProgressError,
 } from '../../src/server/contracts/errors.js';
 
 const pool = getAppPool();
@@ -346,129 +348,154 @@ describe('T-CLA-05: Puntualidad por procedimiento en aula (RF-CLA-05, TC-CLA-05-
     scanContextArrivalId = scanCtxArr.id;
   });
 
-  describe('TC-CLA-05-P: Aceptación Positiva de Puntualidad por Procedimiento', () => {
-    it('ROLL_CALL: permite marcar ON_TIME aunque la lectura del carnet sea posterior al horario (09:30 AM vs 08:15 AM)', async () => {
-      // 09:30 AM Lima es posterior al umbral late_from (08:15 AM)
-      const preview = await classroomService.previewQr(teacherRollCallAccountId, schoolId, {
-        scanContextId: scanContextRollCallId,
-        token: token1,
-      });
+  describe('DEC-18: presencia de aula sin puntualidad', () => {
+    it('no calcula puntualidad en QR ni registro manual aunque exista un horario histórico', async () => {
+      const legacy = await pool.query(
+        `SELECT id FROM app.schedules WHERE school_id = $1 AND scope_id = $2 AND context = 'CLASS'`,
+        [schoolId, sectionArrivalId]
+      );
+      await pool.query(`UPDATE app.class_sessions SET schedule_version_id = $1 WHERE id = $2`, [
+        legacy.rows[0].id,
+        sessionArrivalId,
+      ]);
 
-      // Confirmación con puntualidad declarada ON_TIME por el docente que pasa lista
-      const record = await classroomService.confirmClass(teacherRollCallAccountId, schoolId, {
-        previewId: preview.id,
-        declaredPunctuality: 'ON_TIME',
-        observation: 'Presente en aula al momento de pasar lista',
-      });
-
-      expect(record.state).toBe('PRESENT');
-      expect(record.punctuality).toBe('ON_TIME');
-      expect(record.timeSource).toBe('DECLARED');
-      expect(record.studentId).toBe(student1Id);
-
-      // Verificación en base de datos
-      const res = await classroomService.getClassResult(teacherRollCallAccountId, schoolId, record.id);
-      expect(res.punctuality).toBe('ON_TIME');
-      expect(res.timeSource).toBe('DECLARED');
-    });
-
-    it('AT_ARRIVAL: determina puntualidad automáticamente por umbral horario del aula (SERVER_OBSERVED)', async () => {
-      // Caso 1: Escaneo a las 08:05 AM (antes del umbral 08:15 AM) -> ON_TIME
-      clock.set('2026-03-02T13:05:00.000Z'); // 08:05 AM Lima
-      const previewEarly = await classroomService.previewQr(teacherArrivalAccountId, schoolId, {
+      const qr = await classroomService.previewQr(teacherArrivalAccountId, schoolId, {
         scanContextId: scanContextArrivalId,
         token: tokenArrival1,
       });
-      expect(previewEarly.suggestedPunctuality).toBe('ON_TIME');
-
-      const recordEarly = await classroomService.confirmClass(teacherArrivalAccountId, schoolId, {
-        previewId: previewEarly.id,
+      expect(qr.suggestedPunctuality).toBe('UNDETERMINED');
+      const qrRecord = await classroomService.confirmClass(teacherArrivalAccountId, schoolId, {
+        previewId: qr.id,
       });
-      expect(recordEarly.punctuality).toBe('ON_TIME');
-      expect(recordEarly.timeSource).toBe('SERVER_OBSERVED');
 
-      // Caso 2: Escaneo a las 08:25 AM (después del umbral 08:15 AM) -> LATE
-      clock.set('2026-03-02T13:25:00.000Z'); // 08:25 AM Lima
-      const previewLate = await classroomService.previewQr(teacherArrivalAccountId, schoolId, {
+      const manual = await classroomService.previewManual(teacherArrivalAccountId, schoolId, {
         scanContextId: scanContextArrivalId,
-        token: tokenArrival2,
+        studentId: studentArrival2Id,
+        identityVerified: true,
+        reason: 'Identidad verificada sin carnet',
       });
-      expect(previewLate.suggestedPunctuality).toBe('LATE');
+      expect(manual.suggestedPunctuality).toBe('UNDETERMINED');
+      const manualRecord = await classroomService.confirmClass(teacherArrivalAccountId, schoolId, {
+        previewId: manual.id,
+      });
 
-      const recordLate = await classroomService.confirmClass(teacherArrivalAccountId, schoolId, {
-        previewId: previewLate.id,
-      });
-      expect(recordLate.punctuality).toBe('LATE');
-      expect(recordLate.timeSource).toBe('SERVER_OBSERVED');
+      for (const record of [qrRecord, manualRecord]) {
+        expect(record.state).toBe('PRESENT');
+        expect(record.punctuality).toBe('UNDETERMINED');
+        expect(record.effectiveArrivalAt).toBeNull();
+        expect(record.timeSource).toBe('NONE');
+      }
+      const persisted = await pool.query(
+        `SELECT punctuality, time_source, effective_arrival_at FROM app.class_results WHERE session_id = $1`,
+        [sessionArrivalId]
+      );
+      expect(persisted.rows).toHaveLength(2);
+      expect(persisted.rows.every((row) => row.punctuality === 'UNDETERMINED' && row.time_source === 'NONE' && row.effective_arrival_at === null)).toBe(true);
+      const session = await pool.query(`SELECT schedule_version_id FROM app.class_sessions WHERE id = $1`, [sessionArrivalId]);
+      expect(session.rows[0].schedule_version_id).toBe(legacy.rows[0].id);
     });
 
-    it('declarePunctuality: docente actualiza resultado UNDETERMINED a LATE con motivo y hora de llegada declarada', async () => {
-      // Inicialmente en ROLL_CALL, confirmación sin declarar puntualidad -> UNDETERMINED
-      const preview = await classroomService.previewQr(teacherRollCallAccountId, schoolId, {
-        scanContextId: scanContextRollCallId,
-        token: token2,
-      });
-      const initialRecord = await classroomService.confirmClass(teacherRollCallAccountId, schoolId, {
-        previewId: preview.id,
-      });
-      expect(initialRecord.punctuality).toBe('UNDETERMINED');
-      expect(initialRecord.version).toBe(1);
-
-      // Docente declara puntualidad LATE con motivo
-      const updatedRecord = await classroomService.declarePunctuality(
-        teacherRollCallAccountId,
-        schoolId,
-        initialRecord.id,
-        {
-          punctuality: 'LATE',
-          observation: 'Llegó a las 08:35 con tardanza justificada por tráfico',
-          declaredArrivalAt: '2026-03-02T13:35:00.000Z',
-        }
-      );
-
-      expect(updatedRecord.punctuality).toBe('LATE');
-      expect(updatedRecord.timeSource).toBe('DECLARED');
-      expect(updatedRecord.effectiveArrivalAt).toBe('2026-03-02T13:35:00.000Z');
-      expect(updatedRecord.version).toBe(2);
-
-      // Verificación del evento de auditoría append-only
-      const audit = await pool.query(
-        `SELECT * FROM app.audit_events
-         WHERE school_id = $1 AND action = 'CLASSROOM_PUNCTUALITY_DECLARED' AND object_id = $2`,
-        [schoolId, initialRecord.id]
-      );
-      const details =
-        typeof audit.rows[0].details === 'string'
-          ? JSON.parse(audit.rows[0].details)
-          : audit.rows[0].details;
-      expect(details.previousPunctuality).toBe('UNDETERMINED');
-      expect(details.newPunctuality).toBe('LATE');
-      expect(details.newTimeSource).toBe('DECLARED');
-    });
-
-    it('declarePunctuality: ADMIN puede rectificar puntualidad a ON_TIME en sesión abierta', async () => {
+    it('rechaza declarar puntualidad sin registrar ni modificar resultados', async () => {
       const preview = await classroomService.previewQr(teacherRollCallAccountId, schoolId, {
         scanContextId: scanContextRollCallId,
         token: token1,
       });
-      const record = await classroomService.confirmClass(teacherRollCallAccountId, schoolId, {
+      await expect(classroomService.confirmClass(teacherRollCallAccountId, schoolId, {
         previewId: preview.id,
+        declaredPunctuality: 'LATE',
+        observation: 'Ejemplo de declaración anterior',
+      })).rejects.toThrow();
+      const before = await pool.query(`SELECT id FROM app.class_results WHERE session_id = $1`, [sessionRollCallId]);
+      expect(before.rows).toHaveLength(0);
+
+      const record = await classroomService.confirmClass(teacherRollCallAccountId, schoolId, { previewId: preview.id });
+      await expect(classroomService.declarePunctuality(teacherRollCallAccountId, schoolId, record.id, {
+        punctuality: 'LATE',
+        observation: 'Ejemplo de declaración anterior',
+      })).rejects.toThrow();
+      const after = await classroomService.getClassResult(teacherRollCallAccountId, schoolId, record.id);
+      expect(after.punctuality).toBe('UNDETERMINED');
+      expect(after.version).toBe(record.version);
+    });
+
+    it('rechaza la puntualidad en el registro manual antes de crear una vista previa o reservar la operación', async () => {
+      const key = '00000000-0000-4000-8000-000000000505';
+      await expect(classroomService.registerManualClassPresence(teacherRollCallAccountId, schoolId, {
+        scanContextId: scanContextRollCallId,
+        studentId: student1Id,
+        identityVerified: true,
+        reason: 'Identidad verificada sin carnet',
+        declaredPunctuality: 'LATE',
+      }, { idempotencyKey: key })).rejects.toThrow(ValidationError);
+      const previews = await pool.query(`SELECT id FROM app.scan_previews WHERE scan_context_id = $1`, [scanContextRollCallId]);
+      const operations = await pool.query(`SELECT id FROM app.idempotency_records WHERE idempotency_key = $1`, [key]);
+      expect(previews.rows).toHaveLength(0);
+      expect(operations.rows).toHaveLength(0);
+    });
+
+    it('conserva la puntualidad histórica sin permitir una nueva declaración', async () => {
+      const preview = await classroomService.previewQr(teacherRollCallAccountId, schoolId, {
+        scanContextId: scanContextRollCallId,
+        token: token1,
       });
-      expect(record.punctuality).toBe('UNDETERMINED');
+      const record = await classroomService.confirmClass(teacherRollCallAccountId, schoolId, { previewId: preview.id });
+      await pool.query(`UPDATE app.class_results SET punctuality = 'LATE', time_source = 'DECLARED' WHERE id = $1`, [record.id]);
+      await expect(classroomService.declarePunctuality(teacherRollCallAccountId, schoolId, record.id, {
+        punctuality: 'ON_TIME',
+      })).rejects.toThrow(ConflictError);
+      const historic = await classroomService.getClassResult(teacherRollCallAccountId, schoolId, record.id);
+      expect(historic.punctuality).toBe('LATE');
+      expect(historic.timeSource).toBe('DECLARED');
+      expect(historic.version).toBe(record.version);
+    });
 
-      // Administrador declara puntualidad ON_TIME
-      const updated = await classroomService.declarePunctuality(
-        adminAccountId,
-        schoolId,
-        record.id,
-        {
-          punctuality: 'ON_TIME',
-          reason: 'Acreditado ingreso a tiempo por dirección',
-        }
+    it('recupera operaciones históricas confirmadas sin crear nuevas tardanzas', async () => {
+      const key = '00000000-0000-4000-8000-000000000506';
+      const preview = await classroomService.previewQr(teacherRollCallAccountId, schoolId, {
+        scanContextId: scanContextRollCallId,
+        token: token1,
+      });
+      const record = await classroomService.confirmClass(
+        teacherRollCallAccountId, schoolId, { previewId: preview.id }, { idempotencyKey: key }
       );
+      const legacyInput = { previewId: preview.id, declaredPunctuality: 'LATE' as const, observation: 'Registro anterior', declaredArrivalAt: undefined };
+      const legacyRecord = { ...record, punctuality: 'LATE', timeSource: 'DECLARED' };
+      await pool.query(
+        `UPDATE app.idempotency_records SET request_hash = $1, response_body = $2::jsonb WHERE actor_id = $3 AND operation_name = 'confirmClass' AND idempotency_key = $4`,
+        [computeCanonicalRequestHash(legacyInput), JSON.stringify(legacyRecord), teacherRollCallAccountId, key]
+      );
+      const replay = await classroomService.confirmClass(teacherRollCallAccountId, schoolId, legacyInput, { idempotencyKey: key });
+      expect(replay).toEqual(legacyRecord);
+      await expect(classroomService.confirmClass(teacherRollCallAccountId, schoolId, {
+        ...legacyInput, observation: 'Otra solicitud',
+      }, { idempotencyKey: key })).rejects.toThrow(IdempotencyMismatchError);
+      await pool.query(`UPDATE app.idempotency_records SET state = 'PENDING' WHERE actor_id = $1 AND operation_name = 'confirmClass' AND idempotency_key = $2`, [teacherRollCallAccountId, key]);
+      await expect(classroomService.confirmClass(teacherRollCallAccountId, schoolId, legacyInput, {
+        idempotencyKey: key,
+      })).rejects.toThrow(OperationInProgressError);
+      const results = await pool.query(`SELECT id FROM app.class_results WHERE session_id = $1`, [sessionRollCallId]);
+      expect(results.rows).toHaveLength(1);
+    });
 
-      expect(updated.punctuality).toBe('ON_TIME');
-      expect(updated.timeSource).toBe('DECLARED');
+    it('recupera operaciones históricas manuales con la misma clave', async () => {
+      const key = '00000000-0000-4000-8000-000000000507';
+      const input = {
+        scanContextId: scanContextRollCallId,
+        studentId: student1Id,
+        identityVerified: true as const,
+        reason: 'Identidad verificada sin carnet',
+      };
+      const record = await classroomService.registerManualClassPresence(teacherRollCallAccountId, schoolId, input, { idempotencyKey: key });
+      const legacyInput = { ...input, declaredPunctuality: 'ON_TIME' as const, observation: undefined, declaredArrivalAt: undefined };
+      const legacyRecord = { ...record, punctuality: 'ON_TIME', timeSource: 'DECLARED' };
+      await pool.query(
+        `UPDATE app.idempotency_records SET request_hash = $1, response_body = $2::jsonb WHERE actor_id = $3 AND operation_name = 'registerManualClassPresence' AND idempotency_key = $4`,
+        [computeCanonicalRequestHash({ schoolId, ...legacyInput }), JSON.stringify(legacyRecord), teacherRollCallAccountId, key]
+      );
+      const replay = await classroomService.registerManualClassPresence(teacherRollCallAccountId, schoolId, legacyInput, { idempotencyKey: key });
+      expect(replay).toEqual(legacyRecord);
+      const results = await pool.query(`SELECT id FROM app.class_results WHERE session_id = $1`, [sessionRollCallId]);
+      expect(results.rows).toHaveLength(1);
     });
   });
 
@@ -487,10 +514,10 @@ describe('T-CLA-05: Puntualidad por procedimiento en aula (RF-CLA-05, TC-CLA-05-
 
       // Sin observación suficiente no debe asignar tarde ni puntual automáticamente
       expect(record.punctuality).toBe('UNDETERMINED');
-      expect(record.timeSource).toBe('SERVER_OBSERVED');
+      expect(record.timeSource).toBe('NONE');
     });
 
-    it('rechaza declarar LATE sin motivo u observación obligatoria en confirmClass (ValidationError)', async () => {
+    it('rechaza declarar LATE en confirmClass (ValidationError)', async () => {
       const preview = await classroomService.previewQr(teacherRollCallAccountId, schoolId, {
         scanContextId: scanContextRollCallId,
         token: token1,
@@ -500,12 +527,11 @@ describe('T-CLA-05: Puntualidad por procedimiento en aula (RF-CLA-05, TC-CLA-05-
         classroomService.confirmClass(teacherRollCallAccountId, schoolId, {
           previewId: preview.id,
           declaredPunctuality: 'LATE',
-          // Sin observation ni motivo
         })
       ).rejects.toThrow(ValidationError);
     });
 
-    it('rechaza declarar LATE sin motivo u observación obligatoria en declarePunctuality (ValidationError)', async () => {
+    it('rechaza declarar puntualidad en aula mediante declarePunctuality (ConflictError)', async () => {
       const preview = await classroomService.previewQr(teacherRollCallAccountId, schoolId, {
         scanContextId: scanContextRollCallId,
         token: token1,
@@ -517,9 +543,9 @@ describe('T-CLA-05: Puntualidad por procedimiento en aula (RF-CLA-05, TC-CLA-05-
       await expect(
         classroomService.declarePunctuality(teacherRollCallAccountId, schoolId, record.id, {
           punctuality: 'LATE',
-          observation: '   ', // Espacios en blanco no son motivo válido
+          observation: '   ',
         })
-      ).rejects.toThrow(ValidationError);
+      ).rejects.toThrow(ConflictError);
     });
 
     it('rechaza modificar puntualidad si la sesión de aula se encuentra cerrada (ConflictError)', async () => {

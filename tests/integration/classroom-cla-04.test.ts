@@ -428,7 +428,7 @@ describe('T-CLA-04: Presencia confirmada en aula (RF-CLA-04, TC-CLA-04-P/N)', ()
       expect(auditRes.rows[0].actor_id).toBe(teacher1AccountId);
     });
 
-    it('soporta puntualidad declarada y hora de llegada declarada', async () => {
+    it('confirma presencia con observación sin clasificar puntualidad ni declarar hora de llegada', async () => {
       const preview2 = await classroomService.previewQr(teacher1AccountId, schoolId, {
         scanContextId: scanContextAId,
         token: tokenA2,
@@ -439,17 +439,15 @@ describe('T-CLA-04: Presencia confirmada en aula (RF-CLA-04, TC-CLA-04-P/N)', ()
         schoolId,
         {
           previewId: preview2.id,
-          declaredPunctuality: 'ON_TIME',
-          declaredArrivalAt: '2026-03-02T08:05:00.000Z',
           observation: 'Llegó en movilidad escolar con aviso previo',
         }
       );
 
       expect(confirmed.studentId).toBe(studentA2Id);
       expect(confirmed.state).toBe('PRESENT');
-      expect(confirmed.punctuality).toBe('ON_TIME');
-      expect(confirmed.timeSource).toBe('DECLARED');
-      expect(confirmed.effectiveArrivalAt).toBe('2026-03-02T08:05:00.000Z');
+      expect(confirmed.punctuality).toBe('UNDETERMINED');
+      expect(confirmed.timeSource).toBe('NONE');
+      expect(confirmed.effectiveArrivalAt).toBeNull();
     });
   });
 

@@ -1,5 +1,7 @@
 # Evidencia de Implementación — T-CLA-05: Puntualidad por procedimiento en aula
 
+> **Actualización 2026-11-05:** el propietario decidió que en aula no existe tardanza. Esta evidencia de 2026-10-14 describe el comportamiento anterior y se conserva como historial; el ajuste vigente se documenta al final.
+
 ## 1. Identificación y Requisitos
 - **Tarea:** `T-CLA-05`
 - **Requisito Funcional:** `RF-CLA-05` (docs/06, docs/07, docs/12 y docs/13)
@@ -58,3 +60,11 @@
 
 ## 5. Próxima Tarea Elegible
 - **`T-CLA-06`**: Registro manual de aula (`RF-CLA-06` — registro sin carnet restringido al padrón de la sección, con verificación de identidad y motivo obligatorio).
+
+## 6. Adaptación: presencia sin puntualidad de aula — 2026-11-05
+
+El registro ordinario por QR y el manual dejan de calcular o aceptar puntualidad y hora de llegada declarada en aula, incluso cuando la sesión conserva un horario histórico. El esquema heredado usa `UNDETERMINED` como valor interno de compatibilidad, sin calcular tardanza; la hora de lectura no se presenta como hora de llegada. Las solicitudes históricas idempotentes conservan su respuesta previa, y los resultados ya guardados no se reclasifican. Puerta mantiene su propio contrato y comportamiento.
+
+En PostgreSQL 18.6 temporal aislado y con datos ficticios: `classroom-cla-05.test.ts` pasó 12/12. La comprobación nueva falló inicialmente al detectar tardanza en horario histórico y aceptación de declaración; tras el cambio pasó. La revisión independiente detectó una regresión de recuperación idempotente histórica; se agregaron dos casos que fallaron antes de la corrección y pasaron después, incluyendo hash distinto y operación pendiente. El verificador confirmó la corrección mediante revisión limitada.
+
+Regresiones enfocadas posteriores a la corrección: `classroom-cla-04.test.ts`, 2/2 casos seleccionados; `classroom-cla-06.test.ts`, 2/2 casos seleccionados. Se repitieron por el cambio en validación compartida. No se ejecutaron pruebas de maqueta ni suite global. El cierre, las correcciones y las consultas de aula siguen pendientes de adaptación; esta evidencia no acredita que todo el sistema esté libre de faltas o tardanzas de aula.

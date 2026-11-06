@@ -127,7 +127,8 @@ export interface ScanContextView {
 
 /**
  * DTO para confirmación de presencia en aula (RF-CLA-04, RF-CLA-05).
- * Conforme a contracts/openapi.yaml (ConfirmInput).
+ * Los campos anteriores se conservan para validar solicitudes heredadas;
+ * el servicio solo admite UNDETERMINED y rechaza hora de llegada declarada.
  */
 export const ConfirmInputSchema = z
   .object({

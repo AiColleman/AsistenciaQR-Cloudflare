@@ -55,6 +55,7 @@ import {
   ConflictError,
   PreviewExpiredError,
   IdempotencyMismatchError,
+  OperationInProgressError,
 } from '../contracts/errors.js';
 import { DomainEvent } from '../contracts/events.js';
 import { OperationService, canonicalStringify } from '../operations/operation_service.js';
@@ -75,6 +76,37 @@ export class ClassroomService {
   ) {
     this.operationService = operationService ?? new OperationService(pool, clock, authService);
     this.outboxService = outboxService ?? new OutboxService(pool);
+  }
+
+  private async validateClassPunctualityOrReplay(
+    input: { declaredPunctuality?: 'ON_TIME' | 'LATE' | 'UNDETERMINED'; declaredArrivalAt?: string },
+    actorId: string,
+    operationName: string,
+    idempotencyKey: string | undefined,
+    requestHash: string
+  ): Promise<{ replayed: false } | { replayed: true; response: AttendanceRecord }> {
+    const disallowed = (input.declaredPunctuality && input.declaredPunctuality !== 'UNDETERMINED') || input.declaredArrivalAt;
+    if (!disallowed) return { replayed: false };
+
+    // Consultar sin reservar: una solicitud histórica ya aceptada conserva su respuesta.
+    if (idempotencyKey) {
+      const result = await this.pool.query(
+        `SELECT request_hash, state, response_body FROM app.idempotency_records
+         WHERE actor_id = $1 AND operation_name = $2 AND idempotency_key = $3`,
+        [actorId, operationName, idempotencyKey]
+      );
+      if (result.rows.length > 0) {
+        const existing = result.rows[0];
+        if (existing.request_hash !== requestHash) throw new IdempotencyMismatchError();
+        if (existing.state === 'PENDING') throw new OperationInProgressError();
+        const response = typeof existing.response_body === 'string'
+          ? JSON.parse(existing.response_body)
+          : existing.response_body;
+        return { replayed: true, response: response as AttendanceRecord };
+      }
+    }
+
+    throw new ValidationError('En aula no se registra puntualidad ni hora de llegada declarada');
   }
 
 
@@ -976,38 +1008,9 @@ export class ClassroomService {
       }
     }
 
-    // 7. Modalidad de puntualidad y puntualidad sugerida
-    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'ROLL_CALL';
-    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
-
-    if (scanContext.schedule_version_id) {
-      const schRes = await this.pool.query(
-        `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
-        [scanContext.schedule_version_id]
-      );
-      if (schRes.rows.length > 0) {
-        punctualityMode = schRes.rows[0].punctuality_mode;
-        if (punctualityMode === 'AT_ARRIVAL') {
-          const lateFrom = String(schRes.rows[0].late_from);
-          const localTimeStr = new Intl.DateTimeFormat('en-GB', {
-            timeZone: 'America/Lima',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-          }).format(now);
-
-          if (localTimeStr < lateFrom) {
-            suggestedPunctuality = 'ON_TIME';
-          } else {
-            suggestedPunctuality = 'LATE';
-          }
-        } else {
-          // En ROLL_CALL nunca deducir tardanza solo por la hora de escaneo
-          suggestedPunctuality = 'UNDETERMINED';
-        }
-      }
-    }
+    // Valores de compatibilidad del esquema compartido: aula no clasifica puntualidad.
+    const punctualityMode = 'ROLL_CALL';
+    const suggestedPunctuality = 'UNDETERMINED';
 
     // 8. Persistir preview con TTL estricto de 30 segundos
     const previewId = randomUUID();
@@ -1291,37 +1294,9 @@ export class ClassroomService {
       }
     }
 
-    // 8. Puntualidad sugerida según modalidad
-    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'ROLL_CALL';
-    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
-
-    if (scanContext.schedule_version_id) {
-      const schRes = await this.pool.query(
-        `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
-        [scanContext.schedule_version_id]
-      );
-      if (schRes.rows.length > 0) {
-        punctualityMode = schRes.rows[0].punctuality_mode;
-        if (punctualityMode === 'AT_ARRIVAL') {
-          const lateFrom = String(schRes.rows[0].late_from);
-          const localTimeStr = new Intl.DateTimeFormat('en-GB', {
-            timeZone: 'America/Lima',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-          }).format(now);
-
-          if (localTimeStr < lateFrom) {
-            suggestedPunctuality = 'ON_TIME';
-          } else {
-            suggestedPunctuality = 'LATE';
-          }
-        } else {
-          suggestedPunctuality = 'UNDETERMINED';
-        }
-      }
-    }
+    // Valores de compatibilidad del esquema compartido: aula no clasifica puntualidad.
+    const punctualityMode = 'ROLL_CALL';
+    const suggestedPunctuality = 'UNDETERMINED';
 
     // 9. Persistir preview manual con TTL estricto de 30 segundos
     const previewId = randomUUID();
@@ -1387,22 +1362,26 @@ export class ClassroomService {
     },
     options?: { idempotencyKey?: string; correlationId?: string }
   ): Promise<AttendanceRecord> {
-    if (options?.idempotencyKey) {
-      const requestHash = createHash('sha256')
-        .update(
-          canonicalStringify({
-            schoolId,
-            scanContextId: input.scanContextId,
-            studentId: input.studentId,
-            identityVerified: input.identityVerified,
-            reason: input.reason,
-            declaredPunctuality: input.declaredPunctuality,
-            observation: input.observation,
-            declaredArrivalAt: input.declaredArrivalAt,
-          })
-        )
-        .digest('hex');
+    const requestHash = createHash('sha256')
+      .update(
+        canonicalStringify({
+          schoolId,
+          scanContextId: input.scanContextId,
+          studentId: input.studentId,
+          identityVerified: input.identityVerified,
+          reason: input.reason,
+          declaredPunctuality: input.declaredPunctuality,
+          observation: input.observation,
+          declaredArrivalAt: input.declaredArrivalAt,
+        })
+      )
+      .digest('hex');
+    const validation = await this.validateClassPunctualityOrReplay(
+      input, actorId, 'registerManualClassPresence', options?.idempotencyKey, requestHash
+    );
+    if (validation.replayed) return validation.response;
 
+    if (options?.idempotencyKey) {
       const reservation = await this.operationService.reserveOperation(
         this.pool,
         {
@@ -1503,6 +1482,10 @@ export class ClassroomService {
         })
       )
       .digest('hex');
+    const validation = await this.validateClassPunctualityOrReplay(
+      validated, actorId, 'confirmClass', options?.idempotencyKey, requestHash
+    );
+    if (validation.replayed) return validation.response;
 
     if (options?.idempotencyKey) {
       const reservation = await this.operationService.reserveOperation(
@@ -1651,57 +1634,10 @@ export class ClassroomService {
         );
       }
 
-      // 3. Determinar puntualidad y tiempo conforme a modalidad (RF-CLA-05, ADR-07)
-      let punctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
-      let timeSource: 'SERVER_OBSERVED' | 'DECLARED' | 'NONE' = 'SERVER_OBSERVED';
-      let effectiveArrivalAt: Date | null = new Date(preview.observed_at);
-
-      if (validated.declaredPunctuality) {
-        if (
-          validated.declaredPunctuality === 'LATE' &&
-          (!validated.observation || !validated.observation.trim())
-        ) {
-          throw new ValidationError(
-            'Un registro tardío declarado requiere motivo u observación'
-          );
-        }
-        // En ROLL_CALL o AT_ARRIVAL, el docente declara puntualidad explícitamente
-        punctuality = validated.declaredPunctuality;
-        timeSource = 'DECLARED';
-        if (validated.declaredArrivalAt) {
-          effectiveArrivalAt = new Date(validated.declaredArrivalAt);
-        }
-      } else if (validated.declaredArrivalAt && preview.punctuality_mode === 'AT_ARRIVAL') {
-        timeSource = 'DECLARED';
-        effectiveArrivalAt = new Date(validated.declaredArrivalAt);
-        if (preview.schedule_version_id) {
-          const schRes = await client.query(
-            `SELECT late_from FROM app.schedules WHERE id = $1`,
-            [preview.schedule_version_id]
-          );
-          if (schRes.rows.length > 0) {
-            const lateFrom = String(schRes.rows[0].late_from);
-            const localArrivalStr = new Intl.DateTimeFormat('en-GB', {
-              timeZone: 'America/Lima',
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-              hour12: false,
-            }).format(effectiveArrivalAt);
-            punctuality = localArrivalStr < lateFrom ? 'ON_TIME' : 'LATE';
-          }
-        }
-      } else if (preview.punctuality_mode === 'AT_ARRIVAL') {
-        // En AT_ARRIVAL sin declaración manual, aplica puntualidad calculada por umbral horario
-        punctuality = preview.suggested_punctuality || 'UNDETERMINED';
-        timeSource = 'SERVER_OBSERVED';
-        effectiveArrivalAt = new Date(preview.observed_at);
-      } else {
-        // En ROLL_CALL sin declaración explícita, estrictamente UNDETERMINED (TC-CLA-05-N)
-        punctuality = 'UNDETERMINED';
-        timeSource = 'SERVER_OBSERVED';
-        effectiveArrivalAt = new Date(preview.observed_at);
-      }
+      // La lectura confirma presencia; no demuestra la hora de llegada ni puntualidad de aula.
+      const punctuality = 'UNDETERMINED';
+      const timeSource = 'NONE';
+      const effectiveArrivalAt = null;
 
       const resultId = randomUUID();
 
@@ -1801,10 +1737,10 @@ export class ClassroomService {
         studentId: preview.student_id,
         schoolDay: schoolDayStr,
         state: 'PRESENT',
-        punctuality: punctuality as any,
+        punctuality,
         justification: 'NONE',
         recordedAt: now.toISOString(),
-        effectiveArrivalAt: effectiveArrivalAt.toISOString(),
+        effectiveArrivalAt,
         timeSource,
         version: 1,
       };
@@ -1948,14 +1884,7 @@ export class ClassroomService {
     return this.mapClassResultRow(row);
   }
 
-  /**
-   * Declara o actualiza la puntualidad de un registro de asistencia en aula en una sesión abierta (RF-CLA-05).
-   * - En ROLL_CALL o AT_ARRIVAL, permite asentar ON_TIME, LATE o UNDETERMINED.
-   * - Si se declara LATE, exige motivo u observación obligatoria.
-   * - Registra time_source = 'DECLARED', incrementa versión y genera auditoría inmutable.
-   * - Rechaza si la sesión está CLOSED (ConflictError).
-   * - Rechaza si el actor no es propietario ni ADMIN (ForbiddenError).
-   */
+  /** Conserva la operación anterior para rechazar nuevas declaraciones de puntualidad de aula. */
   async declarePunctuality(
     actorId: string,
     schoolId: string,
@@ -1963,14 +1892,7 @@ export class ClassroomService {
     input: DeclarePunctualityInput,
     options?: { correlationId?: string }
   ): Promise<AttendanceRecord> {
-    const validated = DeclarePunctualityInputSchema.parse(input);
-    const observationText = (validated.observation || validated.reason || '').trim();
-
-    if (validated.punctuality === 'LATE' && !observationText) {
-      throw new ValidationError(
-        'Un registro tardío declarado requiere motivo u observación'
-      );
-    }
+    DeclarePunctualityInputSchema.parse(input);
 
     const isAdmin = await this.assertClassStaff(actorId, schoolId);
 
@@ -2007,60 +1929,7 @@ export class ClassroomService {
         }
       }
 
-      const now = this.clock.now();
-      const newEffectiveArrivalAt = validated.declaredArrivalAt
-        ? new Date(validated.declaredArrivalAt)
-        : row.effective_arrival_at;
-
-      const finalObservation = observationText || row.observation;
-
-      const updateRes = await client.query(
-        `UPDATE app.class_results
-         SET punctuality = $1,
-             time_source = 'DECLARED',
-             observation = $2,
-             effective_arrival_at = $3,
-             version = version + 1,
-             updated_at = $4
-         WHERE id = $5 AND school_id = $6
-         RETURNING *`,
-        [
-          validated.punctuality,
-          finalObservation,
-          newEffectiveArrivalAt,
-          now,
-          resultId,
-          schoolId,
-        ]
-      );
-
-      const updatedRow = updateRes.rows[0];
-      const correlationId = options?.correlationId || randomUUID();
-
-      await client.query(
-        `INSERT INTO app.audit_events (
-           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
-         ) VALUES ($1, $2, 'CLASSROOM_PUNCTUALITY_DECLARED', 'CLASS_RESULT', $3, $4, $5, $6, $7)`,
-        [
-          schoolId,
-          actorId,
-          resultId,
-          correlationId,
-          observationText || 'Declaración de puntualidad en aula',
-          JSON.stringify({
-            previousPunctuality: row.punctuality,
-            newPunctuality: validated.punctuality,
-            previousTimeSource: row.time_source,
-            newTimeSource: 'DECLARED',
-            sessionId: row.session_id,
-            studentId: row.student_id,
-          }),
-          now,
-        ]
-      );
-
-      await client.query('COMMIT');
-      return this.mapClassResultRow(updatedRow);
+      throw new ConflictError('En aula no se registra puntualidad', 'CLASS_PUNCTUALITY_DISABLED');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
       throw err;

@@ -11279,14 +11279,13 @@ components:
         previewId: *id001
         declaredPunctuality:
           type: string
+          description: En aula solo se acepta UNDETERMINED por compatibilidad; no se registra puntualidad.
+          deprecated: true
           enum:
-          - ON_TIME
-          - LATE
           - UNDETERMINED
         observation:
           type: string
           maxLength: 1000
-        declaredArrivalAt: *id005
       required:
       - previewId
     AttendanceRecord:

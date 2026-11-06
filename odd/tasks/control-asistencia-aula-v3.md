@@ -6,6 +6,18 @@
 **Modo TDD:** ON (Vitest + PostgreSQL 18.6 real; reporte continuo de 4 métricas)  
 **Ruta de implementación:** Direct / Organic Driven Development  
 
+## Adaptación vigente: aula sin tardanzas ni faltas
+
+El propietario indicó: «ADAPTALO A CODIGO, EN EL AULA NO EXISTE ARDANZA NI FALTA». La decisión DEC-18 conserva «No registrado» al cerrar sin contarlo como falta. Puerta permanece independiente y los datos históricos no se eliminan ni reclasifican automáticamente. Los registros de avance anteriores son evidencia del comportamiento previo, no de esta adaptación.
+
+- [x] **T-CLA-05** · Verificada · Presencia ordinaria sin clasificación nueva de puntualidad y resultados históricos conservados; pruebas enfocadas y revisión independiente documentadas en `control/evidencias/T-CLA-05.md`. Commit local pendiente de registro.
+- [ ] **T-CLA-08** · Pendiente · Adaptar el resumen de cierre para identificar estudiantes sin registro, sin anticipar faltas.
+- [ ] **T-CLA-09** · Pendiente · Cerrar sin generar faltas y conservar «No registrado» para quien no tenga presencia.
+- [ ] **T-COR-01 / T-COR-02 / T-COR-03** · Pendientes · Revisar correcciones para impedir nuevas faltas o tardanzas de aula, sin modificar puerta ni historia; abordar un ID por vez.
+- [ ] **T-SUP-01 / T-SUP-03 / T-POR-02 / T-POR-03 / T-REP-01** · Pendientes de revisión secuencial · Evitar que las consultas o los reportes inventen faltas de aula; conservar resultados históricos.
+
+La siguiente tarea no comienza hasta verificar y registrar la anterior conforme al flujo del proyecto. El runner de esta adaptación es Vitest con PostgreSQL temporal; no utilizar la base predeterminada.
+
 ## Objetivo
 Implementar el subsistema de control de asistencia diaria en aula independiente, garantizando registro ordenado y trazable de presencia por sección anual (`school_id, section_id, school_day`), ciclo de vida de sesiones (`PLANNED` -> `OPEN` -> `CLOSING` -> `CLOSED`), inicio exclusivo de sesión con snapshot de padrón inmutable, flujo disciplinado de escaneo QR y registro manual, soporte de modalidades de puntualidad (`AT_ARRIVAL` y `ROLL_CALL`), rectificación previa al cierre, resumen de cierre no destructivo, cierre atómico con conversión exclusiva de pendientes a ausentes, y transferencia/reapertura controlada.
 

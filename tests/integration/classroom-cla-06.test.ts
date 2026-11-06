@@ -322,19 +322,18 @@ describe('T-CLA-06: Registro manual de aula (RF-CLA-06, TC-CLA-06-P/N)', () => {
           studentId: studentA2Id,
           identityVerified: true,
           reason: 'Carnet deteriorado ilegible por escáner óptico',
-          declaredPunctuality: 'ON_TIME',
         }
       );
 
       expect(record.studentId).toBe(studentA2Id);
       expect(record.state).toBe('PRESENT');
-      expect(record.punctuality).toBe('ON_TIME');
-      expect(record.timeSource).toBe('DECLARED');
+      expect(record.punctuality).toBe('UNDETERMINED');
+      expect(record.timeSource).toBe('NONE');
 
       // Verificación en class_results
       const res = await classroomService.getClassResult(teacherAAccountId, schoolId, record.id);
       expect(res.state).toBe('PRESENT');
-      expect(res.punctuality).toBe('ON_TIME');
+      expect(res.punctuality).toBe('UNDETERMINED');
     });
 
     it('independencia absoluta de puerta: registro manual en aula sin ingreso previo de puerta', async () => {
