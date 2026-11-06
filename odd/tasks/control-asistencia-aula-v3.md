@@ -11,8 +11,8 @@
 El propietario indicó: «ADAPTALO A CODIGO, EN EL AULA NO EXISTE ARDANZA NI FALTA». La decisión DEC-18 conserva «No registrado» al cerrar sin contarlo como falta. Puerta permanece independiente y los datos históricos no se eliminan ni reclasifican automáticamente. Los registros de avance anteriores son evidencia del comportamiento previo, no de esta adaptación.
 
 - [x] **T-CLA-05** · Verificada · Presencia ordinaria sin clasificación nueva de puntualidad y resultados históricos conservados; pruebas enfocadas y revisión independiente documentadas en `control/evidencias/T-CLA-05.md`. Commit local `12b40fb`.
-- [x] **T-CLA-08** · Verificada · El resumen identifica estudiantes sin registro; replay histórico y contrato conservados. Pruebas y revisión independiente en `control/evidencias/T-CLA-08.md`. El cierre sigue pendiente en T-CLA-09. Commit local pendiente de registro.
-- [ ] **T-CLA-09** · Pendiente · Cerrar sin generar faltas y conservar «No registrado» para quien no tenga presencia.
+- [x] **T-CLA-08** · Verificada · El resumen identifica estudiantes sin registro; replay histórico y contrato conservados. Pruebas y revisión independiente en `control/evidencias/T-CLA-08.md`. El cierre sigue pendiente en T-CLA-09. Commit local `e041d84`.
+- [x] **T-CLA-09** · Verificada · El cierre no genera faltas; la consulta explícita de «No registrado» sigue pendiente. Pruebas y revisión independiente en `control/evidencias/T-CLA-09.md`. Commit local pendiente de registro.
 - [ ] **T-COR-01 / T-COR-02 / T-COR-03** · Pendientes · Revisar correcciones para impedir nuevas faltas o tardanzas de aula, sin modificar puerta ni historia; abordar un ID por vez.
 - [ ] **T-SUP-01 / T-SUP-03 / T-POR-02 / T-POR-03 / T-REP-01** · Pendientes de revisión secuencial · Evitar que las consultas o los reportes inventen faltas de aula; conservar resultados históricos.
 

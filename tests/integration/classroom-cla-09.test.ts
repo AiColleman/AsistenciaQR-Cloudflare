@@ -266,7 +266,7 @@ describe('T-CLA-09: Cierre atómico del aula (RF-CLA-09, TC-CLA-09-P/N)', () => 
   });
 
   describe('TC-CLA-09-P: Aceptación Positiva de Cierre Atómico de Aula', () => {
-    it('cierra atómicamente la sesión, convierte PENDING en ABSENT sin hora ficticia, preserva PRESENT y EXEMPT', async () => {
+    it('cierra atómicamente sin convertir estudiantes no registrados en faltas', async () => {
       // 1. Confirmar presencia manual de Diego (studentA1)
       await classroomService.registerManualClassPresence(
         teacherAAccountId,
@@ -304,8 +304,7 @@ describe('T-CLA-09: Cierre atómico del aula (RF-CLA-09, TC-CLA-09-P/N)', () => 
       expect(closedSession.closedAt).toBeDefined();
       expect(closedSession.version).toBe(sessionAVersion + 1);
 
-      // 5. Validar conversión de ausencias en app.class_results:
-      // - Diego (studentA1): PRESENT, effectiveArrivalAt != null
+      // 5. Validar que la presencia se conserva y que no se crean faltas.
       const resA1 = await pool.query(
         `SELECT presence, effective_arrival_at, method, status FROM app.class_results 
          WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
@@ -315,16 +314,13 @@ describe('T-CLA-09: Cierre atómico del aula (RF-CLA-09, TC-CLA-09-P/N)', () => 
       expect(resA1.rows[0].presence).toBe('PRESENT');
       expect(resA1.rows[0].method).toBe('MANUAL');
 
-      // - Lucía (studentA2): ABSENT, effective_arrival_at = NULL (sin hora ficticia)
+      // - Lucía (studentA2): sin registro de presencia.
       const resA2 = await pool.query(
         `SELECT presence, effective_arrival_at, method, status FROM app.class_results 
          WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
         [sessionAId, studentA2Id]
       );
-      expect(resA2.rows.length).toBe(1);
-      expect(resA2.rows[0].presence).toBe('ABSENT');
-      expect(resA2.rows[0].effective_arrival_at).toBeNull();
-      expect(resA2.rows[0].method).toBe('SYSTEM_CLOSURE');
+      expect(resA2.rows.length).toBe(0);
 
       // - Carlos (studentA3): EXEMPT, no se genera falta automática
       const resA3 = await pool.query(
@@ -351,15 +347,19 @@ describe('T-CLA-09: Cierre atómico del aula (RF-CLA-09, TC-CLA-09-P/N)', () => 
       expect(outboxClosed.rows.length).toBe(1);
       expect(outboxClosed.rows[0].aggregate_version).toBe(sessionAVersion + 1);
 
-      // 8. Validar evento outbox ClassroomAttendanceRecorded.v1 para la ausencia
+      // 8. No se genera un evento de asistencia para quien no fue registrado.
       const outboxAbsence = await pool.query(
         `SELECT * FROM app.outbox_events 
          WHERE event_type = 'ClassroomAttendanceRecorded.v1' 
            AND payload->>'studentId' = $1`,
         [studentA2Id]
       );
-      expect(outboxAbsence.rows.length).toBe(1);
-      expect(outboxAbsence.rows[0].payload.context).toBe('CLASS');
+      expect(outboxAbsence.rows.length).toBe(0);
+      const absenceAudit = await pool.query(
+        `SELECT id FROM app.audit_events WHERE school_id = $1 AND action = 'CLASSROOM_ABSENCE_RECORDED' AND details->>'sessionId' = $2`,
+        [schoolId, sessionAId]
+      );
+      expect(absenceAudit.rows.length).toBe(0);
 
       // 9. Validar auditoría append-only
       const auditRes = await pool.query(
@@ -442,6 +442,74 @@ describe('T-CLA-09: Cierre atómico del aula (RF-CLA-09, TC-CLA-09-P/N)', () => 
   });
 
   describe('TC-CLA-09-N: Fallos Obligatorios y Restricciones de Cierre Atómico', () => {
+    it('rechaza el cierre si una presencia cambia después del resumen', async () => {
+      const preview = await classroomService.previewClassClose(
+        teacherAAccountId, schoolId, sessionAId, { expectedVersion: sessionAVersion }
+      );
+      await classroomService.registerManualClassPresence(teacherAAccountId, schoolId, {
+        scanContextId: scanContextAId,
+        studentId: studentA1Id,
+        identityVerified: true,
+        reason: 'Presente verificado por docente',
+      });
+      await expect(classroomService.closeClassSession(teacherAAccountId, schoolId, sessionAId, {
+        closePreviewId: preview.id,
+        expectedVersion: sessionAVersion,
+      })).rejects.toMatchObject({ code: 'CLOSE_PREVIEW_STALE' });
+      const session = await pool.query(`SELECT state FROM app.class_sessions WHERE id = $1`, [sessionAId]);
+      expect(session.rows[0].state).toBe('OPEN');
+      const results = await pool.query(`SELECT presence FROM app.class_results WHERE session_id = $1 AND status = 'ACTIVE'`, [sessionAId]);
+      expect(results.rows.map((row) => row.presence)).toEqual(['PRESENT']);
+    });
+
+    it('rechaza un resumen creado con la regla histórica de faltas', async () => {
+      const preview = await classroomService.previewClassClose(
+        teacherAAccountId, schoolId, sessionAId, { expectedVersion: sessionAVersion }
+      );
+      await pool.query(`UPDATE app.close_previews SET counts = counts - 'closurePolicy' WHERE id = $1`, [preview.id]);
+      await expect(classroomService.closeClassSession(teacherAAccountId, schoolId, sessionAId, {
+        closePreviewId: preview.id,
+        expectedVersion: sessionAVersion,
+      })).rejects.toMatchObject({ code: 'CLOSE_PREVIEW_STALE' });
+      const session = await pool.query(`SELECT state FROM app.class_sessions WHERE id = $1`, [sessionAId]);
+      expect(session.rows[0].state).toBe('OPEN');
+    });
+
+    it('no cancela una vista previa de asistencia creada después del resumen', async () => {
+      const preview = await classroomService.previewClassClose(
+        teacherAAccountId, schoolId, sessionAId, { expectedVersion: sessionAVersion }
+      );
+      const scan = await classroomService.previewManual(teacherAAccountId, schoolId, {
+        scanContextId: scanContextAId,
+        studentId: studentA1Id,
+        identityVerified: true,
+        reason: 'Identidad verificada sin carnet',
+      });
+      await expect(classroomService.closeClassSession(teacherAAccountId, schoolId, sessionAId, {
+        closePreviewId: preview.id,
+        expectedVersion: sessionAVersion,
+      })).rejects.toMatchObject({ code: 'PENDING_SCAN_PREVIEW' });
+      const pending = await pool.query(`SELECT state FROM app.scan_previews WHERE id = $1`, [scan.id]);
+      expect(pending.rows[0].state).toBe('PENDING');
+    });
+
+    it('rechaza el cierre si surge una incidencia de aula después del resumen', async () => {
+      const preview = await classroomService.previewClassClose(
+        teacherAAccountId, schoolId, sessionAId, { expectedVersion: sessionAVersion }
+      );
+      await pool.query(
+        `INSERT INTO app.operational_incidents (school_id, context, scope_id, kind, started_at, reason, status)
+         VALUES ($1, 'CLASS', $2, 'SYSTEM_OUTAGE', NOW(), 'Incidencia de prueba posterior', 'ACTIVE')`,
+        [schoolId, sessionAId]
+      );
+      await expect(classroomService.closeClassSession(teacherAAccountId, schoolId, sessionAId, {
+        closePreviewId: preview.id,
+        expectedVersion: sessionAVersion,
+      })).rejects.toMatchObject({ code: 'REVIEW_REQUIRED' });
+      const session = await pool.query(`SELECT state FROM app.class_sessions WHERE id = $1`, [sessionAId]);
+      expect(session.rows[0].state).toBe('OPEN');
+    });
+
     it('rechaza si un nuevo registro ocurrió tras emitir el resumen (CLOSE_PREVIEW_STALE por desfasaje de versión)', async () => {
       // 1. Generar resumen inicial con sesión en version 1
       const preview = await classroomService.previewClassClose(

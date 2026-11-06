@@ -2360,7 +2360,7 @@ export class ClassroomService {
         sessionId,
         session.version,
         session.roster_version,
-        JSON.stringify(counts),
+        JSON.stringify({ ...counts, closurePolicy: 'NO_CLASS_ABSENCE_V1' }),
         JSON.stringify(unregisteredStudentIds),
         unregisteredIdsHash,
         actorId,
@@ -2413,11 +2413,10 @@ export class ClassroomService {
    * - Rechaza si la sesión no está en estado OPEN (SESSION_NOT_OPEN).
    * - Rechaza si el resumen de cierre ha caducado (PREVIEW_EXPIRED) o ya fue consumido (CLOSE_PREVIEW_STALE).
    * - Rechaza si la sesión o el padrón cambiaron de versión tras emitir el resumen (CLOSE_PREVIEW_STALE).
-   * - Convierte atómicamente todos los alumnos esperados en estado PENDING a ABSENT (sin hora ficticia de llegada).
-   * - Preserva intactos los registros PRESENT y EXEMPT previamente comprometidos.
+   * - Mantiene sin registro a los estudiantes pendientes; no genera faltas de aula.
+   * - Preserva intactos los resultados previamente comprometidos.
    * - Transiciona el estado de la sesión a CLOSED, registrando closed_by y closed_at.
    * - Marca el close_preview como CONSUMED.
-   * - Emite eventos outbox ClassroomAttendanceRecorded.v1 por cada ausencia registrada.
    * - Emite evento outbox ClassroomSessionClosed.v1.
    * - Registra evento de auditoría append-only CLASSROOM_SESSION_CLOSED.
    * - Soporta Idempotency-Key.
@@ -2535,6 +2534,37 @@ export class ClassroomService {
         );
       }
 
+      const previewCounts = typeof preview.counts === 'string' ? JSON.parse(preview.counts) : preview.counts;
+      if (previewCounts?.closurePolicy !== 'NO_CLASS_ABSENCE_V1') {
+        throw new ConflictError(
+          'El resumen utiliza una regla anterior. Genere un nuevo resumen antes de cerrar.',
+          'CLOSE_PREVIEW_STALE'
+        );
+      }
+
+      const pendingScan = await client.query(
+        `SELECT id FROM app.scan_previews
+         WHERE target_id = $1 AND school_id = $2 AND context = 'CLASS'
+           AND state = 'PENDING' AND expires_at > $3 LIMIT 1`,
+        [sessionId, schoolId, now]
+      );
+      if (pendingScan.rows.length > 0) {
+        throw new ConflictError(
+          'Hay un registro pendiente de confirmación. Revíselo antes de cerrar.',
+          'PENDING_SCAN_PREVIEW'
+        );
+      }
+
+      const activeIncident = await client.query(
+        `SELECT id FROM app.operational_incidents
+         WHERE school_id = $1 AND context IN ('CLASS', 'BOTH')
+           AND scope_id = $2 AND status = 'ACTIVE' LIMIT 1`,
+        [schoolId, sessionId]
+      );
+      if (activeIncident.rows.length > 0) {
+        throw new ConflictError('Hay una incidencia de aula que requiere revisión antes del cierre.', 'REVIEW_REQUIRED');
+      }
+
       // 3. Obtener el padrón esperado y los resultados activos
       const rosterRes = await client.query(
         `SELECT cr.student_id, cr.exempt
@@ -2560,77 +2590,33 @@ export class ClassroomService {
           ? session.school_day.slice(0, 10)
           : new Date(session.school_day).toISOString().slice(0, 10);
 
-      // 4. Convertir únicamente los estudiantes PENDING en ABSENT
-      for (const rStudent of rosterRes.rows) {
-        const studentId = rStudent.student_id;
-        if (rStudent.exempt) {
-          continue; // Los exentos conservan su exención
+      // El resumen debe seguir describiendo el mismo padrón y los mismos resultados.
+      const currentCounts: CloseCounts = { present: 0, absent: 0, pending: 0, exempt: 0 };
+      const unregisteredIds: string[] = [];
+      for (const student of rosterRes.rows) {
+        const result = resultsByStudent.get(student.student_id);
+        if (student.exempt || result?.presence === 'EXEMPT') {
+          currentCounts.exempt++;
+        } else if (result?.presence === 'PRESENT') {
+          currentCounts.present++;
+        } else if (result?.presence === 'ABSENT') {
+          currentCounts.absent++;
+        } else {
+          currentCounts.pending++;
+          unregisteredIds.push(student.student_id);
         }
-
-        const activeResult = resultsByStudent.get(studentId);
-        if (activeResult) {
-          continue; // Alumnos con registro activo previo (PRESENT, etc.) no se tocan
-        }
-
-        // Estudiante PENDING -> Registrar como ABSENT sin hora ficticia de llegada
-        const resultId = randomUUID();
-
-        await client.query(
-          `INSERT INTO app.class_results (
-             id, school_id, session_id, student_id, school_day,
-             presence, punctuality, justification, recorded_at,
-             effective_arrival_at, time_source, method, actor_id,
-             observation, status, version, created_at, updated_at
-           ) VALUES (
-             $1, $2, $3, $4, $5,
-             'ABSENT', 'UNDETERMINED', 'NONE', $6,
-             NULL, 'NONE', 'SYSTEM_CLOSURE', $7,
-             'Ausencia automática por cierre de aula', 'ACTIVE', 1, $6, $6
-           )`,
-          [resultId, schoolId, sessionId, studentId, session.school_day, now, actorId]
-        );
-
-        // Emitir outbox ClassroomAttendanceRecorded.v1 para cada ausencia
-        const absenceEvent: DomainEvent = {
-          eventId: randomUUID(),
-          eventType: 'ClassroomAttendanceRecorded.v1',
-          schemaVersion: 1,
-          occurredAt: now.toISOString(),
-          schoolId,
-          aggregateType: 'CLASS_RESULT',
-          aggregateId: resultId,
-          aggregateVersion: 1,
-          correlationId,
-          payload: {
-            studentId,
-            schoolDay: schoolDayStr,
-            context: 'CLASS',
-          },
-        };
-
-        await this.outboxService.publishEvent(client, absenceEvent);
-
-        // Auditoría append-only por cada ausencia
-        await client.query(
-          `INSERT INTO app.audit_events (
-             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
-           ) VALUES ($1, $2, 'CLASSROOM_ABSENCE_RECORDED', 'CLASS_RESULT', $3, $4, 'Ausencia registrada por cierre de sesión', $5, $6)`,
-          [
-            schoolId,
-            actorId,
-            resultId,
-            correlationId,
-            JSON.stringify({
-              sessionId,
-              studentId,
-              method: 'SYSTEM_CLOSURE',
-              presence: 'ABSENT',
-            }),
-            now,
-          ]
+      }
+      unregisteredIds.sort();
+      const currentHash = createHash('sha256').update(JSON.stringify(unregisteredIds)).digest('hex');
+      const countsChanged = (Object.keys(currentCounts) as Array<keyof CloseCounts>)
+        .some((key) => currentCounts[key] !== previewCounts[key]);
+      if (currentHash !== preview.absent_ids_hash || countsChanged) {
+        throw new ConflictError(
+          'La lista cambió después del resumen. Revísela nuevamente antes de cerrar.',
+          'CLOSE_PREVIEW_STALE'
         );
       }
-
+      // Sin resultado de presencia significa «No registrado»; no se inserta una falta.
       // 5. Finalizar contextos de escaneo abiertos y cancelar previews pendientes
       await client.query(
         `UPDATE app.scan_contexts

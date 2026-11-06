@@ -1,5 +1,7 @@
 # Evidencia de Implementación: T-CLA-09 (RF-CLA-09)
 
+> **Actualización 2026-11-05:** el cierre ya no crea faltas de aula. La evidencia original de conversión a ausencia se conserva como historial y se reemplaza por la adaptación descrita al final.
+
 ## Datos de la Tarea
 - **ID:** T-CLA-09
 - **Requisito:** RF-CLA-09 (Cierre atómico del aula)
@@ -49,3 +51,11 @@
     - Rechazo si el `closePreviewId` no existe (`NotFoundError`).
     - Rechazo si la sesión no existe (`NotFoundError`).
 - Regresión cruzada rápida: `tests/integration/classroom-cla-08.test.ts` (11/11 tests pasando al 100% en ~6.3s).
+
+## Adaptación: cierre sin faltas — 2026-11-05
+
+El cierre manual conserva los resultados existentes y no inserta ausencia ni emite eventos individuales de falta para estudiantes sin presencia. El resumen guarda internamente una marca de la nueva política: un resumen anterior debe regenerarse para confirmar el cierre. Se revalidan el conjunto de estudiantes sin registro, conteos, escaneos pendientes e incidencias de aula. Los resultados históricos y el control de puerta no se modifican.
+
+En PostgreSQL 18.6 temporal aislado: tres casos fallaron antes del ajuste (faltas al cerrar, resumen desactualizado y resumen histórico); después `classroom-cla-09.test.ts` pasó 13/13. Se verificaron además dos regresiones seleccionadas de T-CLA-08 tras cambiar el almacenamiento del resumen. La revisión independiente no identificó bloqueos nuevos; advirtió como riesgo preexistente una ventana en la creación concurrente de previews, que no fue probada ni modificada en esta tarea.
+
+Pendiente: proyectar «No registrado» después del cierre en las consultas y adaptar correcciones, supervisión, familia y reportes. No se ejecutaron pruebas de maqueta ni suite global.
