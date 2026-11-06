@@ -491,6 +491,7 @@ export class SupervisionService {
     let presentCount = 0;
     let absentCount = 0;
     let pendingCount = 0;
+    let notRegisteredCount = 0;
     let exemptCount = 0;
     let gateCount = 0;
 
@@ -501,15 +502,16 @@ export class SupervisionService {
       const gateEntered = Boolean(row.gate_entry_id);
       if (gateEntered) gateCount++;
 
-      let presence: 'PRESENT' | 'ABSENT' | 'PENDING' = 'PENDING';
-      if (row.class_presence) {
+      let presence: 'PRESENT' | 'ABSENT' | 'PENDING' | 'NOT_REGISTERED' = 'PENDING';
+      if (sRow.state === 'CLOSED' && !isExempt && (!row.class_presence || row.class_presence === 'PENDING')) {
+        presence = 'NOT_REGISTERED';
+      } else if (row.class_presence) {
         presence = row.class_presence;
-      } else if (sRow.state === 'CLOSED') {
-        presence = isExempt ? 'PENDING' : 'ABSENT';
       }
 
       if (presence === 'PRESENT') presentCount++;
       else if (presence === 'ABSENT') absentCount++;
+      else if (presence === 'NOT_REGISTERED') notRegisteredCount++;
       else if (!isExempt) pendingCount++;
 
       return {
@@ -576,6 +578,7 @@ export class SupervisionService {
           present: presentCount,
           absent: absentCount,
           pending: pendingCount,
+          notRegistered: notRegisteredCount,
           exempt: exemptCount,
           gateEntries: gateCount,
         },

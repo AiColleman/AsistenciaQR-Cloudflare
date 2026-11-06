@@ -28,6 +28,7 @@ export const SupervisionCountsSchema = z.object({
   present: z.number().int().nonnegative(),
   absent: z.number().int().nonnegative(),
   pending: z.number().int().nonnegative(),
+  notRegistered: z.number().int().nonnegative().optional(),
   exempt: z.number().int().nonnegative(),
   gateEntries: z.number().int().nonnegative(),
 }).strict();
@@ -90,7 +91,7 @@ export const StudentDualControlSchema = z.object({
     method: z.string().nullable(),
   }).strict(),
   classroom: z.object({
-    presence: z.enum(['PRESENT', 'ABSENT', 'PENDING']),
+    presence: z.enum(['PRESENT', 'ABSENT', 'PENDING', 'NOT_REGISTERED']),
     punctuality: z.enum(['ON_TIME', 'LATE', 'UNDETERMINED', 'EXEMPT']).nullable(),
     recordedAt: z.string().nullable(),
     recordedByName: z.string().nullable(),

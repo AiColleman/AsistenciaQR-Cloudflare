@@ -1,5 +1,10 @@
 # Evidencia de Implementación: T-SUP-02 (RF-SUP-02)
 
+## Adaptación DEC-18 — 2026-11-06
+- Una lista cerrada muestra `NOT_REGISTERED` para estudiantes sin presencia registrada y contabiliza esa situación por separado; durante la sesión permanecen `PENDING`. Puerta y resultados históricos explícitos se conservan.
+- Prueba de comportamiento: antes del cambio la prueba enfocada devolvió `ABSENT` en lugar de `NOT_REGISTERED`; después el módulo `supervision-sup-02.test.ts` pasó 6/6 en PostgreSQL temporal aislado.
+- Revisión independiente estática: sin bloqueos nuevos. Preexistían diferencias entre algunos estados históricos (`PENDING_REVIEW`/`EXEMPT`) y el DTO, y un posible solapamiento entre conteos de exención y presencia; no se reclasificaron esos datos.
+
 ## Datos de la Tarea
 - **ID:** T-SUP-02
 - **Requisito:** RF-SUP-02 (Supervisión del tutor)

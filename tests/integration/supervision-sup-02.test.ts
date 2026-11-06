@@ -275,6 +275,12 @@ describe('T-SUP-02: Supervisión del tutor (RF-SUP-02, TC-SUP-02-P/N)', () => {
         { expectedVersion: 1 }
       );
 
+      const openDetail = await supervisionService.getSectionSupervisionDetail(
+        tutorAccountId, schoolId, section1Id, schoolDay
+      );
+      expect(openDetail.students.find((s) => s.studentId === student2Id)?.classroom.presence).toBe('PENDING');
+      expect(openDetail.session.counts.pending).toBe(2);
+
       // 2. Registrar asistencia en aula de student1 como PRESENT por teacher2
       await pool.query(
         `INSERT INTO app.class_results (
@@ -355,11 +361,12 @@ describe('T-SUP-02: Supervisión del tutor (RF-SUP-02, TC-SUP-02-P/N)', () => {
       expect(stu1!.classroom.punctuality).toBe('ON_TIME');
       expect(stu1!.classroom.recordedByName).toContain('Laura Guzmán');
 
-      // Student 2: Sin ingreso en puerta Y ausente por cierre de aula
+      // Student 2: sin ingreso en puerta y sin registro de aula después del cierre.
       const stu2 = detail.students.find((s) => s.studentId === student2Id);
       expect(stu2).toBeDefined();
       expect(stu2!.gate.entered).toBe(false);
-      expect(stu2!.classroom.presence).toBe('ABSENT');
+      expect(stu2!.classroom.presence).toBe('NOT_REGISTERED');
+      expect(detail.session.counts).toMatchObject({ present: 1, absent: 0, pending: 0, notRegistered: 1 });
     });
 
     it('Tutor consulta panel general (getSupervision) y solo ve sus secciones asignadas', async () => {
