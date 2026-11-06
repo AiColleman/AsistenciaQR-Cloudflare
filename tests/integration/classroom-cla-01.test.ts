@@ -229,6 +229,17 @@ describe('T-CLA-01: Sesiones diarias esperadas en aula (RF-CLA-01, TC-CLA-01-P/N
   });
 
   describe('TC-CLA-01-P: Escenario Positivo — Materialización y consulta de sesiones esperadas', () => {
+    it('DEC-17 crea una sola lista sin adjuntar el horario histórico de aula', async () => {
+      const first = await classroomService.listClassSessions(teacher1AccountId, schoolId, { schoolDay: '2026-03-02' });
+      const again = await classroomService.listClassSessions(teacher1AccountId, schoolId, { schoolDay: '2026-03-02' });
+      expect(first.items).toHaveLength(1);
+      expect(again.items[0].id).toBe(first.items[0].id);
+      expect(first.items[0].scheduleVersionId).toBeNull();
+      const rows = await pool.query('SELECT schedule_version_id FROM app.class_sessions WHERE school_id = $1 AND section_id = $2 AND school_day = $3', [schoolId, sectionAId, '2026-03-02']);
+      expect(rows.rows).toHaveLength(1);
+      expect(rows.rows[0].schedule_version_id).toBeNull();
+    });
+
     it('debe permitir que un docente liste exclusivamente sus secciones asignadas en estado PLANNED y que un ADMIN liste todas las secciones', async () => {
       // 1. Docente 1 lista sesiones diarias para la fecha lectiva
       const t1Sessions = await classroomService.listClassSessions(teacher1AccountId, schoolId, {

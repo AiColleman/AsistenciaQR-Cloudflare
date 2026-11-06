@@ -254,7 +254,7 @@ export class ClassroomService {
       );
 
       if (existing.rows.length === 0) {
-        // Obtener turno y horario de la sección
+        // Obtener datos de la sección para el padrón de la jornada.
         const secRes = await this.pool.query(
           `SELECT sec.id, sec.shift_id, g.id as grade_id, sec.academic_year_id
            FROM app.sections sec
@@ -266,23 +266,6 @@ export class ClassroomService {
         if (secRes.rows.length > 0) {
           const sectionInfo = secRes.rows[0];
 
-          // Buscar horario de aula activo para la sección o el turno (prioridad SECTION > SHIFT)
-          const schRes = await this.pool.query(
-            `SELECT id FROM app.schedules
-             WHERE school_id = $1
-               AND context = 'CLASS'
-               AND (
-                 (scope_type = 'SECTION' AND scope_id = $2)
-                 OR (scope_type = 'SHIFT' AND scope_id = $3)
-               )
-               AND status = 'ACTIVE'
-               AND effective_from <= $4
-             ORDER BY CASE WHEN scope_type = 'SECTION' THEN 1 ELSE 2 END, effective_from DESC
-             LIMIT 1`,
-            [schoolId, sectionInfo.id, sectionInfo.shift_id, schoolDay]
-          );
-
-          const scheduleVersionId = schRes.rows[0]?.id || null;
           const sessionId = randomUUID();
 
           const client = await this.pool.connect();
@@ -293,9 +276,9 @@ export class ClassroomService {
               `INSERT INTO app.class_sessions (
                  id, school_id, section_id, school_day, state, quality_status,
                  owner_id, ownership_version, schedule_version_id, roster_version, version
-               ) VALUES ($1, $2, $3, $4, 'PLANNED', 'NORMAL', NULL, 0, $5, 1, 1)
+               ) VALUES ($1, $2, $3, $4, 'PLANNED', 'NORMAL', NULL, 0, NULL, 1, 1)
                ON CONFLICT (school_id, section_id, school_day) DO NOTHING`,
-              [sessionId, schoolId, secId, schoolDay, scheduleVersionId]
+              [sessionId, schoolId, secId, schoolDay]
             );
 
             // Materializar snapshot del padrón esperado (class_roster)

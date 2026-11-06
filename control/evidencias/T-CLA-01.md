@@ -1,5 +1,7 @@
 # Evidencia de Implementación — T-CLA-01: Sesiones diarias esperadas en aula
 
+> **Actualización DEC-17, 2026-11-05:** al listar y materializar nuevas sesiones de aula ya no se les adjunta un horario de aula anterior. Las sesiones existentes conservan sus referencias históricas. Una nueva verificación en PostgreSQL temporal comprobó una sola lista por sección y día sin horario adjunto; falló antes del cambio y luego el módulo `classroom-cla-01.test.ts` aprobó sus 8 pruebas. Revisión independiente de código sin bloqueos y sin reejecutar pruebas. Las rutas de inicio de sesión y materialización desde supervisión requieren adaptaciones separadas. No se ejecutaron pruebas de la maqueta ni se usó la base de datos del proyecto.
+
 ## 1. Identificación y Requisitos
 - **Tarea:** `T-CLA-01`
 - **Requisito Funcional:** `RF-CLA-01` (docs/00, docs/06, docs/07, docs/20, backlog/00)
