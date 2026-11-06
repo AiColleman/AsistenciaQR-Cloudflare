@@ -748,9 +748,20 @@ export class ClassroomService {
 
     const res = await this.pool.query(
       `SELECT cr.student_id, cr.exempt, cr.exemption_reason,
-              stu.code, stu.given_names, stu.family_names, stu.status
+              stu.code, stu.given_names, stu.family_names, stu.status,
+              CASE
+                WHEN result.presence = 'PRESENT' THEN 'PRESENT'
+                WHEN result.presence = 'PENDING_REVIEW' THEN 'REQUIRES_REVIEW'
+                WHEN result.presence IN ('ABSENT', 'EXEMPT') THEN 'HISTORICAL'
+                WHEN cr.exempt THEN 'EXEMPT'
+                WHEN cs.state = 'CLOSED' THEN 'NOT_REGISTERED'
+                ELSE 'PENDING'
+              END AS attendance_state
        FROM app.class_roster cr
        JOIN app.students stu ON stu.id = cr.student_id
+       JOIN app.class_sessions cs ON cs.id = cr.session_id AND cs.school_id = cr.school_id
+       LEFT JOIN app.class_results result ON result.session_id = cr.session_id
+         AND result.school_id = cr.school_id AND result.student_id = cr.student_id AND result.status = 'ACTIVE'
        WHERE cr.session_id = $1 AND cr.school_id = $2
        ORDER BY stu.family_names ASC, stu.given_names ASC`,
       [sessionId, schoolId]
@@ -765,6 +776,7 @@ export class ClassroomService {
       exempt: Boolean(r.exempt),
       exemptionReason: r.exemption_reason || null,
       status: r.status,
+      attendanceState: r.attendance_state,
     }));
 
     return {

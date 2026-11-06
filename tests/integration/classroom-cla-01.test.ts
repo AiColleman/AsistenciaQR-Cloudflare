@@ -84,6 +84,7 @@ describe('T-CLA-01: Sesiones diarias esperadas en aula (RF-CLA-01, TC-CLA-01-P/N
     );
 
     // 2. Limpieza
+    await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.class_roster WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.class_sessions WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.section_staff_assignments WHERE school_id = $1`, [schoolId]).catch(() => {});
@@ -308,6 +309,46 @@ describe('T-CLA-01: Sesiones diarias esperadas en aula (RF-CLA-01, TC-CLA-01-P/N
       expect(a2?.code).toBe('EST-CLA01-A2');
       expect(a2?.exempt).toBe(true);
       expect(a2?.exemptionReason).toBe('Dispensa médica temporal de aula');
+    });
+
+    it('distingue una lista pendiente de estudiantes no registrados al cerrar y conserva resultados históricos', async () => {
+      const sessions = await classroomService.listClassSessions(teacher1AccountId, schoolId, {
+        schoolDay: '2026-03-02',
+        sectionId: sectionAId,
+      });
+      const sessionId = sessions.items[0].id;
+      const planned = await classroomService.getClassRoster(teacher1AccountId, schoolId, sessionId);
+      expect(planned.items.find((item) => item.studentId === studentA1Id)?.attendanceState).toBe('PENDING');
+      expect(planned.items.find((item) => item.studentId === studentA2ExemptId)?.attendanceState).toBe('EXEMPT');
+
+      await pool.query(
+        `INSERT INTO app.class_results (school_id, session_id, student_id, school_day, presence, punctuality, time_source, method)
+         VALUES ($1, $2, $3, '2026-03-02', 'PRESENT', 'UNDETERMINED', 'NONE', 'MANUAL')`,
+        [schoolId, sessionId, studentA2ExemptId]
+      );
+      const exemptPresent = await classroomService.getClassRoster(teacher1AccountId, schoolId, sessionId);
+      expect(exemptPresent.items.find((item) => item.studentId === studentA2ExemptId)?.attendanceState).toBe('PRESENT');
+      await pool.query(`UPDATE app.class_results SET presence = 'PENDING_REVIEW' WHERE session_id = $1 AND student_id = $2`, [sessionId, studentA2ExemptId]);
+      const exemptReview = await classroomService.getClassRoster(teacher1AccountId, schoolId, sessionId);
+      expect(exemptReview.items.find((item) => item.studentId === studentA2ExemptId)?.attendanceState).toBe('REQUIRES_REVIEW');
+
+      await pool.query(`UPDATE app.class_sessions SET state = 'CLOSED' WHERE id = $1`, [sessionId]);
+      const closed = await classroomService.getClassRoster(teacher1AccountId, schoolId, sessionId);
+      expect(closed.items.find((item) => item.studentId === studentA1Id)?.attendanceState).toBe('NOT_REGISTERED');
+
+      await pool.query(
+        `INSERT INTO app.class_results (school_id, session_id, student_id, school_day, presence, punctuality, time_source, method)
+         VALUES ($1, $2, $3, '2026-03-02', 'PRESENT', 'UNDETERMINED', 'NONE', 'MANUAL')`,
+        [schoolId, sessionId, studentA1Id]
+      );
+      const present = await classroomService.getClassRoster(teacher1AccountId, schoolId, sessionId);
+      expect(present.items.find((item) => item.studentId === studentA1Id)?.attendanceState).toBe('PRESENT');
+
+      await pool.query(`UPDATE app.class_results SET presence = 'ABSENT' WHERE session_id = $1 AND student_id = $2`, [sessionId, studentA1Id]);
+      const historic = await classroomService.getClassRoster(teacher1AccountId, schoolId, sessionId);
+      expect(historic.items.find((item) => item.studentId === studentA1Id)?.attendanceState).toBe('HISTORICAL');
+      const stored = await pool.query(`SELECT presence FROM app.class_results WHERE session_id = $1 AND student_id = $2`, [sessionId, studentA1Id]);
+      expect(stored.rows[0].presence).toBe('ABSENT');
     });
 
     it('debe obtener el detalle de una sesión por su ID (getClassSession)', async () => {

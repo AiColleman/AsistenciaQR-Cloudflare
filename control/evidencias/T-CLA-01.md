@@ -2,6 +2,8 @@
 
 > **Actualización DEC-17, 2026-11-05:** al listar y materializar nuevas sesiones de aula ya no se les adjunta un horario de aula anterior. Las sesiones existentes conservan sus referencias históricas. Una nueva verificación en PostgreSQL temporal comprobó una sola lista por sección y día sin horario adjunto; falló antes del cambio y luego el módulo `classroom-cla-01.test.ts` aprobó sus 8 pruebas. Revisión independiente de código sin bloqueos y sin reejecutar pruebas. Las rutas de inicio de sesión y materialización desde supervisión requieren adaptaciones separadas. No se ejecutaron pruebas de la maqueta ni se usó la base de datos del proyecto.
 
+> **Actualización DEC-18, 2026-11-05:** el padrón distingue la sesión pendiente del estudiante «No registrado» en una sesión cerrada. Conserva resultados anteriores y prioriza una presencia confirmada o una revisión activa sobre la marca de exención del padrón. La prueba nueva falló antes del ajuste; tras corregir un caso de precedencia detectado por revisión independiente, el módulo `classroom-cla-01.test.ts` pasó 9/9 en PostgreSQL temporal aislado. El primer intento de suite falló por limpieza incompleta del fixture y se corrigió; no se usó la base del proyecto ni se probaron maquetas. Supervisión, familia, correcciones y reportes siguen pendientes.
+
 ## 1. Identificación y Requisitos
 - **Tarea:** `T-CLA-01`
 - **Requisito Funcional:** `RF-CLA-01` (docs/00, docs/06, docs/07, docs/20, backlog/00)

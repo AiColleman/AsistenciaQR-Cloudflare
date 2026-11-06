@@ -59,6 +59,7 @@ export interface ClassRosterStudentItem {
   exempt: boolean;
   exemptionReason: string | null;
   status: string;
+  attendanceState: 'PENDING' | 'PRESENT' | 'NOT_REGISTERED' | 'REQUIRES_REVIEW' | 'HISTORICAL' | 'EXEMPT';
 }
 
 /**

@@ -5398,7 +5398,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StudentPage'
+                $ref: '#/components/schemas/ClassRosterPage'
         '401':
           description: Error 401 según docs/13.
           content:
@@ -12201,6 +12201,48 @@ components:
       required:
       - items
       - nextCursor
+    ClassRosterStudent:
+      type: object
+      additionalProperties: false
+      properties:
+        studentId: *id001
+        code:
+          type: string
+        givenNames:
+          type: string
+        familyNames:
+          type: string
+        displayName:
+          type: string
+        exempt:
+          type: boolean
+        exemptionReason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        status:
+          type: string
+        attendanceState:
+          type: string
+          enum: [PENDING, PRESENT, NOT_REGISTERED, REQUIRES_REVIEW, HISTORICAL, EXEMPT]
+          description: NOT_REGISTERED indica que la lista cerró sin registro de presencia; HISTORICAL y EXEMPT conservan información existente sin crear nuevas exenciones.
+      required: [studentId, code, givenNames, familyNames, displayName, exempt, exemptionReason, status, attendanceState]
+    ClassRosterPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassRosterStudent'
+        nextCursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+        total:
+          type: integer
+          minimum: 0
+      required: [items, nextCursor]
     StudentPage:
       type: object
       additionalProperties: false
