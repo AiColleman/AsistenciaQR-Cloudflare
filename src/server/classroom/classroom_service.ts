@@ -2146,7 +2146,7 @@ export class ClassroomService {
    * - Deshabilita el cierre si existe algún preview QR o manual PENDING para esta sesión (ConflictError con PENDING_SCAN_PREVIEW).
    * - Deshabilita el cierre si existe alguna incidencia operativa activa en aula (ConflictError con REVIEW_REQUIRED).
    * - Calcula los conteos consolidados: present, absent, pending, exempt.
-   * - Identifica a los estudiantes que quedarían ausentes (wouldBeAbsent), extrayendo sus datos (StudentMini).
+   * - Identifica a los estudiantes sin registro para que el responsable los revise.
    * - Persiste un registro en app.close_previews con TTL de 60 segundos (expiresAt = now + 60s).
    * - Soporta Idempotency-Key.
    */
@@ -2279,8 +2279,8 @@ export class ClassroomService {
     let pendingCount = 0;
     let exemptCount = 0;
 
-    const wouldBeAbsent: StudentMini[] = [];
-    const absentStudentIds: string[] = [];
+    const notRegistered: StudentMini[] = [];
+    const unregisteredStudentIds: string[] = [];
 
     for (const rStudent of rosterRes.rows) {
       const studentId = rStudent.student_id;
@@ -2297,8 +2297,8 @@ export class ClassroomService {
           absentCount++;
         } else {
           pendingCount++;
-          absentStudentIds.push(studentId);
-          wouldBeAbsent.push({
+          unregisteredStudentIds.push(studentId);
+          notRegistered.push({
             id: studentId,
             code: rStudent.code,
             displayName: `${rStudent.family_names}, ${rStudent.given_names}`,
@@ -2308,8 +2308,8 @@ export class ClassroomService {
         }
       } else {
         pendingCount++;
-        absentStudentIds.push(studentId);
-        wouldBeAbsent.push({
+        unregisteredStudentIds.push(studentId);
+        notRegistered.push({
           id: studentId,
           code: rStudent.code,
           displayName: `${rStudent.family_names}, ${rStudent.given_names}`,
@@ -2320,7 +2320,7 @@ export class ClassroomService {
     }
 
     if (this.studentService) {
-      for (const item of wouldBeAbsent) {
+      for (const item of notRegistered) {
         try {
           const photo = await this.studentService.getSignedPhotoUrl(actorId, schoolId, item.id, {
             ttlSeconds: 60,
@@ -2333,9 +2333,9 @@ export class ClassroomService {
       }
     }
 
-    absentStudentIds.sort();
-    const absentIdsHash = createHash('sha256')
-      .update(JSON.stringify(absentStudentIds))
+    unregisteredStudentIds.sort();
+    const unregisteredIdsHash = createHash('sha256')
+      .update(JSON.stringify(unregisteredStudentIds))
       .digest('hex');
 
     const previewId = randomUUID();
@@ -2361,8 +2361,8 @@ export class ClassroomService {
         session.version,
         session.roster_version,
         JSON.stringify(counts),
-        JSON.stringify(absentStudentIds),
-        absentIdsHash,
+        JSON.stringify(unregisteredStudentIds),
+        unregisteredIdsHash,
         actorId,
         now,
         expiresAt,
@@ -2375,7 +2375,7 @@ export class ClassroomService {
       sessionVersion: session.version,
       rosterVersion: session.roster_version,
       counts,
-      wouldBeAbsent,
+      notRegistered,
       expiresAt: expiresAt.toISOString(),
     };
 

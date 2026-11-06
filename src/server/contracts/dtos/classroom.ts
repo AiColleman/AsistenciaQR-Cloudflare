@@ -170,15 +170,20 @@ export interface CloseCounts {
 /**
  * Resumen transaccional previo al cierre de sesión de aula (RF-CLA-08, contracts/openapi.yaml ClosePreview).
  */
-export interface ClosePreview {
+interface ClosePreviewBase {
   id: string;
   sessionId: string;
   sessionVersion: number;
   rosterVersion: number;
   counts: CloseCounts;
-  wouldBeAbsent: StudentMini[];
   expiresAt: string;
 }
+
+/** Los replays históricos conservan el nombre anterior sin crear un resumen nuevo. */
+export type ClosePreview = ClosePreviewBase & (
+  | { notRegistered: StudentMini[]; wouldBeAbsent?: never }
+  | { notRegistered?: never; wouldBeAbsent: StudentMini[] }
+);
 
 /**
  * DTO para propuesta o toma de transferencia de sesión de aula (RF-CLA-10, contracts/openapi.yaml TransferInput).

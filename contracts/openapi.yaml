@@ -11472,8 +11472,14 @@ components:
         rosterVersion: *id003
         counts:
           $ref: '#/components/schemas/Counts'
+        notRegistered:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentMini'
         wouldBeAbsent:
           type: array
+          deprecated: true
+          description: Solo aparece al recuperar una respuesta histórica guardada antes del cambio.
           items:
             $ref: '#/components/schemas/StudentMini'
         expiresAt: *id005
@@ -11483,8 +11489,14 @@ components:
       - sessionVersion
       - rosterVersion
       - counts
-      - wouldBeAbsent
       - expiresAt
+      oneOf:
+      - required: [notRegistered]
+        not:
+          required: [wouldBeAbsent]
+      - required: [wouldBeAbsent]
+        not:
+          required: [notRegistered]
     CloseInput:
       type: object
       additionalProperties: false

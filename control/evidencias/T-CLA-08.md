@@ -1,5 +1,7 @@
 # Evidencia de Implementación: T-CLA-08 (RF-CLA-08)
 
+> **Actualización 2026-11-05:** la evidencia original describe el resumen anterior, que anticipaba ausencias. El resumen vigente usa «No registrado»; el cierre todavía requiere adaptación en T-CLA-09.
+
 ## Datos de la Tarea
 - **ID:** T-CLA-08
 - **Requisito:** RF-CLA-08 (Resumen de cierre)
@@ -46,3 +48,9 @@
     - Rechazo a docente no titular ni admin (`ForbiddenError`).
     - Rechazo si la sesión no existe (`NotFoundError`).
 - Regresión cruzada: `tests/integration/classroom-cla-07.test.ts` (11/11 tests pasando al 100% en ~6.9s).
+
+## Adaptación: resumen de estudiantes sin registro — 2026-11-05
+
+Los resúmenes nuevos devuelven `notRegistered` con los estudiantes sin registro, sin llamarlos futuros ausentes. Se conservan el orden, el conteo de pendientes, la caducidad y el identificador del resumen. Los replays idempotentes históricos mantienen intacta su respuesta anterior; el contrato reconoce ambas formas exclusivamente. Los nombres de columnas históricas de la base no se migraron ni se reclasificaron datos.
+
+En PostgreSQL 18.6 temporal aislado: el caso nuevo falló antes del cambio y `classroom-cla-08.test.ts` pasó 12/12 después. La revisión independiente no identificó bloqueos nuevos en el resumen. **Limitación:** `closeClassSession` todavía aplica la regla anterior y puede generar faltas; la adaptación completa y el uso real requieren T-CLA-09. No se ejecutaron pruebas de maqueta ni suite global.

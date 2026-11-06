@@ -265,7 +265,7 @@ describe('T-CLA-08: Resumen de cierre de aula (RF-CLA-08, TC-CLA-08-P/N)', () =>
   });
 
   describe('TC-CLA-08-P: Aceptación Positiva de Resumen de Cierre de Aula', () => {
-    it('produce ClosePreview con conteos exactos, TTL de 60s y lista nominativa de futuros ausentes', async () => {
+    it('produce un resumen con la lista nominativa de estudiantes no registrados', async () => {
       // 1. Confirmar presencia manual de Diego (studentA1)
       await classroomService.registerManualClassPresence(
         teacherAAccountId,
@@ -294,7 +294,7 @@ describe('T-CLA-08: Resumen de cierre de aula (RF-CLA-08, TC-CLA-08-P/N)', () =>
 
       // 4. Validar conteos
       // - Diego (studentA1): presente (1)
-      // - Lucía (studentA2): pendiente -> futuro ausente (1)
+      // - Lucía (studentA2): sin registrar (1)
       // - Carlos (studentA3): exento (1)
       // - absent: 0 antes del cierre
       expect(preview.counts.present).toBe(1);
@@ -302,11 +302,12 @@ describe('T-CLA-08: Resumen de cierre de aula (RF-CLA-08, TC-CLA-08-P/N)', () =>
       expect(preview.counts.pending).toBe(1);
       expect(preview.counts.exempt).toBe(1);
 
-      // 5. Validar lista de futuros ausentes (wouldBeAbsent)
-      expect(preview.wouldBeAbsent.length).toBe(1);
-      expect(preview.wouldBeAbsent[0].id).toBe(studentA2Id);
-      expect(preview.wouldBeAbsent[0].displayName).toContain('Fernández Morales, Lucía');
-      expect(preview.wouldBeAbsent[0].sectionLabel).toContain('3ro Grado Secundaria "3A"');
+      // 5. Validar lista de estudiantes sin registro, sin presentarlos como faltas.
+      expect(preview.notRegistered).toHaveLength(1);
+      expect(preview.notRegistered?.[0].id).toBe(studentA2Id);
+      expect(preview.notRegistered?.[0].displayName).toContain('Fernández Morales, Lucía');
+      expect(preview.notRegistered?.[0].sectionLabel).toContain('3ro Grado Secundaria "3A"');
+      expect(preview).not.toHaveProperty('wouldBeAbsent');
 
       // 6. Validar TTL de 60 segundos
       const expectedExpiresAt = new Date(clock.now().getTime() + 60 * 1000).toISOString();
@@ -362,6 +363,26 @@ describe('T-CLA-08: Resumen de cierre de aula (RF-CLA-08, TC-CLA-08-P/N)', () =>
           { idempotencyKey }
         )
       ).rejects.toThrow(IdempotencyMismatchError);
+    });
+
+    it('recupera intacto un resumen histórico con la misma clave', async () => {
+      const idempotencyKey = randomUUID();
+      const payload = { expectedVersion: sessionAVersion };
+      const current = await classroomService.previewClassClose(
+        teacherAAccountId, schoolId, sessionAId, payload, { idempotencyKey }
+      );
+      const { notRegistered, ...base } = current;
+      const historic = { ...base, wouldBeAbsent: notRegistered };
+      await pool.query(
+        `UPDATE app.idempotency_records SET response_body = $1::jsonb WHERE actor_id = $2 AND operation_name = 'previewClassClose' AND idempotency_key = $3`,
+        [JSON.stringify(historic), teacherAAccountId, idempotencyKey]
+      );
+      const replay = await classroomService.previewClassClose(
+        teacherAAccountId, schoolId, sessionAId, payload, { idempotencyKey }
+      );
+      expect(replay).toEqual(historic);
+      const previews = await pool.query(`SELECT id FROM app.close_previews WHERE session_id = $1`, [sessionAId]);
+      expect(previews.rows).toHaveLength(1);
     });
 
     it('permite a un usuario con rol ADMIN solicitar el resumen de cierre de la sesión', async () => {
