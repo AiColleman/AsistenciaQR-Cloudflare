@@ -11614,6 +11614,7 @@ components:
       required: []
     CorrectionInput:
       type: object
+      description: En CLASS no se admiten nuevas faltas, exenciones, puntualidad ni correcciones de hora; use MISSING_RECORD para una presencia omitida. GATE conserva sus reglas.
       additionalProperties: false
       properties:
         context:

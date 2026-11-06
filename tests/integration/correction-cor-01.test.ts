@@ -290,29 +290,27 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
 
       expect(guardTicket.objectKey).toContain(`evidence/${schoolId}/`);
 
-      // 3. Docente presenta llegada posterior tras cierre (LATE_ARRIVAL)
-      const lateArrivalCorrection = await correctionService.requestCorrection(teacherAccountId, schoolId, {
+      // 3. Docente solicita corregir una presencia omitida tras el cierre.
+      const missingRecordCorrection = await correctionService.requestCorrection(teacherAccountId, schoolId, {
         context: 'CLASS',
         targetId: closedSessionId,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: {
           presence: 'PRESENT',
-          punctuality: 'LATE',
-          effectiveArrivalAt: '2026-03-02T14:45:00.000Z',
         },
-        reason: 'Alumno se incorporó a las 14:45 con constancia de cita odontológica previa',
+        reason: 'El estudiante estuvo presente y faltó registrar su presencia',
         evidenceKey: teacherTicket.objectKey,
       });
 
-      expect(lateArrivalCorrection.id).toBeDefined();
-      expect(lateArrivalCorrection.status).toBe('SUBMITTED');
-      expect(lateArrivalCorrection.version).toBe(1);
-      expect(lateArrivalCorrection.requestedBy).toBe(teacherAccountId);
-      expect(lateArrivalCorrection.type).toBe('LATE_ARRIVAL');
-      expect(lateArrivalCorrection.requestedChange.presence).toBe('PRESENT');
-      expect(lateArrivalCorrection.evidenceKey).toBe(teacherTicket.objectKey);
+      expect(missingRecordCorrection.id).toBeDefined();
+      expect(missingRecordCorrection.status).toBe('SUBMITTED');
+      expect(missingRecordCorrection.version).toBe(1);
+      expect(missingRecordCorrection.requestedBy).toBe(teacherAccountId);
+      expect(missingRecordCorrection.type).toBe('MISSING_RECORD');
+      expect(missingRecordCorrection.requestedChange.presence).toBe('PRESENT');
+      expect(missingRecordCorrection.evidenceKey).toBe(teacherTicket.objectKey);
 
       // 4. Apoderado presenta justificación de inasistencia de su hijo vinculado
       const justCorrection = await correctionService.requestCorrection(guardianAccountId, schoolId, {
@@ -336,11 +334,11 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
       const auditRes = await pool.query(
         `SELECT action, object_id, reason FROM app.audit_events
          WHERE object_id IN ($1, $2) AND action = 'CORRECTION_REQUESTED'`,
-        [lateArrivalCorrection.id, justCorrection.id]
+        [missingRecordCorrection.id, justCorrection.id]
       );
       expect(auditRes.rows.length).toBe(2);
       const auditedIds = auditRes.rows.map((r) => r.object_id);
-      expect(auditedIds).toContain(lateArrivalCorrection.id);
+      expect(auditedIds).toContain(missingRecordCorrection.id);
       expect(auditedIds).toContain(justCorrection.id);
 
       // 6. Consultar listado (listCorrections):
@@ -398,10 +396,9 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
         targetId: closedSessionId,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL' as const,
+        type: 'MISSING_RECORD' as const,
         requestedChange: {
           presence: 'PRESENT' as const,
-          punctuality: 'LATE' as const,
         },
         reason: 'Llegada justificada por cita médica de 1 hora de duración',
       };
@@ -427,6 +424,46 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
   });
 
   describe('TC-COR-01-N: Escenarios Negativos y Reglas Obligatorias', () => {
+    it('DEC-18: rechaza solicitudes nuevas de falta o puntualidad de aula sin afectar puerta', async () => {
+      const base = {
+        context: 'CLASS' as const,
+        targetId: closedSessionId,
+        studentId: student1Id,
+        schoolDay: '2026-03-02',
+        type: 'MISSING_RECORD' as const,
+        reason: 'Corregir el registro de asistencia de aula',
+      };
+      for (const requestedChange of [
+        { presence: 'ABSENT' as const },
+        { punctuality: 'LATE' as const },
+        { punctuality: 'ON_TIME' as const },
+        { effectiveArrivalAt: '2026-03-02T14:45:00.000Z' },
+      ]) {
+        await expect(correctionService.requestCorrection(teacherAccountId, schoolId, {
+          ...base, requestedChange,
+        })).rejects.toThrow(ValidationError);
+      }
+      await expect(correctionService.requestCorrection(teacherAccountId, schoolId, {
+        ...base, type: 'LATE_ARRIVAL', requestedChange: { presence: 'PRESENT' },
+      })).rejects.toThrow(ValidationError);
+      await expect(correctionService.requestCorrection(teacherAccountId, schoolId, {
+        ...base, type: 'TIME_CORRECTION', requestedChange: {},
+      })).rejects.toThrow(ValidationError);
+      const before = await pool.query(`SELECT id FROM app.corrections WHERE school_id = $1`, [schoolId]);
+      expect(before.rows).toHaveLength(0);
+
+      const classRequest = await correctionService.requestCorrection(teacherAccountId, schoolId, {
+        ...base, requestedChange: { presence: 'PRESENT' },
+      });
+      expect(classRequest.context).toBe('CLASS');
+      const gateRequest = await correctionService.requestCorrection(adminAccountId, schoolId, {
+        context: 'GATE', studentId: student1Id, schoolDay: '2026-03-02', type: 'LATE_ARRIVAL',
+        requestedChange: { presence: 'PRESENT', punctuality: 'LATE' },
+        reason: 'Corregir el registro de ingreso a puerta',
+      });
+      expect(gateRequest.context).toBe('GATE');
+    });
+
     it('REGLA OBLIGATORIA: la solicitud SUBMITTED o WITHDRAWN jamás altera la asistencia antes de la decisión', async () => {
       // Tomar snapshot del resultado de asistencia antes de solicitar
       const beforeResult = await pool.query(
@@ -437,16 +474,15 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
       expect(beforeResult.rows[0].presence).toBe('ABSENT');
       expect(beforeResult.rows[0].status).toBe('ACTIVE');
 
-      // Crear solicitud de LATE_ARRIVAL
+      // Crear solicitud de presencia omitida.
       const corr = await correctionService.requestCorrection(teacherAccountId, schoolId, {
         context: 'CLASS',
         targetId: closedSessionId,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: {
           presence: 'PRESENT',
-          punctuality: 'LATE',
         },
         reason: 'Alumno llegó tarde con constancia de cita médica certificada',
       });
@@ -562,7 +598,7 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
         targetId: closedSessionId,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: {
           presence: 'PRESENT',
         },
@@ -584,7 +620,7 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
         targetId: closedSessionId,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: {
           presence: 'PRESENT',
         },

@@ -325,6 +325,18 @@ export class CorrectionService {
       validated.requestedChange
     );
 
+    if (validated.context === 'CLASS') {
+      const change = validated.requestedChange;
+      if (
+        validated.type === 'LATE_ARRIVAL' || validated.type === 'TIME_CORRECTION' ||
+        change.presence === 'ABSENT' || change.presence === 'EXEMPT' ||
+        (change.punctuality !== undefined && change.punctuality !== 'UNDETERMINED') ||
+        change.effectiveArrivalAt != null
+      ) {
+        throw new ValidationError('En aula no se solicitan faltas, exenciones ni puntualidad; para una presencia omitida use MISSING_RECORD');
+      }
+    }
+
     // Validar que el estudiante exista y esté activo en la institución
     const stuRes = await this.pool.query(
       `SELECT id, status FROM app.students WHERE id = $1 AND school_id = $2`,

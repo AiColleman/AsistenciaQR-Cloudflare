@@ -1,5 +1,7 @@
 # Evidencia de Implementación: T-COR-01 (RF-COR-01)
 
+> **Actualización 2026-11-05:** las solicitudes nuevas de aula ya no admiten faltas, exenciones ni puntualidad. La evidencia anterior describe el comportamiento previo.
+
 ## Datos de la Tarea
 - **ID:** T-COR-01
 - **Requisito:** RF-COR-01 (Solicitudes posteriores al cierre)
@@ -63,3 +65,9 @@
 - `src/server/contracts/dtos/correction.ts`: Agregados DTOs `UploadTicketInputSchema`, `UploadTicketInput`, `UploadTicket`, `CorrectionPage`.
 - `src/server/corrections/correction_service.ts`: Implementadas operaciones `createUploadTicket`, `withdrawCorrection`, `listCorrections` con scope y validaciones estrictas de solicitante en `assertRequester` y `requestCorrection`.
 - `tests/integration/correction-cor-01.test.ts`: Nueva suite de integración con 10 escenarios automatizados.
+
+## Adaptación de solicitudes de aula — 2026-11-05
+
+Las solicitudes nuevas en contexto CLASS rechazan faltas, exenciones, declaraciones de puntualidad y correcciones de hora; una presencia omitida se solicita mediante `MISSING_RECORD`. GATE conserva sus reglas y las operaciones históricas pueden recuperarse. La decisión y ejecución de solicitudes anteriores es una tarea posterior (T-COR-02).
+
+En PostgreSQL 18.6 temporal aislado, el caso nuevo falló antes del cambio y el módulo `correction-cor-01.test.ts` pasó 11/11 después. La revisión independiente no identificó bloqueos nuevos. No se ejecutaron pruebas de maqueta ni suite global.

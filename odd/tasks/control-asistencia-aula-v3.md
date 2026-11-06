@@ -13,8 +13,9 @@ El propietario indicó: «ADAPTALO A CODIGO, EN EL AULA NO EXISTE ARDANZA NI FAL
 - [x] **T-CLA-05** · Verificada · Presencia ordinaria sin clasificación nueva de puntualidad y resultados históricos conservados; pruebas enfocadas y revisión independiente documentadas en `control/evidencias/T-CLA-05.md`. Commit local `12b40fb`.
 - [x] **T-CLA-08** · Verificada · El resumen identifica estudiantes sin registro; replay histórico y contrato conservados. Pruebas y revisión independiente en `control/evidencias/T-CLA-08.md`. El cierre sigue pendiente en T-CLA-09. Commit local `e041d84`.
 - [x] **T-CLA-09** · Verificada · El cierre no genera faltas; la consulta explícita de «No registrado» sigue pendiente. Pruebas y revisión independiente en `control/evidencias/T-CLA-09.md`. Commit local `359c1c6`.
-- [x] **T-CLA-01** · Verificada · El padrón de una lista cerrada proyecta «No registrado» y conserva estados existentes; prueba y revisión independiente en `control/evidencias/T-CLA-01.md`. Commit local pendiente de registro.
-- [ ] **T-COR-01 / T-COR-02 / T-COR-03** · Pendientes · Revisar correcciones para impedir nuevas faltas o tardanzas de aula, sin modificar puerta ni historia; abordar un ID por vez.
+- [x] **T-CLA-01** · Verificada · El padrón de una lista cerrada proyecta «No registrado» y conserva estados existentes; prueba y revisión independiente en `control/evidencias/T-CLA-01.md`. Commit local `51b9dcc`.
+- [x] **T-COR-01** · Verificada · Solicitudes nuevas de aula sin falta, exención ni puntualidad; puerta y replays preservados. Evidencia en `control/evidencias/T-COR-01.md`. Commit local pendiente de registro.
+- [ ] **T-COR-02 / T-COR-03** · Pendientes · Revisar decisiones y justificaciones para impedir nuevas faltas o tardanzas de aula, sin modificar puerta ni historia; abordar un ID por vez.
 - [ ] **T-SUP-01 / T-SUP-03 / T-POR-02 / T-POR-03 / T-REP-01** · Pendientes de revisión secuencial · Evitar que las consultas o los reportes inventen faltas de aula; conservar resultados históricos.
 
 La siguiente tarea no comienza hasta verificar y registrar la anterior conforme al flujo del proyecto. El runner de esta adaptación es Vitest con PostgreSQL temporal; no utilizar la base predeterminada.
