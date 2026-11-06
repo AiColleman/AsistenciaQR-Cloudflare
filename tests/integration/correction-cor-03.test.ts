@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
@@ -357,6 +357,67 @@ describe('T-COR-03: Exenciones y justificaciones (RF-COR-03, TC-COR-03-P/N)', ()
   });
 
   describe('TC-COR-03-N: Escenarios Negativos y Reglas Obligatorias', () => {
+    it('DEC-18: no cuenta dos veces una lista si cambia un resultado durante la consulta', async () => {
+      const session = await pool.query(
+        `INSERT INTO app.class_sessions (school_id, section_id, school_day, state, quality_status, owner_id, version)
+         VALUES ($1, $2, '2026-03-12', 'OPEN', 'NORMAL', $3, 1) RETURNING id`,
+        [schoolId, section1Id, tutorAccountId]
+      );
+      await pool.query(
+        `INSERT INTO app.class_roster (school_id, session_id, student_id, enrollment_snapshot, exempt)
+         VALUES ($1, $2, $3, '{}'::jsonb, FALSE)`,
+        [schoolId, session.rows[0].id, student1Id]
+      );
+      await pool.query(
+        `INSERT INTO app.class_results (school_id, session_id, student_id, school_day, presence, punctuality, time_source, method)
+         VALUES ($1, $2, $3, '2026-03-12', 'PRESENT', 'UNDETERMINED', 'NONE', 'MANUAL')`,
+        [schoolId, session.rows[0].id, student1Id]
+      );
+      const query = pool.query.bind(pool) as (...args: any[]) => Promise<any>;
+      let interleaved = false;
+      const spy = vi.spyOn(pool, 'query').mockImplementation((async (...args: any[]) => {
+        const result = await query(...args);
+        if (!interleaved && typeof args[0] === 'string' && args[0].includes('FROM app.class_results r')) {
+          interleaved = true;
+          await query(`UPDATE app.class_results SET status = 'INVALIDATED', presence = 'INVALIDATED' WHERE session_id = $1 AND student_id = $2`, [session.rows[0].id, student1Id]);
+        }
+        return result;
+      }) as any);
+      try {
+        const summary = await correctionService.getAttendanceSummary(tutorAccountId, schoolId, {
+          studentId: student1Id, context: 'CLASS', from: '2026-03-12', to: '2026-03-12',
+        });
+        expect(interleaved).toBe(true);
+        expect(summary.presentOrEntry).toBe(1);
+        expect(summary.pendingOrReview).toBe(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('DEC-18: distingue no registrado en lista cerrada de una lista pendiente', async () => {
+      for (const [day, state] of [['2026-03-10', 'CLOSED'], ['2026-03-11', 'OPEN']] as const) {
+        const session = await pool.query(
+          `INSERT INTO app.class_sessions (school_id, section_id, school_day, state, quality_status, owner_id, version)
+           VALUES ($1, $2, $3, $4, 'NORMAL', $5, 1) RETURNING id`,
+          [schoolId, section1Id, day, state, tutorAccountId]
+        );
+        await pool.query(
+          `INSERT INTO app.class_roster (school_id, session_id, student_id, enrollment_snapshot, exempt)
+           VALUES ($1, $2, $3, '{}'::jsonb, FALSE)`,
+          [schoolId, session.rows[0].id, student1Id]
+        );
+      }
+      const summary = await correctionService.getAttendanceSummary(tutorAccountId, schoolId, {
+        studentId: student1Id, context: 'CLASS', from: '2026-03-10', to: '2026-03-11',
+      });
+      expect(summary.notRegistered).toBe(1);
+      expect(summary.pendingOrReview).toBe(1);
+      expect(summary.absentOrNoEntry).toBe(0);
+      expect(summary.late).toBe(0);
+      expect(summary.rate).toBeNull();
+    });
+
     it('REGLA OBLIGATORIA: justificar una ausencia NO la transforma en presencia (presentOrEntry inalterado)', async () => {
       // Sesión para día 2026-03-09
       const s09 = await pool.query(

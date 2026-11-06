@@ -1699,9 +1699,18 @@ export class CorrectionService {
 
     if (query.context === 'CLASS') {
       const res = await this.pool.query(
-        `SELECT presence, punctuality, justification
-         FROM app.class_results
-         WHERE school_id = $1 AND student_id = $2 AND school_day BETWEEN $3 AND $4 AND status = 'ACTIVE'`,
+        `SELECT r.presence, r.punctuality, r.justification, cs.state AS session_state
+         FROM app.class_results r
+         JOIN app.class_sessions cs ON cs.id = r.session_id AND cs.school_id = r.school_id
+         WHERE r.school_id = $1 AND r.student_id = $2 AND r.school_day BETWEEN $3 AND $4 AND r.status = 'ACTIVE'
+         UNION ALL
+         SELECT NULL AS presence, NULL AS punctuality, NULL AS justification, cs.state AS session_state
+         FROM app.class_roster cr
+         JOIN app.class_sessions cs ON cs.id = cr.session_id AND cs.school_id = cr.school_id
+         LEFT JOIN app.class_results r ON r.session_id = cr.session_id AND r.school_id = cr.school_id
+           AND r.student_id = cr.student_id AND r.status = 'ACTIVE'
+         WHERE cr.school_id = $1 AND cr.student_id = $2 AND cs.school_day BETWEEN $3 AND $4
+           AND cr.exempt = FALSE AND r.id IS NULL`,
         [schoolId, query.studentId, query.from, query.to]
       );
 
@@ -1712,10 +1721,14 @@ export class CorrectionService {
       let onTime = 0;
       let undetermined = 0;
       let pendingOrReview = 0;
+      let notRegistered = 0;
       let exempt = 0;
 
       for (const row of res.rows) {
-        if (row.presence === 'PRESENT') {
+        if (row.presence === null) {
+          if (row.session_state === 'CLOSED') notRegistered++;
+          else pendingOrReview++;
+        } else if (row.presence === 'PRESENT') {
           presentOrEntry++;
           if (row.punctuality === 'ON_TIME') onTime++;
           else if (row.punctuality === 'LATE') late++;
@@ -1727,6 +1740,8 @@ export class CorrectionService {
           }
         } else if (row.presence === 'EXEMPT') {
           exempt++;
+        } else if (row.presence === 'PENDING' && row.session_state === 'CLOSED') {
+          notRegistered++;
         } else if (row.presence === 'PENDING' || row.presence === 'PENDING_REVIEW') {
           pendingOrReview++;
         }
@@ -1746,6 +1761,7 @@ export class CorrectionService {
         onTime,
         undetermined,
         pendingOrReview,
+        notRegistered,
         exempt,
         rate,
       };

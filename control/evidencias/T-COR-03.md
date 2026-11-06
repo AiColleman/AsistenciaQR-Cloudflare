@@ -1,5 +1,7 @@
 # Evidencia de Implementación: T-COR-03 (RF-COR-03)
 
+> **Actualización 2026-11-06:** el resumen de aula distingue «No registrado» de una lista pendiente. La evidencia anterior se conserva para resultados históricos; la adaptación de las exenciones existentes permanece pendiente por DEC-16.
+
 ## Datos de la Tarea
 - **ID:** T-COR-03
 - **Requisito:** RF-COR-03 (Exenciones y justificaciones)
@@ -63,3 +65,9 @@
 - `tests/integration/correction-cor-03.test.ts`: Suite de pruebas de integración con 10 escenarios rigurosos.
 - `control/evidencias/T-COR-03.md`: Este documento de evidencia.
 - **Próxima tarea elegible:** `T-COR-04` (Enmienda de padrón, RF-COR-04).
+
+## Adaptación del resumen de aula — 2026-11-06
+
+El resumen cuenta por separado los estudiantes sin registro de listas cerradas y los pendientes de listas no cerradas; no convierte los primeros en falta. Los resultados históricos y el resumen de puerta se conservan. Ambas fuentes se leen en una sola sentencia para evitar mezclar instantáneas y contar una lista dos veces. La tasa heredada sigue calculándose solo sobre resultados evaluados; no representa la cobertura del padrón.
+
+En PostgreSQL 18.6 temporal aislado, el caso de no registrado falló antes del ajuste. La revisión independiente detectó un doble conteo concurrente; un caso de intercalado falló antes de la corrección y pasó después. El módulo `correction-cor-03.test.ts` pasó 12/12 y la revisión limitada confirmó la corrección. No se probaron maquetas ni suite global.

@@ -153,6 +153,7 @@ export interface AttendanceSummary {
   onTime: number;
   undetermined: number;
   pendingOrReview: number;
+  notRegistered?: number;
   exempt: number;
   rate: number | null;
 }

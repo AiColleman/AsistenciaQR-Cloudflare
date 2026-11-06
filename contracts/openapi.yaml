@@ -11900,6 +11900,10 @@ components:
         pendingOrReview:
           type: integer
           minimum: 0
+        notRegistered:
+          type: integer
+          minimum: 0
+          description: Solo aula; estudiantes sin registro en listas cerradas, sin contarlos como faltas.
         exempt:
           type: integer
           minimum: 0
