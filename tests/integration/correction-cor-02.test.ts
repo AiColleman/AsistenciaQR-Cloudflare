@@ -295,18 +295,66 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
   });
 
   describe('TC-COR-02-P: Escenarios Positivos — Decisión y Ejecución de Correcciones', () => {
-    it('debe permitir al tutor resolver llegada tardía (LATE_ARRIVAL) de su sección, cambiando solo aula e irradiando evento outbox', async () => {
-      // 1. Docente solicita corrección de llegada tardía para student1
+    it('DEC-18: aprueba una presencia omitida sin crear tardanza ni cambiar puerta', async () => {
+      await pool.query(`UPDATE app.class_results SET status = 'INVALIDATED', presence = 'INVALIDATED' WHERE session_id = $1 AND student_id = $2`, [closedSession1Id, student1Id]);
+      const request = await correctionService.requestCorrection(teacherAccountId, schoolId, {
+        context: 'CLASS', targetId: closedSession1Id, studentId: student1Id, schoolDay: '2026-03-02',
+        type: 'MISSING_RECORD', requestedChange: { presence: 'PRESENT' },
+        reason: 'El estudiante estuvo presente y no se registró',
+      });
+      const decision = await correctionService.decideCorrection(tutorAccountId, schoolId, request.id, {
+        expectedVersion: 1, decision: 'APPROVED', reason: 'Presencia verificada con la lista del docente',
+      });
+      expect(decision.status).toBe('APPROVED');
+      const result = await pool.query(`SELECT presence, punctuality, effective_arrival_at, time_source FROM app.class_results WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`, [closedSession1Id, student1Id]);
+      expect(result.rows).toHaveLength(1);
+      expect(result.rows[0]).toMatchObject({ presence: 'PRESENT', punctuality: 'UNDETERMINED', effective_arrival_at: null, time_source: 'NONE' });
+      const gate = await pool.query(`SELECT id FROM app.gate_entries WHERE gate_day_id = $1 AND student_id = $2`, [gateDayId, student1Id]);
+      expect(gate.rows).toHaveLength(0);
+    });
+
+    it('DEC-18: no crea una falta al aprobar una justificación sin resultado de aula', async () => {
+      await pool.query(`UPDATE app.class_results SET status = 'INVALIDATED', presence = 'INVALIDATED' WHERE session_id = $1 AND student_id = $2`, [closedSession1Id, student1Id]);
+      const request = await correctionService.requestCorrection(guardianAccountId, schoolId, {
+        context: 'CLASS', targetId: closedSession1Id, studentId: student1Id, schoolDay: '2026-03-02',
+        type: 'JUSTIFICATION', requestedChange: {}, reason: 'Explicación del registro que quedó pendiente',
+      });
+      const decision = await correctionService.decideCorrection(tutorAccountId, schoolId, request.id, {
+        expectedVersion: 1, decision: 'APPROVED', reason: 'Explicación revisada y documentada',
+      });
+      expect(decision.status).toBe('APPROVED');
+      const results = await pool.query(`SELECT presence FROM app.class_results WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`, [closedSession1Id, student1Id]);
+      expect(results.rows).toHaveLength(0);
+      const events = await pool.query(`SELECT event_id FROM app.outbox_events WHERE event_type = 'ClassroomAttendanceCorrected.v1' AND payload->>'correctionId' = $1`, [request.id]);
+      expect(events.rows).toHaveLength(0);
+    });
+
+    it('DEC-18: no aprueba una solicitud histórica pendiente que crearía tardanza de aula', async () => {
+      const legacy = await pool.query(
+        `INSERT INTO app.corrections (school_id, context, target_id, student_id, school_day, type, status, requested_change, reason, requested_by)
+         VALUES ($1, 'CLASS', $2, $3, '2026-03-02', 'LATE_ARRIVAL', 'SUBMITTED', $4::jsonb, 'Solicitud histórica de prueba', $5) RETURNING id`,
+        [schoolId, closedSession1Id, student1Id, JSON.stringify({ presence: 'PRESENT', punctuality: 'LATE' }), teacherAccountId]
+      );
+      await expect(correctionService.decideCorrection(tutorAccountId, schoolId, legacy.rows[0].id, {
+        expectedVersion: 1, decision: 'APPROVED', reason: 'Revisión de una solicitud anterior',
+      })).rejects.toThrow(ConflictError);
+      const request = await pool.query(`SELECT status FROM app.corrections WHERE id = $1`, [legacy.rows[0].id]);
+      expect(request.rows[0].status).toBe('SUBMITTED');
+      const result = await pool.query(`SELECT presence, punctuality FROM app.class_results WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`, [closedSession1Id, student1Id]);
+      expect(result.rows[0]).toMatchObject({ presence: 'ABSENT', punctuality: 'UNDETERMINED' });
+    });
+
+    it('permite al tutor registrar una presencia omitida sin alterar puerta', async () => {
+      await pool.query(`UPDATE app.class_results SET status = 'INVALIDATED', presence = 'INVALIDATED' WHERE session_id = $1 AND student_id = $2`, [closedSession1Id, student1Id]);
+      // 1. Docente solicita registrar una presencia omitida.
       const req = await correctionService.requestCorrection(teacherAccountId, schoolId, {
         context: 'CLASS',
         targetId: closedSession1Id,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: {
           presence: 'PRESENT',
-          punctuality: 'LATE',
-          effectiveArrivalAt: '2026-03-02T13:45:00.000Z',
         },
         reason: 'El alumno ingresó después del cierre con pase debidamente firmado de coordinación',
       });
@@ -325,7 +373,7 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
       expect(decision.decidedBy).toBe(tutorAccountId);
       expect(decision.version).toBe(2);
 
-      // 3. Verificar estado en base de datos de aula: debe haber cambiado de ABSENT a PRESENT
+      // 3. Verificar presencia sin clasificación de puntualidad.
       const resAula = await pool.query(
         `SELECT presence, punctuality, time_source, method, version, justification
          FROM app.class_results
@@ -334,10 +382,10 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
       );
       expect(resAula.rows.length).toBe(1);
       expect(resAula.rows[0].presence).toBe('PRESENT');
-      expect(resAula.rows[0].punctuality).toBe('LATE');
-      expect(resAula.rows[0].time_source).toBe('DECLARED_CORRECTION');
+      expect(resAula.rows[0].punctuality).toBe('UNDETERMINED');
+      expect(resAula.rows[0].time_source).toBe('NONE');
       expect(resAula.rows[0].method).toBe('EXCEPTIONAL');
-      expect(resAula.rows[0].version).toBe(2);
+      expect(resAula.rows[0].version).toBe(1);
 
       // 4. AISLAMIENTO ESTRICTO DE CONTEXTOS: la puerta NO debe haber sido alterada
       const resPuerta = await pool.query(
@@ -356,9 +404,9 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
       // 6. Verificar outbox event ClassroomAttendanceCorrected.v1
       const outboxRes = await pool.query(
         `SELECT * FROM app.outbox_events
-         WHERE school_id = $1 AND event_type = 'ClassroomAttendanceCorrected.v1'
+         WHERE school_id = $1 AND event_type = 'ClassroomAttendanceCorrected.v1' AND payload->>'correctionId' = $2
          ORDER BY occurred_at DESC LIMIT 1`,
-        [schoolId]
+        [schoolId, req.id]
       );
       expect(outboxRes.rows.length).toBe(1);
       expect(outboxRes.rows[0].aggregate_type).toBe('CLASS_RESULT');
@@ -500,6 +548,11 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
          VALUES ($1, $2, $3, $4, '2026-03-01', 'ACTIVE', 1)`,
         [schoolId, academicYearId, student3Id, section1Id]
       );
+      await pool.query(
+        `INSERT INTO app.class_roster (session_id, school_id, student_id, enrollment_snapshot, exempt, version)
+         VALUES ($1, $2, $3, '{}'::jsonb, FALSE, 1)`,
+        [closedSession1Id, schoolId, student3Id]
+      );
 
       // Docente solicita corrección WRONG_STUDENT
       const req = await correctionService.requestCorrection(teacherAccountId, schoolId, {
@@ -510,7 +563,6 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
         type: 'WRONG_STUDENT',
         requestedChange: {
           replacementStudentId: student3Id,
-          punctuality: 'ON_TIME',
         },
         reason: 'Se marcó erróneamente al alumno 1 en lugar de Carlos Meza por alcance de lista',
       });
@@ -540,35 +592,6 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
       expect(newRes.rows[0].method).toBe('EXCEPTIONAL');
     });
 
-    it('debe permitir corregir hora (TIME_CORRECTION) actualizando hora efectiva con DECLARED_CORRECTION', async () => {
-      const req = await correctionService.requestCorrection(teacherAccountId, schoolId, {
-        context: 'CLASS',
-        targetId: closedSession1Id,
-        studentId: student1Id,
-        schoolDay: '2026-03-02',
-        type: 'TIME_CORRECTION',
-        requestedChange: {
-          effectiveArrivalAt: '2026-03-02T13:05:00.000Z',
-          punctuality: 'ON_TIME',
-        },
-        reason: 'Hora registrada por error de digitación; hora real de ingreso fue a las 08:05 Lima',
-      });
-
-      const decision = await correctionService.decideCorrection(tutorAccountId, schoolId, req.id, {
-        expectedVersion: 1,
-        decision: 'APPROVED',
-        reason: 'Corregida hora conforme a registro en partes de asistencia',
-      });
-
-      expect(decision.status).toBe('APPROVED');
-
-      const classRes = await pool.query(
-        `SELECT time_source, punctuality FROM app.class_results WHERE session_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
-        [closedSession1Id, student1Id]
-      );
-      expect(classRes.rows[0].time_source).toBe('DECLARED_CORRECTION');
-      expect(classRes.rows[0].punctuality).toBe('ON_TIME');
-    });
   });
 
   describe('TC-COR-02-N: Escenarios Negativos y Reglas Obligatorias', () => {
@@ -579,8 +602,8 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
         targetId: closedSession1Id,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
-        requestedChange: { presence: 'PRESENT', punctuality: 'LATE' },
+        type: 'MISSING_RECORD',
+        requestedChange: { presence: 'PRESENT' },
         reason: 'Alumno ingresó tarde después del cierre de sesión verificado',
       });
 
@@ -643,7 +666,7 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
         targetId: closedSession1Id,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: { presence: 'PRESENT' },
         reason: 'Alumno presente verificado para prueba de concurrencia',
       });
@@ -663,7 +686,7 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
         targetId: closedSession1Id,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: { presence: 'PRESENT' },
         reason: 'Alumno presente para prueba de estado resuelto previamente',
       });
@@ -671,8 +694,8 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
       // 1. Resolver por primera vez
       await correctionService.decideCorrection(tutorAccountId, schoolId, req.id, {
         expectedVersion: 1,
-        decision: 'APPROVED',
-        reason: 'Primera resolución legítima aprobada por el tutor',
+        decision: 'REJECTED',
+        reason: 'Primera resolución legítima revisada por el tutor',
       });
 
       // 2. Intentar resolver de nuevo
@@ -701,7 +724,7 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
         targetId: closedSession1Id,
         studentId: student1Id,
         schoolDay: '2026-03-02',
-        type: 'LATE_ARRIVAL',
+        type: 'MISSING_RECORD',
         requestedChange: { presence: 'PRESENT' },
         reason: 'Alumno presente para prueba de rechazo de rol apoderado',
       });

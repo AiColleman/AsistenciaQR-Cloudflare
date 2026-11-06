@@ -1,5 +1,7 @@
 # Evidencia de Implementación: T-COR-02 (RF-COR-02)
 
+> **Actualización 2026-11-06:** la evidencia anterior describe correcciones de tardanza de aula que ya no forman parte de la regla vigente. La adaptación se detalla al final.
+
 ## Datos de la Tarea
 - **ID:** T-COR-02
 - **Requisito:** RF-COR-02 (Decisión de corrección)
@@ -68,3 +70,9 @@
 - `tests/integration/correction-cor-02.test.ts`: Suite de pruebas de integración con 13 escenarios exhaustivos.
 - `control/evidencias/T-COR-02.md`: Este documento de evidencia.
 - **Próxima tarea elegible:** `T-COR-03` (Exenciones y justificaciones, RF-COR-03).
+
+## Adaptación de decisiones de aula — 2026-11-06
+
+Una corrección aprobada de presencia omitida registra `PRESENT` sin puntualidad ni hora de llegada declarada, previa verificación de lista cerrada, fecha, padrón y ausencia de otro resultado activo. Las solicitudes históricas incompatibles no pueden aprobarse con la regla anterior; pueden rechazarse. Una justificación sin resultado se conserva como decisión sin fabricar una falta. La rectificación de alumno usa presencia neutral y valida el padrón del reemplazo. Los cambios son transaccionales y no modifican puerta ni reclasifican automáticamente registros históricos.
+
+En PostgreSQL 18.6 temporal aislado, tres casos nuevos fallaron antes del ajuste y el módulo `correction-cor-02.test.ts` pasó 15/15 después. Se repitió una regresión seleccionada de T-COR-01 tras extraer la validación compartida: 1/1. El primer intento del módulo tuvo un fallo de fixture al consultar un evento anterior y se corrigió. La revisión independiente no identificó bloqueos nuevos; registró riesgos previos en validación de sesión para otras correcciones y datos de eventos. No se ejecutaron pruebas de maqueta ni suite global.
