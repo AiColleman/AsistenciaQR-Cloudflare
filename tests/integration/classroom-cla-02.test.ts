@@ -220,6 +220,25 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
   });
 
   describe('TC-CLA-02-P: Escenario Positivo — Inicio exclusivo de sesión y fijación de dueño', () => {
+    it('DEC-17 inicia la lista fuera del horario histórico sin vincularlo', async () => {
+      clock.advance(12 * 60 * 60 * 1000);
+      const opened = await classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 });
+      expect(opened.state).toBe('OPEN');
+      expect(opened.ownerId).toBe(teacher1AccountId);
+      expect(opened.scheduleVersionId).toBeNull();
+      const result = await pool.query('SELECT state, schedule_version_id FROM app.class_sessions WHERE id = $1', [sessionAId]);
+      expect(result.rows[0]).toMatchObject({ state: 'OPEN', schedule_version_id: null });
+    });
+
+    it('DEC-17 conserva la referencia histórica de una sesión ya planificada', async () => {
+      const schedule = await pool.query("SELECT id FROM app.schedules WHERE school_id = $1 AND context = 'CLASS'", [schoolId]);
+      const historicalId = schedule.rows[0].id;
+      await pool.query('UPDATE app.class_sessions SET schedule_version_id = $1 WHERE id = $2', [historicalId, sessionAId]);
+      const opened = await classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 });
+      expect(opened.state).toBe('OPEN');
+      expect(opened.scheduleVersionId).toBe(historicalId);
+    });
+
     it('debe permitir que el primer responsable autorizado inicie la sesión, obteniendo estado OPEN y ownershipVersion = 1', async () => {
       const openedSession = await classroomService.startClassSession(
         teacher1AccountId,

@@ -1,5 +1,7 @@
 # Evidencia de Implementación — T-CLA-02: Inicio exclusivo de sesión en aula
 
+> **Actualización DEC-17, 2026-11-05:** iniciar una sesión ya no busca ni incorpora un horario histórico de aula si no tiene uno asignado. Una referencia ya existente se conserva. En PostgreSQL temporal aislado se ejecutaron dos verificaciones nuevas: inicio fuera del horario histórico sin asociarlo y conservación de una referencia previa; ambas aprobadas. La primera falló antes del cambio. También pasó la regresión enfocada de responsables concurrentes; el resto del módulo no se ejecutó. Revisión independiente de código sin bloqueos. La materialización desde supervisión sigue pendiente. Sin pruebas de maqueta ni uso de la base del proyecto.
+
 ## 1. Identificación y Requisitos
 - **Tarea:** `T-CLA-02`
 - **Requisito Funcional:** `RF-CLA-02` (y soporte a RF-CLA-01, docs/06, docs/12 y docs/13)

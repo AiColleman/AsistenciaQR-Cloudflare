@@ -613,31 +613,8 @@ export class ClassroomService {
         }
       }
 
-      // 9. Asegurar horario de aula (prioridad SECTION > SHIFT)
-      let scheduleVersionId = session.schedule_version_id;
-      if (!scheduleVersionId) {
-        const secRes = await client.query(
-          `SELECT id, shift_id FROM app.sections WHERE id = $1 AND school_id = $2`,
-          [session.section_id, schoolId]
-        );
-        if (secRes.rows.length > 0) {
-          const schRes = await client.query(
-            `SELECT id FROM app.schedules
-             WHERE school_id = $1
-               AND context = 'CLASS'
-               AND (
-                 (scope_type = 'SECTION' AND scope_id = $2)
-                 OR (scope_type = 'SHIFT' AND scope_id = $3)
-               )
-               AND status = 'ACTIVE'
-               AND effective_from <= $4
-             ORDER BY CASE WHEN scope_type = 'SECTION' THEN 1 ELSE 2 END, effective_from DESC
-             LIMIT 1`,
-            [schoolId, secRes.rows[0].id, secRes.rows[0].shift_id, session.school_day]
-          );
-          scheduleVersionId = schRes.rows[0]?.id || null;
-        }
-      }
+      // Conservar una referencia histórica existente sin asignar un horario nuevo de aula.
+      const scheduleVersionId = session.schedule_version_id;
 
       // 10. Actualizar sesión a OPEN
       const now = this.clock.now();
