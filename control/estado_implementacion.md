@@ -100,7 +100,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-02-I | 1 | REVIEW | [evidencias/T-UX-02-I.md](evidencias/T-UX-02-I.md): escritorio aprobado por el propietario; correo SMTP implementado y probado localmente; activación y prueba de correo real postergadas; móvil postergado |
 | T-UX-03-D | 1 | DONE | [evidencias/T-UX-03-D.md](evidencias/T-UX-03-D.md): revisión 02 de escritorio y encabezado lateral aprobados el 2026-11-05; móvil postergado |
 | T-UX-03-I | 1 | REVIEW | [evidencias/T-UX-03-I.md](evidencias/T-UX-03-I.md): integrada en `d296b4d`; 67 pruebas enfocadas, tipos y verificación independiente correctos; revisión visual integrada pendiente |
-| T-UX-04-D | 1 | PENDING | — |
+| T-UX-04-D | 1 | DONE | [evidencias/T-UX-04-D.md](evidencias/T-UX-04-D.md): revisión vigente aprobada para integración por «ahora ntegralo»; referencia final en design/ST-04/revision-aprobada.md |
 | T-UX-04-I | 1 | PENDING | — |
 | T-UX-05-D | 1 | PENDING | — |
 | T-UX-05-I | 1 | PENDING | — |
@@ -292,3 +292,5 @@ T-UX-03-D cerrada en `4d016e6`; T-UX-03-I es el único ID en ejecución. Especif
 Implementación `d296b4d`: espacio del administrador → Estructura escolar, con datos/acciones reales de configuración, años, catálogos, secciones y salones; historial preservado, permisos/versiones y replay transaccional. Migración045 aplicada en loopback. Padre:38+26 pruebas enfocadas PASS y tipos PASS. Verificador independiente:64/64 candidato,25/25 baseline y3probes end-to-end PASS; snapshot ampliado1/1 PASS. Los3probes quedan conservados en `tests/integration/structure-st03-boundary.test.ts`, repetidos por el padre3/3 PASS;67 pruebas distintas en total y tipos correctos.
 
 T-UX-03-I REVIEW solo por validación visual del propietario sobre la integración; ninguna pantalla siguiente iniciada. Próximo paso exacto: revisión de escritorio integrada cuando el propietario la solicite. Móvil y SMTP real siguen postergados. Sin navegador/capturas en la integración, suite global/build, push o despliegue. Parser YAML opcional no disponible; revisión estructural registrada. Risk: items1–4.
+
+2026-11-07 — Cierre T-UX-04-D: aprobación explícita de la revisión vigente y referencia final registrada. Se versiona el prototipo con archivos fuente/configuración explícitos, sin dependencias instaladas, tiendas ni cachés. La instrucción posterior hace autoritativo el frontend aprobado para el alcance de ST-04 y elimina el campo obligatorio de motivo de la integración; auditoría factual y garantías técnicas se conservan. T-UX-04-I será la siguiente tarea, de forma secuencial.

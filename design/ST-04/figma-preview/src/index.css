@@ -1,0 +1,278 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..700&family=Inter:opsz,wght@14..32,400..700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces', ui-serif, Georgia, 'Times New Roman', serif;
+
+  /* Identidad institucional existente */
+  --color-burgundy: #7a243a;
+  --color-burgundy-strong: #651d30;
+  --color-burgundy-deep: #571a2b;
+  --color-ivory: #fff7f1;
+  --color-peach: #e8b49a;
+  --color-peach-soft: #f6e0d4;
+  --color-peach-faint: #fcf2ec;
+  --color-ink: #2c2320;
+  --color-ink-2: #6b5b55;
+  --color-ink-3: #7d6a63;
+  --color-line: #dfcec5;
+  --color-line-soft: #eee3dc;
+  --color-mist: #faf6f3;
+  --color-canvas: #fdfaf8;
+
+  /* Estados (siempre acompañados de texto) */
+  --color-danger: #b42318;
+  --color-danger-soft: #fdf0ee;
+  --color-danger-line: #f1c4bd;
+  --color-warn: #8a3a0a;
+  --color-warn-soft: #fdf3e8;
+  --color-warn-line: #ebc9a6;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-burgundy);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-peach-soft);
+  }
+
+  dialog {
+    color: inherit;
+  }
+
+  dialog::backdrop {
+    background: rgb(44 35 32 / 0.42);
+  }
+}
+
+/* Trama para suspensiones: comunica el estado sin depender solo del color. */
+@utility hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(122 36 58 / 0.12) 0 1.5px,
+    transparent 1.5px 7px
+  );
+}
+
+@utility hatch-soft {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(122 36 58 / 0.07) 0 1.5px,
+    transparent 1.5px 9px
+  );
+}
+
+@utility numerals {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes modal-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@utility animate-sheet-in {
+  animation: sheet-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@utility animate-modal-in {
+  animation: modal-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@utility animate-toast-in {
+  animation: toast-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Past-date warnings in the configuration preview. */
+.date-warning-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(44 35 32 / 0.55);
+}
+.date-warning-card {
+  display: flex;
+  width: min(100%, 360px);
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 32px;
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 24px 60px rgb(44 35 32 / 0.28);
+  text-align: center;
+  animation: warning-arrive 300ms cubic-bezier(.2,.8,.2,1) both;
+}
+.date-warning-icon {
+  display: grid;
+  width: 60px;
+  height: 60px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--color-burgundy);
+  background: var(--color-peach-soft);
+}
+.date-warning-button {
+  margin-top: 12px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 9px;
+  color: white;
+  background: var(--color-burgundy);
+  font-weight: 600;
+  cursor: pointer;
+}
+.date-warning-button:hover { background: var(--color-burgundy-strong); }
+@keyframes warning-arrive {
+  from { opacity: 0; transform: translateY(12px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Shared, compact success confirmation for ST-04 actions. */
+dialog.success-feedback {
+  width: min(320px, calc(100vw - 40px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 26px 24px 30px;
+  overflow: visible;
+  border: 0;
+  border-radius: 16px;
+  background: white;
+  color: var(--color-ink);
+  box-shadow: 0 20px 56px rgb(44 35 32 / 0.22);
+  animation: feedback-window 2800ms ease both;
+}
+dialog.success-feedback::backdrop {
+  background: rgb(44 35 32 / 0.32);
+  animation: feedback-backdrop 2800ms ease both;
+}
+.success-feedback-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.success-feedback-symbol {
+  width: 112px;
+  height: 112px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.success-feedback-disc { fill: #effaf3; }
+.success-feedback-ring {
+  fill: none;
+  stroke: #23864b;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  animation: feedback-draw 550ms cubic-bezier(.16,1,.3,1) 120ms forwards;
+}
+.success-feedback-tick {
+  fill: none;
+  stroke: #19763e;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: feedback-draw 420ms cubic-bezier(.16,1,.3,1) 300ms forwards;
+}
+.success-feedback-confetti {
+  fill: #469b62;
+  opacity: 0;
+  animation: feedback-confetti 800ms cubic-bezier(.16,1,.3,1) 350ms forwards;
+}
+.success-feedback-message {
+  max-width: 250px;
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
+  outline: none;
+}
+@keyframes feedback-draw { to { stroke-dashoffset: 0; } }
+@keyframes feedback-confetti {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0) scale(.7); }
+  20% { opacity: .85; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--angle)) scale(.7); }
+}
+@keyframes feedback-window {
+  0% { opacity: 0; transform: translateY(6px) scale(.98); }
+  10%, 91% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-3px); }
+}
+@keyframes feedback-backdrop {
+  0% { opacity: 0; }
+  8%, 91% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .date-warning-card, dialog.success-feedback, dialog.success-feedback::backdrop { animation: none; }
+  .success-feedback-ring, .success-feedback-tick { animation: none; stroke-dashoffset: 0; }
+  .success-feedback-confetti { display: none; }
+}

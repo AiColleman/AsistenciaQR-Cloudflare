@@ -244,11 +244,17 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Entrega 2026-11-05:** integrada en `d296b4d`; 67 pruebas enfocadas, tipos y verificación independiente correctos. [Evidencia](../control/evidencias/T-UX-03-I.md). Falta revisión visual del propietario sobre la implementación; móvil y SMTP real postergados. No avanzar otro ID.
 
-## T-UX-04-D — Diseñar y aprobar Horarios calendario y exenciones
+## T-UX-04-D — Diseñar y aprobar Horarios y calendario
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
 
-**Requisitos:** RF-SCH-03, RF-SCH-04, RF-COR-03
+**Propuesta 2026-11-05:** revisión 02 de escritorio en `public/design/st-04/index.html`, con calendario ampliado, intervalos y detalle lateral; revisión 01 conservada. Pendiente de valoración y aprobación explícita. [Evidencia](../control/evidencias/T-UX-04-D.md). El propietario reiteró que no se hacen pruebas sobre prototipos; corresponden a implementación. No se autoriza integración por esta propuesta; móvil postergado.
+
+**Decisión posterior 2026-11-05:** DEC-16 retira las exenciones individuales de nuevas jornadas y de ST-04. La siguiente propuesta priorizará calendario y horarios, con mensajes claros para incompatibilidades, mediante Figma Make. La referencia de Figma valorada por el propietario sigue sin aprobación de integración; adaptar código y contratos existentes es trabajo pendiente. Ver [ADR-14](../docs/adr/ADR-14.md).
+
+**Propuesta posterior en Stitch:** ante el agotamiento de créditos de Figma, el propietario propuso usar Stitch. Se generó una propuesta de escritorio en un [proyecto privado](https://stitch.withgoogle.com/projects/353974042581631478) con [prompt adaptado](../prompts/stitch/ST-04-stitch-2026.md); pendiente de valoración. La referencia de Figma se describió en texto, sin adjuntar imagen ni código. Esta propuesta no autoriza integración ni modifica el estado REVIEW.
+
+**Requisitos:** RF-SCH-03, RF-SCH-04
 
 **Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
 
@@ -259,7 +265,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 **Pasos de implementación:**
 
 1. Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.
-2. Generar/refinar directamente con Codex ST-04 y sus variantes de carga, error, permiso, móvil y escritorio.
+2. Preparar y explicar el alcance al propietario; generar/refinar ST-04 en Figma Make para escritorio con variantes pertinentes. Móvil queda postergado.
 3. Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita.
 
 **Aceptación positiva:** Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.
@@ -269,6 +275,8 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 **Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+**Aprobación 2026-11-07:** el propietario autorizó «ahora ntegralo» y aclaró que la pantalla aprobada determina las funciones de ST-04. Revisión vigente: `design/ST-04/revision-aprobada.md` y `design/ST-04/figma-preview`. Se conserva la validación visual de la implementación como aceptación posterior de T-UX-04-I. Diseño revisado estructuralmente; sin pruebas ni inspección visual automática del prototipo.
 
 ## T-UX-04-I — Integrar y validar Horarios calendario y exenciones
 
