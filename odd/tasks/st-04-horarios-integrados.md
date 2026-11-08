@@ -14,7 +14,7 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 ## Tasks
 
 - T-UX-04-D · S1 · inline · DONE: owner approval and structural readback complete; reference committed in 98416e9f04b4996e1fe1c06e0a7426a48c97bba8. No new prototype tests; structural review applies.
-- T-UX-04-I · S1–S5 · delegated · REVIEW: approved-reference presentation restored; focused tests and independent verification passed. Owner visual and real-keyboard acceptance remain pending. Route: configured odd-worker plus independent odd-verify. No PR/push/deployment authorized.
+- T-UX-04-I · S1–S5 · delegated · DONE: owner approved the implementation and explicitly instructed closure without the real-keyboard check. Focused tests and independent verification passed; real-keyboard and audible-browser playback were not checked. No PR/push/deployment authorized.
 
 ## Log
 
@@ -58,3 +58,9 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 - L24 — Owner feedback verbatim: «PERO QUE HICISTE ESTE NO ERA LA PANATALLA QUE HABIAMOS ACORDADO VUELVE A REVISAR ENGRAM LAS DECISONES QUE TOMAMOS ERAN DIFERENTES , REVISA ENGAM LO QUE HICIMOS AAYER, ME ESTAS HACIENDO HASTAR DEMASIADO TOKENS POR TUS ERRRORES». Two screenshots show the integrated schedule and date dialogs. Engram and the approved reference confirm presentation gaps in both dialogs, ordinary calendar labels, default schedule date and the approved compact success feedback. Owner then instructed «SOLUCIONALO RAPIDO». Correct S1 within T-UX-04-I; retain S2–S5 and current backend contracts. Visual acceptance remains with the owner.
 
 - L25 — Corrected the rejected dialogs and calendar against the approved ST-04 source: schedule radio cards and stepper, server-day default, date radio cards, ordinary day icons and compact success confirmation after committed changes. Focused client tests: 18/18; independent scratch probes passed for preserved API/panels, past-date rejection, failed commits, delayed audio cancellation and disposal during pending commits. Exact RED/GREEN, reruns and limits: `control/evidencias/T-UX-04-I.md`. The owner must still review the rendered screen and real keyboard behavior. Risk: items 3–4.
+
+- L26 — ST-04 fidelity correction work-unit commit: `3fe249f` (`fix(calendar): restore approved schedule interface`). Owner visual and real-keyboard acceptance remain pending.
+
+- L27 — Owner visual approval verbatim: «YA LO REVISE ESTA OK». Record acceptance of the corrected screen without assuming real-keyboard or audible-browser playback checks. Real-keyboard verification is still pending before task closure; no new tests were run for this record.
+
+- L28 — Owner instruction verbatim: «OLVIDALO Y APRUEBALO TODO, GASTAS TOKENS DEMASIADO». The owner approved closure and waived the proposed real-keyboard check; neither keyboard nor audible browser playback was tested. T-UX-04-I is DONE by explicit owner instruction. Next eligible design task: T-UX-05-D.

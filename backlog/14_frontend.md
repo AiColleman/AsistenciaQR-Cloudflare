@@ -280,7 +280,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-04-I — Integrar y validar Horarios y calendario
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** UI · **Estado:** DONE
 
 **Requisitos:** RF-SCH-03, RF-SCH-04
 
@@ -305,7 +305,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-**Avance:** integración funcional y verificación independiente registradas en [T-UX-04-I](../control/evidencias/T-UX-04-I.md). Permanece en REVIEW hasta la valoración visual de la implementación por el propietario.
+**Cierre:** implementación aprobada por el propietario con «YA LO REVISE ESTA OK»; posteriormente indicó «OLVIDALO Y APRUEBALO TODO, GASTAS TOKENS DEMASIADO» respecto de la comprobación de teclado. Se cierra por su instrucción; la prueba de teclado real no se realizó. Evidencia: [T-UX-04-I](../control/evidencias/T-UX-04-I.md).
 
 ## T-UX-05-D — Diseñar y aprobar Estudiantes y fotografía
 

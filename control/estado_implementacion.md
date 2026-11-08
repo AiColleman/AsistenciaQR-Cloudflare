@@ -101,7 +101,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-03-D | 1 | DONE | [evidencias/T-UX-03-D.md](evidencias/T-UX-03-D.md): revisión 02 de escritorio y encabezado lateral aprobados el 2026-11-05; móvil postergado |
 | T-UX-03-I | 1 | REVIEW | [evidencias/T-UX-03-I.md](evidencias/T-UX-03-I.md): integrada en `d296b4d`; 67 pruebas enfocadas, tipos y verificación independiente correctos; revisión visual integrada pendiente |
 | T-UX-04-D | 1 | DONE | [evidencias/T-UX-04-D.md](evidencias/T-UX-04-D.md): revisión vigente aprobada para integración por «ahora ntegralo»; referencia final en design/ST-04/revision-aprobada.md |
-| T-UX-04-I | 1 | REVIEW | [evidencias/T-UX-04-I.md](evidencias/T-UX-04-I.md): integración y verificaciones enfocadas completas; validación visual del propietario pendiente |
+| T-UX-04-I | 1 | DONE | [evidencias/T-UX-04-I.md](evidencias/T-UX-04-I.md): aprobada por el propietario; prueba de teclado real omitida por su instrucción |
 | T-UX-05-D | 1 | PENDING | — |
 | T-UX-05-I | 1 | PENDING | — |
 | T-UX-06-D | 1 | PENDING | — |
@@ -304,3 +304,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-07 — T-UX-04-I: corregido el lateral según ST-03/ST-04; solo Configuración muestra Horarios y calendario como submenú. Asistencia y Estudiantes se presentan como secciones aún no habilitadas. Pruebas enfocadas y verificación independiente registradas en la evidencia. Pendiente la valoración visual y de teclado real del propietario.
 
 2026-11-07 — T-UX-04-I: restauradas las tarjetas y los diálogos aprobados, el calendario limpio y la confirmación compacta tras el guardado; pruebas enfocadas e inspección independiente registradas en [evidencia](evidencias/T-UX-04-I.md). Sigue en REVIEW: pendiente valoración visual y teclado real del propietario.
+
+2026-11-08 — T-UX-04-I: cerrada por aprobación explícita del propietario («OLVIDALO Y APRUEBALO TODO, GASTAS TOKENS DEMASIADO»). No se ejecutó la prueba de teclado real; el sonido en navegador tampoco se comprobó y móvil sigue postergado. Próxima tarea elegible: T-UX-05-D.

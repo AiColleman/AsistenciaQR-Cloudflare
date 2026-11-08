@@ -1,6 +1,6 @@
 # T-UX-04-I — Integración de horarios y calendario
 
-Estado: **REVIEW**. El propietario aprobó la revisión de escritorio para integrar con «ahora ntegralo»; T-UX-04-D se cerró en `98416e9f04b4996e1fe1c06e0a7426a48c97bba8`. La aceptación visual de la implementación real permanece pendiente.
+Estado: **DONE** por aprobación explícita del propietario. La prueba de teclado real se omitió por su instrucción y no se declara realizada. T-UX-04-D se cerró en `98416e9f04b4996e1fe1c06e0a7426a48c97bba8`.
 
 La pantalla administrativa consulta datos reales de calendario y horarios de mañana/tarde; distingue horarios futuros e historia. El cambio de fecha u horario usa vista previa, impacto, revisión y confirmación antes del éxito. El servidor rechaza fechas pasadas y cambios con impacto de asistencia que requieren revisión. Revalida sesión, MFA, permiso, versión e idempotencia; audita autor, instante y estados, sin exigir un motivo escrito. El evento `CalendarConfigurationCommitted.v1` y su entrega se registran en la misma transacción. El calendario conserva los alcances de puerta y aula, los datos históricos y los feriados nacionales de 2026 incluidos en la referencia aprobada.
 
@@ -51,3 +51,11 @@ El propietario rechazó la presentación integrada y solicitó recuperar la apro
 **Verificación independiente:** `node C:\Users\yaran\AppData\Local\Temp\st04-verify-d6a2bed2da0a409e8b10716a351d76be\probe.cjs` terminó con código 0 usando una copia temporal: comparó cliente API y paneles con `f33b56c`, confirmó que no se escriben fechas pasadas y verificó que un commit fallido, la cancelación del audio pendiente y la salida durante un commit no produzcan una confirmación falsa. El servidor local devolvió 200 para el archivo actualizado y 302 en el acceso de demostración. No se abrió el navegador ni se inspeccionó visualmente; quedan pendientes la aprobación del propietario, el teclado real y la reproducción audible en navegador.
 
 **Archivos y reversión:** `public/workspace/calendar.js`, `public/workspace/calendar.css` y `tests/unit/calendar-client.test.ts`, junto con esta evidencia y la continuidad de T-UX-04-I. La corrección puede revertirse como una unidad sin modificar backend ni trabajo ajeno. Riesgo: elementos 3 y 4, por interacciones compartidas y temporización asíncrona de la confirmación.
+
+## Aprobación visual de la implementación
+
+El propietario revisó la pantalla corregida y confirmó «YA LO REVISE ESTA OK». Se registra su aprobación visual de T-UX-04-I. No se infiere que haya probado el teclado ni el sonido: la comprobación de teclado real sigue pendiente, y no se ha comprobado la reproducción audible en navegador. No se ejecutaron pruebas adicionales para este registro.
+
+## Cierre por aprobación del propietario — 2026-11-08
+
+El propietario confirmó «YA LO REVISE ESTA OK» y, consultado por la comprobación de teclado, indicó «OLVIDALO Y APRUEBALO TODO, GASTAS TOKENS DEMASIADO». Se registra su aprobación y se cierra T-UX-04-I por su instrucción. La prueba de teclado real y la reproducción audible en navegador no se realizaron; la revisión móvil sigue postergada. Se conservan las pruebas enfocadas y la verificación independiente documentadas arriba. Este registro no ejecutó nuevas pruebas. Próxima tarea de diseño: T-UX-05-D, Estudiantes y fotografía.
