@@ -1858,552 +1858,275 @@ paths:
             schema:
               $ref: '#/components/schemas/VersionedReason'
   /schedules:
-    post:
-      operationId: createSchedule
-      summary: createSchedule
-      description: Crear horarios de ingreso por turno. Se rechazan nuevas configuraciones de horario de aula (DEC-17); los registros históricos de aula permanecen consultables.
-      x-requirements:
-      - RF-SCH-03
-      x-permission: ADMIN
-      responses:
-        '201':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Schedule'
-        '401':
-          description: Error 401 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Error 403 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Error 404 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Error 503 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema: *id001
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ScheduleInput'
     get:
       operationId: listSchedules
       summary: listSchedules
-      description: Aplicar permiso, contexto, versión y reglas del requisito indicado.
+      description: Vista de horarios y calendario.
       x-requirements:
       - RF-SCH-03
-      x-permission: SCOPED_READ
+      x-permission: ADMIN_MFA
       responses:
         '200':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
+          description: Resultado autorizado.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SchedulePage'
+                $ref: '#/components/schemas/CalendarConfigurationView'
         '401':
-          description: Error 401 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: Error 403 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: Error 404 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: Error 503 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: context
+      - name: schoolId
         in: query
-        required: false
-        schema:
-          type: string
-      - name: sectionId
-        in: query
-        required: false
-        schema: *id001
-      - name: shiftId
-        in: query
-        required: false
-        schema: *id001
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 50
-  /schedules/{id}:
-    get:
-      operationId: getSchedule
-      summary: getSchedule
-      description: Aplicar permiso, contexto, versión y reglas del requisito indicado.
-      x-requirements:
-      - RF-SCH-03
-      x-permission: SCOPED_READ
-      responses:
-        '200':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Schedule'
-        '401':
-          description: Error 401 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Error 403 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Error 404 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Error 503 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      parameters:
-      - name: id
-        in: path
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
   /calendar:
     get:
       operationId: getCalendar
       summary: getCalendar
-      description: Aplicar permiso, contexto, versión y reglas del requisito indicado.
+      description: Consulta mensual de horarios y calendario.
       x-requirements:
       - RF-SCH-04
-      x-permission: SCOPED_READ
+      x-permission: ADMIN_MFA
       responses:
         '200':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
+          description: Resultado autorizado.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CalendarDayPage'
+                $ref: '#/components/schemas/CalendarConfigurationView'
         '401':
-          description: Error 401 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: Error 403 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: Error 404 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: Error 503 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
-      - name: from
+      - name: schoolId
         in: query
-        required: false
-        schema: &id002
+        required: true
+        schema:
           type: string
-          format: date
-      - name: to
-        in: query
-        required: false
-        schema: *id002
-      - name: sectionId
-        in: query
-        required: false
-        schema: *id001
-      - name: cursor
+          format: uuid
+      - name: month
         in: query
         required: false
         schema:
           type: string
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 50
-  /calendar/overrides:
-    post:
-      operationId: createCalendarOverride
-      summary: createCalendarOverride
-      description: Solo fechas futuras sin controles creados; cualquier impacto en controles o historia requiere
-        preview y reconciliación.
-      x-requirements:
-      - RF-SCH-04
-      x-permission: ADMIN
-      responses:
-        '201':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ack'
-        '401':
-          description: Error 401 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Error 403 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Error 404 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Error 503 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema: *id001
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CalendarInput'
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
   /calendar/reconciliation-preview:
     post:
       operationId: previewCalendarReconciliation
       summary: previewCalendarReconciliation
-      description: CREATE exige change; REVOKE exige overrideId. Versión global de calendario; snapshot del impacto
-        sin mutar asistencia.
+      description: Vista previa versionada con impacto real.
       x-requirements:
+      - RF-SCH-03
       - RF-SCH-04
       x-permission: ADMIN_MFA
       responses:
         '201':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
+          description: Resultado autorizado.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CalendarImpact'
+                $ref: '#/components/schemas/CalendarProposal'
         '401':
-          description: Error 401 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: Error 403 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: Error 404 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: Error 503 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
+      - name: schoolId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
       - name: Idempotency-Key
         in: header
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CalendarReconcileInput'
+              $ref: '#/components/schemas/CalendarProposalInput'
   /calendar/reconciliations:
     post:
       operationId: commitCalendarReconciliation
       summary: commitCalendarReconciliation
-      description: Revalida versiones; aplica y reconcilia mediante job idempotente, con ámbitos en revisión hasta
-        completar; sin borrar evidencia.
+      description: Confirma una propuesta o rechaza impactos que requieren revision.
       x-requirements:
+      - RF-SCH-03
       - RF-SCH-04
       x-permission: ADMIN_MFA
       responses:
-        '202':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
+        '200':
+          description: Resultado autorizado.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Job'
+                $ref: '#/components/schemas/CalendarCommitResult'
         '401':
-          description: Error 401 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '403':
-          description: Error 403 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '404':
-          description: Error 404 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '503':
-          description: Error 503 según docs/13.
+          description: Error segun el contrato comun.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
+      - name: schoolId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
       - name: Idempotency-Key
         in: header
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CalendarReconcileCommit'
+              $ref: '#/components/schemas/CalendarCommitInput'
   /students:
     get:
       operationId: listStudents
@@ -4524,7 +4247,9 @@ paths:
       - name: schoolDay
         in: query
         required: false
-        schema: *id002
+        schema: &id002
+          type: string
+          format: date
       - name: shiftId
         in: query
         required: false
@@ -9172,162 +8897,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VersionedReason'
-  /schedules/{id}/supersede:
-    post:
-      operationId: supersedeSchedule
-      summary: supersedeSchedule
-      description: Crea una versión futura de horario de ingreso; no modifica horarios fijados ni reemplaza horarios históricos de aula (DEC-17).
-      x-requirements:
-      - RF-SCH-03
-      x-permission: ADMIN
-      responses:
-        '201':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Schedule'
-        '401':
-          description: Error 401 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Error 403 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Error 404 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Error 503 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: *id001
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema: *id001
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ScheduleSupersedeInput'
-  /calendar/overrides/{id}/revoke:
-    post:
-      operationId: revokeCalendarOverride
-      summary: revokeCalendarOverride
-      description: Solo fechas futuras sin controles creados; impacto histórico requiere reconciliación.
-      x-requirements:
-      - RF-SCH-04
-      x-permission: ADMIN
-      responses:
-        '200':
-          description: Resultado autorizado; replay idempotente devuelve el resultado previamente comprometido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ack'
-        '401':
-          description: Error 401 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Error 403 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Error 404 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Error 409 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '410':
-          description: Error 410 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '422':
-          description: Error 422 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: Error 429 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Error 503 según docs/13.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: *id001
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema: *id001
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/VersionedReason'
   /guardians/{id}:
     patch:
       operationId: updateGuardian
@@ -10458,216 +10027,140 @@ components:
       - validFrom
       - validTo
       - version
-    ScheduleInput:
-      type: object
-      additionalProperties: false
-      not:
-        properties:
-          context:
-            type: string
-            enum: [CLASS]
-        required: [context]
-      properties:
-        context: &id008
-          type: string
-          enum:
-          - GATE
-          - CLASS
-        scopeType: &id009
-          type: string
-          enum:
-          - SHIFT
-          - SECTION
-        scopeId: *id001
-        effectiveFrom: *id002
-        openTime: &id007
-          type: string
-          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$
-        lateFrom: *id007
-        closeTime: *id007
-        punctualityMode: &id010
-          type: string
-          enum:
-          - AT_ARRIVAL
-          - ROLL_CALL
-        reason: *id006
-      required:
-      - context
-      - scopeType
-      - scopeId
-      - effectiveFrom
-      - openTime
-      - lateFrom
-      - closeTime
-      - punctualityMode
-      - reason
-    ScheduleSupersedeInput:
-      type: object
-      additionalProperties: false
-      properties:
-        context: *id008
-        scopeType: *id009
-        scopeId: *id001
-        effectiveFrom: *id002
-        openTime: *id007
-        lateFrom: *id007
-        closeTime: *id007
-        punctualityMode: *id010
-        reason: *id006
-        expectedVersion: *id003
-      required:
-      - context
-      - scopeType
-      - scopeId
-      - effectiveFrom
-      - openTime
-      - lateFrom
-      - closeTime
-      - punctualityMode
-      - reason
-      - expectedVersion
-    Schedule:
-      type: object
-      additionalProperties: false
-      properties:
-        id: *id001
-        context:
-          type: string
-        scopeId: *id001
-        effectiveFrom: *id002
-        openTime: *id007
-        lateFrom: *id007
-        closeTime: *id007
-        punctualityMode:
-          type: string
-        version: *id003
-      required:
-      - id
-      - context
-      - scopeId
-      - effectiveFrom
-      - openTime
-      - lateFrom
-      - closeTime
-      - punctualityMode
-      - version
-    CalendarInput:
-      type: object
-      additionalProperties: false
-      properties:
-        scopeType:
-          type: string
-          enum:
-          - SCHOOL
-          - LEVEL
-          - SHIFT
-          - SECTION
-        scopeId: *id001
-        from: *id002
-        to: *id002
-        kind:
-          type: string
-          enum:
-          - SCHOOL_DAY
-          - HOLIDAY
-          - SUSPENDED
-          - VACATION
-        reason: *id006
-      required:
-      - scopeType
-      - scopeId
-      - from
-      - to
-      - kind
-      - reason
-    CalendarDay:
-      type: object
-      additionalProperties: false
-      properties:
-        date: *id002
-        isSchoolDay: *id004
-        kind:
-          type: string
-        sourceId:
-          anyOf:
-          - *id001
-          - type: 'null'
-        version: *id003
-      required:
-      - date
-      - isSchoolDay
-      - kind
-      - sourceId
-      - version
-    CalendarReconcileInput:
-      type: object
-      additionalProperties: false
-      properties:
-        action:
-          type: string
-          enum:
-          - CREATE
-          - REVOKE
-        overrideId: *id001
-        expectedVersion: *id003
-        change:
-          $ref: '#/components/schemas/CalendarInput'
-        reason: *id006
-      required:
-      - action
-      - expectedVersion
-      - reason
+    CalendarProposalInput:
       oneOf:
-      - properties:
-          action:
-            const: CREATE
-        required:
-        - change
-        not:
-          required:
-          - overrideId
-      - properties:
-          action:
-            const: REVOKE
-        required:
-        - overrideId
-        not:
-          required:
-          - change
-    CalendarImpact:
+      - type: object
+        additionalProperties: false
+        properties:
+          kind: { const: DATE }
+          date: { type: string, format: date }
+          scopeType: { type: string, enum: [SCHOOL, SHIFT] }
+          shiftId: { type: string, format: uuid }
+          isSchoolDay: { type: boolean }
+          expectedRevision: { type: integer, minimum: 0 }
+        required: [kind, date, scopeType, isSchoolDay, expectedRevision]
+        allOf:
+        - if:
+            properties: { scopeType: { const: SHIFT } }
+            required: [scopeType]
+          then: { required: [shiftId] }
+          else: { not: { required: [shiftId] } }
+      - type: object
+        additionalProperties: false
+        properties:
+          kind: { const: SCHEDULE }
+          shiftId: { type: string, format: uuid }
+          effectiveFrom: { type: string, format: date }
+          openTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+          lateFrom: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+          closeTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+          expectedRevision: { type: integer, minimum: 0 }
+        required: [kind, shiftId, effectiveFrom, openTime, lateFrom, closeTime, expectedRevision]
+        description: La apertura precede a la tardanza y esta no supera el cierre.
+    CalendarCommitInput:
       type: object
       additionalProperties: false
       properties:
-        id: *id001
-        calendarVersion: *id003
-        affectedSessionIds:
-          type: array
-          items: *id001
-        affectedGateDayIds:
-          type: array
-          items: *id001
-        affectedStudentCount:
-          type: integer
-          minimum: 0
-        expiresAt: *id005
-      required:
-      - id
-      - calendarVersion
-      - affectedSessionIds
-      - affectedGateDayIds
-      - affectedStudentCount
-      - expiresAt
-    CalendarReconcileCommit:
+        proposalId: { type: string, format: uuid }
+        expectedRevision: { type: integer, minimum: 0 }
+        confirmed: { const: true }
+      required: [proposalId, expectedRevision, confirmed]
+    CalendarCommitResult:
       type: object
       additionalProperties: false
       properties:
-        impactId: *id001
-        expectedVersion: *id003
-        reason: *id006
-      required:
-      - impactId
-      - expectedVersion
-      - reason
+        status: { const: OK }
+        id: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1 }
+      required: [status, id, revision]
+    CalendarProposal:
+      type: object
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        state: { const: PREVIEW }
+        revision: { type: integer, minimum: 0 }
+        input: { $ref: '#/components/schemas/CalendarProposalInput' }
+        before: { type: array, items: { type: object } }
+        impact:
+          type: object
+          additionalProperties: false
+          properties:
+            gateDays: { type: integer, minimum: 0 }
+            gateEntries: { type: integer, minimum: 0 }
+            classSessions: { type: integer, minimum: 0 }
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+          required: [gateDays, gateEntries, classSessions, from, to]
+        expiresAt: { type: string, format: date-time }
+        canCommit: { type: boolean }
+      required: [id, state, revision, input, before, impact, expiresAt, canCommit]
+    CalendarConfigurationDay:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        isSchoolDay: { type: boolean }
+        dayType: { type: string }
+        reason: { type: [string, 'null'] }
+        overrideId: { type: [string, 'null'], format: uuid }
+        precedence: { type: [integer, 'null'] }
+      required: [date, isSchoolDay, dayType, reason, overrideId, precedence]
+    CalendarGateSchedule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        shiftId: { type: string, format: uuid }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: [string, 'null'], format: date }
+        openTime: { type: string }
+        lateFrom: { type: string }
+        closeTime: { type: string }
+        version: { type: integer }
+        status: { type: string }
+      required: [id, shiftId, effectiveFrom, effectiveTo, openTime, lateFrom, closeTime, version, status]
+    CalendarConfigurationView:
+      type: object
+      properties:
+        schoolId: { type: string, format: uuid }
+        schoolDay: { type: string, format: date }
+        month: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+        revision: { type: integer, minimum: 0 }
+        academicYear:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            startDate: { type: string, format: date }
+            endDate: { type: string, format: date }
+          required: [id, name, startDate, endDate]
+        shifts:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              label: { type: string }
+              days: { type: array, items: { $ref: '#/components/schemas/CalendarConfigurationDay' } }
+              current:
+                anyOf:
+                - { $ref: '#/components/schemas/CalendarGateSchedule' }
+                - { type: 'null' }
+              upcoming: { type: array, items: { $ref: '#/components/schemas/CalendarGateSchedule' } }
+              agenda: { type: array, items: { $ref: '#/components/schemas/CalendarConfigurationDay' } }
+            required: [id, label, days, current, upcoming, agenda]
+        schedules: { type: array, items: { $ref: '#/components/schemas/CalendarGateSchedule' } }
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              committedAt: { type: string, format: date-time }
+              input: { $ref: '#/components/schemas/CalendarProposalInput' }
+              result: { $ref: '#/components/schemas/CalendarCommitResult' }
+              author: { type: string }
+            required: [id, committedAt, input, result, author]
+      required: [schoolId, schoolDay, month, revision, academicYear, shifts, schedules, history]
     StudentInput:
       type: object
       additionalProperties: false
@@ -12191,21 +11684,6 @@ components:
       required:
       - items
       - nextCursor
-    CalendarDayPage:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/CalendarDay'
-        nextCursor:
-          anyOf:
-          - type: string
-          - type: 'null'
-      required:
-      - items
-      - nextCursor
     ClassRosterStudent:
       type: object
       additionalProperties: false
@@ -12579,21 +12057,6 @@ components:
       - to
       - active
       - version
-    SchedulePage:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Schedule'
-        nextCursor:
-          anyOf:
-          - type: string
-          - type: 'null'
-      required:
-      - items
-      - nextCursor
     RetentionPolicyPage:
       type: object
       additionalProperties: false

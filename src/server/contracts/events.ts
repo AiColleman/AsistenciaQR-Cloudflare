@@ -43,6 +43,12 @@ const AssignmentRevokedPayloadSchema = z
   })
   .strict();
 
+const CalendarConfigurationPayloadSchema = z.object({
+  proposalId: UUID_SCHEMA,
+  revision: z.number().int().min(1),
+  kind: z.enum(['DATE', 'SCHEDULE']),
+}).strict();
+
 // Definición discriminada por eventType para validación de tipo y correspondencia con aggregateType
 export const DomainEventSchema = z
   .object({
@@ -56,6 +62,7 @@ export const DomainEventSchema = z
       'ClassroomSessionReopened.v1',
       'GuardianLinkRevoked.v1',
       'AssignmentRevoked.v1',
+      'CalendarConfigurationCommitted.v1',
     ]),
     schemaVersion: z.literal(1, {
       message: 'schemaVersion debe ser exactamente 1',
@@ -70,6 +77,7 @@ export const DomainEventSchema = z
       'CLASS_SESSION',
       'GUARDIAN_LINK',
       'ASSIGNMENT',
+      'CALENDAR_CONFIGURATION',
     ]),
     aggregateId: UUID_SCHEMA,
     aggregateVersion: z.number().int().min(1),
@@ -178,6 +186,23 @@ export const DomainEventSchema = z
               ...issue,
               path: ['payload', ...(issue.path || [])],
             });
+          }
+        }
+        break;
+      }
+
+      case 'CalendarConfigurationCommitted.v1': {
+        if (val.aggregateType !== 'CALENDAR_CONFIGURATION') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `aggregateType para ${val.eventType} debe ser CALENDAR_CONFIGURATION`,
+            path: ['aggregateType'],
+          });
+        }
+        const result = CalendarConfigurationPayloadSchema.safeParse(val.payload);
+        if (!result.success) {
+          for (const issue of result.error.issues) {
+            ctx.addIssue({ ...issue, path: ['payload', ...issue.path] });
           }
         }
         break;

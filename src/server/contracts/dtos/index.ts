@@ -25,3 +25,5 @@ export * from './maintainability.js';
 export * from './observability.js';
 export * from './sustainability.js';
 export * from './stitch_quality.js';
+
+export * from './calendar.js';

@@ -45,7 +45,7 @@ Cobertura planificada, no ejecutada. Requisitos, tareas y escenarios mantienen I
 | RF-CLA-12 | [T-CLA-12](../backlog/07_aula.md) | ST-22 / T-UX-22-D/I | TC-CLA-12-P / N | 1 |
 | RF-COR-01 | [T-COR-01](../backlog/08_correcciones.md) | ST-21 / T-UX-21-D/I; ST-28 / T-UX-28-D/I | TC-COR-01-P / N | 1 |
 | RF-COR-02 | [T-COR-02](../backlog/08_correcciones.md) | ST-21 / T-UX-21-D/I | TC-COR-02-P / N | 1 |
-| RF-COR-03 | [T-COR-03](../backlog/08_correcciones.md) | ST-04 / T-UX-04-D/I; ST-21 / T-UX-21-D/I | TC-COR-03-P / N | 1 |
+| RF-COR-03 | [T-COR-03](../backlog/08_correcciones.md) | ST-21 / T-UX-21-D/I | TC-COR-03-P / N | 1 |
 | RF-COR-04 | [T-COR-04](../backlog/08_correcciones.md) | ST-22 / T-UX-22-D/I | TC-COR-04-P / N | 1 |
 | RF-SUP-01 | [T-SUP-01](../backlog/09_supervision.md) | ST-23 / T-UX-23-D/I | TC-SUP-01-P / N | 1 |
 | RF-SUP-02 | [T-SUP-02](../backlog/09_supervision.md) | ST-24 / T-UX-24-D/I | TC-SUP-02-P / N | 1 |

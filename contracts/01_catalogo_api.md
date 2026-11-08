@@ -30,12 +30,9 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `listAssignments` | `GET /assignments` | ADMIN_OR_SCOPED_TEACHER | RF-SCH-05 | — → AssignmentPage |
 | `createAssignment` | `POST /assignments` | ADMIN | RF-SCH-05 | AssignmentInput → Assignment |
 | `revokeAssignment` | `POST /assignments/{id}/revoke` | ADMIN | RF-SCH-05 | VersionedReason → Ack |
-| `createSchedule` | `POST /schedules` | ADMIN | RF-SCH-03 | ScheduleInput → Schedule |
-| `getSchedule` | `GET /schedules/{id}` | SCOPED_READ | RF-SCH-03 | — → Schedule |
-| `getCalendar` | `GET /calendar` | SCOPED_READ | RF-SCH-04 | — → CalendarDayPage |
-| `createCalendarOverride` | `POST /calendar/overrides` | ADMIN | RF-SCH-04 | CalendarInput → Ack |
-| `previewCalendarReconciliation` | `POST /calendar/reconciliation-preview` | ADMIN_MFA | RF-SCH-04 | CalendarReconcileInput → CalendarImpact |
-| `commitCalendarReconciliation` | `POST /calendar/reconciliations` | ADMIN_MFA | RF-SCH-04 | CalendarReconcileCommit → Job |
+| `getCalendar` | `GET /calendar` | ADMIN_MFA | RF-SCH-04 | — → CalendarConfigurationView |
+| `previewCalendarReconciliation` | `POST /calendar/reconciliation-preview` | ADMIN_MFA | RF-SCH-03, RF-SCH-04 | CalendarProposalInput → CalendarProposal |
+| `commitCalendarReconciliation` | `POST /calendar/reconciliations` | ADMIN_MFA | RF-SCH-03, RF-SCH-04 | CalendarCommitInput → CalendarCommitResult |
 | `listStudents` | `GET /students` | ADMIN_OR_SCOPED_READ | RF-STU-01 | — → StudentPage |
 | `createStudent` | `POST /students` | ADMIN | RF-STU-01 | StudentInput → Student |
 | `getStudent` | `GET /students/{id}` | OBJECT_READ | RF-STU-01 | — → Student |
@@ -120,9 +117,7 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `updateYear` | `PATCH /academic-years/{id}` | ADMIN | RF-SCH-01 | YearPatch → Year |
 | `updateStructure` | `PATCH /structure/{id}` | ADMIN | RF-SCH-01, RF-SCH-02 | StructurePatch → StructureItem |
 | `endRoomAssignment` | `POST /room-assignments/{id}/end` | ADMIN | RF-SCH-02 | VersionedReason → Ack |
-| `listSchedules` | `GET /schedules` | SCOPED_READ | RF-SCH-03 | — → SchedulePage |
-| `supersedeSchedule` | `POST /schedules/{id}/supersede` | ADMIN | RF-SCH-03 | ScheduleSupersedeInput → Schedule |
-| `revokeCalendarOverride` | `POST /calendar/overrides/{id}/revoke` | ADMIN | RF-SCH-04 | VersionedReason → Ack |
+| `listSchedules` | `GET /schedules` | ADMIN_MFA | RF-SCH-03 | — → CalendarConfigurationView |
 | `updateGuardian` | `PATCH /guardians/{id}` | ADMIN | RF-FAM-01 | GuardianPatch → Guardian |
 | `listGuardianLinks` | `GET /guardian-links` | ADMIN | RF-FAM-01 | — → GuardianLinkPage |
 | `getGateEntry` | `GET /gate/entries/{id}` | GATE_OR_TUTOR_OR_CURRENT_GUARDIAN_SCOPE | RF-GAT-04 | — → AttendanceRecord |
@@ -147,3 +142,9 @@ Los endpoints de estructura usan el prefijo `/api/v1` y el parámetro `schoolId`
 Cada escritura requiere JSON del mismo origen e `Idempotency-Key` UUID. La transacción incluye revalidación de cuenta/epoch/MFA/ADMIN, cambio, auditoría y resultado idempotente confirmado; una reversión no reserva claves pendientes. El hash canónico vincula método, ruta, contexto y body. Reintentar la misma clave y solicitud recupera el resultado; reutilizarla con datos distintos retorna `409 IDEMPOTENCY_CONFLICT`. Los endpoints de asignación/fin conservan `Ack`; el cliente recarga después del commit. Los bloqueos de escuela serializan conservadoramente estas escrituras; salones compartidos entre turnos diferentes siguen permitidos.
 
 Años CLOSED rechazan edición, reapertura y cambios de sección/asignación (`YEAR_CLOSED`); el cierre revisado sigue en PromotionService. Otros conflictos seguros son `STRUCTURE_DUPLICATE`, `ROOM_OCCUPIED` y `VERSION_CONFLICT`. Todas las respuestas usan `Cache-Control: private, no-store`; los fallos usan `error.code/message/correlationId/retryable` y no exponen SQL ni se presentan como listas vacías.
+
+## Frontera HTTP ST-04
+
+`GET /calendar` y `GET /schedules` requieren `schoolId` y admiten `month` (`YYYY-MM`); retornan la misma vista de configuración, incluidos horarios vigentes, cambios programados e historia. Las cuatro operaciones exigen ADMIN vigente y MFA.
+
+La vista previa recibe una fecha o un horario y la revisión esperada. Calcula el impacto real sin alterar asistencia. La confirmación recibe el identificador de la propuesta, la misma revisión y `confirmed: true`; retorna `{status: "OK", id, revision}` solo después del commit. Si hay jornadas o sesiones afectadas que requieren revisión, rechaza el cambio. Ambas escrituras exigen JSON del mismo origen e `Idempotency-Key` UUID y revalidan sesión, permisos y versión. Las fechas pasadas se consultan pero no se configuran. La auditoría conserva el autor, el instante y los estados anterior y posterior, sin exigir motivo escrito.

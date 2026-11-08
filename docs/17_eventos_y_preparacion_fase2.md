@@ -10,7 +10,7 @@ El historial familiar se consulta desde proyecciones autorizadas de asistencia. 
 
 `eventId`, `eventType`, `schemaVersion`, `occurredAt`, `schoolId`, `aggregateType`, `aggregateId`, `aggregateVersion`, `correlationId`, `payload`. Payload mínimo con studentId, schoolDay y referencia de control cuando corresponde. Sin nombres, teléfonos, fotos, QR o sustentos. Cambios incompatibles crean nueva versión; consumidores ignoran/ponen en cuarentena versión no soportada, no interpretan arbitrariamente.
 
-Eventos: GateEntryConfirmed.v1, GateEntryCorrected.v1, ClassroomAttendanceRecorded.v1, ClassroomSessionClosed.v1, ClassroomAttendanceCorrected.v1, ClassroomSessionReopened.v1, GuardianLinkRevoked.v1, AssignmentRevoked.v1. El evento de cierre referencia sesión/ciclo, no replica un padrón completo con PII. Schemas en `contracts/eventos.schema.json`.
+Eventos: GateEntryConfirmed.v1, GateEntryCorrected.v1, ClassroomAttendanceRecorded.v1, ClassroomSessionClosed.v1, ClassroomAttendanceCorrected.v1, ClassroomSessionReopened.v1, GuardianLinkRevoked.v1, AssignmentRevoked.v1, CalendarConfigurationCommitted.v1. El evento de calendario registra la propuesta, revisión y tipo del cambio sin incluir datos de estudiantes. El evento de cierre referencia sesión/ciclo, no replica un padrón completo con PII. Schemas en `contracts/eventos.schema.json`.
 
 ## 3. Transaccionalidad y replay
 

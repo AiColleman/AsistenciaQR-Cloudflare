@@ -196,7 +196,7 @@ describe('T-GAT-01: Jornadas y padrón de puerta (RF-GAT-01, TC-GAT-01-P/N)', ()
       context: 'GATE',
       scopeType: 'SHIFT',
       scopeId: shiftMananaId,
-      effectiveFrom: '2026-03-01',
+      effectiveFrom: '2026-03-02',
       openTime: '07:30',
       lateFrom: '08:00',
       closeTime: '08:30',
@@ -207,7 +207,7 @@ describe('T-GAT-01: Jornadas y padrón de puerta (RF-GAT-01, TC-GAT-01-P/N)', ()
       context: 'GATE',
       scopeType: 'SHIFT',
       scopeId: shiftTardeId,
-      effectiveFrom: '2026-03-01',
+      effectiveFrom: '2026-03-02',
       openTime: '12:30',
       lateFrom: '13:00',
       closeTime: '13:30',
@@ -336,6 +336,18 @@ describe('T-GAT-01: Jornadas y padrón de puerta (RF-GAT-01, TC-GAT-01-P/N)', ()
   });
 
   describe('TC-GAT-01-N: Escenario Negativo — Día no lectivo, duplicados, turnos vacíos y permisos', () => {
+    it('ST04 rejects the suspended shift while the other shift remains independently openable', async () => {
+      const override = await pool.query(`INSERT INTO app.calendar_overrides(school_id,academic_year_id,start_date,end_date,scope_type,scope_id,kind,precedence,reason,is_school_day)
+        VALUES($1,$2,'2026-03-02','2026-03-02','SHIFT',$3,'NON_SCHOOL_DAY',3,'Synthetic scoped suspension',false) RETURNING id`, [schoolId, academicYearId, shiftMananaId]);
+      try {
+        await expect(gateService.createGateDay(adminAccountId, schoolId, { shiftId: shiftMananaId, schoolDay: '2026-03-02' })).rejects.toThrow(ValidationError);
+        const afternoon = await gateService.createGateDay(adminAccountId, schoolId, { shiftId: shiftTardeId, schoolDay: '2026-03-02' });
+        expect(afternoon.shiftId).toBe(shiftTardeId);
+        expect((await pool.query(`SELECT count(*)::int n FROM app.gate_days WHERE school_id=$1 AND shift_id=$2`, [schoolId, shiftMananaId])).rows[0].n).toBe(0);
+      } finally {
+        await pool.query(`DELETE FROM app.calendar_overrides WHERE id=$1`, [override.rows[0].id]);
+      }
+    });
     it('debe rechazar apertura de jornada en un día no lectivo según calendario (domingo o feriado) con ValidationError', async () => {
       // Domingo 2026-03-08 no es día lectivo (WEEKEND)
       await expect(

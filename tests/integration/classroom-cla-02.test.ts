@@ -90,6 +90,7 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
     await pool.query(`DELETE FROM app.class_roster WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.class_sessions WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.section_staff_assignments WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.calendar_overrides WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.calendar_days WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.schedules WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.exemptions WHERE school_id = $1`, [schoolId]).catch(() => {});
@@ -405,6 +406,14 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
           { expectedVersion: 1 }
         )
       ).rejects.toThrow(ConflictError);
+    });
+
+    it('ST04 blocks a shift override even when the base calendar is a school day', async () => {
+      await pool.query(`INSERT INTO app.calendar_overrides(school_id,academic_year_id,start_date,end_date,scope_type,scope_id,kind,precedence,reason,is_school_day)
+        VALUES($1,$2,'2026-03-02','2026-03-02','SHIFT',$3,'NON_SCHOOL_DAY',3,'Synthetic shift suspension',false)`, [schoolId,academicYearId,shiftMananaId]);
+      await expect(classroomService.startClassSession(teacher1AccountId,schoolId,sessionAId,{expectedVersion:1})).rejects.toThrow(/no lectivo|suspendido/);
+      expect((await pool.query(`SELECT state FROM app.class_sessions WHERE id=$1`,[sessionAId])).rows[0].state).toBe('PLANNED');
+      await pool.query(`DELETE FROM app.calendar_overrides WHERE school_id=$1`,[schoolId]);
     });
 
     it('debe bloquear el inicio con ConflictError si la fecha está marcada como no lectiva en el calendario', async () => {

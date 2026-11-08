@@ -221,23 +221,6 @@ describe('T-SCH-04: Calendario escolar y suspensiones (RF-SCH-04, TC-SCH-04-P/N)
       expect(calSeccionSabado.days[0].dayType).toBe('MAKEUP_DAY');
       expect(calSeccionSabado.days[0].precedence).toBe(4);
 
-      // 5. Flujo de reconciliación: preview y commit
-      const preview = await structureService.previewCalendarReconciliation(
-        adminAccountId,
-        schoolId,
-        overrideSuspension.id
-      );
-      expect(preview.id).toBeDefined();
-      expect(preview.state).toBe('PREVIEW');
-      expect(preview.impactSummary.affectedDates).toContain('2026-03-04');
-
-      const commitRes = await structureService.commitCalendarReconciliation(
-        adminAccountId,
-        schoolId,
-        preview.id
-      );
-      expect(commitRes.status).toBe('OK');
-
       // 6. Revocar override de suspensión
       const revokeRes = await structureService.revokeCalendarOverride(
         adminAccountId,
@@ -262,6 +245,18 @@ describe('T-SCH-04: Calendario escolar y suspensiones (RF-SCH-04, TC-SCH-04-P/N)
   });
 
   describe('TC-SCH-04-N: Reglas de rechazo y consistencia', () => {
+    it('ST04 refuses to revoke a date that has passed without altering its stored override', async () => {
+      const override = await structureService.createCalendarOverride(adminAccountId, schoolId, {
+        academicYearId: yearId, startDate: '2026-03-04', endDate: '2026-03-04',
+        scopeType: 'SCHOOL', kind: 'NON_SCHOOL_DAY', reason: 'Synthetic future exception', isSchoolDay: false,
+      });
+      clock.set('2026-03-05T15:00:00Z');
+      await expect(structureService.revokeCalendarOverride(adminAccountId, schoolId, override.id, {
+        expectedVersion: 1, reason: 'Synthetic historical mutation',
+      })).rejects.toThrow(ValidationError);
+      expect((await pool.query(`SELECT status,version FROM app.calendar_overrides WHERE id=$1`, [override.id])).rows[0])
+        .toEqual({ status: 'ACTIVE', version: 1 });
+    });
     it('debe rechazar excepciones contradictorias de igual precedencia en el mismo ámbito', async () => {
       // Crear una primera excepción en SCHOOL que declara NO lectivo
       await structureService.createCalendarOverride(adminAccountId, schoolId, {
@@ -343,13 +338,6 @@ describe('T-SCH-04: Calendario escolar y suspensiones (RF-SCH-04, TC-SCH-04-P/N)
           isSchoolDay: false,
         })
       ).rejects.toThrow(ValidationError);
-    });
-
-    it('debe rechazar commit de reconciliación con preview inexistente o expirado', async () => {
-      const nonExistentPreviewId = '00000000-0000-0000-0000-000000000888';
-      await expect(
-        structureService.commitCalendarReconciliation(adminAccountId, schoolId, nonExistentPreviewId)
-      ).rejects.toThrow(NotFoundError);
     });
 
     it('debe rechazar operaciones de calendario a usuarios sin rol ADMIN', async () => {

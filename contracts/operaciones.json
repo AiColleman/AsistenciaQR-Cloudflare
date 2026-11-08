@@ -443,112 +443,64 @@
     "description": ""
   },
   {
-    "method": "post",
-    "path": "/schedules",
-    "id": "createSchedule",
-    "requirements": [
-      "RF-SCH-03"
-    ],
-    "permission": "ADMIN",
-    "body": "ScheduleInput",
-    "result": "Schedule",
-    "status": 201,
-    "query": [],
-    "public": false,
-    "service": false,
-    "business": true,
-    "description": ""
-  },
-  {
-    "method": "get",
-    "path": "/schedules/{id}",
-    "id": "getSchedule",
-    "requirements": [
-      "RF-SCH-03"
-    ],
-    "permission": "SCOPED_READ",
-    "body": null,
-    "result": "Schedule",
-    "status": 200,
-    "query": [],
-    "public": false,
-    "service": false,
-    "business": true,
-    "description": ""
-  },
-  {
     "method": "get",
     "path": "/calendar",
     "id": "getCalendar",
     "requirements": [
       "RF-SCH-04"
     ],
-    "permission": "SCOPED_READ",
+    "permission": "ADMIN_MFA",
     "body": null,
-    "result": "CalendarDayPage",
+    "result": "CalendarConfigurationView",
     "status": 200,
     "query": [
-      "from",
-      "to",
-      "sectionId",
-      "cursor",
-      "limit"
+      "schoolId",
+      "month"
     ],
     "public": false,
     "service": false,
     "business": true,
-    "description": ""
-  },
-  {
-    "method": "post",
-    "path": "/calendar/overrides",
-    "id": "createCalendarOverride",
-    "requirements": [
-      "RF-SCH-04"
-    ],
-    "permission": "ADMIN",
-    "body": "CalendarInput",
-    "result": "Ack",
-    "status": 201,
-    "query": [],
-    "public": false,
-    "service": false,
-    "business": true,
-    "description": "Solo fechas futuras sin controles creados; cualquier impacto en controles o historia requiere preview y reconciliación."
+    "description": "Consulta mensual, horarios vigentes e historial."
   },
   {
     "method": "post",
     "path": "/calendar/reconciliation-preview",
     "id": "previewCalendarReconciliation",
     "requirements": [
+      "RF-SCH-03",
       "RF-SCH-04"
     ],
     "permission": "ADMIN_MFA",
-    "body": "CalendarReconcileInput",
-    "result": "CalendarImpact",
+    "body": "CalendarProposalInput",
+    "result": "CalendarProposal",
     "status": 201,
-    "query": [],
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
-    "description": "CREATE exige change; REVOKE exige overrideId. Versión global de calendario; snapshot del impacto sin mutar asistencia."
+    "description": "Vista previa versionada de una fecha o un horario de ingreso con impacto real."
   },
   {
     "method": "post",
     "path": "/calendar/reconciliations",
     "id": "commitCalendarReconciliation",
     "requirements": [
+      "RF-SCH-03",
       "RF-SCH-04"
     ],
     "permission": "ADMIN_MFA",
-    "body": "CalendarReconcileCommit",
-    "result": "Job",
-    "status": 202,
-    "query": [],
+    "body": "CalendarCommitInput",
+    "result": "CalendarCommitResult",
+    "status": 200,
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
-    "description": "Revalida versiones; aplica y reconcilia mediante job idempotente, con ámbitos en revisión hasta completar; sin borrar evidencia."
+    "description": "Confirma la propuesta en la transaccion; rechaza impactos que requieren revision."
   },
   {
     "method": "get",
@@ -2093,55 +2045,18 @@
     "requirements": [
       "RF-SCH-03"
     ],
-    "permission": "SCOPED_READ",
+    "permission": "ADMIN_MFA",
     "body": null,
-    "result": "SchedulePage",
+    "result": "CalendarConfigurationView",
     "status": 200,
     "query": [
-      "context",
-      "sectionId",
-      "shiftId",
-      "cursor",
-      "limit"
+      "schoolId",
+      "month"
     ],
     "public": false,
     "service": false,
     "business": true,
-    "description": ""
-  },
-  {
-    "method": "post",
-    "path": "/schedules/{id}/supersede",
-    "id": "supersedeSchedule",
-    "requirements": [
-      "RF-SCH-03"
-    ],
-    "permission": "ADMIN",
-    "body": "ScheduleSupersedeInput",
-    "result": "Schedule",
-    "status": 201,
-    "query": [],
-    "public": false,
-    "service": false,
-    "business": true,
-    "description": "Crea versión futura; no modifica horarios ya fijados en jornadas abiertas."
-  },
-  {
-    "method": "post",
-    "path": "/calendar/overrides/{id}/revoke",
-    "id": "revokeCalendarOverride",
-    "requirements": [
-      "RF-SCH-04"
-    ],
-    "permission": "ADMIN",
-    "body": "VersionedReason",
-    "result": "Ack",
-    "status": 200,
-    "query": [],
-    "public": false,
-    "service": false,
-    "business": true,
-    "description": "Solo fechas futuras sin controles creados; impacto histórico requiere reconciliación."
+    "description": "Vista de horarios y calendario del colegio."
   },
   {
     "method": "patch",

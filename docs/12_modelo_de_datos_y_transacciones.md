@@ -29,7 +29,7 @@ UUID internos. Toda entidad escolar incluye school_id y claves foráneas que imp
 | invitations | target, token_hash, expires_at, used_at, issuer | Token de un uso; no guardar secreto crudo. |
 | schedule_versions | context GATE/CLASS, target_scope, effective_from/to, open_time, late_from, close_time, punctuality_mode, version | Versión fijada al iniciar control. |
 | calendar_overrides | date/range, scope, kind, reason, version | Precedencia escuela→nivel/turno→sección definida y validada. |
-| calendar_versions/calendar_impacts | school_id, version; action, snapshot, affected_ids, expires_at, state | Reconciliación de cambios con controles existentes; preserva historia y aplica por job idempotente. |
+| calendar_configuration_revisions/calendar_configuration_proposals | school_id, revision; actor_id, input, before_state, impact, expires_at, result | Vista previa y confirmación idempotente de fecha u horario. Se revalida el impacto y se rechazan cambios que requieren revisión; se preserva la historia. |
 | exemptions | student_id, dates, context, reason, approved_by, evidence_key | Exime solo contexto indicado. |
 | qr_credentials | student_id, token_hash, state, issued/expires/revoked_at, version | Índice único parcial ACTIVE por alumno. |
 | card_artifacts | credential_id, object_key, checksum, design_revision, state | PDF privado; activación después del artefacto. |

@@ -1,3 +1,4 @@
+import { resolveCalendar } from '../structure/calendar_resolver.js';
 import { Pool } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
@@ -360,6 +361,7 @@ export class GateService {
       academicYearId,
       startDate: input.schoolDay,
       endDate: input.schoolDay,
+      scopeType: 'SHIFT', scopeId: input.shiftId,
     });
 
     if (calendar.days.length === 0 || !calendar.days[0].isSchoolDay) {
@@ -432,6 +434,13 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      // Same lock order as configuration: school first, then attendance rows.
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${schoolId}`]);
+      const effective = await resolveCalendar(client,schoolId,{academicYearId,startDate:input.schoolDay,endDate:input.schoolDay,scopeType:'SHIFT',scopeId:input.shiftId});
+      if (!effective.days[0]?.isSchoolDay) throw new ValidationError('No se puede abrir jornada de puerta en un día no lectivo según el calendario escolar');
+      const lockedSchedule = await client.query(`SELECT id FROM app.schedules WHERE school_id=$1 AND context='GATE' AND scope_type='SHIFT' AND scope_id=$2 AND status='ACTIVE' AND effective_from<=$3 AND (effective_to IS NULL OR effective_to>=$3) ORDER BY effective_from DESC,version DESC LIMIT 1`,[schoolId,input.shiftId,input.schoolDay]);
+      scheduleVersionId = lockedSchedule.rows[0]?.id ?? null;
+
 
       await client.query(
         `INSERT INTO app.gate_days (

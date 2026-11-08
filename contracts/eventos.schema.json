@@ -19,7 +19,8 @@
         "ClassroomAttendanceCorrected.v1",
         "ClassroomSessionReopened.v1",
         "GuardianLinkRevoked.v1",
-        "AssignmentRevoked.v1"
+        "AssignmentRevoked.v1",
+        "CalendarConfigurationCommitted.v1"
       ]
     },
     "schemaVersion": {
@@ -40,7 +41,8 @@
         "CLASS_RESULT",
         "CLASS_SESSION",
         "GUARDIAN_LINK",
-        "ASSIGNMENT"
+        "ASSIGNMENT",
+        "CALENDAR_CONFIGURATION"
       ]
     },
     "aggregateId": {
@@ -82,6 +84,18 @@
         "assignmentId": {
           "type": "string",
           "format": "uuid"
+        },
+        "proposalId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["DATE", "SCHEDULE"]
         },
         "context": {
           "type": "string",
@@ -303,6 +317,27 @@
             "required": [
               "assignmentId"
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": { "const": "CalendarConfigurationCommitted.v1" }
+        }
+      },
+      "then": {
+        "properties": {
+          "aggregateType": { "const": "CALENDAR_CONFIGURATION" },
+          "payload": {
+            "properties": {
+              "proposalId": { "type": "string", "format": "uuid" },
+              "revision": { "type": "integer", "minimum": 1 },
+              "kind": { "type": "string", "enum": ["DATE", "SCHEDULE"] }
+            },
+            "required": ["proposalId", "revision", "kind"],
+            "additionalProperties": false
           }
         }
       }

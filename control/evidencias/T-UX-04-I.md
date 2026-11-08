@@ -1,0 +1,25 @@
+# T-UX-04-I — Integración de horarios y calendario
+
+Estado: **REVIEW**. El propietario aprobó la revisión de escritorio para integrar con «ahora ntegralo»; T-UX-04-D se cerró en `98416e9f04b4996e1fe1c06e0a7426a48c97bba8`. La aceptación visual de la implementación real permanece pendiente.
+
+La pantalla administrativa consulta datos reales de calendario y horarios de mañana/tarde; distingue horarios futuros e historia. El cambio de fecha u horario usa vista previa, impacto, revisión y confirmación antes del éxito. El servidor rechaza fechas pasadas y cambios con impacto de asistencia que requieren revisión. Revalida sesión, MFA, permiso, versión e idempotencia; audita autor, instante y estados, sin exigir un motivo escrito. El evento `CalendarConfigurationCommitted.v1` y su entrega se registran en la misma transacción. El calendario conserva los alcances de puerta y aula, los datos históricos y los feriados nacionales de 2026 incluidos en la referencia aprobada.
+
+Archivos principales: `public/workspace/calendar.{js,css}`, `public/workspace/{index.html,workspace.js}`, `src/server/structure/calendar_*.ts`, `src/server/structure/national_holidays.ts`, rutas `src/app/api/v1/calendar/` y `schedules/`, migración `046_st04_calendar_configuration`, contratos API/eventos y pruebas enfocadas. El commit que contiene esta evidencia es el de la integración; no incluye los cambios ajenos de la copia de trabajo.
+
+## Verificación funcional
+
+Entorno: PostgreSQL 18 temporal, aislado en loopback, migraciones 001–046 y datos sintéticos. No se usaron datos reales ni la base habitual.
+
+**Pruebas nuevas:** `npm test -- tests/unit/calendar-http.test.ts`: 4/4. `npm test -- tests/unit/calendar-client.test.ts tests/unit/workspace.test.ts`: 28/28 (13 del calendario, 2 de navegación ST-04 y 13 casos previos). `npm test -- tests/unit/calendar-contract.test.ts tests/unit/calendar-client.test.ts`: 16/16 después de corregir tipos y contratos. `npm test -- tests/integration/calendar-st04.test.ts`: 10/10 después de corregir el evento transaccional.
+
+**Regresiones afectadas:** `structure-sch-03`: 9/9; `structure-sch-04`: 7/7; `classroom-cla-02`: 13/13; `gate-gat-01`: 9/9. Tres casos seleccionados de `gate-gat-04`: 3/3, con 7 omitidos por el filtro. Las pruebas de puerta y aula cubren el alcance por turno y conservan sus controles independientes.
+
+**Reejecuciones justificadas:** los módulos de interfaz y calendario se repitieron después de corregir tipos y el evento. La prueba puntual de outbox pasó 1/1 con 9 casos filtrados. Se observaron primero fallos en consulta de año cerrado, revocación retroactiva, cambio de alcance posterior al preview y contrato del evento; se corrigieron y sus pruebas afectadas pasaron. El arranque inicial de Vitest falló con `spawn EPERM` dentro del aislamiento; la ejecución local autorizada fuera de él pasó. `npm run typecheck`: correcto tras corregir tres errores en el fixture de pruebas.
+
+**Contratos:** lectura sintáctica de OpenAPI mediante YAML y comprobación de referencias y operaciones contra `operaciones.json`; las operaciones ST-04 coinciden. Se detectó una divergencia anterior a esta tarea: `listRoomAssignments` aparece en OpenAPI y no en `operaciones.json`; se comprobó también en la base `98416e9`. El validador documental completo no se ejecutó: sus dependencias Python no están instaladas.
+
+**Verificación independiente:** el verificador comprobó aislamiento entre colegios, rechazo de confirmación por otro actor, revocación de permisos después del preview sin escrituras, conservación de intervalos al insertar un horario intermedio y equivalencia histórica con la base. Detectó el contrato API obsoleto; se corrigió y la revisión acotada confirmó la correspondencia de API y evento. Riesgo: elementos 1–4 (configuración persistida, permisos, contratos compartidos y concurrencia).
+
+## Pendiente y continuación
+
+Falta la valoración visual del propietario de la implementación de escritorio, incluida la navegación con teclado. No se abrió el navegador, no se generaron capturas y no se ejecutó la suite global. Móvil sigue postergado. No iniciar otra tarea hasta resolver la revisión de T-UX-04-I; la siguiente pantalla prevista es T-UX-05-D, sujeta a dependencias.

@@ -13,8 +13,8 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 
 ## Tasks
 
-- T-UX-04-D · S1 · inline · DONE: owner approval and structural readback complete; reference frozen in this design-closure commit (identity recorded after commit). No new prototype tests; structural review applies.
-- T-UX-04-I · S1–S5 · delegated · PENDING until D closes: the owner resolved reason policy through S5. Use one bounded configured odd-worker for the entire integration, then independent odd-verify. Commit: pending. Forecast exceeds 400 authored lines; single-pr keeps this one screen coherent, with local work-unit commits and no PR/push. No parallel product task execution.
+- T-UX-04-D · S1 · inline · DONE: owner approval and structural readback complete; reference committed in 98416e9f04b4996e1fe1c06e0a7426a48c97bba8. No new prototype tests; structural review applies.
+- T-UX-04-I · S1–S5 · delegated · REVIEW: client/server integration, focused checks and independent verification complete; owner visual acceptance of the implemented desktop screen remains pending. Commit: the work-unit commit containing this task record. No PR/push/deployment authorized.
 
 ## Log
 
@@ -30,3 +30,13 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 - L9 — Delivery is single-pr for the coherent screen, following ST-03; no external delivery is authorized. A single configured odd-worker will own I after D closure, using the context backstop to avoid replaying the long design history in the parent. No parallel product task is launched. Parent owns git; independent verification follows risk 1–4.
 
 - L10 — D closure prepared with the approved current prototype and brief. Only explicit source/config paths are staged; prototype .pnpm-store is now ignored. No code/prototype tests or automatic visual inspection. Commit identity will be recorded after the operation succeeds.
+
+- L11 — T-UX-04-D committed in `98416e9f04b4996e1fe1c06e0a7426a48c97bba8`. Git staged only explicit approved prototype/reference paths and task-scoped backlog/state changes; unrelated edits remain outside the index. Integration baseline is this commit.
+- L12 — Existing Docker daemon is unavailable locally. A new native PostgreSQL 18 test instance is ready under system temp on loopback port 50804, with base migrations through 045 applied; no existing database is reused. Native Start-Process -Wait follows the server child tree, so pg_ctl startup uses process.WaitForExit instead. Test credentials are synthetic and are not recorded here.
+
+- L13 — T-UX-04-I dispatched as one bounded configured odd-worker (`st04_integrate`, gpt-6.1-sol/xhigh), after D closure. All source preparation and writes remain with that worker under exact allowed surfaces; parent owns Git and task/evidence records. The test instance is loopback-only and disposable, with fresh roles and an empty synthetic database. Required commands are new HTTP/client/service tests, affected SCH03/SCH04/classroom-start/workspace regressions, relevant contract checks and typecheck; no global suite or browser.
+
+- L14 — Necessary scope extension approved for `src/server/gate/gate_service.ts` (scoped calendar query and same-transaction configuration revalidation/lock only), plus directly affected GAT01/GAT04 probes. Gate was omitting shift scope, while classroom also ignored scoped overrides. No unrelated gate behavior is authorized.
+- L15 — Owner urgency verbatim: «apurate que me quiero ir a dormir». This is not a stop instruction. To reduce wall time, the I delivery now has two disjoint configured odd-worker technical units, still one backlog task: `st04_integrate` owns server/migration/contracts/docs; `st04_client` exclusively owns calendar.js/css, workspace.js, index.html, calendar-client.test.ts and workspace.test.ts. Server confirmed these six client surfaces were untouched before handoff and supplied exact read/preview/commit API shapes. No other product task is started. Parent owns Git and final seam proof, with one independent verifier at feature end.
+
+- L16 — 2026-11-07: Resumed the interrupted task. Implemented authenticated calendar/schedule reads and preview/confirmed commit; preserved histories, past-date rejection, scoped attendance, session/MFA, idempotency and transactional audit. Independent verification found obsolete API contracts; corrected them and rechecked. Replaced the unregistered calendar outbox event with validated `CalendarConfigurationCommitted.v1` and a transactional delivery. Focused tests, independent synthetic probes and typecheck passed; exact commands, regressions, reruns and the pre-existing `listRoomAssignments` registry mismatch are in `control/evidencias/T-UX-04-I.md`. No browser or global suite. Next: owner visual acceptance of the implemented desktop screen; do not advance to another backlog task while REVIEW remains open.

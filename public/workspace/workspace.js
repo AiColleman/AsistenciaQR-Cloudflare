@@ -2,7 +2,7 @@
 var SchoolWorkspace = (function () {
   'use strict';
   const roles = { ADMIN:'Administrador', TEACHER:'Docente', CONTROL_STAFF:'Personal de control', GUARDIAN:'Apoderado' };
-  const labels = { inicio:'Inicio', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Estructura escolar', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
+  const labels = { inicio:'Inicio', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Estructura escolar', horarios:'Horarios y calendario', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
   const homes = { ADMIN:'inicio', TEACHER:'secciones', CONTROL_STAFF:'operaciones', GUARDIAN:'estudiantes' };
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
   function isWorkspace(value) {
@@ -36,7 +36,7 @@ var SchoolWorkspace = (function () {
     const contexts = school.contexts.filter(item => item.role === role);
     const capable = capability => contexts.some(item => item.capabilities.includes(capability));
     let ids;
-    if (role === 'ADMIN') ids = ['inicio','puerta','aula','supervision','comunidad','reportes','administracion'];
+    if (role === 'ADMIN') ids = ['inicio','puerta','aula','supervision','comunidad','reportes','administracion','horarios'];
     else if (role === 'GUARDIAN') ids = ['estudiantes','hoy','resumen','calendario','historial','perfil'];
     else {
       ids = [homes[role]];
@@ -76,9 +76,14 @@ var SchoolWorkspace = (function () {
     let timer;
     let signingOut = false;
     let structure;
+    let calendar;
     function disposeStructure() {
       if (structure) structure.controller.dispose();
       structure = undefined;
+    }
+    function disposeCalendar() {
+      if (calendar) calendar.controller.dispose();
+      calendar = undefined;
     }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
@@ -87,6 +92,7 @@ var SchoolWorkspace = (function () {
     }
     function clearContext(status) {
       disposeStructure();
+      disposeCalendar();
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -116,7 +122,9 @@ var SchoolWorkspace = (function () {
       const contexts = school ? school.contexts.filter(item => item.role === state.role && (state.page === 'puerta' ? item.kind === 'GATE_SHIFT' : item.kind !== 'GATE_SHIFT')) : [];
       const current = contexts.find(item => item.id === state.contextId);
       const showStructure = school && state.role === 'ADMIN' && state.page === 'administracion';
+      const showCalendar = school && state.role === 'ADMIN' && state.page === 'horarios';
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
+      if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -141,11 +149,17 @@ var SchoolWorkspace = (function () {
       element('breadcrumb').textContent = labels[state.page] || 'Inicio';
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
-      element('context-heading').textContent = showStructure ? 'Institución' : 'Tu jornada';
-      element('date-field').hidden = !!showStructure;
-      element('context-field').hidden = !!showStructure;
-      element('workspace-notes').hidden = !!showStructure;
-      if (showStructure) {
+      element('context-heading').textContent = showStructure || showCalendar ? 'Institución' : 'Tu jornada';
+      element('date-field').hidden = !!(showStructure || showCalendar);
+      element('context-field').hidden = !!(showStructure || showCalendar);
+      element('workspace-notes').hidden = !!(showStructure || showCalendar);
+      if (showCalendar) {
+        element('page-description').textContent = 'Organiza los días de clases y los horarios de ingreso al colegio y asistencia en aula.';
+        if (!calendar) {
+          if (typeof SchoolCalendar === 'undefined') element('view-content').innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          else calendar = {schoolId:school.id,controller:SchoolCalendar.mount({root:element('view-content'),doc,schoolId:school.id,day:school.day,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
+        } else if (calendar.controller.updateContext) calendar.controller.updateContext(school.day);
+      } else if (showStructure) {
         element('page-description').textContent = 'Organiza las secciones y los espacios donde funcionan.';
         if (!structure) {
           if (typeof SchoolStructure === 'undefined') {
@@ -195,6 +209,7 @@ var SchoolWorkspace = (function () {
     element('refresh').addEventListener('click',async () => {
       await refresh();
       if (structure && structure.controller.reload) await structure.controller.reload();
+      if (calendar && calendar.controller.reload) await calendar.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');

@@ -278,15 +278,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Aprobación 2026-11-07:** el propietario autorizó «ahora ntegralo» y aclaró que la pantalla aprobada determina las funciones de ST-04. Revisión vigente: `design/ST-04/revision-aprobada.md` y `design/ST-04/figma-preview`. Se conserva la validación visual de la implementación como aceptación posterior de T-UX-04-I. Diseño revisado estructuralmente; sin pruebas ni inspección visual automática del prototipo.
 
-## T-UX-04-I — Integrar y validar Horarios calendario y exenciones
+## T-UX-04-I — Integrar y validar Horarios y calendario
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
 
-**Requisitos:** RF-SCH-03, RF-SCH-04, RF-COR-03
+**Requisitos:** RF-SCH-03, RF-SCH-04
 
 **Dependencias:** [T-UX-04-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-SCH-03](02_estructura.md), [T-SCH-04](02_estructura.md), [T-COR-03](08_correcciones.md), [T-UX-00-I](14_frontend.md)
 
-**Objetivo:** Configurar obligación de asistencia por contexto y fecha.
+**Objetivo:** Configurar fechas de clase y horarios de ingreso por turno.
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
 
@@ -294,16 +294,18 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
-3. Cubrir estados específicos: Horario inválido; suspensión retroactiva; contexto aula/puerta/ambos; conflicto de versión.
-4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
+3. Cubrir estados específicos: horario inválido; fecha pasada de solo consulta; impacto que requiere revisión; conflicto de versión.
+4. Verificar el comportamiento funcional y presentar la implementación para validación visual del propietario. Móvil queda postergado.
 
 **Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
 
 **Negativo/fallo obligatorio:** No mostrar éxito ficticio ni omitir estados críticos para parecer terminada.
 
-**Entregables:** Código UI, pruebas de recorrido, captura sintética y validación.
+**Entregables:** Código UI, pruebas enfocadas y validación visual del propietario. Capturas solo si el propietario las solicita.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+**Avance:** integración funcional y verificación independiente registradas en [T-UX-04-I](../control/evidencias/T-UX-04-I.md). Permanece en REVIEW hasta la valoración visual de la implementación por el propietario.
 
 ## T-UX-05-D — Diseñar y aprobar Estudiantes y fotografía
 

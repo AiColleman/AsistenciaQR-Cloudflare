@@ -378,27 +378,6 @@ export const CalendarViewSchema = z
 
 export type CalendarView = z.infer<typeof CalendarViewSchema>;
 
-export const CalendarReconciliationPreviewSchema = z
-  .object({
-    id: z.string().uuid(),
-    schoolId: z.string().uuid(),
-    overrideId: z.string().uuid(),
-    action: z.enum(['APPLY_SUSPENSION', 'REVOKE_SUSPENSION']),
-    impactSummary: z.object({
-      affectedDates: z.array(z.string()),
-      affectedSessionsCount: z.number().int().min(0),
-      affectedEntriesCount: z.number().int().min(0),
-      details: z.string().optional(),
-    }),
-    state: z.enum(['PREVIEW', 'COMMITTED', 'CANCELLED', 'EXPIRED']),
-    expiresAt: z.string(),
-    committedAt: z.string().nullable().optional(),
-    version: z.number().int().min(1),
-  })
-  .strict();
-
-export type CalendarReconciliationPreview = z.infer<typeof CalendarReconciliationPreviewSchema>;
-
 export const StaffRoleTypeEnumSchema = z.enum(['TUTOR', 'FIRST_REGISTRAR', 'SUBSTITUTE']);
 export type StaffRoleType = z.infer<typeof StaffRoleTypeEnumSchema>;
 

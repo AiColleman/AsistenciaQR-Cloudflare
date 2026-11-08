@@ -1,3 +1,4 @@
+import { resolveCalendar, dateString } from '../structure/calendar_resolver.js';
 import { Pool } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
@@ -498,6 +499,7 @@ export class ClassroomService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${schoolId}`]);
 
       // 3. Bloquear fila de sesión con FOR UPDATE
       const sessionRes = await client.query(
@@ -537,16 +539,10 @@ export class ClassroomService {
       }
 
       // 5. Verificar calendario escolar (días no lectivos / suspendidos)
-      const calRes = await client.query(
-        `SELECT is_school_day, day_type FROM app.calendar_days
-         WHERE school_id = $1 AND date = $2`,
-        [schoolId, session.school_day]
-      );
-      if (calRes.rows.length > 0 && !calRes.rows[0].is_school_day) {
-        throw new ConflictError(
-          `No se puede iniciar sesión en un día no lectivo o suspendido (${calRes.rows[0].day_type})`
-        );
-      }
+      const sectionCalendar = (await client.query(`SELECT academic_year_id FROM app.sections WHERE school_id=$1 AND id=$2`,[schoolId,session.section_id])).rows[0];
+      if (!sectionCalendar) throw new NotFoundError('Sección no encontrada.');
+      const calendar = await resolveCalendar(client,schoolId,{ academicYearId:sectionCalendar.academic_year_id,startDate:dateString(session.school_day),endDate:dateString(session.school_day),scopeType:'SECTION',scopeId:session.section_id });
+      if (!calendar.days[0]?.isSchoolDay) throw new ConflictError('No se puede iniciar sesión en un día no lectivo o suspendido.');
 
       // 6. Verificar estado de la sesión
       if (session.state === 'CLOSED') {

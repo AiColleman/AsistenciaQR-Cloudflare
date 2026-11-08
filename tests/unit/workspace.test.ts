@@ -19,7 +19,7 @@ async function client(fetcher = vi.fn()) {
   return { model: context.SchoolWorkspace, api: context.SchoolWorkspace.createClient(fetcher) };
 }
 
-async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any) {
+async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any, calendar?: any) {
   const elements = new Map<string, any>();
   for (const match of (await readFile('public/workspace/index.html','utf8')).matchAll(/\bid="([^"]+)"/g)) {
     const handlers: Record<string, (event: any) => unknown> = {};
@@ -36,13 +36,32 @@ async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any) {
   const doc = { getElementById:(id: string) => elements.get(id),addEventListener:vi.fn(),
     querySelector:() => ({ classList:{ remove:vi.fn(),toggle:() => true } }) };
   runInNewContext(await readFile('public/workspace/workspace.js','utf8'), {
-    document:doc,Date,SchoolStructure:structure,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
+    document:doc,Date,SchoolStructure:structure,SchoolCalendar:calendar,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
   });
   await new Promise(resolve => setImmediate(resolve));
   return { elements,location };
 }
 
 describe('ST00 authenticated workspace', () => {
+  it('mounts the ADMIN calendar without section contexts and disposes it on role change',async () => {
+    const dispose=vi.fn(); const reload=vi.fn(); const mount=vi.fn((_options:any)=>({dispose,reload}));
+    const admin={...view,schools:[{...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]}]};
+    const {elements}=await controller(vi.fn(async()=>Response.json(admin)),undefined,{mount});
+    await elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page:'horarios'}} : null}});
+    expect(mount).toHaveBeenCalledTimes(1);
+    expect(mount.mock.calls[0][0]).toMatchObject({schoolId:id,day:'2026-10-27'});
+    expect(elements.get('context-field').hidden).toBe(true);
+    expect(elements.get('date-field').hidden).toBe(true);
+    await elements.get('refresh').fire('click');
+    expect(mount).toHaveBeenCalledTimes(1); expect(reload).toHaveBeenCalledTimes(1);
+    elements.get('role').value='GUARDIAN'; await elements.get('role').fire('change');
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+  it('offers schedule administration only in ADMIN navigation',async () => {
+    const {model}=await client(); const school={...view.schools[0],roles:['ADMIN','TEACHER','GUARDIAN']};
+    expect(model.navigation(school,'ADMIN').map((item:any)=>item.id)).toContain('horarios');
+    for(const role of ['TEACHER','GUARDIAN']) expect(model.navigation(school,role).map((item:any)=>item.id)).not.toContain('horarios');
+  });
   it('mounts real ADMIN structure before empty contexts and preserves its forms across workspace refresh',async () => {
     const dispose=vi.fn();const mount=vi.fn((_options:any)=>({dispose}));
     const admin={...view,schools:[{...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]}]};

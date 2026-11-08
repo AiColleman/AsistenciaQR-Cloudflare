@@ -8,7 +8,7 @@ El catálogo describe cobertura; el estado vigente y la aprobación de cada revi
 | ST-01 | Inicio de sesión | RF-IAM-01, RNF-02 | [Brief](../prompts/stitch/ST-01.md) |
 | ST-02 | Invitación recuperación y MFA | RF-IAM-02, RF-IAM-04 | [Brief](../prompts/stitch/ST-02.md) |
 | ST-03 | Estructura escolar y configuración | RF-SCH-01, RF-SCH-02 | [Brief](../prompts/stitch/ST-03.md) |
-| ST-04 | Horarios calendario y exenciones | RF-SCH-03, RF-SCH-04, RF-COR-03 | [Brief](../prompts/stitch/ST-04.md) |
+| ST-04 | Horarios y calendario | RF-SCH-03, RF-SCH-04 | [Brief](../prompts/stitch/ST-04.md) |
 | ST-05 | Estudiantes y fotografía | RF-STU-01, RF-STU-02 | [Brief](../prompts/stitch/ST-05.md) |
 | ST-06 | Matrícula historial y promoción | RF-STU-03, RF-STU-06 | [Brief](../prompts/stitch/ST-06.md) |
 | ST-07 | Importación y revisión por fila | RF-STU-04, RF-STU-05 | [Brief](../prompts/stitch/ST-07.md) |
@@ -92,15 +92,15 @@ Configurar grupos y aulas físicas sin confundirlos.
 
 **Tareas:** T-UX-03-D y T-UX-03-I. Datos ficticios; reglas de los documentos funcionales prevalecen sobre ejemplos visuales.
 
-## ST-04 — Horarios calendario y exenciones
+## ST-04 — Horarios y calendario
 
-Configurar obligación de asistencia por contexto y fecha.
+Configurar fechas de clase y horarios de ingreso por turno.
 
-**Elementos:** Calendario; turnos; apertura; tardanza; cierre; modalidad del aula; exenciones; versión vigente.
+**Elementos:** Calendario; días con y sin clases; turnos; apertura, tardanza y cierre de ingreso. No se configuran horas ni puntualidad para aula; ST-04 no gestiona exenciones individuales.
 
-**Recorrido:** Editar fecha futura; previsualizar clasificación e impacto; confirmar; consultar versión histórica.
+**Recorrido:** Configurar una fecha actual o futura o un horario de ingreso; previsualizar el impacto; confirmar; consultar historia.
 
-**Estados específicos:** Horario inválido; suspensión retroactiva; contexto aula/puerta/ambos; conflicto de versión.
+**Estados específicos:** Horario inválido; fecha pasada de solo consulta; impacto que requiere revisión; conflicto de versión; permisos o servicio no disponibles.
 
 **Tareas:** T-UX-04-D y T-UX-04-I. Datos ficticios; reglas de los documentos funcionales prevalecen sobre ejemplos visuales.
 

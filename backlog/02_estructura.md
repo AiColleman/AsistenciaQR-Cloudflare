@@ -66,15 +66,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-SCH-01](02_estructura.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Configurar horarios independientes de puerta/aula y modo de puntualidad.
+**Objetivo:** Configurar horarios de ingreso por turno. En aula no se configuran horarios ni puntualidad (DEC-17 y DEC-18).
 
 **Lectura necesaria:** [02](../docs/02_glosario_y_modelo_escolar.md), [05](../docs/05_control_de_ingreso.md), [06](../docs/06_asistencia_diaria_en_aula.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Configurar horarios independientes de puerta/aula y modo de puntualidad.
+1. Resolver el comportamiento de horarios de puerta y adaptar la dependencia actual de horas de aula según DEC-17, sin alterar historia.
 2. Implementar reglas y validaciones del caso: Nueva versión afecta jornadas futuras y deja ejemplos de límites.
-3. Implementar/verificar operaciones `createSchedule`, `getSchedule`, `listSchedules`, `supersedeSchedule`, con autorización por objeto y errores del contrato.
+3. Consultar horarios mediante `listSchedules` y configurar su vigencia mediante vista previa y confirmación de ST-04, con autorización y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-SCH-03-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
@@ -102,7 +102,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 1. Resolver el comportamiento: Definir días lectivos, feriados y excepciones por ámbito con precedencia explícita.
 2. Implementar reglas y validaciones del caso: Día suspendido no aumenta faltas y conserva registros anteriores con motivo.
-3. Implementar/verificar operaciones `getCalendar`, `createCalendarOverride`, `previewCalendarReconciliation`, `commitCalendarReconciliation`, `revokeCalendarOverride`, con autorización por objeto y errores del contrato.
+3. Consultar calendario mediante `getCalendar` y aplicar cambios mediante `previewCalendarReconciliation` y `commitCalendarReconciliation`, con autorización y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-SCH-04-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
