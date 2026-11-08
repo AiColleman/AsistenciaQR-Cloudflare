@@ -14,7 +14,7 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 ## Tasks
 
 - T-UX-04-D · S1 · inline · DONE: owner approval and structural readback complete; reference committed in 98416e9f04b4996e1fe1c06e0a7426a48c97bba8. No new prototype tests; structural review applies.
-- T-UX-04-I · S1–S5 · delegated · REVIEW: client/server integration, focused checks and independent verification complete; owner visual acceptance of the implemented desktop screen remains pending. Commit: the work-unit commit containing this task record. No PR/push/deployment authorized.
+- T-UX-04-I · S1–S5 · delegated · REVIEW: approved-reference presentation restored; focused tests and independent verification passed. Owner visual and real-keyboard acceptance remain pending. Route: configured odd-worker plus independent odd-verify. No PR/push/deployment authorized.
 
 ## Log
 
@@ -52,3 +52,9 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 - L21 — Administrator sidebar grouping work-unit commit: `a308655` (`feat(workspace): group administrator navigation`).
 
 - L22 — Owner rejected the inferred submenus: «NO NO ERA ASI» and «Y REVISA LAS ANTERIOES PANTALLAS ST3 2 NOE RAN ASI». After checking ST-03/ST-04, the owner authorized «ADELANTE» to correct the sidebar. ADMIN now has the five approved headings and only Configuración → Horarios y calendario as a submenu. Asistencia and Estudiantes show existing-style unavailable placeholders; non-admin navigation remains unchanged. Focused tests 17/17 and independent role/reference checks passed. Visual and real-keyboard acceptance remain pending.
+
+- L23 — Approved-sidebar correction work-unit commit: `f33b56c` (`fix(workspace): match approved sidebar navigation`).
+
+- L24 — Owner feedback verbatim: «PERO QUE HICISTE ESTE NO ERA LA PANATALLA QUE HABIAMOS ACORDADO VUELVE A REVISAR ENGRAM LAS DECISONES QUE TOMAMOS ERAN DIFERENTES , REVISA ENGAM LO QUE HICIMOS AAYER, ME ESTAS HACIENDO HASTAR DEMASIADO TOKENS POR TUS ERRRORES». Two screenshots show the integrated schedule and date dialogs. Engram and the approved reference confirm presentation gaps in both dialogs, ordinary calendar labels, default schedule date and the approved compact success feedback. Owner then instructed «SOLUCIONALO RAPIDO». Correct S1 within T-UX-04-I; retain S2–S5 and current backend contracts. Visual acceptance remains with the owner.
+
+- L25 — Corrected the rejected dialogs and calendar against the approved ST-04 source: schedule radio cards and stepper, server-day default, date radio cards, ordinary day icons and compact success confirmation after committed changes. Focused client tests: 18/18; independent scratch probes passed for preserved API/panels, past-date rejection, failed commits, delayed audio cancellation and disposal during pending commits. Exact RED/GREEN, reruns and limits: `control/evidencias/T-UX-04-I.md`. The owner must still review the rendered screen and real keyboard behavior. Risk: items 3–4.

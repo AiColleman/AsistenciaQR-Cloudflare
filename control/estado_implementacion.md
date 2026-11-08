@@ -302,3 +302,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-07 — T-UX-04-I: en `a308655` se agruparon accesos bajo cinco opciones; el propietario rechazó después los submenús inferidos de Asistencia y Estudiantes. Se conservan la evidencia y las pruebas de esa versión como historia.
 
 2026-11-07 — T-UX-04-I: corregido el lateral según ST-03/ST-04; solo Configuración muestra Horarios y calendario como submenú. Asistencia y Estudiantes se presentan como secciones aún no habilitadas. Pruebas enfocadas y verificación independiente registradas en la evidencia. Pendiente la valoración visual y de teclado real del propietario.
+
+2026-11-07 — T-UX-04-I: restauradas las tarjetas y los diálogos aprobados, el calendario limpio y la confirmación compacta tras el guardado; pruebas enfocadas e inspección independiente registradas en [evidencia](evidencias/T-UX-04-I.md). Sigue en REVIEW: pendiente valoración visual y teclado real del propietario.
