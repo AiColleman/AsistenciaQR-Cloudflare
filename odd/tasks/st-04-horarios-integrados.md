@@ -44,3 +44,7 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 - L17 — Integration work-unit commit: `7ab2626` (`feat(calendar): integrate school schedules and calendar`). Visual acceptance remains pending.
 
 - L18 — Owner correction verbatim: «RECUERDA CCOMO ERA ENTES Y SOLUCIONALO». Restored distinct sidebar icons using the approved references without changing authorized navigation; workspace test 16/16 and independent 26 role/menu combinations passed. T-UX-04-I remains REVIEW pending owner visual acceptance. See `control/evidencias/T-UX-04-I.md`.
+
+- L19 — Sidebar correction work-unit commit: `bf360b8` (`fix(workspace): restore distinct sidebar icons`).
+
+- L20 — Owner instruction verbatim: «ADELANTE», approving restoration of the five approved sidebar headings while preserving existing destinations. ADMIN access is grouped under Asistencia, Estudiantes and Configuración; other profiles remain unchanged. Focused workspace tests 17/17 and independent role/navigation probes passed. Visual and real-keyboard acceptance remain pending; see `control/evidencias/T-UX-04-I.md`.

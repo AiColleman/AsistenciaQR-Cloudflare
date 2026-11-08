@@ -6,6 +6,8 @@ var SchoolWorkspace = (function () {
   const homes = { ADMIN:'inicio', TEACHER:'secciones', CONTROL_STAFF:'operaciones', GUARDIAN:'estudiantes' };
   const navIcons = {
     inicio:'<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',
+    asistencia:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2M8 11l2 2 5-5M8 17h8"/>',
+    configuracion:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.3.9a7 7 0 0 0-1.8-1L14.5 3h-5l-.3 2.9a7 7 0 0 0-1.8 1L5.1 6l-2 3.5L5.1 11a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.3-.9a7 7 0 0 0 1.8 1L9.5 21h5l.3-2.9a7 7 0 0 0 1.8-1l2.3.9 2-3.5-2-1.5a7 7 0 0 0 .1-1Z"/>',
     secciones:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     operaciones:'<path d="M9 6h11M9 12h11M9 18h11M3 6h1M3 12h1M3 18h1"/>',
     puerta:'<path d="M4 21h16M7 21V3h10v18M13 12h1"/>',
@@ -23,6 +25,11 @@ var SchoolWorkspace = (function () {
     perfil:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   };
   const navIconAliases = { estudiantes:'comunidad', calendario:'horarios' };
+  const adminGroups = [
+    { id:'asistencia', label:'Asistencia', pages:['puerta','aula','supervision','reportes'] },
+    { id:'estudiantes', label:'Estudiantes', pages:['comunidad'] },
+    { id:'configuracion', label:'Configuración', pages:['horarios'] },
+  ];
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
   function isWorkspace(value) {
     return value && uuid(value.accountId) && typeof value.displayName === 'string' && Date.parse(value.expiresAt) > Date.now() &&
@@ -95,6 +102,26 @@ var SchoolWorkspace = (function () {
     let signingOut = false;
     let structure;
     let calendar;
+    const expandedGroups = new Set();
+    function navSymbol(id) {
+      return `<span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true">${navIcons[navIconAliases[id] || id] || navIcons.inicio}</svg></span>`;
+    }
+    function pageButton(item, className = '', label = item.label) {
+      return `<button class="nav-item${className}" type="button" data-page="${item.id}" ${item.id === state.page ? 'aria-current="page"' : ''}>${navSymbol(item.id)}<span>${label}</span></button>`;
+    }
+    function renderNavigation(nav) {
+      if (state.role !== 'ADMIN') return nav.map(item => pageButton(item)).join('');
+      const item = id => nav.find(entry => entry.id === id);
+      const group = id => {
+        const definition = adminGroups.find(entry => entry.id === id);
+        const children = definition.pages.map(item).filter(Boolean);
+        if (!children.length) return '';
+        const open = expandedGroups.has(id);
+        const current = children.some(child => child.id === state.page);
+        return `<div class="nav-group"><button class="nav-item nav-primary nav-group-toggle${current ? ' nav-group-current' : ''}" type="button" data-nav-group="${id}" aria-expanded="${open}" aria-controls="nav-group-${id}">${navSymbol(id)}<span>${definition.label}</span><span class="nav-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="nav-submenu" id="nav-group-${id}"${open ? '' : ' hidden'}>${children.map(child => pageButton(child,' nav-child')).join('')}</div></div>`;
+      };
+      return [item('inicio') && pageButton(item('inicio'),' nav-primary','Mi espacio'), group('asistencia'), group('estudiantes'), item('administracion') && pageButton(item('administracion'),' nav-primary'), group('configuracion')].filter(Boolean).join('');
+    }
     function disposeStructure() {
       if (structure) structure.controller.dispose();
       structure = undefined;
@@ -162,7 +189,7 @@ var SchoolWorkspace = (function () {
       element('context').disabled = !contexts.length;
       element('context-field').firstChild.textContent = state.role === 'GUARDIAN' ? 'Estudiante' : state.page === 'puerta' ? 'Turno de puerta' : 'Sección';
       const nav = navigation(school,state.role);
-      element('navigation').innerHTML = nav.map(item => `<button class="nav-item" type="button" data-page="${item.id}" ${item.id === state.page ? 'aria-current="page"' : ''}><span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true">${navIcons[navIconAliases[item.id] || item.id] || navIcons.inicio}</svg></span><span>${item.label}</span></button>`).join('');
+      element('navigation').innerHTML = renderNavigation(nav);
       element('page-title').textContent = labels[state.page] || 'Mi espacio';
       element('breadcrumb').textContent = labels[state.page] || 'Inicio';
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
@@ -212,12 +239,25 @@ var SchoolWorkspace = (function () {
     function navigate(changes) {
       if (!data) return;
       state = select(data,state,changes);
+      if (state.role === 'ADMIN' && changes.page) {
+        const group = adminGroups.find(entry => entry.pages.includes(state.page));
+        if (group) expandedGroups.add(group.id);
+      }
       render(); closeMenu(); element('main').focus();
     }
     element('school').addEventListener('change',event => navigate({ schoolId:event.target.value }));
     element('role').addEventListener('change',event => navigate({ role:event.target.value }));
     element('context').addEventListener('change',event => navigate({ contextId:event.target.value }));
     for (const id of ['navigation','view-content']) element(id).addEventListener('click',event => {
+      const toggle = event.target.closest('[data-nav-group]');
+      if (toggle && state.role === 'ADMIN' && adminGroups.some(group => group.id === toggle.dataset.navGroup)) {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        if (open) expandedGroups.add(toggle.dataset.navGroup); else expandedGroups.delete(toggle.dataset.navGroup);
+        toggle.setAttribute('aria-expanded',String(open));
+        const submenu = toggle.parentElement.querySelector('.nav-submenu');
+        if (submenu) submenu.hidden = !open;
+        return;
+      }
       const page = event.target.closest('[data-page]');
       const context = event.target.closest('[data-context]');
       if (page) navigate({ page:page.dataset.page });

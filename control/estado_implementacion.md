@@ -298,3 +298,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-07 — T-UX-04-I en REVIEW: calendario y horarios integrados con datos reales, vista previa y confirmación transaccional. Pruebas enfocadas, tipos y verificación independiente registrados en [evidencia](evidencias/T-UX-04-I.md). Pendiente: valoración visual del propietario de la implementación de escritorio y su navegación con teclado. No avanzar a otra tarea hasta resolver esta revisión; móvil sigue postergado.
 
 2026-11-07 — T-UX-04-I: corregidos los íconos repetidos del menú lateral según las referencias aprobadas; pruebas enfocadas y verificación independiente registradas en la evidencia. Sigue pendiente la valoración visual del propietario.
+
+2026-11-07 — T-UX-04-I: recuperadas las cinco opciones principales del menú aprobado, agrupando los accesos existentes sin cambiar permisos; pruebas y verificación independiente registradas en la evidencia. Pendiente la valoración visual y de teclado real del propietario.
