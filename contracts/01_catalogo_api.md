@@ -40,6 +40,7 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `deactivateStudent` | `POST /students/{id}/deactivate` | ADMIN | RF-STU-01 | VersionedReason → Ack |
 | `uploadPhoto` | `POST /students/{id}/photos` | ADMIN | RF-STU-02 | BINARY → PhotoView |
 | `getPhoto` | `GET /students/{id}/photo` | OBJECT_READ | RF-STU-02 | — → PhotoView |
+| `getStudentPhotoContent` | `GET /students/{id}/photo/content` | ADMIN | RF-STU-02 | Vista vigente → BINARY |
 | `createEnrollment` | `POST /enrollments` | ADMIN | RF-STU-03 | EnrollmentInput → Enrollment |
 | `changeEnrollment` | `PATCH /enrollments/{id}` | ADMIN | RF-STU-03 | EnrollmentChange → Enrollment |
 | `listEnrollmentHistory` | `GET /students/{id}/enrollments` | OBJECT_READ | RF-STU-03 | — → EnrollmentPage |

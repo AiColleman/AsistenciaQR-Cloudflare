@@ -103,7 +103,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-04-D | 1 | DONE | [evidencias/T-UX-04-D.md](evidencias/T-UX-04-D.md): revisión vigente aprobada para integración por «ahora ntegralo»; referencia final en design/ST-04/revision-aprobada.md |
 | T-UX-04-I | 1 | DONE | [evidencias/T-UX-04-I.md](evidencias/T-UX-04-I.md): aprobada por el propietario; prueba de teclado real omitida por su instrucción |
 | T-UX-05-D | 1 | DONE | [evidencias/T-UX-05-D.md](evidencias/T-UX-05-D.md): revisión vigente aprobada para integración por el propietario |
-| T-UX-05-I | 1 | PENDING | — |
+| T-UX-05-I | 1 | REVIEW | [evidencias/T-UX-05-I.md](evidencias/T-UX-05-I.md): integración y verificaciones enfocadas completas; revisión visual pendiente |
 | T-UX-06-D | 1 | PENDING | — |
 | T-UX-06-I | 1 | PENDING | — |
 | T-UX-07-D | 1 | PENDING | — |
@@ -308,3 +308,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-08 — T-UX-04-I: cerrada por aprobación explícita del propietario («OLVIDALO Y APRUEBALO TODO, GASTAS TOKENS DEMASIADO»). No se ejecutó la prueba de teclado real; el sonido en navegador tampoco se comprobó y móvil sigue postergado. Próxima tarea elegible: T-UX-05-D.
 
 2026-11-08 — T-UX-05-D aprobada por el propietario con «APRBADO IMPLEMENTALO». Se cierra el diseño y sigue T-UX-05-I, respetando los filtros y la referencia aprobados.
+
+2026-11-08 — T-UX-05-I en REVIEW: estudiantes y fotografía integrados con filtros DNI/turno, permisos, idempotencia y protección de fotos; pruebas enfocadas y verificación independiente registradas en la evidencia. Pendiente la valoración visual de la implementación; no avanzar a otra tarea hasta resolverla.

@@ -514,15 +514,19 @@
     "result": "StudentPage",
     "status": 200,
     "query": [
+      "schoolId",
       "sectionId",
       "q",
+      "dni",
+      "shift",
+      "status",
       "cursor",
       "limit"
     ],
     "public": false,
     "service": false,
     "business": true,
-    "description": ""
+    "description": "La interfaz administrativa aplica ADMIN vigente y MFA; DNI exacto y turno por matrícula efectiva en la fecha escolar del servidor."
   },
   {
     "method": "post",
@@ -535,7 +539,9 @@
     "body": "StudentInput",
     "result": "Student",
     "status": 201,
-    "query": [],
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
@@ -552,7 +558,9 @@
     "body": null,
     "result": "Student",
     "status": 200,
-    "query": [],
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
@@ -569,7 +577,9 @@
     "body": "StudentPatch",
     "result": "Student",
     "status": 200,
-    "query": [],
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
@@ -586,7 +596,9 @@
     "body": "VersionedReason",
     "result": "Ack",
     "status": 200,
-    "query": [],
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
@@ -603,7 +615,9 @@
     "body": "BINARY",
     "result": "PhotoView",
     "status": 201,
-    "query": [],
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
@@ -620,11 +634,34 @@
     "body": null,
     "result": "PhotoView",
     "status": 200,
-    "query": [],
+    "query": [
+      "schoolId"
+    ],
     "public": false,
     "service": false,
     "business": true,
-    "description": ""
+    "description": "Vista privada autenticada, sin token portador en URL; bytes requieren sesión ADMIN vigente, versión activa y vista no vencida."
+  },
+  {
+    "method": "get",
+    "path": "/students/{id}/photo/content",
+    "id": "getStudentPhotoContent",
+    "requirements": [
+      "RF-STU-02"
+    ],
+    "permission": "ADMIN",
+    "body": null,
+    "result": "BINARY",
+    "status": 200,
+    "query": [
+      "schoolId",
+      "photoId",
+      "expires"
+    ],
+    "public": false,
+    "service": false,
+    "business": true,
+    "description": "Fotografía recodificada privada. Revalida la sesión y el acceso ADMIN, exige versión activa y vista vigente; no-store y nosniff."
   },
   {
     "method": "post",

@@ -100,6 +100,7 @@ var SchoolWorkspace = (function () {
     let signingOut = false;
     let structure;
     let calendar;
+    let students;
     const expandedGroups = new Set(['configuracion']);
     function navSymbol(id) {
       return `<span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true">${navIcons[navIconAliases[id] || id] || navIcons.inicio}</svg></span>`;
@@ -128,6 +129,10 @@ var SchoolWorkspace = (function () {
       if (calendar) calendar.controller.dispose();
       calendar = undefined;
     }
+    function disposeStudents() {
+      if (students) students.controller.dispose();
+      students = undefined;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
@@ -136,6 +141,7 @@ var SchoolWorkspace = (function () {
     function clearContext(status) {
       disposeStructure();
       disposeCalendar();
+      disposeStudents();
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -166,8 +172,10 @@ var SchoolWorkspace = (function () {
       const current = contexts.find(item => item.id === state.contextId);
       const showStructure = school && state.role === 'ADMIN' && state.page === 'administracion';
       const showCalendar = school && state.role === 'ADMIN' && state.page === 'horarios';
+      const showStudents = school && state.role === 'ADMIN' && state.page === 'estudiantes';
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
+      if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -193,11 +201,17 @@ var SchoolWorkspace = (function () {
       element('breadcrumb').textContent = pageLabel || 'Inicio';
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
-      element('context-heading').textContent = showStructure || showCalendar ? 'Institución' : 'Tu jornada';
-      element('date-field').hidden = !!(showStructure || showCalendar);
-      element('context-field').hidden = !!(showStructure || showCalendar);
-      element('workspace-notes').hidden = !!(showStructure || showCalendar);
-      if (showCalendar) {
+      element('context-heading').textContent = showStructure || showCalendar || showStudents ? 'Institución' : 'Tu jornada';
+      element('date-field').hidden = !!(showStructure || showCalendar || showStudents);
+      element('context-field').hidden = !!(showStructure || showCalendar || showStudents);
+      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStudents);
+      if (showStudents) {
+        element('page-description').textContent = 'Consulta y administra los datos y la fotografía de cada estudiante.';
+        if (!students) {
+          if (typeof SchoolStudents === 'undefined') element('view-content').innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          else students = {schoolId:school.id,contextId:state.contextId,controller:SchoolStudents.mount({root:element('view-content'),doc,schoolId:school.id,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
+        }
+      } else if (showCalendar) {
         element('page-description').textContent = 'Organiza los días de clases y los horarios de ingreso al colegio y asistencia en aula.';
         if (!calendar) {
           if (typeof SchoolCalendar === 'undefined') element('view-content').innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
@@ -212,7 +226,7 @@ var SchoolWorkspace = (function () {
             structure = {schoolId:school.id,controller:SchoolStructure.mount({root:element('view-content'),doc,schoolId:school.id,day:school.day,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
           }
         } else if (structure.controller.updateContext) structure.controller.updateContext(school.day);
-      } else if (state.role === 'ADMIN' && ['asistencia','estudiantes'].includes(state.page)) {
+      } else if (state.role === 'ADMIN' && state.page === 'asistencia') {
         element('view-content').innerHTML = `<section class="state-panel"><h2>${pageLabel}</h2><p>Este módulo todavía no está habilitado.</p></section>`;
       } else if (!school || !contexts.length) {
         element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
@@ -269,6 +283,7 @@ var SchoolWorkspace = (function () {
       await refresh();
       if (structure && structure.controller.reload) await structure.controller.reload();
       if (calendar && calendar.controller.reload) await calendar.controller.reload();
+      if (students && students.controller.reload) await students.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');

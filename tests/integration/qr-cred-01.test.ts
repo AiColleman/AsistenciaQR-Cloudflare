@@ -251,4 +251,20 @@ describe('T-QR-01: Emisión y activación segura de credenciales QR (RF-QR-01, T
       ).rejects.toThrow(NotFoundError);
     });
   });
+  it('does not reactivate a credential when deactivation commits during PDF generation', async () => {
+    const generator: PdfCardGenerator = {
+      async generateCardPdf(params) {
+        await studentService.deactivateStudent(adminAccountId, schoolId, studentId, {
+          expectedVersion: 1, reason: 'Synthetic concurrent deactivation',
+        });
+        return { artifactPath: `/private/synthetic/${params.credentialId}.pdf`, checksum: 'f'.repeat(64) };
+      },
+    };
+    const issuing = new CredentialService(pool, clock, authService, generator);
+    await expect(issuing.issueCredential(adminAccountId, schoolId, { studentId })).rejects.toThrow(ValidationError);
+    const rows = (await pool.query('SELECT status FROM app.student_qr_credentials WHERE student_id=$1', [studentId])).rows;
+    expect(rows).toEqual([{ status: 'REVOKED' }]);
+    expect((await pool.query("SELECT id FROM app.audit_events WHERE school_id=$1 AND action='QR_CREDENTIAL_ISSUED' AND details->>'studentId'=$2", [schoolId,studentId])).rowCount).toBe(0);
+  });
+
 });

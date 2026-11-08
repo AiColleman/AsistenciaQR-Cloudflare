@@ -64,6 +64,7 @@ export const StudentSchema = z
     documentNumber: z.string().nullable(),
     status: StudentStatusEnumSchema,
     version: z.number().int().min(1),
+    photoAvailable: z.boolean().optional(),
     createdAt: z.string().optional(),
     updatedAt: z.string().optional(),
   })

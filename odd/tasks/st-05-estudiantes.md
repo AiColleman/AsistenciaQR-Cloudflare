@@ -1,6 +1,6 @@
 # ST-05 — Estudiantes y fotografía
 
-Objective: prepare the ST-05 prototype for owner review. Branch: feature/fundacion-v3. Delivery: one design task, without backend integration; verification: prototype tests deferred by owner; record checks performed before that instruction.
+Objective: integrate the approved ST-05 prototype. Branch: feature/fundacion-v3. Delivery: T-UX-05-D closed first, then T-UX-05-I; verification: focused implementation tests and independent security verification.
 
 ## Specs
 
@@ -10,11 +10,16 @@ Objective: prepare the ST-05 prototype for owner review. Branch: feature/fundaci
 - S4 — Existing brief: «Sin foto; código duplicado; archivo rechazado; nombre largo; edición concurrente.» Present the relevant states without exposing real student data or inventing backend capabilities.
 - S5 — Existing brief: «Entrega vista móvil 390×844, escritorio 1440×900 y comportamiento hasta 360 px y tablet.» Browser inspection and screenshots require an explicit owner request; record the verification actually performed.
 
-- S6 — Owner request: «AGREGA UN BUSCADOR POR DNI, SEPARA OTRO BUSCADOR TURNO MAÑANA TARDE TODOS». Include a separate DNI search and shift filter, without inventing live data or integrating student records.
+- S6 — Owner request: «AGREGA UN BUSCADOR POR DNI, SEPARA OTRO BUSCADOR TURNO MAÑANA TARDE TODOS». Include a separate DNI search and shift filter, using authorized live student records when integrated.
+
+- S7 — Owner approval and implementation request: «APRBADO IMPLEMENTALO». Integrate the approved screen with real authorized student records, preserving the approved visual design.
+- S8 — Project integrity rules: «Idempotency-Key en escrituras de negocio»; «autorización revalidada»; «fotos y archivos privados». Preserve version conflicts, transaction safety and privacy.
 
 ## Tasks
 
-- T-UX-05-D · S1–S6 · inline after read-only reference mapping · DONE · owner approved the current prototype for implementation; design closure commit pending.
+- T-UX-05-D · S1–S6 · inline after read-only reference mapping · DONE · owner approved the current prototype for implementation; design closure commit `ee7d7a6`.
+
+- T-UX-05-I · S2–S8 · delegated technical units within one task · REVIEW · integration, focused checks and independent verification completed; owner visual review pending.
 
 ## Log
 
@@ -29,3 +34,7 @@ Objective: prepare the ST-05 prototype for owner review. Branch: feature/fundaci
 - L6 — Owner instruction verbatim: «NINGINA PRUEBA SE DEBE CORRER EN LA ELABORACI´´ON, LOS PROTOTIPOS RECUERDA Y GUARDA EN ENGRAM O REGLA EN AGENTS DE LA RAIZ QUE  LAS PANTALLAS QU GEENERES DEBEN DE SER COMO YA A PASAR A PRODUCCIÓN NADA DE EJEMPLOS NOMBRES DE EPLOS ETC , AGREGA UN BUSCADOR POR DNI, SEPARA OTRO BUSCADOR TURNO MAÑANA TARDE TODOS , ESCUCHO TUS SUGERENCIAS». Removed sample records and design-state controls; added DNI search and shift filter. The screen starts empty and remains unconnected. No tests were launched; an installed design hook ran automatically on an edited file. Owner review remains pending.
 
 - L7 — Owner approval and instruction verbatim: «APRBADO IMPLEMENTALO». The current ST-05 prototype is approved for integration; freeze this design and close T-UX-05-D before starting T-UX-05-I. No prototype tests were run.
+
+- L8 — T-UX-05-D committed as `ee7d7a6`. Read-only mapping found no student HTTP routes, API/DTO mismatches, absent transactional idempotency/revalidation, and photo sanitization without decode/re-encode. Treat these as implementation gaps, not completed behavior. Integration must protect private photos and never fabricate success.
+
+- L9 — Implemented the approved student interface, server-scoped DNI/effective-shift filters, authenticated private photo handling, transaction idempotency and credential revocation race fix. Focused client, student, photo, transaction and credential checks passed; independent synthetic seam and PostgreSQL probes passed. Typecheck passed after a type-only fix. Exact results and the pre-existing OpenAPI field-limit discrepancy are recorded in `control/evidencias/T-UX-05-I.md`. No automatic browser inspection or global suite. T-UX-05-I remains REVIEW pending owner visual acceptance. Risk items 1–5.

@@ -29,6 +29,7 @@ import {
   ValidationError,
 } from '../contracts/errors.js';
 import { sanitizeAndStripExif } from './image_sanitizer.js';
+import { StudentTransactions, type StudentMutationContext } from './student_transactions.js';
 
 export class StudentService {
   private pool: Pool;
@@ -101,6 +102,7 @@ export class StudentService {
       documentNumber: row.document_number || null,
       status: row.status as StudentStatus,
       version: Number(row.version),
+      ...(row.photo_available !== undefined ? { photoAvailable: row.photo_available } : {}),
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
       updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
     };
@@ -113,7 +115,8 @@ export class StudentService {
     actorId: string,
     schoolId: string,
     rawInput: StudentInput,
-    correlationId?: string
+    correlationId?: string,
+    context?: StudentMutationContext
   ): Promise<Student> {
     const parseResult = StudentInputSchema.safeParse(rawInput);
     if (!parseResult.success) {
@@ -121,12 +124,7 @@ export class StudentService {
     }
     const input = parseResult.data;
 
-    await this.assertAdmin(actorId, schoolId);
-
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
       // Verificar unicidad de código de estudiante en la escuela
       const existing = await client.query(
         `SELECT 1 FROM app.students WHERE school_id = $1 AND code = $2`,
@@ -172,14 +170,8 @@ export class StudentService {
         ]
       );
 
-      await client.query('COMMIT');
       return this.mapRowToStudent(createdRow);
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    }, context);
   }
 
   /**
@@ -213,6 +205,9 @@ export class StudentService {
       search?: string;
       limit?: number;
       cursor?: string;
+      dni?: string;
+      shift?: 'morning' | 'afternoon';
+      sectionId?: string;
     }
   ): Promise<StudentPage> {
     await this.assertSchoolAccess(actorId, schoolId);
@@ -221,7 +216,8 @@ export class StudentService {
     const params: any[] = [schoolId];
     let sql = `
       SELECT id, school_id, code, given_names, family_names, document_type, document_number, status, version, created_at, updated_at
-      FROM app.students
+      , EXISTS(SELECT 1 FROM app.student_photos p WHERE p.school_id=s.school_id AND p.student_id=s.id AND p.status='ACTIVE') AS photo_available
+      FROM app.students s
       WHERE school_id = $1
     `;
 
@@ -234,6 +230,31 @@ export class StudentService {
       params.push(`%${query.search.trim()}%`);
       const searchIdx = params.length;
       sql += ` AND (code ILIKE $${searchIdx} OR given_names ILIKE $${searchIdx} OR family_names ILIKE $${searchIdx} OR (document_number IS NOT NULL AND document_number ILIKE $${searchIdx}))`;
+    }
+
+    if (query.dni) {
+      params.push(query.dni);
+      sql += ` AND document_type = 'DNI' AND document_number = $${params.length}`;
+    }
+    if (query.shift || query.sectionId) {
+      const school = (await this.pool.query('SELECT timezone FROM app.schools WHERE id=$1', [schoolId])).rows[0];
+      params.push(this.clock.todaySchoolDay(school?.timezone || 'America/Lima'));
+      const day = `$${params.length}`;
+      sql += ` AND EXISTS(SELECT 1 FROM app.enrollments e
+        JOIN app.sections sec ON sec.id=e.section_id AND sec.school_id=e.school_id
+        JOIN app.academic_years ay ON ay.id=e.academic_year_id AND ay.id=sec.academic_year_id AND ay.school_id=e.school_id
+        JOIN app.shifts sh ON sh.id=sec.shift_id AND sh.school_id=sec.school_id
+        JOIN app.levels lev ON lev.id=sh.level_id AND lev.school_id=sh.school_id
+        WHERE e.student_id=s.id AND e.school_id=s.school_id AND e.status IN ('ACTIVE','TRANSFERRED')
+          AND e.valid_from <= ${day}::date AND (e.valid_to IS NULL OR e.valid_to >= ${day}::date)
+          AND ay.start_date <= ${day}::date AND ay.end_date >= ${day}::date`;
+      if (query.shift) {
+        // Canonical institutional codes, also enforced by the calendar configuration boundary.
+        params.push(query.shift === 'morning' ? 'MANANA' : 'TARDE', query.shift === 'morning' ? 'PRIMARIA' : 'SECUNDARIA');
+        sql += ` AND sh.code=$${params.length-1} AND lev.code=$${params.length}`;
+      }
+      if (query.sectionId) { params.push(query.sectionId); sql += ` AND sec.id=$${params.length}`; }
+      sql += ')';
     }
 
     if (query.cursor) {
@@ -263,7 +284,8 @@ export class StudentService {
     schoolId: string,
     studentId: string,
     rawInput: StudentUpdateInput,
-    correlationId?: string
+    correlationId?: string,
+    context?: StudentMutationContext
   ): Promise<Student> {
     const parseResult = StudentUpdateInputSchema.safeParse(rawInput);
     if (!parseResult.success) {
@@ -271,12 +293,7 @@ export class StudentService {
     }
     const input = parseResult.data;
 
-    await this.assertAdmin(actorId, schoolId);
-
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
       const currentRes = await client.query(
         `SELECT id, school_id, code, given_names, family_names, document_type, document_number, status, version
          FROM app.students
@@ -346,14 +363,8 @@ export class StudentService {
         ]
       );
 
-      await client.query('COMMIT');
       return this.mapRowToStudent(updatedRow);
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    }, context);
   }
 
   /**
@@ -365,7 +376,8 @@ export class StudentService {
     schoolId: string,
     studentId: string,
     rawInput: StudentDeactivateInput,
-    correlationId?: string
+    correlationId?: string,
+    context?: StudentMutationContext
   ): Promise<Student> {
     const parseResult = StudentDeactivateInputSchema.safeParse(rawInput);
     if (!parseResult.success) {
@@ -373,12 +385,7 @@ export class StudentService {
     }
     const input = parseResult.data;
 
-    await this.assertAdmin(actorId, schoolId);
-
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
       const currentRes = await client.query(
         `SELECT id, school_id, code, given_names, family_names, document_type, document_number, status, version
          FROM app.students
@@ -411,6 +418,11 @@ export class StudentService {
 
       const updatedRow = updateRes.rows[0];
 
+      // Preserve credential history while making every pending or active card unusable.
+      await client.query(`UPDATE app.student_qr_credentials SET status='REVOKED',revoked_at=$1,revoked_by=$2,
+        revocation_reason=$3,version=version+1,updated_at=$1 WHERE school_id=$4 AND student_id=$5 AND status IN ('PENDING','ACTIVE')`,
+        [this.clock.now(),actorId,input.reason,schoolId,studentId]);
+
       await client.query(
         `INSERT INTO app.audit_events (
            school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
@@ -429,14 +441,8 @@ export class StudentService {
         ]
       );
 
-      await client.query('COMMIT');
       return this.mapRowToStudent(updatedRow);
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    }, context);
   }
 
   /**
@@ -449,26 +455,18 @@ export class StudentService {
     studentId: string,
     fileBuffer: Buffer,
     declaredMimeType?: string,
-    correlationId?: string
+    correlationId?: string,
+    context?: StudentMutationContext
   ): Promise<StudentPhotoMetadata> {
-    await this.assertAdmin(actorId, schoolId);
-
-    // Verificar existencia del estudiante en la institución
-    const studentRes = await this.pool.query(
-      `SELECT id FROM app.students WHERE school_id = $1 AND id = $2`,
-      [schoolId, studentId]
-    );
-    if (studentRes.rows.length === 0) {
-      throw new NotFoundError('Estudiante no encontrado en la institución');
-    }
 
     // Sanitización, validación de magic bytes y eliminación de EXIF
-    const sanitized = sanitizeAndStripExif(fileBuffer, declaredMimeType);
+    const sanitized = await sanitizeAndStripExif(fileBuffer, declaredMimeType);
     const fileHash = createHash('sha256').update(sanitized.sanitizedBuffer).digest('hex');
 
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
+      const student = (await client.query(`SELECT id,status FROM app.students WHERE school_id=$1 AND id=$2 FOR UPDATE`, [schoolId,studentId])).rows[0];
+      if (!student) throw new NotFoundError('Estudiante no encontrado en la institución');
+      if (student.status !== 'ACTIVE') throw new ConflictError('El estudiante está desactivado.', 'STUDENT_INACTIVE');
 
       // 1. Marcar cualquier fotografía previa como SUPERSEDED
       await client.query(
@@ -528,7 +526,6 @@ export class StudentService {
         ]
       );
 
-      await client.query('COMMIT');
 
       return {
         id: row.id,
@@ -541,12 +538,7 @@ export class StudentService {
         version: Number(row.version),
         createdAt: new Date(row.created_at).toISOString(),
       };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    }, context);
   }
 
   /**
@@ -709,6 +701,17 @@ export class StudentService {
       version: Number(row.version),
       createdAt: new Date(row.created_at).toISOString(),
     };
+  }
+
+  async getPrivatePhoto(actorId: string, schoolId: string, studentId: string, photoId: string): Promise<{ buffer: Buffer; mimeType: string }> {
+    await this.assertAdmin(actorId, schoolId);
+    const row = (await this.pool.query(`SELECT p.image_data,p.mime_type FROM app.student_photos p
+      JOIN app.students s ON s.id=p.student_id AND s.school_id=p.school_id
+      WHERE p.school_id=$1 AND p.student_id=$2 AND p.id=$3 AND p.status='ACTIVE'`, [schoolId,studentId,photoId])).rows[0];
+    if (!row) throw new NotFoundError('Fotografía no encontrada.');
+    // Recode old stored photographs too: historical uploads may predate safe decoding.
+    const safe = await sanitizeAndStripExif(row.image_data, row.mime_type);
+    return { buffer: safe.sanitizedBuffer, mimeType: safe.mimeType };
   }
 
   /**

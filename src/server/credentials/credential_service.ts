@@ -254,6 +254,19 @@ export class CredentialService {
     try {
       await client.query('BEGIN');
 
+      // Match deactivation's lock order: student first, then its credentials.
+      const currentStudent = (await client.query(
+        `SELECT status FROM app.students WHERE school_id=$1 AND id=$2 FOR UPDATE`,
+        [schoolId, input.studentId]
+      )).rows[0];
+      if (!currentStudent) throw new NotFoundError('Estudiante no encontrado en la institución');
+      if (currentStudent.status !== 'ACTIVE') throw new ValidationError('No se puede emitir credenciales para un estudiante inactivo');
+      const pending = await client.query(
+        `SELECT id FROM app.student_qr_credentials WHERE id=$1 AND school_id=$2 AND student_id=$3 AND status='PENDING' FOR UPDATE`,
+        [credentialId, schoolId, input.studentId]
+      );
+      if (!pending.rowCount) throw new ConflictError('La credencial pendiente ya no está disponible.');
+
       // Revocar cualquier credencial activa previa para este estudiante
       const revReason = input.revocationReason || 'Rotación por nueva emisión';
       await client.query(
@@ -277,7 +290,7 @@ export class CredentialService {
              issued_at = $3,
              version = version + 1,
              updated_at = $3
-         WHERE id = $4`,
+         WHERE id = $4 AND status = 'PENDING'`,
         [pdfArtifact.artifactPath, pdfArtifact.checksum, now, credentialId]
       );
 
@@ -315,6 +328,8 @@ export class CredentialService {
       };
     } catch (txErr) {
       await client.query('ROLLBACK');
+      // A failed issuance never leaves a new pending token; already revoked history survives.
+      await client.query(`DELETE FROM app.student_qr_credentials WHERE id=$1 AND status='PENDING'`, [credentialId]);
       throw txErr;
     } finally {
       client.release();

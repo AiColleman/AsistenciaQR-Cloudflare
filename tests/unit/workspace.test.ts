@@ -19,7 +19,7 @@ async function client(fetcher = vi.fn()) {
   return { model: context.SchoolWorkspace, api: context.SchoolWorkspace.createClient(fetcher) };
 }
 
-async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any, calendar?: any) {
+async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any, calendar?: any, students?: any) {
   const elements = new Map<string, any>();
   for (const match of (await readFile('public/workspace/index.html','utf8')).matchAll(/\bid="([^"]+)"/g)) {
     const handlers: Record<string, (event: any) => unknown> = {};
@@ -36,7 +36,7 @@ async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any, ca
   const doc = { getElementById:(id: string) => elements.get(id),addEventListener:vi.fn(),
     querySelector:() => ({ classList:{ remove:vi.fn(),toggle:() => true } }) };
   runInNewContext(await readFile('public/workspace/workspace.js','utf8'), {
-    document:doc,Date,SchoolStructure:structure,SchoolCalendar:calendar,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
+    document:doc,Date,SchoolStructure:structure,SchoolCalendar:calendar,SchoolStudents:students,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
   });
   await new Promise(resolve => setImmediate(resolve));
   return { elements,location };
@@ -73,10 +73,28 @@ describe('ST00 authenticated workspace', () => {
     await elements.get('navigation').fire('click',{target:{closest:(selector:string) => selector==='[data-nav-group]' ? toggle : null}});
     expect(attributes['aria-expanded']).toBe('true');
     expect(children.hidden).toBe(false);
-    for (const page of ['asistencia','estudiantes']) {
+    for (const page of ['asistencia']) {
       await elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page}} : null}});
       expect(elements.get('view-content').innerHTML).toContain('Este módulo todavía no está habilitado.');
     }
+  });
+  it('mounts only ADMIN students, reloads authorized data and disposes on school, role or access loss',async()=>{
+    const dispose=vi.fn(),reload=vi.fn(),mount=vi.fn((_options:any)=>({dispose,reload}));
+    const other='00000000-0000-4000-8000-000000000009';
+    const school={...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]};
+    const admin={...view,schools:[school,{...school,id:other}]};
+    const fetcher=vi.fn(async()=>Response.json(admin));
+    const {elements}=await controller(fetcher,undefined,undefined,{mount});
+    const navigate=()=>elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page:'estudiantes'}} : null}});
+    await navigate();expect(mount).toHaveBeenCalledTimes(1);expect(mount.mock.calls[0][0].schoolId).toBe(id);
+    expect(elements.get('context-field').hidden).toBe(true);expect(elements.get('date-field').hidden).toBe(true);
+    await elements.get('refresh').fire('click');expect(mount).toHaveBeenCalledTimes(1);expect(reload).toHaveBeenCalledTimes(1);
+    elements.get('school').value=other;await elements.get('school').fire('change');expect(dispose).toHaveBeenCalledTimes(1);expect(mount.mock.calls[1][0].schoolId).toBe(other);
+    elements.get('role').value='GUARDIAN';await elements.get('role').fire('change');expect(dispose).toHaveBeenCalledTimes(2);
+    expect(elements.get('view-content').innerHTML).toContain('Sin contexto asignado');expect(mount).toHaveBeenCalledTimes(2);
+    elements.get('role').value='ADMIN';await elements.get('role').fire('change');await navigate();
+    mount.mock.calls.at(-1)![0].onAccessFailure('forbidden');expect(dispose).toHaveBeenCalledTimes(3);
+    expect(elements.get('workspace-content').hidden).toBe(true);expect(elements.get('view-content').innerHTML).toBe('');
   });
   it('mounts the ADMIN calendar without section contexts and disposes it on role change',async () => {
     const dispose=vi.fn(); const reload=vi.fn(); const mount=vi.fn((_options:any)=>({dispose,reload}));

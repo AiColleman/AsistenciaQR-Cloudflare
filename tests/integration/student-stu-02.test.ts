@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import sharp from 'sharp';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
@@ -12,36 +13,9 @@ import {
 /**
  * Genera un buffer JPEG sintético válido con segmento EXIF APP1 para pruebas de sanitización
  */
-function createSyntheticJpegWithExif(): Buffer {
-  const soi = Buffer.from([0xff, 0xd8]);
-  // Segmento APP1 (EXIF con metadatos de cámara y GPS)
-  const exifPayload = Buffer.from('Exif\0\0II*\0\x08\0\0\0GPSInfoCameraModel123456');
-  const app1Len = exifPayload.length + 2;
-  const app1Header = Buffer.alloc(4);
-  app1Header[0] = 0xff;
-  app1Header[1] = 0xe1;
-  app1Header.writeUInt16BE(app1Len, 2);
-  const app1 = Buffer.concat([app1Header, exifPayload]);
-
-  // Segmento DQT sintético
-  const dqt = Buffer.from([
-    0xff, 0xdb, 0x00, 0x43, 0x00,
-    ...new Array(64).fill(16),
-  ]);
-
-  // Segmento SOF0 (1x1 píxel)
-  const sof0 = Buffer.from([
-    0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
-  ]);
-
-  // Segmento SOS y scan data
-  const sos = Buffer.from([
-    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0xaa, 0xbb,
-  ]);
-
-  const eoi = Buffer.from([0xff, 0xd9]);
-
-  return Buffer.concat([soi, app1, dqt, sof0, sos, eoi]);
+async function createSyntheticJpegWithExif(): Promise<Buffer> {
+  return sharp({ create: { width: 640, height: 480, channels: 3, background: '#506478' } })
+    .jpeg().withExif({ IFD0: { Artist: 'CameraModel123456' } }).toBuffer();
 }
 
 describe('T-STU-02: Fotografía privada (RF-STU-02, TC-STU-02-P/N)', () => {
@@ -137,7 +111,7 @@ describe('T-STU-02: Fotografía privada (RF-STU-02, TC-STU-02-P/N)', () => {
 
   describe('TC-STU-02-P: Escenario Positivo — Subida, sanitización EXIF, URL firmada y acceso autorizado', () => {
     it('debe subir foto válida, purgar metadatos EXIF, generar URL firmada temporal y entregar la imagen', async () => {
-      const rawJpegWithExif = createSyntheticJpegWithExif();
+      const rawJpegWithExif = await createSyntheticJpegWithExif();
       expect(rawJpegWithExif.toString('binary')).toContain('Exif');
       expect(rawJpegWithExif.toString('binary')).toContain('CameraModel123456');
 
@@ -224,7 +198,7 @@ describe('T-STU-02: Fotografía privada (RF-STU-02, TC-STU-02-P/N)', () => {
     });
 
     it('debe rechazar entrega de foto si el enlace firmado ya expiró con ForbiddenError', async () => {
-      const validJpeg = createSyntheticJpegWithExif();
+      const validJpeg = await createSyntheticJpegWithExif();
       await studentService.uploadPhoto(adminAccountId, schoolId, studentId, validJpeg);
 
       // Generar URL con TTL de 60 segundos
@@ -239,7 +213,7 @@ describe('T-STU-02: Fotografía privada (RF-STU-02, TC-STU-02-P/N)', () => {
     });
 
     it('debe rechazar entrega de foto con token firmado alterado o firma inválida con ForbiddenError', async () => {
-      const validJpeg = createSyntheticJpegWithExif();
+      const validJpeg = await createSyntheticJpegWithExif();
       await studentService.uploadPhoto(adminAccountId, schoolId, studentId, validJpeg);
 
       const signed = await studentService.getSignedPhotoUrl(adminAccountId, schoolId, studentId);
@@ -251,7 +225,7 @@ describe('T-STU-02: Fotografía privada (RF-STU-02, TC-STU-02-P/N)', () => {
     });
 
     it('debe rechazar uploadPhoto si el usuario no tiene rol ADMIN con ForbiddenError', async () => {
-      const validJpeg = createSyntheticJpegWithExif();
+      const validJpeg = await createSyntheticJpegWithExif();
 
       await expect(
         studentService.uploadPhoto(teacherAccountId, schoolId, studentId, validJpeg)
@@ -259,7 +233,7 @@ describe('T-STU-02: Fotografía privada (RF-STU-02, TC-STU-02-P/N)', () => {
     });
 
     it('debe rechazar uploadPhoto o getSignedPhotoUrl para estudiante inexistente o de otro colegio', async () => {
-      const validJpeg = createSyntheticJpegWithExif();
+      const validJpeg = await createSyntheticJpegWithExif();
       const nonExistentId = '00000000-0000-4000-8000-000000000999';
 
       await expect(
