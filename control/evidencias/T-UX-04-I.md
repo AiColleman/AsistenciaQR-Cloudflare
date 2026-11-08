@@ -23,3 +23,9 @@ Entorno: PostgreSQL 18 temporal, aislado en loopback, migraciones 001–046 y da
 ## Pendiente y continuación
 
 Falta la valoración visual del propietario de la implementación de escritorio, incluida la navegación con teclado. No se abrió el navegador, no se generaron capturas y no se ejecutó la suite global. Móvil sigue postergado. No iniciar otra tarea hasta resolver la revisión de T-UX-04-I; la siguiente pantalla prevista es T-UX-05-D, sujeta a dependencias.
+
+## Corrección del menú lateral — 2026-11-07
+
+El propietario indicó «RECUERDA CCOMO ERA ENTES Y SOLUCIONALO» después de advertir que los íconos eran iguales. Se recuperaron íconos diferenciados de la revisión aprobada ST-00 y los conceptos de inicio, estructura y calendario de ST-04. La navegación, los nombres y los permisos se conservaron. Archivos: `public/workspace/workspace.js` y `tests/unit/workspace.test.ts`.
+
+Prueba nueva: primero falló al detectar un solo ícono para las ocho opciones de administrador; después pasó. Pruebas y regresiones: `npm test -- tests/unit/workspace.test.ts`, 16/16; `node --check public/workspace/workspace.js` y `git diff --check`, correctos. Verificación independiente: 26 combinaciones de perfil/opción con SVG explícito y distinto dentro de cada perfil; navegación y selección iguales a la base `7ab2626`. No se abrió el navegador ni se ejecutó la suite global para esta corrección. La valoración visual del propietario sigue pendiente. Riesgo: elemento 3, menú compartido entre perfiles.

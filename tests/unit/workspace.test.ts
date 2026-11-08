@@ -43,6 +43,15 @@ async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any, ca
 }
 
 describe('ST00 authenticated workspace', () => {
+  it('renders distinct decorative icons for the authorized administrator menu', async () => {
+    const admin = {...view, schools:[{...view.schools[0], roles:['ADMIN'], contexts:[]}]};
+    const {elements} = await controller(vi.fn(async () => Response.json(admin)));
+    const html = elements.get('navigation').innerHTML as string;
+    const icons = [...html.matchAll(/data-page="([^"]+)"[^>]*><span class="nav-symbol">(<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>)/g)];
+    expect(icons.map(icon => icon[1])).toEqual(['inicio','puerta','aula','supervision','comunidad','reportes','administracion','horarios']);
+    expect(new Set(icons.map(icon => icon[2])).size).toBe(icons.length);
+    expect(icons.find(icon => icon[1] === 'horarios')?.[2]).toContain('<rect x="3" y="5"');
+  });
   it('mounts the ADMIN calendar without section contexts and disposes it on role change',async () => {
     const dispose=vi.fn(); const reload=vi.fn(); const mount=vi.fn((_options:any)=>({dispose,reload}));
     const admin={...view,schools:[{...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]}]};
