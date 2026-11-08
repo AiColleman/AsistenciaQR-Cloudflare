@@ -48,29 +48,35 @@ describe('ST00 authenticated workspace', () => {
     const {elements} = await controller(vi.fn(async () => Response.json(admin)));
     const html = elements.get('navigation').innerHTML as string;
     const icons = [...html.matchAll(/data-page="([^"]+)"[^>]*><span class="nav-symbol">(<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>)/g)];
-    expect(icons.map(icon => icon[1]).sort()).toEqual(['inicio','puerta','aula','supervision','comunidad','reportes','administracion','horarios'].sort());
+    expect(icons.map(icon => icon[1]).sort()).toEqual(['inicio','asistencia','estudiantes','administracion','horarios'].sort());
     expect(new Set(icons.map(icon => icon[2])).size).toBe(icons.length);
     expect(icons.find(icon => icon[1] === 'horarios')?.[2]).toContain('<rect x="3" y="5"');
   });
-  it('groups administrator navigation under the five approved headings without losing destinations', async () => {
+  it('shows the approved administrator menu without inventing submenus', async () => {
     const admin = {...view, schools:[{...view.schools[0], roles:['ADMIN'], contexts:[]}]};
     const {elements} = await controller(vi.fn(async () => Response.json(admin)));
     const menu = () => elements.get('navigation').innerHTML as string;
     expect([...menu().matchAll(/class="nav-item nav-primary[^\"]*"/g)]).toHaveLength(5);
     for (const label of ['Mi espacio','Asistencia','Estudiantes','Estructura escolar','Configuración']) expect(menu()).toContain(`>${label}</span>`);
-    for (const page of ['inicio','puerta','aula','supervision','comunidad','reportes','administracion','horarios']) expect(menu()).toContain(`data-page="${page}"`);
-    for (const group of ['asistencia','estudiantes','configuracion']) expect(menu()).toContain(`aria-controls="nav-group-${group}"`);
-    const attributes:Record<string,string> = {'aria-expanded':'false'};
-    const children = {hidden:true};
-    const toggle = {dataset:{navGroup:'asistencia'},getAttribute:(key:string) => attributes[key],setAttribute:(key:string,value:string) => {attributes[key]=value;},parentElement:{querySelector:()=>children}};
-    await elements.get('navigation').fire('click',{target:{closest:(selector:string) => selector==='[data-nav-group]' ? toggle : null}});
-    expect(attributes['aria-expanded']).toBe('true');
-    expect(children.hidden).toBe(false);
-    await elements.get('refresh').fire('click');
-    expect(menu()).toMatch(/data-nav-group="asistencia"[^>]*aria-expanded="true"/);
+    for (const page of ['inicio','asistencia','estudiantes','administracion','horarios']) expect(menu()).toContain(`data-page="${page}"`);
+    for (const page of ['puerta','aula','supervision','comunidad','reportes']) expect(menu()).not.toContain(`data-page="${page}"`);
+    expect(menu()).toContain('aria-controls="nav-group-configuracion"');
+    expect(menu()).not.toMatch(/data-nav-group="(?:asistencia|estudiantes)"/);
+    const attributes:Record<string,string> = {'aria-expanded':'true'};
+    const children = {hidden:false};
+    const toggle = {dataset:{navGroup:'configuracion'},getAttribute:(key:string) => attributes[key],setAttribute:(key:string,value:string) => {attributes[key]=value;},parentElement:{querySelector:()=>children}};
     await elements.get('navigation').fire('click',{target:{closest:(selector:string) => selector==='[data-nav-group]' ? toggle : null}});
     expect(attributes['aria-expanded']).toBe('false');
     expect(children.hidden).toBe(true);
+    await elements.get('refresh').fire('click');
+    expect(menu()).toMatch(/data-nav-group="configuracion"[^>]*aria-expanded="false"/);
+    await elements.get('navigation').fire('click',{target:{closest:(selector:string) => selector==='[data-nav-group]' ? toggle : null}});
+    expect(attributes['aria-expanded']).toBe('true');
+    expect(children.hidden).toBe(false);
+    for (const page of ['asistencia','estudiantes']) {
+      await elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page}} : null}});
+      expect(elements.get('view-content').innerHTML).toContain('Este módulo todavía no está habilitado.');
+    }
   });
   it('mounts the ADMIN calendar without section contexts and disposes it on role change',async () => {
     const dispose=vi.fn(); const reload=vi.fn(); const mount=vi.fn((_options:any)=>({dispose,reload}));

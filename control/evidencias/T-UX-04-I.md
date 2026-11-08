@@ -32,6 +32,12 @@ Prueba nueva: primero falló al detectar un solo ícono para las ocho opciones d
 
 ## Organización del menú lateral — 2026-11-07
 
-El propietario autorizó «ADELANTE» para recuperar la organización aprobada y conservar los accesos. El perfil administrador presenta cinco opciones principales: Mi espacio, Asistencia, Estudiantes, Estructura escolar y Configuración. Asistencia agrupa Puerta, Aula, Supervisión y Reportes; Estudiantes contiene Comunidad; Configuración contiene Horarios y calendario. Los demás perfiles conservan su navegación anterior.
+Se interpretó la autorización «ADELANTE» como permiso para agrupar accesos. Se añadieron submenús de Asistencia y Estudiantes que no figuraban en las referencias; el propietario rechazó esa interpretación posteriormente. El registro siguiente documenta su corrección.
 
 Prueba nueva: la verificación de cinco opciones y grupos falló antes del cambio y pasó después. Pruebas y regresiones: `npm test -- tests/unit/workspace.test.ts`, 17/17; `node --check public/workspace/workspace.js` y `git diff --check`, correctos. La verificación independiente comprobó los ocho destinos de administrador, apertura y cierre de grupos, y comparó 128 configuraciones de perfil/capacidades y 2.304 selecciones con la base `bf360b8`. Sin navegador, lector de pantalla ni suite global; la valoración visual y de teclado real sigue pendiente. Se conserva como observación previa que actualizar el espacio puede reemplazar el menú y perder el foco. Riesgo: elemento 3, navegación compartida.
+
+## Corrección según las referencias — 2026-11-07
+
+Tras indicar «NO NO ERA ASI» y solicitar revisar ST-03 y ST-02, el propietario autorizó «ADELANTE» para corregir el lateral según ST-03 y ST-04. El administrador ve Mi espacio, Asistencia, Estudiantes, Estructura escolar y Configuración; solo Configuración muestra Horarios y calendario. Las secciones de Asistencia y Estudiantes indican que aún no están habilitadas; no se inventaron sus pantallas. Los demás perfiles conservan su navegación.
+
+La prueba nueva detectó primero el menú incorrecto y luego pasó. `npm test -- tests/unit/workspace.test.ts`: 17/17; `node --check public/workspace/workspace.js` y `git diff --check`, correctos. La verificación independiente comparó las referencias aprobadas, comprobó Estructura y Horarios y contrastó 96 combinaciones de perfil y capacidades y 416 selecciones con la base `a308655`. No se abrió navegador ni se ejecutó la suite global para esta corrección; quedan pendientes la valoración visual y la comprobación de teclado real. Riesgo: elemento 3, navegación compartida.

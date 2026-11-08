@@ -48,3 +48,7 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 - L19 — Sidebar correction work-unit commit: `bf360b8` (`fix(workspace): restore distinct sidebar icons`).
 
 - L20 — Owner instruction verbatim: «ADELANTE», approving restoration of the five approved sidebar headings while preserving existing destinations. ADMIN access is grouped under Asistencia, Estudiantes and Configuración; other profiles remain unchanged. Focused workspace tests 17/17 and independent role/navigation probes passed. Visual and real-keyboard acceptance remain pending; see `control/evidencias/T-UX-04-I.md`.
+
+- L21 — Administrator sidebar grouping work-unit commit: `a308655` (`feat(workspace): group administrator navigation`).
+
+- L22 — Owner rejected the inferred submenus: «NO NO ERA ASI» and «Y REVISA LAS ANTERIOES PANTALLAS ST3 2 NOE RAN ASI». After checking ST-03/ST-04, the owner authorized «ADELANTE» to correct the sidebar. ADMIN now has the five approved headings and only Configuración → Horarios y calendario as a submenu. Asistencia and Estudiantes show existing-style unavailable placeholders; non-admin navigation remains unchanged. Focused tests 17/17 and independent role/reference checks passed. Visual and real-keyboard acceptance remain pending.

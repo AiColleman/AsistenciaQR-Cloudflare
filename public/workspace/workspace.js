@@ -2,7 +2,7 @@
 var SchoolWorkspace = (function () {
   'use strict';
   const roles = { ADMIN:'Administrador', TEACHER:'Docente', CONTROL_STAFF:'Personal de control', GUARDIAN:'Apoderado' };
-  const labels = { inicio:'Inicio', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Estructura escolar', horarios:'Horarios y calendario', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
+  const labels = { inicio:'Inicio', asistencia:'Asistencia', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Estructura escolar', horarios:'Horarios y calendario', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
   const homes = { ADMIN:'inicio', TEACHER:'secciones', CONTROL_STAFF:'operaciones', GUARDIAN:'estudiantes' };
   const navIcons = {
     inicio:'<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',
@@ -26,8 +26,6 @@ var SchoolWorkspace = (function () {
   };
   const navIconAliases = { estudiantes:'comunidad', calendario:'horarios' };
   const adminGroups = [
-    { id:'asistencia', label:'Asistencia', pages:['puerta','aula','supervision','reportes'] },
-    { id:'estudiantes', label:'Estudiantes', pages:['comunidad'] },
     { id:'configuracion', label:'Configuración', pages:['horarios'] },
   ];
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
@@ -62,7 +60,7 @@ var SchoolWorkspace = (function () {
     const contexts = school.contexts.filter(item => item.role === role);
     const capable = capability => contexts.some(item => item.capabilities.includes(capability));
     let ids;
-    if (role === 'ADMIN') ids = ['inicio','puerta','aula','supervision','comunidad','reportes','administracion','horarios'];
+    if (role === 'ADMIN') ids = ['inicio','asistencia','estudiantes','puerta','aula','supervision','comunidad','reportes','administracion','horarios'];
     else if (role === 'GUARDIAN') ids = ['estudiantes','hoy','resumen','calendario','historial','perfil'];
     else {
       ids = [homes[role]];
@@ -102,7 +100,7 @@ var SchoolWorkspace = (function () {
     let signingOut = false;
     let structure;
     let calendar;
-    const expandedGroups = new Set();
+    const expandedGroups = new Set(['configuracion']);
     function navSymbol(id) {
       return `<span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true">${navIcons[navIconAliases[id] || id] || navIcons.inicio}</svg></span>`;
     }
@@ -120,7 +118,7 @@ var SchoolWorkspace = (function () {
         const current = children.some(child => child.id === state.page);
         return `<div class="nav-group"><button class="nav-item nav-primary nav-group-toggle${current ? ' nav-group-current' : ''}" type="button" data-nav-group="${id}" aria-expanded="${open}" aria-controls="nav-group-${id}">${navSymbol(id)}<span>${definition.label}</span><span class="nav-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="nav-submenu" id="nav-group-${id}"${open ? '' : ' hidden'}>${children.map(child => pageButton(child,' nav-child')).join('')}</div></div>`;
       };
-      return [item('inicio') && pageButton(item('inicio'),' nav-primary','Mi espacio'), group('asistencia'), group('estudiantes'), item('administracion') && pageButton(item('administracion'),' nav-primary'), group('configuracion')].filter(Boolean).join('');
+      return [item('inicio') && pageButton(item('inicio'),' nav-primary','Mi espacio'), item('asistencia') && pageButton(item('asistencia'),' nav-primary'), item('estudiantes') && pageButton(item('estudiantes'),' nav-primary','Estudiantes'), item('administracion') && pageButton(item('administracion'),' nav-primary'), group('configuracion')].filter(Boolean).join('');
     }
     function disposeStructure() {
       if (structure) structure.controller.dispose();
@@ -190,8 +188,9 @@ var SchoolWorkspace = (function () {
       element('context-field').firstChild.textContent = state.role === 'GUARDIAN' ? 'Estudiante' : state.page === 'puerta' ? 'Turno de puerta' : 'Sección';
       const nav = navigation(school,state.role);
       element('navigation').innerHTML = renderNavigation(nav);
-      element('page-title').textContent = labels[state.page] || 'Mi espacio';
-      element('breadcrumb').textContent = labels[state.page] || 'Inicio';
+      const pageLabel = state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page];
+      element('page-title').textContent = pageLabel || 'Mi espacio';
+      element('breadcrumb').textContent = pageLabel || 'Inicio';
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
       element('context-heading').textContent = showStructure || showCalendar ? 'Institución' : 'Tu jornada';
@@ -213,6 +212,8 @@ var SchoolWorkspace = (function () {
             structure = {schoolId:school.id,controller:SchoolStructure.mount({root:element('view-content'),doc,schoolId:school.id,day:school.day,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
           }
         } else if (structure.controller.updateContext) structure.controller.updateContext(school.day);
+      } else if (state.role === 'ADMIN' && ['asistencia','estudiantes'].includes(state.page)) {
+        element('view-content').innerHTML = `<section class="state-panel"><h2>${pageLabel}</h2><p>Este módulo todavía no está habilitado.</p></section>`;
       } else if (!school || !contexts.length) {
         element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
       } else if (state.page !== homes[state.role]) {
