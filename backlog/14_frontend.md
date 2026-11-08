@@ -309,7 +309,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-05-D — Diseñar y aprobar Estudiantes y fotografía
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
 
 **Requisitos:** RF-STU-01, RF-STU-02
 
@@ -332,6 +332,10 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 **Entregables:** Brief final, archivos/versiones locales y aprobación de la revisión.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
+
+**Avance 2026-11-08:** revisión local 01 preparada para valoración del propietario; datos ficticios y sin integración. Referencia: [revisión ST-05](../design/ST-05/revision-01.md) y [evidencia](../control/evidencias/T-UX-05-D.md). Las pruebas se reservan para la implementación posterior a la aprobación.
+
+**Aprobación 2026-11-08:** el propietario indicó «APRBADO IMPLEMENTALO» para la revisión vigente de ST-05. Evidencia: [T-UX-05-D](../control/evidencias/T-UX-05-D.md).
 
 ## T-UX-05-I — Integrar y validar Estudiantes y fotografía
 
