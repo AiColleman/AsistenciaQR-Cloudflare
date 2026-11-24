@@ -111,6 +111,7 @@ describe('T-QR-02: Carnets individuales y lotes por sección (RF-QR-02, TC-QR-02
     await pool.query(`DELETE FROM app.grades WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.shifts WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.levels WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.calendar_days WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.academic_years WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
 
     // 3. Crear cuentas de prueba
@@ -333,6 +334,61 @@ describe('T-QR-02: Carnets individuales y lotes por sección (RF-QR-02, TC-QR-02
           sectionId: emptySecId,
         })
       ).rejects.toThrow(ValidationError);
+    });
+
+    it('ST-11: listCredentials, getCardByCredentialId, getBatchArtifact y expectedVersion en PostgreSQL real', async () => {
+      const issued = await credentialService.issueCredential(adminAccountId, schoolId, {
+        studentId: student1Id,
+      });
+      const batch = await credentialService.createCardBatch(adminAccountId, schoolId, {
+        sectionId,
+        reason: 'Lote inicial ST-11',
+      });
+
+      const listed = await credentialService.listCredentials(adminAccountId, schoolId, {
+        academicYearId,
+        sectionId,
+      });
+      expect(listed.items).toHaveLength(3);
+      expect(listed.items.every((i) => i.credential?.status === 'ACTIVE' && i.credential.pdfAvailable)).toBe(true);
+      expect(listed.batches).toHaveLength(1);
+      expect(listed.batches[0].id).toBe(batch.batchId);
+
+      const cardInfo = await credentialService.getCardByCredentialId(adminAccountId, schoolId, issued.credentialId);
+      expect(cardInfo.studentCode).toBe('EST-BATCH-01');
+      expect(cardInfo.pdfChecksum).toBe(issued.pdfChecksum);
+
+      const batchInfo = await credentialService.getBatchArtifact(adminAccountId, schoolId, batch.batchId);
+      expect(batchInfo.batchId).toBe(batch.batchId);
+      expect(batchInfo.pdfChecksum).toBe(batch.pdfChecksum);
+
+      // Versión obsoleta en revocación debe rechazar con ConflictError
+      await expect(
+        credentialService.revokeCredential(adminAccountId, schoolId, {
+          credentialId: issued.credentialId,
+          reason: 'Motivo de prueba con versión incorrecta',
+          expectedVersion: 999,
+        })
+      ).rejects.toThrow(ConflictError);
+
+      // Reposición con credentialId de otro estudiante debe rechazar con NotFoundError y versión obsoleta con ConflictError
+      await expect(
+        credentialService.replaceCredential(adminAccountId, schoolId, {
+          credentialId: issued.credentialId,
+          studentId: student2Id,
+          reason: 'Intento de cruzar credencial ajena',
+          expectedVersion: 2,
+        })
+      ).rejects.toThrow(NotFoundError);
+
+      await expect(
+        credentialService.replaceCredential(adminAccountId, schoolId, {
+          credentialId: issued.credentialId,
+          studentId: student1Id,
+          reason: 'Reposición con versión desactualizada',
+          expectedVersion: 999,
+        })
+      ).rejects.toThrow(ConflictError);
     });
   });
 });

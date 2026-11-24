@@ -12,8 +12,8 @@ Ruta ODD: `T-UX-11-I` directa inline con verificación independiente obligatoria
 
 ## Tasks
 
-- [x] `T-UX-11-D` · S3 · Diseño ST-11 revisión 02 aprobado y cerrado (`DONE`, commit por registrar enseguida).
-- [ ] `T-UX-11-I` · S1-S4 · Integrar ST-11 en `/workspace` + API `/api/v1/credentials/*` + generación/descarga PDF real + pruebas enfocadas de backend + verificación independiente de seguridad (`inline` + verifier).
+- [x] `T-UX-11-D` · S3 · Diseño ST-11 revisión 02 aprobado y cerrado (`DONE`, commit `893b906`).
+- [x] `T-UX-11-I` · S1-S4 · Integrada ST-11 en `/workspace` + API `/api/v1/credentials/*` + generación/descarga PDF real + 27/27 pruebas backend + verificación independiente de seguridad **PASS** (`REVIEW` pendiente valoración visual del propietario).
 
 ## Log
 

@@ -103,6 +103,7 @@ var SchoolWorkspace = (function () {
     let students;
     let roster;
     let imports;
+    let credentials;
     let studentsSubView = 'directory';
     let pendingStudentSearch = '';
     let pendingImportYearId = '';
@@ -146,6 +147,10 @@ var SchoolWorkspace = (function () {
       if (imports) imports.controller.dispose();
       imports = undefined;
     }
+    function disposeCredentials() {
+      if (credentials) credentials.controller.dispose();
+      credentials = undefined;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
@@ -157,6 +162,7 @@ var SchoolWorkspace = (function () {
       disposeStudents();
       disposeRoster();
       disposeImports();
+      disposeCredentials();
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -191,11 +197,13 @@ var SchoolWorkspace = (function () {
       const showStudents = showStudentsSection && studentsSubView === 'directory';
       const showRoster = showStudentsSection && studentsSubView === 'roster';
       const showImports = showStudentsSection && studentsSubView === 'import';
+      const showCredentials = showStudentsSection && studentsSubView === 'credentials';
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
       if (!showRoster || roster && roster.schoolId !== school.id) disposeRoster();
       if (!showImports || imports && imports.schoolId !== school.id) disposeImports();
+      if (!showCredentials || credentials && credentials.schoolId !== school.id) disposeCredentials();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -218,15 +226,19 @@ var SchoolWorkspace = (function () {
       element('navigation').innerHTML = renderNavigation(nav);
       const pageLabel = showImports
         ? 'Importar padrón'
-        : showRoster
-          ? 'Padrón de estudiantes'
-          : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
+        : showCredentials
+          ? 'Carnets y credenciales'
+          : showRoster
+            ? 'Padrón de estudiantes'
+            : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
       element('page-title').textContent = pageLabel || 'Mi espacio';
       element('breadcrumb').textContent = showImports
         ? 'Estudiantes / Padrón / Importar padrón'
-        : showRoster
-          ? 'Estudiantes / Padrón'
-          : (pageLabel || 'Inicio');
+        : showCredentials
+          ? 'Estudiantes / Carnets y credenciales'
+          : showRoster
+            ? 'Estudiantes / Padrón'
+            : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
       element('context-heading').textContent = showStructure || showCalendar || showStudentsSection ? 'Institución' : 'Tu jornada';
@@ -236,12 +248,14 @@ var SchoolWorkspace = (function () {
       if (showStudentsSection) {
         element('page-description').textContent = showImports
           ? 'Carga el archivo anual del colegio, verifica las columnas y revisa cada fila antes de confirmar.'
-          : showRoster
-            ? 'Consulta qué estudiantes están habilitados para registrar asistencia por QR.'
-            : 'Consulta y administra los datos y la fotografía de cada estudiante.';
+          : showCredentials
+            ? 'Emite, inspecciona, descarga, repone y revoca carnets QR institucionales con control por versión.'
+            : showRoster
+              ? 'Consulta qué estudiantes están habilitados para registrar asistencia por QR.'
+              : 'Consulta y administra los datos y la fotografía de cada estudiante.';
         let container = element('view-content').querySelector('#students-subview-root');
         if (!container) {
-          element('view-content').innerHTML = `<div class="students-view-tabs" role="tablist" aria-label="Vistas de estudiantes"><button class="students-view-tab" type="button" role="tab" data-students-tab="directory">Listado y fichas</button><button class="students-view-tab" type="button" role="tab" data-students-tab="roster">Padrón de estudiantes</button></div><div id="students-subview-root"></div>`;
+          element('view-content').innerHTML = `<div class="students-view-tabs" role="tablist" aria-label="Vistas de estudiantes"><button class="students-view-tab" type="button" role="tab" data-students-tab="directory">Listado y fichas</button><button class="students-view-tab" type="button" role="tab" data-students-tab="roster">Padrón de estudiantes</button><button class="students-view-tab" type="button" role="tab" data-students-tab="credentials">Carnets y credenciales</button></div><div id="students-subview-root"></div>`;
           container = element('view-content').querySelector('#students-subview-root');
         }
         const activeTabKey = showImports ? 'roster' : studentsSubView;
@@ -263,6 +277,9 @@ var SchoolWorkspace = (function () {
           pendingImportYearId = '';
           if (typeof SchoolImports === 'undefined') container.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
           else imports = {schoolId:school.id,controller:SchoolImports.mount({root:container,doc,schoolId:school.id,initialYearId,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);},onBackToRoster() {studentsSubView = 'roster';render();}})};
+        } else if (showCredentials && !credentials) {
+          if (typeof SchoolCredentials === 'undefined') container.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          else credentials = {schoolId:school.id,controller:SchoolCredentials.mount({root:container,doc,schoolId:school.id,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
         }
       } else if (showCalendar) {
         element('page-description').textContent = 'Organiza los días de clases y los horarios de ingreso al colegio y asistencia en aula.';
@@ -328,7 +345,12 @@ var SchoolWorkspace = (function () {
       }
       const tab = event.target.closest('[data-students-tab]');
       if (tab && state.role === 'ADMIN' && state.page === 'estudiantes') {
-        const nextView = tab.dataset.studentsTab === 'roster' ? 'roster' : 'directory';
+        const nextView =
+          tab.dataset.studentsTab === 'roster'
+            ? 'roster'
+            : tab.dataset.studentsTab === 'credentials'
+              ? 'credentials'
+              : 'directory';
         if (nextView !== studentsSubView) {
           studentsSubView = nextView;
           render();
@@ -348,6 +370,7 @@ var SchoolWorkspace = (function () {
       if (students && students.controller.reload) await students.controller.reload();
       if (roster && roster.controller.reload) await roster.controller.reload();
       if (imports && imports.controller.reload) await imports.controller.reload();
+      if (credentials && credentials.controller.reload) await credentials.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');

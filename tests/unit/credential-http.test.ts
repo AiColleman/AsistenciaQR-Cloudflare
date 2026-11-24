@@ -1,0 +1,359 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { encodeQrMatrix } from '../../src/server/credentials/qr_matrix.js';
+import { FileSystemPdfCardStorage } from '../../src/server/credentials/card_pdf_storage.js';
+import { createCredentialHandlers } from '../../src/server/credentials/credential_http.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../src/server/contracts/errors.js';
+
+const schoolId = '00000000-0000-4000-8000-000000000001';
+const otherSchoolId = '00000000-0000-4000-8000-000000000099';
+const actorId = '00000000-0000-4000-8000-000000000002';
+const studentId = '00000000-0000-4000-8000-000000000003';
+const sectionId = '00000000-0000-4000-8000-000000000004';
+const credentialId = '00000000-0000-4000-8000-000000000005';
+const batchId = '00000000-0000-4000-8000-000000000006';
+const idemKey = '00000000-0000-4000-8000-000000000007';
+
+describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP boundary', () => {
+  describe('QR matrix and FileSystemPdfCardStorage', () => {
+    it('encodes a 64-char opaque hex token into a 37x37 QR Version 5-M matrix with finder patterns', () => {
+      const token = 'a1b2c3d4'.repeat(8);
+      const matrix = encodeQrMatrix(token);
+      expect(matrix.length).toBe(37);
+      expect(matrix.every((row) => row.length === 37)).toBe(true);
+      // Top-left 7x7 finder border must be dark
+      for (let i = 0; i < 7; i++) {
+        expect(matrix[0][i]).toBe(true);
+        expect(matrix[6][i]).toBe(true);
+        expect(matrix[i][0]).toBe(true);
+        expect(matrix[i][6]).toBe(true);
+      }
+      // Dark module at (row=29, col=8)
+      expect(matrix[29][8]).toBe(true);
+    });
+
+    it('generates real PDF 1.4 bytes, verifies SHA-256 checksum, and blocks cross-tenant or traversal paths', async () => {
+      const tempRoot = mkdtempSync(path.join(tmpdir(), 'cred-pdf-test-'));
+      try {
+        const storage = new FileSystemPdfCardStorage(tempRoot);
+        const token = 'f0e1d2c3'.repeat(8);
+        const artifact = await storage.generateCardPdf({
+          schoolId,
+          studentId,
+          credentialId,
+          token,
+          schoolName: 'I.E.P. Maria Parado de Bellido',
+          academicYearName: '2026',
+          studentCode: 'EST-2026-0001',
+          studentName: 'Registro Sintetico',
+          groupLabel: '1.° Grado · Seccion A',
+          shiftLabel: 'Primaria · Manana',
+          version: 1,
+        });
+
+        expect(artifact.artifactPath).toBe(`/storage/schools/${schoolId}/cards/${credentialId}.pdf`);
+        expect(artifact.checksum).toMatch(/^[a-f0-9]{64}$/);
+
+        const bytes = await storage.readPdfArtifact(schoolId, artifact.artifactPath, artifact.checksum);
+        expect(bytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
+        expect(bytes.toString('latin1')).toContain('%%EOF');
+        // Never leak raw opaque token as plaintext text in the PDF
+        expect(bytes.toString('latin1')).not.toContain(token);
+        expect(createHash('sha256').update(bytes).digest('hex')).toBe(artifact.checksum);
+
+        // Cross-tenant read must fail
+        await expect(
+          storage.readPdfArtifact(otherSchoolId, artifact.artifactPath, artifact.checksum)
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        // Traversal attempt must fail
+        await expect(
+          storage.readPdfArtifact(schoolId, `/storage/schools/${schoolId}/cards/../../etc/passwd.pdf`, artifact.checksum)
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        // Checksum mismatch must fail
+        await expect(
+          storage.readPdfArtifact(schoolId, artifact.artifactPath, '0'.repeat(64))
+        ).rejects.toBeInstanceOf(NotFoundError);
+      } finally {
+        rmSync(tempRoot, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('createCredentialHandlers HTTP security boundary', () => {
+    let service: any;
+    let identify: any;
+    let authorize: any;
+    let runIdempotent: any;
+    let readPdf: any;
+    let handlers: ReturnType<typeof createCredentialHandlers>;
+
+    beforeEach(() => {
+      service = {
+        listCredentials: vi.fn().mockResolvedValue({
+          academicYear: { id: '00000000-0000-4000-8000-000000000010', name: '2026', status: 'OPEN' },
+          schoolName: 'I.E.P. María Parado de Bellido',
+          items: [
+            {
+              studentId,
+              studentCode: 'EST-2026-0001',
+              givenNames: 'Registro',
+              familyNames: 'Sintético',
+              studentStatus: 'ACTIVE',
+              photoAvailable: false,
+              academicYearId: '00000000-0000-4000-8000-000000000010',
+              academicYearName: '2026',
+              levelId: '00000000-0000-4000-8000-000000000011',
+              levelName: 'Primaria',
+              gradeName: '1.° Grado',
+              sectionId,
+              sectionName: 'A',
+              shiftName: 'Mañana',
+              credential: {
+                id: credentialId,
+                status: 'ACTIVE',
+                version: 2,
+                issuedAt: '2026-03-01T08:00:00.000Z',
+                revokedAt: null,
+                revocationReason: null,
+                pdfAvailable: true,
+              },
+            },
+          ],
+          batches: [],
+        }),
+        issueCredential: vi.fn().mockResolvedValue({
+          credentialId,
+          studentId,
+          token: 'super-secret-opaque-token-must-never-leak-in-http-json',
+          tokenHash: 'hash-must-never-leak',
+          status: 'ACTIVE',
+          pdfArtifactPath: `/storage/schools/${schoolId}/cards/${credentialId}.pdf`,
+          pdfChecksum: 'a'.repeat(64),
+          issuedAt: '2026-03-01T08:00:00.000Z',
+        }),
+        replaceCredential: vi.fn().mockResolvedValue({
+          credentialId,
+          studentId,
+          token: 'super-secret-replacement-token-must-never-leak',
+          tokenHash: 'hash-must-never-leak',
+          status: 'ACTIVE',
+          pdfArtifactPath: `/storage/schools/${schoolId}/cards/${credentialId}.pdf`,
+          pdfChecksum: 'b'.repeat(64),
+          issuedAt: '2026-03-02T08:00:00.000Z',
+        }),
+        revokeCredential: vi.fn().mockResolvedValue({
+          id: credentialId,
+          schoolId,
+          studentId,
+          status: 'REVOKED',
+          tokenHash: 'hash-must-never-leak',
+          pdfArtifactPath: null,
+          pdfChecksum: null,
+          issuedAt: '2026-03-01T08:00:00.000Z',
+          revokedAt: '2026-03-02T09:00:00.000Z',
+          revocationReason: 'Pérdida reportada por secretaría',
+          version: 3,
+          createdAt: '2026-03-01T08:00:00.000Z',
+          updatedAt: '2026-03-02T09:00:00.000Z',
+        }),
+        createCardBatch: vi.fn().mockResolvedValue({
+          batchId,
+          schoolId,
+          sectionId,
+          totalStudents: 25,
+          omittedCount: 1,
+          status: 'COMPLETED',
+          pdfArtifactPath: `/storage/schools/${schoolId}/batches/${batchId}.pdf`,
+          pdfChecksum: 'c'.repeat(64),
+          items: [{ studentId, credentialId, reissued: false }],
+          createdAt: '2026-03-01T08:00:00.000Z',
+        }),
+        getCardByCredentialId: vi.fn().mockResolvedValue({
+          credentialId,
+          studentId,
+          studentCode: 'EST-2026-0001',
+          pdfArtifactPath: `/storage/schools/${schoolId}/cards/${credentialId}.pdf`,
+          pdfChecksum: 'a'.repeat(64),
+        }),
+        recordCardDownloadAudit: vi.fn().mockResolvedValue(undefined),
+        getBatchArtifact: vi.fn().mockResolvedValue({
+          batchId,
+          sectionLabel: '1-A',
+          pdfArtifactPath: `/storage/schools/${schoolId}/batches/${batchId}.pdf`,
+          pdfChecksum: 'c'.repeat(64),
+        }),
+        recordBatchDownloadAudit: vi.fn().mockResolvedValue(undefined),
+      };
+      identify = vi.fn().mockResolvedValue({ accountId: actorId, roles: ['ADMIN'], mfaRequired: true, mfaVerified: true });
+      authorize = vi.fn().mockResolvedValue(undefined);
+      runIdempotent = vi.fn(async (_ctx: any, work: () => Promise<any>) => work());
+      readPdf = vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4\n%%EOF'));
+      handlers = createCredentialHandlers({
+        identify,
+        authorize,
+        service: () => service,
+        runIdempotent,
+        readPdf,
+      });
+    });
+
+    function postJson(pathSuffix: string, body: unknown, extraHeaders: Record<string, string> = {}) {
+      return new Request(`http://school.test/api/v1/credentials${pathSuffix}?schoolId=${schoolId}`, {
+        method: 'POST',
+        headers: {
+          cookie: 'school_session=opaque-session',
+          origin: 'http://school.test',
+          'content-type': 'application/json',
+          'Idempotency-Key': idemKey,
+          ...extraHeaders,
+        },
+        body: JSON.stringify(body),
+      });
+    }
+
+    it('list enforces auth/MFA/ADMIN and returns sanitized rows without tokens or artifact paths', async () => {
+      const ok = await handlers.list(
+        new Request(`http://school.test/api/v1/credentials?schoolId=${schoolId}&status=ACTIVE`, {
+          method: 'GET',
+          headers: { cookie: 'school_session=opaque-session' },
+        })
+      );
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('cache-control')).toContain('no-store');
+      const body = await ok.json();
+      expect(body.items).toHaveLength(1);
+      expect(JSON.stringify(body)).not.toContain('tokenHash');
+
+      // MFA not verified -> 403
+      identify.mockResolvedValueOnce({ accountId: actorId, roles: ['ADMIN'], mfaRequired: true, mfaVerified: false });
+      const mfaFail = await handlers.list(
+        new Request(`http://school.test/api/v1/credentials?schoolId=${schoolId}`, {
+          method: 'GET',
+          headers: { cookie: 'school_session=opaque-session' },
+        })
+      );
+      expect(mfaFail.status).toBe(403);
+
+      // Non-ADMIN -> 403
+      authorize.mockRejectedValueOnce(new ForbiddenError());
+      const roleFail = await handlers.list(
+        new Request(`http://school.test/api/v1/credentials?schoolId=${schoolId}`, {
+          method: 'GET',
+          headers: { cookie: 'school_session=opaque-session' },
+        })
+      );
+      expect(roleFail.status).toBe(403);
+    });
+
+    it('issue never exposes raw token, tokenHash, or filesystem path in JSON and enforces CSRF + Idempotency-Key', async () => {
+      const ok = await handlers.issue(postJson('/issue', { studentId }));
+      expect(ok.status).toBe(201);
+      const json = await ok.json();
+      expect(json.credentialId).toBe(credentialId);
+      expect(json.pdfAvailable).toBe(true);
+      expect(json.token).toBeUndefined();
+      expect(json.tokenHash).toBeUndefined();
+      expect(json.pdfArtifactPath).toBeUndefined();
+      expect(runIdempotent).toHaveBeenCalledTimes(1);
+
+      // Cross-origin blocked -> 403
+      const csrfFail = await handlers.issue(postJson('/issue', { studentId }, { origin: 'http://evil.test' }));
+      expect(csrfFail.status).toBe(403);
+
+      // Missing Idempotency-Key -> 422
+      const missingKey = await handlers.issue(postJson('/issue', { studentId }, { 'Idempotency-Key': 'not-a-uuid' }));
+      expect(missingKey.status).toBe(422);
+    });
+
+    it('revoke and reissue require auditable reason >= 10 chars and propagate 409 conflicts', async () => {
+      const shortRevoke = await handlers.revoke(postJson(`/${credentialId}/revoke`, { reason: 'corto' }));
+      expect(shortRevoke.status).toBe(422);
+
+      const okRevoke = await handlers.revoke(
+        postJson(`/${credentialId}/revoke`, { reason: 'Pérdida del carnet reportada por la familia', expectedVersion: 2 })
+      );
+      expect(okRevoke.status).toBe(200);
+      const revJson = await okRevoke.json();
+      expect(revJson.status).toBe('REVOKED');
+      expect(revJson.tokenHash).toBeUndefined();
+
+      service.revokeCredential.mockRejectedValueOnce(new ConflictError('La credencial cambió en otro equipo.'));
+      const conflict = await handlers.revoke(
+        postJson(`/${credentialId}/revoke`, { reason: 'Pérdida del carnet reportada por la familia', expectedVersion: 1 })
+      );
+      expect(conflict.status).toBe(409);
+
+      const shortReissue = await handlers.reissue(postJson(`/${credentialId}/reissue`, { studentId, reason: 'breve' }));
+      expect(shortReissue.status).toBe(422);
+
+      const okReissue = await handlers.reissue(
+        postJson(`/${credentialId}/reissue`, { studentId, reason: 'Deterioro físico del plástico PVC', expectedVersion: 2 })
+      );
+      expect(okReissue.status).toBe(201);
+      expect(service.replaceCredential).toHaveBeenCalledWith(actorId, schoolId, {
+        credentialId,
+        studentId,
+        reason: 'Deterioro físico del plástico PVC',
+        expectedVersion: 2,
+      });
+      const reissueJson = await okReissue.json();
+      expect(reissueJson.token).toBeUndefined();
+      expect(reissueJson.pdfArtifactPath).toBeUndefined();
+    });
+
+    it('batches requires reason >= 10 chars when forceReissue is true and streams private PDF with secure headers', async () => {
+      const badBatch = await handlers.createBatch(
+        postJson('/batches', { sectionId, forceReissue: true, reason: 'corto' })
+      );
+      expect(badBatch.status).toBe(422);
+
+      const okBatch = await handlers.createBatch(
+        postJson('/batches', { sectionId, forceReissue: false })
+      );
+      expect(okBatch.status).toBe(201);
+      const batchJson = await okBatch.json();
+      expect(batchJson.batchId).toBe(batchId);
+      expect(batchJson.omittedCount).toBe(1);
+      expect(batchJson.pdfArtifactPath).toBeUndefined();
+
+      const pdfRes = await handlers.downloadCardPdf(
+        new Request(`http://school.test/api/v1/credentials/${credentialId}/card?schoolId=${schoolId}`, {
+          method: 'GET',
+          headers: { cookie: 'school_session=opaque-session' },
+        })
+      );
+      expect(pdfRes.status).toBe(200);
+      expect(pdfRes.headers.get('content-type')).toBe('application/pdf');
+      expect(pdfRes.headers.get('cache-control')).toBe('private, no-store');
+      expect(pdfRes.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(pdfRes.headers.get('content-disposition')).toContain('attachment;');
+      expect(service.recordCardDownloadAudit).toHaveBeenCalledTimes(1);
+
+      // Failed PDF read must NOT record download audit
+      readPdf.mockRejectedValueOnce(new NotFoundError('Archivo ausente'));
+      const missingPdfRes = await handlers.downloadCardPdf(
+        new Request(`http://school.test/api/v1/credentials/${credentialId}/card?schoolId=${schoolId}`, {
+          method: 'GET',
+          headers: { cookie: 'school_session=opaque-session' },
+        })
+      );
+      expect(missingPdfRes.status).toBe(404);
+      expect(service.recordCardDownloadAudit).toHaveBeenCalledTimes(1);
+
+      const batchPdfRes = await handlers.downloadBatchPdf(
+        new Request(`http://school.test/api/v1/credentials/batches/${batchId}/pdf?schoolId=${schoolId}`, {
+          method: 'GET',
+          headers: { cookie: 'school_session=opaque-session' },
+        })
+      );
+      expect(batchPdfRes.status).toBe(200);
+      expect(batchPdfRes.headers.get('content-type')).toBe('application/pdf');
+      expect(service.recordBatchDownloadAudit).toHaveBeenCalledTimes(1);
+    });
+  });
+});

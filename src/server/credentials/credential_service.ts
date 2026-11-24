@@ -14,6 +14,13 @@ export interface PdfCardGeneratorParams {
   studentId: string;
   credentialId: string;
   token: string;
+  schoolName?: string;
+  academicYearName?: string;
+  studentCode?: string;
+  studentName?: string;
+  groupLabel?: string;
+  shiftLabel?: string;
+  version?: number;
 }
 
 export interface PdfCardArtifact {
@@ -24,12 +31,21 @@ export interface PdfCardArtifact {
 export interface PdfBatchItemParam {
   studentId: string;
   credentialId: string;
+  studentCode?: string;
+  studentName?: string;
+  groupLabel?: string;
+  shiftLabel?: string;
+  version?: number;
+  token?: string;
 }
 
 export interface PdfBatchGeneratorParams {
   schoolId: string;
   batchId: string;
   sectionId?: string;
+  schoolName?: string;
+  academicYearName?: string;
+  sectionLabel?: string;
   items: PdfBatchItemParam[];
 }
 
@@ -41,6 +57,8 @@ export interface PdfCardGenerator {
 export interface IssueCredentialInput {
   studentId: string;
   revocationReason?: string;
+  expectedCredentialId?: string;
+  expectedVersion?: number;
 }
 
 export interface IssuedCredentialResult {
@@ -107,6 +125,7 @@ export interface CardBatchResult {
   schoolId: string;
   sectionId: string;
   totalStudents: number;
+  omittedCount?: number;
   status: 'COMPLETED' | 'FAILED';
   pdfArtifactPath: string;
   pdfChecksum: string;
@@ -118,11 +137,81 @@ export interface RevokeCredentialInput {
   credentialId?: string;
   studentId?: string;
   reason: string;
+  expectedVersion?: number;
 }
 
 export interface ReplaceCredentialInput {
+  credentialId?: string;
   studentId: string;
   reason: string;
+  expectedVersion?: number;
+}
+
+export interface ListCredentialsFilters {
+  academicYearId?: string;
+  levelId?: string;
+  sectionId?: string;
+  status?: 'ACTIVE' | 'PENDING' | 'REVOKED' | 'NONE';
+  search?: string;
+  limit?: number;
+}
+
+export interface CredentialRosterRow {
+  studentId: string;
+  studentCode: string;
+  givenNames: string;
+  familyNames: string;
+  studentStatus: 'ACTIVE' | 'INACTIVE';
+  photoAvailable: boolean;
+  academicYearId: string | null;
+  academicYearName: string | null;
+  levelId: string | null;
+  levelName: string | null;
+  gradeName: string | null;
+  sectionId: string | null;
+  sectionName: string | null;
+  shiftName: string | null;
+  credential: {
+    id: string;
+    status: 'PENDING' | 'ACTIVE' | 'REVOKED';
+    version: number;
+    issuedAt: string | null;
+    revokedAt: string | null;
+    revocationReason: string | null;
+    pdfAvailable: boolean;
+  } | null;
+}
+
+export interface CredentialBatchSummary {
+  id: string;
+  sectionId: string | null;
+  sectionLabel: string;
+  totalStudents: number;
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  createdAt: string;
+  pdfAvailable: boolean;
+}
+
+export interface ListCredentialsResult {
+  schoolName: string;
+  academicYear: { id: string; name: string; status: string } | null;
+  items: CredentialRosterRow[];
+  batches: CredentialBatchSummary[];
+}
+
+export interface CardArtifactDownloadInfo {
+  credentialId: string;
+  studentId: string;
+  studentCode: string;
+  pdfArtifactPath: string;
+  pdfChecksum: string;
+}
+
+export interface BatchArtifactDownloadInfo {
+  batchId: string;
+  sectionLabel: string;
+  pdfArtifactPath: string;
+  pdfChecksum: string;
 }
 
 export interface ValidatedScanCredential {
@@ -172,15 +261,41 @@ export class CredentialService {
   /**
    * Verifica que el usuario tenga rol ADMIN vigente en la escuela.
    */
+  private async assertAdminInTx(
+    client: { query: (sql: string, params: unknown[]) => Promise<{ rows: any[] }> },
+    actorId: string,
+    schoolId: string
+  ): Promise<void> {
+    const today = this.clock.todaySchoolDay();
+    const res = await client.query(
+      `SELECT 1 FROM app.account_roles r
+       JOIN app.accounts a ON a.id = r.account_id
+       WHERE r.account_id = $1
+         AND r.school_id = $2
+         AND a.active = TRUE
+         AND r.role = 'ADMIN'
+         AND r.valid_from <= $3
+         AND (r.valid_to IS NULL OR r.valid_to >= $3)
+       FOR SHARE OF a, r`,
+      [actorId, schoolId, today]
+    );
+
+    if (res.rows.length === 0) {
+      throw new ForbiddenError('Acción restringida: solo un administrador vigente puede gestionar credenciales');
+    }
+  }
+
   private async assertAdmin(actorId: string, schoolId: string): Promise<void> {
     const today = this.clock.todaySchoolDay();
     const res = await this.pool.query(
-      `SELECT 1 FROM app.account_roles
-       WHERE account_id = $1
-         AND school_id = $2
-         AND role = 'ADMIN'
-         AND valid_from <= $3
-         AND (valid_to IS NULL OR valid_to >= $3)`,
+      `SELECT 1 FROM app.account_roles r
+       JOIN app.accounts a ON a.id = r.account_id
+       WHERE r.account_id = $1
+         AND r.school_id = $2
+         AND a.active = TRUE
+         AND r.role = 'ADMIN'
+         AND r.valid_from <= $3
+         AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
       [actorId, schoolId, today]
     );
 
@@ -199,15 +314,39 @@ export class CredentialService {
   ): Promise<IssuedCredentialResult> {
     await this.assertAdmin(actorId, schoolId);
 
-    // 1. Validar existencia y estado del estudiante
+    // 1. Validar existencia y estado del estudiante + contexto de carnet para el PDF
     const stuRes = await this.pool.query(
-      `SELECT id, status FROM app.students WHERE id = $1 AND school_id = $2`,
+      `SELECT s.id, s.status, s.code, s.given_names, s.family_names,
+              sc.name AS school_name,
+              ay.name AS academic_year_name,
+              lv.name AS level_name,
+              gr.name AS grade_name,
+              sec.name AS section_name,
+              sh.name AS shift_name,
+              (SELECT COALESCE(MAX(version), 0) FROM app.student_qr_credentials c
+               WHERE c.school_id = s.school_id AND c.student_id = s.id) AS prev_version
+       FROM app.students s
+       JOIN app.schools sc ON sc.id = s.school_id
+       LEFT JOIN LATERAL (
+         SELECT e.academic_year_id, e.section_id
+         FROM app.enrollments e
+         WHERE e.school_id = s.school_id AND e.student_id = s.id AND e.status = 'ACTIVE'
+         ORDER BY e.valid_from DESC, e.created_at DESC
+         LIMIT 1
+       ) enr ON TRUE
+       LEFT JOIN app.academic_years ay ON ay.id = enr.academic_year_id
+       LEFT JOIN app.sections sec ON sec.id = enr.section_id
+       LEFT JOIN app.grades gr ON gr.id = sec.grade_id
+       LEFT JOIN app.levels lv ON lv.id = gr.level_id
+       LEFT JOIN app.shifts sh ON sh.id = sec.shift_id
+       WHERE s.id = $1 AND s.school_id = $2`,
       [input.studentId, schoolId]
     );
     if (stuRes.rows.length === 0) {
       throw new NotFoundError('Estudiante no encontrado en la institución');
     }
-    if (stuRes.rows[0].status !== 'ACTIVE') {
+    const stuRow = stuRes.rows[0];
+    if (stuRow.status !== 'ACTIVE') {
       throw new ValidationError('No se puede emitir credenciales para un estudiante inactivo');
     }
 
@@ -230,11 +369,21 @@ export class CredentialService {
     // 4. Producir el artefacto PDF privado fuera de la transacción de base de datos
     let pdfArtifact: PdfCardArtifact;
     try {
+      const groupParts = [stuRow.grade_name, stuRow.section_name].filter(Boolean);
+      const shiftParts = [stuRow.level_name, stuRow.shift_name].filter(Boolean);
       pdfArtifact = await this.pdfGenerator.generateCardPdf({
         schoolId,
         studentId: input.studentId,
         credentialId,
         token: rawToken,
+        schoolName: stuRow.school_name || undefined,
+        academicYearName: stuRow.academic_year_name || undefined,
+        studentCode: stuRow.code || undefined,
+        studentName: `${stuRow.given_names || ''} ${stuRow.family_names || ''}`.trim() || undefined,
+        groupLabel: groupParts.length ? groupParts.join(' · ') : undefined,
+        shiftLabel: shiftParts.length ? shiftParts.join(' · ') : undefined,
+        // Activated credentials start at version 1 (PENDING) and transition to version 2 (ACTIVE)
+        version: 2,
       });
 
       if (!pdfArtifact.artifactPath || !pdfArtifact.checksum) {
@@ -249,10 +398,11 @@ export class CredentialService {
       throw pdfErr;
     }
 
-    // 5. Commit atómico: Revocar credencial previa y activar la nueva
+    // 5. Commit atómico: Revalidar admin vigente, verificar credencial esperada (en reposición), revocar previa y activar la nueva
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.assertAdminInTx(client, actorId, schoolId);
 
       // Match deactivation's lock order: student first, then its credentials.
       const currentStudent = (await client.query(
@@ -261,6 +411,27 @@ export class CredentialService {
       )).rows[0];
       if (!currentStudent) throw new NotFoundError('Estudiante no encontrado en la institución');
       if (currentStudent.status !== 'ACTIVE') throw new ValidationError('No se puede emitir credenciales para un estudiante inactivo');
+
+      if (input.expectedCredentialId) {
+        const targetRes = await client.query(
+          `SELECT id, status, version
+           FROM app.student_qr_credentials
+           WHERE id = $1 AND school_id = $2 AND student_id = $3
+           FOR UPDATE`,
+          [input.expectedCredentialId, schoolId, input.studentId]
+        );
+        if (targetRes.rows.length === 0) {
+          throw new NotFoundError('La credencial especificada no pertenece al estudiante en esta institución.');
+        }
+        const targetRow = targetRes.rows[0];
+        if (targetRow.status !== 'ACTIVE') {
+          throw new ConflictError('La credencial a reponer ya no se encuentra activa. Actualiza la vista.');
+        }
+        if (input.expectedVersion !== undefined && Number(targetRow.version) !== input.expectedVersion) {
+          throw new ConflictError('La credencial cambió en otro equipo. Actualiza antes de reponer.', 'VERSION_CONFLICT');
+        }
+      }
+
       const pending = await client.query(
         `SELECT id FROM app.student_qr_credentials WHERE id=$1 AND school_id=$2 AND student_id=$3 AND status='PENDING' FOR UPDATE`,
         [credentialId, schoolId, input.studentId]
@@ -455,18 +626,42 @@ export class CredentialService {
   ): Promise<CardBatchResult> {
     await this.assertAdmin(actorId, schoolId);
 
-    // 1. Validar que la sección exista en la institución
+    // 1. Validar que la sección exista en la institución y obtener su contexto institucional
     const secRes = await this.pool.query(
-      `SELECT id, academic_year_id FROM app.sections WHERE id = $1 AND school_id = $2`,
+      `SELECT sec.id, sec.academic_year_id, sec.name AS section_name,
+              gr.name AS grade_name, lv.name AS level_name, sh.name AS shift_name,
+              ay.name AS academic_year_name, sc.name AS school_name
+       FROM app.sections sec
+       JOIN app.schools sc ON sc.id = sec.school_id
+       JOIN app.academic_years ay ON ay.id = sec.academic_year_id
+       JOIN app.grades gr ON gr.id = sec.grade_id
+       JOIN app.levels lv ON lv.id = gr.level_id
+       JOIN app.shifts sh ON sh.id = sec.shift_id
+       WHERE sec.id = $1 AND sec.school_id = $2`,
       [input.sectionId, schoolId]
     );
     if (secRes.rows.length === 0) {
       throw new NotFoundError('Sección no encontrada en la institución');
     }
+    const secRow = secRes.rows[0];
+    const sectionLabel = `${secRow.level_name} · ${secRow.grade_name} · ${secRow.section_name}`;
+    const shiftLabel = `${secRow.level_name} · ${secRow.shift_name}`;
 
-    // 2. Obtener estudiantes activamente matriculados en la sección
+    // 2. Obtener estudiantes activamente matriculados en la sección (+ conteo de omitidos inactivos)
+    const omittedRes = await this.pool.query(
+      `SELECT COUNT(*)::int AS cnt
+       FROM app.enrollments e
+       JOIN app.students s ON s.id = e.student_id
+       WHERE e.school_id = $1
+         AND e.section_id = $2
+         AND e.status = 'ACTIVE'
+         AND s.status <> 'ACTIVE'`,
+      [schoolId, input.sectionId]
+    );
+    const omittedCount = Number(omittedRes.rows[0]?.cnt || 0);
+
     const enrRes = await this.pool.query(
-      `SELECT e.student_id 
+      `SELECT e.student_id, s.code, s.given_names, s.family_names
        FROM app.enrollments e
        JOIN app.students s ON s.id = e.student_id
        WHERE e.school_id = $1 
@@ -483,14 +678,16 @@ export class CredentialService {
 
     const batchId = randomUUID();
     const batchItems: BatchItemResult[] = [];
+    const pdfBatchItems: PdfBatchItemParam[] = [];
 
     // 3. Procesar cada estudiante: reutilizar credencial activa o emitir nueva
     for (const row of enrRes.rows) {
       const studentId = row.student_id;
+      const studentName = `${row.given_names || ''} ${row.family_names || ''}`.trim();
 
       // Buscar credencial activa existente
       const activeRes = await this.pool.query(
-        `SELECT id FROM app.student_qr_credentials 
+        `SELECT id, version FROM app.student_qr_credentials 
          WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
         [schoolId, studentId]
       );
@@ -504,13 +701,35 @@ export class CredentialService {
           credentialId: activeRes.rows[0].id,
           reissued: false,
         });
+        pdfBatchItems.push({
+          studentId,
+          credentialId: activeRes.rows[0].id,
+          studentCode: row.code,
+          studentName,
+          groupLabel: `${secRow.grade_name} · ${secRow.section_name}`,
+          shiftLabel,
+          version: Number(activeRes.rows[0].version || 1),
+        });
       } else {
         // Emitir nueva credencial (o rotar por forceReissue)
-        const issued = await this.issueCredential(actorId, schoolId, { studentId });
+        const issued = await this.issueCredential(actorId, schoolId, {
+          studentId,
+          revocationReason: input.forceReissue ? (input.reason || 'Reemisión masiva de sección') : undefined,
+        });
         batchItems.push({
           studentId,
           credentialId: issued.credentialId,
           reissued: Boolean(hadExisting && input.forceReissue),
+        });
+        pdfBatchItems.push({
+          studentId,
+          credentialId: issued.credentialId,
+          studentCode: row.code,
+          studentName,
+          groupLabel: `${secRow.grade_name} · ${secRow.section_name}`,
+          shiftLabel,
+          version: 2,
+          token: issued.token,
         });
       }
     }
@@ -522,7 +741,10 @@ export class CredentialService {
         schoolId,
         batchId,
         sectionId: input.sectionId,
-        items: batchItems.map(b => ({ studentId: b.studentId, credentialId: b.credentialId })),
+        schoolName: secRow.school_name,
+        academicYearName: secRow.academic_year_name,
+        sectionLabel,
+        items: pdfBatchItems,
       });
     } else {
       const fakeContent = `BATCH_PDF_${batchId}_COUNT_${batchItems.length}`;
@@ -539,6 +761,7 @@ export class CredentialService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.assertAdminInTx(client, actorId, schoolId);
 
       await client.query(
         `INSERT INTO app.card_batches (
@@ -578,6 +801,7 @@ export class CredentialService {
           JSON.stringify({
             sectionId: input.sectionId,
             totalStudents: batchItems.length,
+            omittedCount,
             pdfArtifactPath: pdfArtifact.artifactPath,
             pdfChecksum: pdfArtifact.checksum,
           }),
@@ -592,6 +816,7 @@ export class CredentialService {
         schoolId,
         sectionId: input.sectionId,
         totalStudents: batchItems.length,
+        omittedCount,
         status: 'COMPLETED',
         pdfArtifactPath: pdfArtifact.artifactPath,
         pdfChecksum: pdfArtifact.checksum,
@@ -654,7 +879,26 @@ export class CredentialService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.assertAdminInTx(client, actorId, schoolId);
       const now = this.clock.now();
+
+      const lockedRes = await client.query(
+        `SELECT id, school_id, student_id, status, version
+         FROM app.student_qr_credentials
+         WHERE id = $1 AND school_id = $2
+         FOR UPDATE`,
+        [targetCredentialId, schoolId]
+      );
+      if (lockedRes.rows.length === 0) {
+        throw new NotFoundError('Credencial no encontrada en la institución');
+      }
+      const locked = lockedRes.rows[0];
+      if (locked.status === 'REVOKED') {
+        throw new ConflictError('La credencial ya se encuentra revocada');
+      }
+      if (input.expectedVersion !== undefined && Number(locked.version) !== input.expectedVersion) {
+        throw new ConflictError('La credencial cambió en otro equipo. Actualiza antes de revocar.', 'VERSION_CONFLICT');
+      }
 
       const updateRes = await client.query(
         `UPDATE app.student_qr_credentials
@@ -664,9 +908,9 @@ export class CredentialService {
              revocation_reason = $3,
              version = version + 1,
              updated_at = $1
-         WHERE id = $4
+         WHERE id = $4 AND school_id = $5
          RETURNING *`,
-        [now, actorId, cleanReason, targetCredentialId]
+        [now, actorId, cleanReason, targetCredentialId, schoolId]
       );
 
       await client.query(
@@ -720,9 +964,30 @@ export class CredentialService {
       throw new ValidationError('No se puede emitir reposición de credencial para un estudiante inactivo');
     }
 
+    if (input.credentialId) {
+      const targetRes = await this.pool.query(
+        `SELECT id, status, version
+         FROM app.student_qr_credentials
+         WHERE id = $1 AND school_id = $2 AND student_id = $3`,
+        [input.credentialId, schoolId, input.studentId]
+      );
+      if (targetRes.rows.length === 0) {
+        throw new NotFoundError('La credencial especificada no pertenece al estudiante en esta institución.');
+      }
+      const targetRow = targetRes.rows[0];
+      if (targetRow.status !== 'ACTIVE') {
+        throw new ConflictError('La credencial a reponer ya no se encuentra activa. Actualiza la vista.');
+      }
+      if (input.expectedVersion !== undefined && Number(targetRow.version) !== input.expectedVersion) {
+        throw new ConflictError('La credencial cambió en otro equipo. Actualiza antes de reponer.', 'VERSION_CONFLICT');
+      }
+    }
+
     return this.issueCredential(actorId, schoolId, {
       studentId: input.studentId,
       revocationReason: input.reason.trim(),
+      expectedCredentialId: input.credentialId,
+      expectedVersion: input.expectedVersion,
     });
   }
 
@@ -770,6 +1035,307 @@ export class CredentialService {
       schoolId: row.school_id,
       status: 'ACTIVE',
     };
+  }
+
+  /**
+   * Lista estudiantes del padrón anual con el estado actual de su credencial QR y lotes recientes (ST-11).
+   * Nunca expone token opaco, hash de token ni ruta de archivo interno.
+   */
+  async listCredentials(
+    actorId: string,
+    schoolId: string,
+    filters: ListCredentialsFilters = {}
+  ): Promise<ListCredentialsResult> {
+    await this.assertAdmin(actorId, schoolId);
+
+    const schoolRes = await this.pool.query(
+      `SELECT name FROM app.schools WHERE id = $1`,
+      [schoolId]
+    );
+    const schoolName = schoolRes.rows[0]?.name || 'Institución educativa';
+
+    let academicYear: { id: string; name: string; status: string } | null = null;
+    if (filters.academicYearId) {
+      const yRes = await this.pool.query(
+        `SELECT id, name, status FROM app.academic_years WHERE id = $1 AND school_id = $2`,
+        [filters.academicYearId, schoolId]
+      );
+      if (yRes.rows.length === 0) {
+        throw new NotFoundError('Año lectivo no encontrado en la institución');
+      }
+      academicYear = yRes.rows[0];
+    } else {
+      const yRes = await this.pool.query(
+        `SELECT id, name, status FROM app.academic_years
+         WHERE school_id = $1
+         ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, start_date DESC
+         LIMIT 1`,
+        [schoolId]
+      );
+      academicYear = yRes.rows[0] || null;
+    }
+
+    const params: unknown[] = [schoolId];
+    const where: string[] = ['s.school_id = $1'];
+    let joinEnrollment = `
+      LEFT JOIN LATERAL (
+        SELECT e.academic_year_id, e.section_id
+        FROM app.enrollments e
+        WHERE e.school_id = s.school_id
+          AND e.student_id = s.id
+          AND e.status = 'ACTIVE'
+          ${academicYear ? `AND e.academic_year_id = $2` : ''}
+        ORDER BY e.valid_from DESC, e.created_at DESC
+        LIMIT 1
+      ) enr ON TRUE`;
+
+    if (academicYear) {
+      params.push(academicYear.id);
+      where.push('enr.section_id IS NOT NULL');
+    }
+
+    if (filters.levelId) {
+      params.push(filters.levelId);
+      where.push(`gr.level_id = $${params.length}`);
+    }
+    if (filters.sectionId) {
+      params.push(filters.sectionId);
+      where.push(`enr.section_id = $${params.length}`);
+    }
+    if (filters.status) {
+      if (filters.status === 'NONE') {
+        where.push('cred.id IS NULL');
+      } else {
+        params.push(filters.status);
+        where.push(`cred.status = $${params.length}`);
+      }
+    }
+    if (filters.search && filters.search.trim()) {
+      const term = `%${filters.search.trim().replace(/[%_\\]/g, '\\$&')}%`;
+      params.push(term);
+      where.push(
+        `(s.code ILIKE $${params.length} ESCAPE '\\' OR s.given_names ILIKE $${params.length} ESCAPE '\\' OR s.family_names ILIKE $${params.length} ESCAPE '\\' OR (s.given_names || ' ' || s.family_names) ILIKE $${params.length} ESCAPE '\\')`
+      );
+    }
+
+    const limit = Math.min(Math.max(filters.limit ?? 100, 1), 200);
+    params.push(limit);
+
+    const rowsRes = await this.pool.query(
+      `SELECT
+         s.id AS student_id,
+         s.code AS student_code,
+         s.given_names,
+         s.family_names,
+         s.status AS student_status,
+         EXISTS(
+           SELECT 1 FROM app.student_photos p
+           WHERE p.school_id = s.school_id AND p.student_id = s.id AND p.status = 'ACTIVE'
+         ) AS photo_available,
+         ay.id AS academic_year_id,
+         ay.name AS academic_year_name,
+         lv.id AS level_id,
+         lv.name AS level_name,
+         gr.name AS grade_name,
+         sec.id AS section_id,
+         sec.name AS section_name,
+         sh.name AS shift_name,
+         cred.id AS cred_id,
+         cred.status AS cred_status,
+         cred.version AS cred_version,
+         cred.issued_at AS cred_issued_at,
+         cred.revoked_at AS cred_revoked_at,
+         cred.revocation_reason AS cred_revocation_reason,
+         (cred.pdf_artifact_path IS NOT NULL AND cred.pdf_checksum IS NOT NULL) AS cred_pdf_available
+       FROM app.students s
+       ${joinEnrollment}
+       LEFT JOIN app.academic_years ay ON ay.id = enr.academic_year_id
+       LEFT JOIN app.sections sec ON sec.id = enr.section_id
+       LEFT JOIN app.grades gr ON gr.id = sec.grade_id
+       LEFT JOIN app.levels lv ON lv.id = gr.level_id
+       LEFT JOIN app.shifts sh ON sh.id = sec.shift_id
+       LEFT JOIN LATERAL (
+         SELECT c.id, c.status, c.version, c.issued_at, c.revoked_at, c.revocation_reason, c.pdf_artifact_path, c.pdf_checksum
+         FROM app.student_qr_credentials c
+         WHERE c.school_id = s.school_id AND c.student_id = s.id
+         ORDER BY CASE c.status WHEN 'ACTIVE' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END, c.updated_at DESC, c.created_at DESC
+         LIMIT 1
+       ) cred ON TRUE
+       WHERE ${where.join(' AND ')}
+       ORDER BY s.family_names ASC, s.given_names ASC, s.code ASC
+       LIMIT $${params.length}`,
+      params
+    );
+
+    const batchParams: unknown[] = [schoolId];
+    const batchWhere = ['cb.school_id = $1'];
+    if (academicYear) {
+      batchParams.push(academicYear.id);
+      batchWhere.push(`(sec.academic_year_id = $${batchParams.length} OR cb.section_id IS NULL)`);
+    }
+    if (filters.sectionId) {
+      batchParams.push(filters.sectionId);
+      batchWhere.push(`cb.section_id = $${batchParams.length}`);
+    }
+
+    const batchesRes = await this.pool.query(
+      `SELECT cb.id, cb.section_id, cb.total_students, cb.status, cb.created_at,
+              (cb.pdf_artifact_path IS NOT NULL AND cb.pdf_checksum IS NOT NULL) AS pdf_available,
+              lv.name AS level_name, gr.name AS grade_name, sec.name AS section_name
+       FROM app.card_batches cb
+       LEFT JOIN app.sections sec ON sec.id = cb.section_id
+       LEFT JOIN app.grades gr ON gr.id = sec.grade_id
+       LEFT JOIN app.levels lv ON lv.id = gr.level_id
+       WHERE ${batchWhere.join(' AND ')}
+       ORDER BY cb.created_at DESC
+       LIMIT 20`,
+      batchParams
+    );
+
+    return {
+      schoolName,
+      academicYear,
+      items: rowsRes.rows.map((r) => ({
+        studentId: r.student_id,
+        studentCode: r.student_code,
+        givenNames: r.given_names,
+        familyNames: r.family_names,
+        studentStatus: r.student_status,
+        photoAvailable: Boolean(r.photo_available),
+        academicYearId: r.academic_year_id || null,
+        academicYearName: r.academic_year_name || null,
+        levelId: r.level_id || null,
+        levelName: r.level_name || null,
+        gradeName: r.grade_name || null,
+        sectionId: r.section_id || null,
+        sectionName: r.section_name || null,
+        shiftName: r.shift_name || null,
+        credential: r.cred_id
+          ? {
+              id: r.cred_id,
+              status: r.cred_status,
+              version: Number(r.cred_version),
+              issuedAt: r.cred_issued_at ? new Date(r.cred_issued_at).toISOString() : null,
+              revokedAt: r.cred_revoked_at ? new Date(r.cred_revoked_at).toISOString() : null,
+              revocationReason: r.cred_revocation_reason || null,
+              pdfAvailable: Boolean(r.cred_pdf_available),
+            }
+          : null,
+      })),
+      batches: batchesRes.rows.map((b) => ({
+        id: b.id,
+        sectionId: b.section_id || null,
+        sectionLabel:
+          [b.level_name, b.grade_name, b.section_name].filter(Boolean).join(' · ') || 'Lote de sección',
+        totalStudents: Number(b.total_students),
+        status: b.status,
+        createdAt: new Date(b.created_at).toISOString(),
+        pdfAvailable: Boolean(b.pdf_available),
+      })),
+    };
+  }
+
+  /**
+   * Resuelve el artefacto PDF de una credencial activa por ID (sin registrar auditoría todavía;
+   * la auditoría se registra tras leer y verificar integridad del archivo PDF).
+   */
+  async getCardByCredentialId(
+    actorId: string,
+    schoolId: string,
+    credentialId: string
+  ): Promise<CardArtifactDownloadInfo> {
+    await this.assertAdmin(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT c.id, c.student_id, c.status, c.pdf_artifact_path, c.pdf_checksum, s.code AS student_code
+       FROM app.student_qr_credentials c
+       JOIN app.students s ON s.id = c.student_id AND s.school_id = c.school_id
+       WHERE c.id = $1 AND c.school_id = $2`,
+      [credentialId, schoolId]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Credencial no encontrada en la institución');
+    }
+    const row = res.rows[0];
+    if (row.status !== 'ACTIVE') {
+      throw new ConflictError('Solo se puede descargar el PDF de una credencial activa.');
+    }
+    if (!row.pdf_artifact_path || !row.pdf_checksum) {
+      throw new NotFoundError('El carnet activo no cuenta con archivo PDF disponible.');
+    }
+
+    return {
+      credentialId: row.id,
+      studentId: row.student_id,
+      studentCode: row.student_code,
+      pdfArtifactPath: row.pdf_artifact_path,
+      pdfChecksum: row.pdf_checksum,
+    };
+  }
+
+  async recordCardDownloadAudit(
+    actorId: string,
+    schoolId: string,
+    credentialId: string,
+    studentId: string
+  ): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+       ) VALUES ($1, $2, 'CARD_DOWNLOADED', 'STUDENT_QR_CREDENTIAL', $3, $4, 'Descarga/reimpresión de carnet escolar', $5, $6)`,
+      [
+        schoolId,
+        actorId,
+        credentialId,
+        randomUUID(),
+        JSON.stringify({ studentId, credentialId }),
+        this.clock.now(),
+      ]
+    );
+  }
+
+  /**
+   * Resuelve el artefacto PDF de un lote de sección completado (auditoría posterior a verificación PDF).
+   */
+  async getBatchArtifact(
+    actorId: string,
+    schoolId: string,
+    batchId: string
+  ): Promise<BatchArtifactDownloadInfo> {
+    await this.assertAdmin(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT cb.id, cb.status, cb.pdf_artifact_path, cb.pdf_checksum,
+              gr.code AS grade_code, sec.name AS section_name
+       FROM app.card_batches cb
+       LEFT JOIN app.sections sec ON sec.id = cb.section_id
+       LEFT JOIN app.grades gr ON gr.id = sec.grade_id
+       WHERE cb.id = $1 AND cb.school_id = $2`,
+      [batchId, schoolId]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Lote de carnets no encontrado en la institución');
+    }
+    const row = res.rows[0];
+    if (row.status !== 'COMPLETED' || !row.pdf_artifact_path || !row.pdf_checksum) {
+      throw new NotFoundError('El archivo PDF del lote no está disponible.');
+    }
+
+    return {
+      batchId: row.id,
+      sectionLabel: [row.grade_code, row.section_name].filter(Boolean).join('-') || 'lote',
+      pdfArtifactPath: row.pdf_artifact_path,
+      pdfChecksum: row.pdf_checksum,
+    };
+  }
+
+  async recordBatchDownloadAudit(actorId: string, schoolId: string, batchId: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+       ) VALUES ($1, $2, 'CARD_BATCH_DOWNLOADED', 'CARD_BATCH', $3, $4, 'Descarga de lote PDF de carnets', $5, $6)`,
+      [schoolId, actorId, batchId, randomUUID(), JSON.stringify({ batchId }), this.clock.now()]
+    );
   }
 
   private mapRow(r: any): CredentialSummary {

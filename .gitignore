@@ -48,6 +48,7 @@ __pycache__/
 
 # Local scratch and database artifacts
 /scratch/
+.private-storage/
 *.sqlite
 *.sqlite3
 *.db
