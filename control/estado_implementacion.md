@@ -107,7 +107,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-06-D | 1 | DONE | [evidencias/T-UX-06-D.md](evidencias/T-UX-06-D.md): Padrón de estudiantes, revisión 02 aprobada explícitamente el 2026-11-23 («lo apruebo adelante lo que sigue»); integración separada |
 | T-UX-06-I | 1 | DONE | [evidencias/T-UX-06-I.md](evidencias/T-UX-06-I.md): integrada en `7384cf2` y aprobada explícitamente por el propietario el 2026-11-23 («apruealo ya la pantalla 6») |
 | T-UX-07-D | 1 | DONE | [evidencias/T-UX-07-D.md](evidencias/T-UX-07-D.md): Importación y revisión por fila, revisión 01 aprobada explícitamente el 2026-11-23 («me gusta integralo»); integración separada |
-| T-UX-07-I | 1 | REVIEW | [evidencias/T-UX-07-I.md](evidencias/T-UX-07-I.md): `/api/v1/imports/*` y ST-07 integrados en `/workspace → Estudiantes → Padrón de estudiantes → Importar padrón`; verificación backend/seguridad PASS; pendiente aprobación visual del propietario |
+| T-UX-07-I | 1 | DONE | [evidencias/T-UX-07-I.md](evidencias/T-UX-07-I.md): integrada en `0434f16` y aprobada explícitamente por el propietario el 2026-11-23 («aprobada») |
 | T-UX-08-D | 1 | PENDING | — |
 | T-UX-08-I | 1 | PENDING | — |
 | T-UX-09-D | 1 | PENDING | — |
@@ -328,3 +328,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-23 — T-STU-05 adaptada a DEC-19 y cerrada (`DONE`): `commitImport` atómico e idempotente para `ROSTER` con bloqueos `FOR UPDATE` + `pg_advisory_xact_lock` ordenados, revalidación de rol `ADMIN`, año cerrado, unicidad de documento y padrones fijados, selección parcial validada y conservación de ausentes; 11/11 pruebas `T-STU-05`, 13/13 regresión `T-STU-04`, `typecheck` y verificación independiente de concurrencia PASS ([evidencia](evidencias/T-STU-05.md)). Siguiente tarea elegible: `T-UX-07-I`.
 
 2026-11-23 — T-UX-07-I en `REVIEW`: frontera `/api/v1/imports/{inspect,preview,[id],[id]/commit}` y vista aprobada ST-07 integradas en `/workspace → Estudiantes → Padrón de estudiantes → Importar padrón` conservando el menú lateral de cinco secciones ([evidencia](evidencias/T-UX-07-I.md)). Verificación backend (`import-http.test.ts` 4/4 PASS), sintaxis JS, `typecheck` y revisión independiente de seguridad/XSS PASS; sin pruebas de frontend ni teclado manual por instrucción del propietario. Pendiente: valoración visual del propietario para cerrar `T-UX-07-I`.
+
+2026-11-23 — T-UX-07-I cerrada (`DONE`) por aprobación explícita del propietario («aprobada») sobre la integración `0434f16` ([evidencia](evidencias/T-UX-07-I.md)). Vertical completa del Padrón (`ST-05` + `ST-06` + `ST-07` + `T-STU-03`/`04`/`05`) terminada.

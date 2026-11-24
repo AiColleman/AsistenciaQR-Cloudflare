@@ -1,6 +1,6 @@
 # Evidencia — T-UX-07-I · Importación y revisión por fila (ST-07)
 
-**Estado:** REVIEW (pendiente valoración visual del propietario sobre la pantalla integrada en `/workspace`). Integración real del diseño aprobado ([ST-07 revisión 01](../../design/ST-07/revision-01.md), `T-UX-07-D` cerrada en `3d0c0e0`) sobre los servicios DEC-19 verificados de `T-STU-04` (`cd3e555`) y `T-STU-05` (`7868334`). Sin pruebas de frontend ni comprobación manual de teclado por instrucción explícita del propietario.
+**Estado:** DONE. Integración real del diseño aprobado ([ST-07 revisión 01](../../design/ST-07/revision-01.md), `T-UX-07-D` cerrada en `3d0c0e0`) sobre los servicios DEC-19 verificados de `T-STU-04` (`cd3e555`) y `T-STU-05` (`7868334`), integrada en `0434f16` y aprobada explícitamente por el propietario el 2026-11-23 («aprobada»). Sin pruebas de frontend ni comprobación manual de teclado por instrucción explícita del propietario.
 
 ## Alcance entregado
 

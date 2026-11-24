@@ -11,7 +11,7 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | ST-04 | SIN_DISENO | — | — | — |
 | ST-05 | APROBADA (escritorio) | [Diseño](../design/ST-05/revision-01.md), integración `8dc2b17` | 2026-11-23: «auebo pantalla 5» y cierre sin teclado manual (`a4f6aa8`) | T-UX-05-I DONE |
 | ST-06 | APROBADA (escritorio) | [Padrón de estudiantes · revisión 02](../design/ST-06/revision-02.md), integración `7384cf2` | 2026-11-23: «lo apruebo adelante lo que sigue» y «apruealo ya la pantalla 6» | T-UX-06-D y T-UX-06-I DONE |
-| ST-07 | APROBADA (escritorio) | [Importación y revisión por fila · revisión 01](../design/ST-07/revision-01.md) / `public/design/st-07/index.html` | 2026-11-23: «me gusta integralo» | T-UX-07-D DONE; integrada en `/workspace` (`T-UX-07-I` en `REVIEW` pendiente aprobación visual) |
+| ST-07 | APROBADA (escritorio) | [Importación y revisión por fila · revisión 01](../design/ST-07/revision-01.md) / `public/design/st-07/index.html`, integración `0434f16` | 2026-11-23: «me gusta integralo» y «aprobada» | T-UX-07-D y T-UX-07-I DONE |
 | ST-08 | SIN_DISENO | — | — | — |
 | ST-09 | SIN_DISENO | — | — | — |
 | ST-10 | SIN_DISENO | — | — | — |
