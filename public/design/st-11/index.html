@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Carnets y credenciales · Asistencia escolar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css?revision=02b">
+    <script src="./prototype.js?revision=02b" defer></script>
+  </head>
+  <body>
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+      <symbol id="attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 2h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></symbol>
+      <symbol id="students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+      <symbol id="school" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 8v2"/></symbol>
+      <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-3l-.4-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.5-2.6L7.3 15l-.1-2-1.7-1.2L7 9.2l1.7.6a8 8 0 0 1 1.6-1L10.7 7h3l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.5 2.6-1.4 1.1z" transform="translate(-2 -2)"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+      <symbol id="card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16a3 3 0 0 1 5 0M15 9h3M15 12h3M15 15h2"/></symbol>
+      <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M4 18v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1"/></symbol>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.6L3 9m0-5v5h5M4 13a8 8 0 0 0 14.5 4.6L21 15m0 5v-5h-5"/></symbol>
+      <symbol id="ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 3 7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9.5 12.2 1.8 1.8 3.6-4"/></symbol>
+      <symbol id="camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3"/></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="app-shell">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <div class="institution">
+          <span class="institution-type">I.E.P.</span>
+          <span class="institution-name">María Parado<br>de Bellido</span>
+          <span class="institution-subtitle">Asistencia escolar</span>
+        </div>
+        <nav class="navigation" aria-label="Secciones del sistema">
+          <ul>
+            <li><a class="nav-item" href="../st-00/revision-03.html"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</a></li>
+            <li><span class="nav-item"><svg class="icon" aria-hidden="true"><use href="#attendance"/></svg>Asistencia</span></li>
+            <li><span class="nav-item is-active" aria-current="true"><svg class="icon" aria-hidden="true"><use href="#students"/></svg>Estudiantes</span></li>
+            <li><a class="nav-item" href="../st-03/index.html"><svg class="icon" aria-hidden="true"><use href="#school"/></svg>Estructura escolar</a></li>
+            <li>
+              <button class="nav-item nav-toggle" type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren"><svg class="icon" aria-hidden="true"><use href="#settings"/></svg><span>Configuración</span><svg class="icon nav-chevron" aria-hidden="true"><use href="#down"/></svg></button>
+              <ul class="nav-children" id="settingsChildren" hidden><li><a class="nav-child" href="../st-04/index.html"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>Horarios y calendario</a></li></ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button id="menuButton" class="icon-button menu-button" type="button" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#menu"/></svg></button>
+          <nav aria-label="Ruta de ubicación">
+            <ol class="breadcrumbs">
+              <li>Administración</li>
+              <li aria-hidden="true">/</li>
+              <li>Estudiantes</li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page">Carnets y credenciales</li>
+            </ol>
+          </nav>
+          <div class="account"><span class="account-icon"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></span><span>Administración</span></div>
+        </header>
+
+        <main id="contenido" tabindex="-1">
+          <header class="page-heading">
+            <div>
+              <h1>Carnets y credenciales</h1>
+              <p>Emite, inspecciona, descarga, repone y revoca carnets QR institucionales con control por versión.</p>
+            </div>
+            <button class="button button-primary" type="button" id="openBatchBtn"><svg class="icon" aria-hidden="true"><use href="#layers"/></svg>Emitir lote por sección</button>
+          </header>
+
+          <div class="page-content">
+            <nav class="subview-tabs" aria-label="Vistas de estudiantes">
+              <a class="subview-tab" href="../st-05/index.html">Listado y fichas</a>
+              <a class="subview-tab" href="../st-06/index.html?revision=02">Padrón de estudiantes</a>
+              <a class="subview-tab" href="../st-07/index.html">Importar padrón</a>
+              <span class="subview-tab is-active" aria-current="page">Carnets y credenciales</span>
+            </nav>
+
+            <div id="stateBanner" class="cred-banner" role="alert" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+              <div class="cred-banner-copy">
+                <strong id="stateBannerTitle"></strong>
+                <p id="stateBannerDesc"></p>
+              </div>
+              <button class="button button-secondary" type="button" id="stateBannerAction" hidden></button>
+            </div>
+
+            <div class="cred-layout">
+              <!-- COLUMNA IZQUIERDA: FILTROS Y LISTADO OPERATIVO -->
+              <section class="cred-board" aria-labelledby="credListHeading">
+                <header class="board-header">
+                  <div>
+                    <h2 id="credListHeading">Credenciales del padrón</h2>
+                    <p id="credListMeta" class="board-meta">Selecciona un estudiante para revisar su credencial y gestionar su archivo PDF.</p>
+                  </div>
+                </header>
+
+                <form id="credFilters" class="cred-filters" role="search" aria-label="Filtros de carnets y credenciales">
+                  <div class="cred-filter-grid">
+                    <label class="form-field">
+                      Año lectivo
+                      <select id="filterYear" name="academicYearId">
+                        <option value="">Seleccionar año</option>
+                      </select>
+                    </label>
+                    <label class="form-field">
+                      Nivel
+                      <select id="filterLevel" name="levelId">
+                        <option value="">Todos</option>
+                      </select>
+                    </label>
+                    <label class="form-field">
+                      Sección
+                      <select id="filterSection" name="sectionId">
+                        <option value="">Todas</option>
+                      </select>
+                    </label>
+                    <label class="form-field">
+                      Estado
+                      <select id="filterStatus" name="status">
+                        <option value="">Todos</option>
+                        <option value="ACTIVE">Activa</option>
+                        <option value="PENDING">Pendiente</option>
+                        <option value="REVOKED">Revocada</option>
+                        <option value="NONE">Sin emitir</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="cred-search-row">
+                    <label class="search-field" for="filterQuery">
+                      <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+                      <span class="sr-only">Buscar por estudiante o código</span>
+                      <input id="filterQuery" name="q" type="search" placeholder="Buscar por código o nombre del estudiante" autocomplete="off" maxlength="100">
+                    </label>
+                    <button class="button button-secondary" type="submit">Buscar</button>
+                  </div>
+                </form>
+
+                <div class="table-scroll">
+                  <table class="cred-table" aria-label="Listado de estudiantes y estado de credencial QR">
+                    <thead>
+                      <tr>
+                        <th scope="col">Estudiante</th>
+                        <th scope="col">Sección</th>
+                        <th scope="col">Credencial</th>
+                        <th scope="col">Artefacto PDF</th>
+                      </tr>
+                    </thead>
+                    <tbody id="credTableBody">
+                      <tr>
+                        <td colspan="4">
+                          <div class="list-message cred-empty" role="status">
+                            <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#card"/></svg></span>
+                            <h3 id="emptyTitle">Sin credenciales seleccionadas todavía</h3>
+                            <p id="emptyDesc">Al conectar el servicio institucional verás el padrón del año elegido con el estado de cada credencial QR y su archivo PDF listo para imprimir.</p>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <details class="batch-ledger" id="batchLedger">
+                  <summary>
+                    <span>Lotes de impresión por sección</span>
+                    <span id="batchCountBadge" class="batch-pill">0 lotes</span>
+                  </summary>
+                  <div class="batch-ledger-body" id="batchLedgerBody">
+                    <p class="muted-note">Los lotes generados por sección aparecerán aquí con su estado, total emitido y descarga PDF segura.</p>
+                  </div>
+                </details>
+              </section>
+
+              <!-- COLUMNA DERECHA: ESTUDIO DEL CARNET PVC -->
+              <aside class="cred-studio" aria-label="Vista previa del carnet oficial">
+                <div class="studio-header">
+                  <h2>Carnet oficial PVC</h2>
+                  <button class="button-expand" type="button" id="inspectCardBtn" title="Ver carnet a tamaño real">
+                    <svg class="icon" aria-hidden="true"><use href="#expand"/></svg>
+                    <span>Ampliar</span>
+                  </button>
+                </div>
+
+                <!-- ESCENARIO 3D INTERACTIVO (CR-80 HORIZONTAL, IGUAL AL LANDING) -->
+                <div class="pvc-stage" id="pvcStage">
+                  <div class="pvc-tilt" id="pvcCardHost"></div>
+                </div>
+
+                <!-- AVISO CONTEXTUAL DE FOTO O ARTEFACTO -->
+                <div id="studioNotice" class="studio-notice" role="status" hidden>
+                  <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+                  <div>
+                    <strong id="studioNoticeTitle"></strong>
+                    <p id="studioNoticeDesc"></p>
+                  </div>
+                </div>
+
+                <!-- FICHA TÉCNICA -->
+                <dl class="detail-fields studio-fields">
+                  <div><dt>Estado credencial</dt><dd id="detailStatus">Sin seleccionar</dd></div>
+                  <div><dt>Versión</dt><dd id="detailVersion">—</dd></div>
+                  <div><dt>Emisión confirmada</dt><dd id="detailIssuedAt">—</dd></div>
+                  <div><dt>Artefacto PDF</dt><dd id="detailPdf">—</dd></div>
+                  <div id="detailRevocationRow" hidden><dt>Motivo de revocación</dt><dd id="detailRevocation">—</dd></div>
+                </dl>
+
+                <!-- ACCIONES JERARQUIZADAS -->
+                <div class="studio-actions">
+                  <button class="button button-primary" type="button" id="primaryActionBtn" disabled>
+                    <svg class="icon" aria-hidden="true"><use href="#download"/></svg>
+                    <span id="primaryActionLabel">Descargar PDF</span>
+                  </button>
+                  <div class="studio-secondary-row">
+                    <button class="button button-secondary" type="button" id="reissueBtn" disabled>
+                      <svg class="icon" aria-hidden="true"><use href="#refresh"/></svg>Reponer
+                    </button>
+                    <button class="button button-danger-quiet" type="button" id="revokeBtn" disabled>
+                      <svg class="icon" aria-hidden="true"><use href="#ban"/></svg>Revocar
+                    </button>
+                  </div>
+                </div>
+
+                <p class="studio-security">
+                  <svg class="icon" aria-hidden="true"><use href="#shield"/></svg>
+                  <span>Al reponer o revocar, el QR anterior queda bloqueado de inmediato en puerta y aula. Ningún token QR se expone en enlaces ni texto plano.</span>
+                </p>
+              </aside>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- MODAL DE INSPECCIÓN A TAMAÑO REAL (CARNET 3D GRANDE) -->
+    <dialog class="inspect-dialog" id="inspectDialog" aria-labelledby="inspectDialogTitle">
+      <div class="inspect-shell">
+        <header class="inspect-header">
+          <div>
+            <span class="inspect-kicker">Inspección previa a impresión · Formato físico CR-80</span>
+            <h2 id="inspectDialogTitle">Carnet estudiantil oficial</h2>
+          </div>
+          <button class="icon-button inspect-close" type="button" id="closeInspectBtn" aria-label="Cerrar inspección ampliada">
+            <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+          </button>
+        </header>
+        <div class="inspect-stage" id="inspectStage">
+          <div class="pvc-tilt pvc-tilt-large" id="inspectCardHost"></div>
+        </div>
+        <footer class="inspect-footer">
+          <span id="inspectMetaText" class="inspect-meta">Formato estándar CR-80 (85,6 × 54 mm) · Válido para ingreso en puerta y asistencia en aula.</span>
+          <div class="inspect-actions">
+            <button class="button button-secondary" type="button" id="closeInspectBtn2">Cerrar</button>
+          </div>
+        </footer>
+      </div>
+    </dialog>
+
+    <!-- MODAL 1: EMITIR LOTE POR SECCIÓN -->
+    <dialog class="student-dialog cred-dialog" id="batchDialog" aria-labelledby="batchDialogTitle" aria-describedby="batchDialogDesc">
+      <form method="dialog" id="batchForm" novalidate>
+        <header class="dialog-header">
+          <div>
+            <h2 id="batchDialogTitle">Emitir lote de carnets por sección</h2>
+            <p id="batchDialogDesc">Genera un único archivo PDF imprimible para los estudiantes activos de la sección seleccionada.</p>
+          </div>
+        </header>
+        <div class="dialog-content">
+          <label class="form-field">
+            Sección destino
+            <select id="batchSection" required>
+              <option value="">Seleccionar sección abierta</option>
+            </select>
+          </label>
+          <fieldset class="radio-fieldset">
+            <legend>Alcance de emisión</legend>
+            <label class="radio-option">
+              <input type="radio" name="batchMode" value="missing" checked>
+              <span><strong>Solo estudiantes sin carnet activo</strong><small>Conserva vigentes los carnets ya impresos y completa únicamente los faltantes.</small></span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="batchMode" value="reissue">
+              <span><strong>Reemitir toda la sección</strong><small>Revoca los carnets anteriores de la sección y emite una nueva versión para todos.</small></span>
+            </label>
+          </fieldset>
+          <label class="form-field" id="batchReasonField" hidden>
+            Motivo de reemisión masiva
+            <textarea id="batchReason" rows="3" maxlength="300" placeholder="Explica por qué se reemplazan las credenciales vigentes (mínimo 10 caracteres)"></textarea>
+            <span class="field-error" id="batchReasonError" role="alert" hidden></span>
+          </label>
+          <p class="impact-note" id="batchImpactNote">Solo se incluirán estudiantes con estado activo en el padrón de la sección elegida. Los archivos PDF se generan en el servidor antes de habilitar la descarga.</p>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm" id="confirmBatchBtn">Generar lote PDF</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 2: REPONER O REVOCAR CREDENCIAL -->
+    <dialog class="student-dialog cred-dialog" id="actionDialog" aria-labelledby="actionDialogTitle" aria-describedby="actionDialogDesc">
+      <form method="dialog" id="actionForm" novalidate>
+        <header class="dialog-header">
+          <div>
+            <h2 id="actionDialogTitle">Reponer credencial</h2>
+            <p id="actionDialogDesc"></p>
+          </div>
+        </header>
+        <div class="dialog-content">
+          <dl class="review-list">
+            <div><dt>Estudiante</dt><dd id="actionStudent">—</dd></div>
+            <div><dt>Estado actual</dt><dd id="actionBefore">—</dd></div>
+            <div><dt>Efecto al confirmar</dt><dd id="actionAfter">—</dd></div>
+          </dl>
+          <label class="form-field action-reason-field">
+            Motivo auditable
+            <textarea id="actionReason" rows="3" maxlength="300" placeholder="Ej.: Pérdida del carnet físico reportada por la familia"></textarea>
+            <span class="field-error" id="actionReasonError" role="alert" hidden></span>
+          </label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm" id="confirmActionBtn">Confirmar acción</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>

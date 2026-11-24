@@ -641,7 +641,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-11-D — Diseñar y aprobar Carnets y credenciales
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
+
+**Revisión 02 aprobada (2026-11-24):** [Propuesta ST-11 revisión 02](../design/ST-11/revision-02.md) en `public/design/st-11/index.html` y [evidencia](../control/evidencias/T-UX-11-D.md), aprobada explícitamente por el propietario («integralo») tras retirar avisos meta de interacción. Sin pruebas de frontend por instrucción permanente; integración separada en `T-UX-11-I`.
 
 **Requisitos:** RF-QR-01, RF-QR-02, RF-QR-03
 

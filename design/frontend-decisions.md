@@ -22,6 +22,7 @@ Referencia reutilizable del propietario para diseñar las próximas pantallas. L
 - El escáner del carnet barre continuamente mientras la superficie esté visible; no introducir pausas periódicas. Mantener una alternativa para movimiento reducido.
 - Campos, botones y mensajes usan transiciones breves; los mensajes no desplazan las acciones principales.
 - Recuperación/cambio de vista conserva continuidad; no añadir efectos constantes al formulario.
+- Prohibido incluir textos meta o instrucciones de interacción del tipo «Mueve el cursor…», «Pasa el mouse…» o «carnet 3D» en ninguna pantalla o modal; la interacción responde por sí sola y toda copia visible debe ser estrictamente institucional y operativa.
 
 ## Proceso de aprobación
 
