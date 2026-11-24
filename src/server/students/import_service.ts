@@ -88,6 +88,7 @@ export interface CommitImportRowResult {
   action: ImportRowAction | 'SKIPPED' | 'CONFLICT';
   status: 'COMMITTED' | 'REJECTED' | 'SKIPPED' | 'CONFLICT';
   studentId?: string;
+  enrollmentId?: string;
   validationError?: string | null;
 }
 
@@ -96,8 +97,10 @@ export interface CommitImportResult {
   schoolId: string;
   status: 'COMMITTED';
   committedAt: string;
+  selectedRowKeys?: string[] | null;
   totalProcessed: number;
   createdCount: number;
+  matchedCount: number;
   updatedCount: number;
   skippedCount: number;
   rejectedCount: number;
@@ -627,7 +630,7 @@ export class ImportService {
         level: levelVal,
         grade: gradeVal,
         section: sectionVal,
-        document_type: docType,
+        document_type: rawDocType || null,
         document_number: docNumber,
         shift: shiftVal || null,
         academic_year: yearVal || null,
@@ -1091,7 +1094,7 @@ export class ImportService {
   }
 
   /**
-   * Confirma y aplica de forma atómica e idempotente la importación masiva (RF-STU-05, T-STU-05).
+   * Confirma y aplica de forma atómica e idempotente la importación masiva (RF-STU-05, DEC-19, T-STU-05).
    */
   async commitImport(
     actorId: string,
@@ -1101,51 +1104,167 @@ export class ImportService {
   ): Promise<CommitImportResult> {
     await this.assertAdmin(actorId, schoolId);
 
-    // 1. Obtener y validar el job de importación
-    const jobRes = await this.pool.query(
-      `SELECT id, school_id, kind, file_name, file_fingerprint, total_rows, created_rows, updated_rows, rejected_rows, status, created_at, committed_at, commit_summary
-       FROM app.import_jobs
-       WHERE school_id = $1 AND id = $2`,
-      [schoolId, input.jobId]
-    );
-
-    if (jobRes.rows.length === 0) {
-      throw new NotFoundError('Trabajo de importación no encontrado en la institución');
+    if (Array.isArray(input.selectedRowKeys) && input.selectedRowKeys.length === 0) {
+      throw new ValidationError('Seleccione al menos una fila válida para confirmar la importación');
     }
 
-    const job = jobRes.rows[0];
-
-    if (job.status === 'CANCELLED') {
-      throw new ValidationError('El trabajo de importación fue cancelado y no puede ser confirmado');
-    }
-
-    // 2. IDEMPOTENCIA: Si ya está en estado COMMITTED, devolver el resumen guardado
-    if (job.status === 'COMMITTED') {
-      if (job.commit_summary && Object.keys(job.commit_summary).length > 0) {
-        return job.commit_summary as CommitImportResult;
-      }
-    }
-
-    // 3. Obtener todas las filas del job ordenadas por índice
-    const rowsRes = await this.pool.query(
-      `SELECT id, row_index, row_key, raw_data, action, validation_error, details
-       FROM app.import_rows
-       WHERE job_id = $1
-       ORDER BY row_index ASC`,
-      [input.jobId]
-    );
-
-    const rows = rowsRes.rows;
     const selectedSet = input.selectedRowKeys && input.selectedRowKeys.length > 0
       ? new Set(input.selectedRowKeys)
       : null;
+
+    const previousDay = (dateStr: string): string => {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d - 1));
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    };
 
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
 
+      // Revalidar rol ADMIN vigente dentro de la transacción
+      const today = this.clock.todaySchoolDay();
+      const authRes = await client.query(
+        `SELECT 1 FROM app.account_roles
+         WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
+           AND valid_from <= $3::date AND (valid_to IS NULL OR valid_to >= $3::date)
+         LIMIT 1`,
+        [actorId, schoolId, today]
+      );
+      if (authRes.rows.length === 0) {
+        throw new ForbiddenError('Operación de importación reservada exclusivamente al rol ADMIN vigente');
+      }
+
+      // 1. Bloquear el job (FOR UPDATE) para garantizar idempotencia estricta ante concurrencia
+      const jobRes = await client.query(
+        `SELECT id, school_id, kind, file_name, file_fingerprint, academic_year_id, effective_date,
+                total_rows, created_rows, matched_rows, diff_rows, updated_rows, rejected_rows,
+                status, created_at, committed_at, commit_summary
+         FROM app.import_jobs
+         WHERE school_id = $1 AND id = $2
+         FOR UPDATE`,
+        [schoolId, input.jobId]
+      );
+
+      if (jobRes.rows.length === 0) {
+        throw new NotFoundError('Trabajo de importación no encontrado en la institución');
+      }
+
+      const job = jobRes.rows[0];
+
+      if (job.status === 'CANCELLED') {
+        throw new ValidationError('El trabajo de importación fue cancelado y no puede ser confirmado');
+      }
+
+      // 2. IDEMPOTENCIA: Si ya está COMMITTED, verificar compatibilidad de selección y devolver el resumen guardado
+      if (job.status === 'COMMITTED') {
+        if (job.commit_summary && Object.keys(job.commit_summary).length > 0) {
+          const stored = job.commit_summary as CommitImportResult;
+          const requestedKeys = selectedSet ? [...selectedSet].sort() : null;
+          const storedKeys = Array.isArray(stored.selectedRowKeys) ? [...stored.selectedRowKeys].sort() : null;
+          if (JSON.stringify(requestedKeys) !== JSON.stringify(storedKeys)) {
+            throw new ConflictError(
+              'El lote de importación ya fue confirmado previamente con una selección de filas distinta'
+            );
+          }
+          await client.query('COMMIT');
+          return stored;
+        }
+        throw new ConflictError('El trabajo de importación ya fue confirmado previamente');
+      }
+
+      if (job.kind !== 'STUDENTS' && job.kind !== 'ROSTER') {
+        throw new ValidationError(`Tipo de importación '${job.kind}' no soportado para confirmación`);
+      }
+
+      // 3. Obtener y bloquear filas del job ordenadas por índice
+      const rowsRes = await client.query(
+        `SELECT id, row_index, row_key, raw_data, action, validation_error, details
+         FROM app.import_rows
+         WHERE job_id = $1
+         ORDER BY row_index ASC
+         FOR UPDATE`,
+        [input.jobId]
+      );
+
+      const rows = rowsRes.rows;
+      const validRowKeys = new Set(rows.filter((r) => r.action !== 'REJECT').map((r) => String(r.row_key)));
+      if (validRowKeys.size === 0) {
+        throw new ValidationError('No existen filas válidas para confirmar en este lote de importación');
+      }
+      if (selectedSet) {
+        for (const key of selectedSet) {
+          if (!validRowKeys.has(key)) {
+            throw new ValidationError(
+              `La selección explícita incluye una fila desconocida o rechazada ('${key}') que no puede confirmarse`
+            );
+          }
+        }
+      }
+
+      // Bloqueo preventivo en orden determinista por código de estudiante (previene deadlocks)
+      const lockCodes = [...new Set(
+        rows
+          .filter((r) => r.action !== 'REJECT' && (!selectedSet || selectedSet.has(r.row_key)))
+          .map((r) => String((r.raw_data?.student_code || r.row_key || '')).trim())
+          .filter(Boolean)
+      )].sort();
+
+      for (const lockCode of lockCodes) {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`, [schoolId, lockCode]);
+      }
+
+      let rosterYearEnd: string | null = null;
+      let rosterDefaultEffectiveDate: string | null = null;
+      const validSectionIds = new Set<string>();
+
+      if (job.kind === 'ROSTER') {
+        if (!job.academic_year_id) {
+          throw new ValidationError('El trabajo de importación de padrón carece de año lectivo asociado');
+        }
+        const yearRes = await client.query(
+          `SELECT id, start_date, end_date, status
+           FROM app.academic_years
+           WHERE school_id = $1 AND id = $2
+           FOR SHARE`,
+          [schoolId, job.academic_year_id]
+        );
+        if (yearRes.rows.length === 0) {
+          throw new NotFoundError('Año lectivo asociado a la importación no encontrado');
+        }
+        if (String(yearRes.rows[0].status) === 'CLOSED') {
+          throw new ConflictError('No se puede confirmar la importación porque el año lectivo fue cerrado desde la vista previa');
+        }
+        rosterYearEnd = this.formatSqlDate(yearRes.rows[0].end_date)!;
+        rosterDefaultEffectiveDate = this.formatSqlDate(job.effective_date) || this.formatSqlDate(yearRes.rows[0].start_date)!;
+
+        const secsRes = await client.query(
+          `SELECT id FROM app.sections WHERE school_id = $1 AND academic_year_id = $2`,
+          [schoolId, job.academic_year_id]
+        );
+        for (const s of secsRes.rows) {
+          validSectionIds.add(String(s.id));
+        }
+      }
+
+      const assertUniqueDoc = async (docType: string, docNumber: string | null, code: string) => {
+        if (!docNumber) return;
+        const docConflict = await client.query(
+          `SELECT code FROM app.students
+           WHERE school_id = $1 AND UPPER(document_type) = UPPER($2) AND UPPER(document_number) = UPPER($3) AND code <> $4
+           LIMIT 1`,
+          [schoolId, docType, docNumber, code]
+        );
+        if (docConflict.rows.length > 0) {
+          throw new ConflictError(
+            `Conflicto de documento: ${docType} '${docNumber}' ya está asignado al estudiante '${docConflict.rows[0].code}'`
+          );
+        }
+      };
+
       const processedRows: CommitImportRowResult[] = [];
       let createdCount = 0;
+      let matchedCount = 0;
       let updatedCount = 0;
       let skippedCount = 0;
       let rejectedCount = 0;
@@ -1154,7 +1273,7 @@ export class ImportService {
         const rowIndex = Number(row.row_index);
         const rowKey = row.row_key;
         const action = row.action as ImportRowAction;
-        const rawData = row.raw_data;
+        const rawData = row.raw_data || {};
         const details = row.details || {};
 
         // Si la fila fue rechazada en el preview, permanece rechazada y no se aplica
@@ -1191,17 +1310,15 @@ export class ImportService {
           continue;
         }
 
-        // Si es STUDENTS
         if (job.kind === 'STUDENTS') {
-          const code = (rawData.student_code || rowKey).trim();
-          const givenNames = (rawData.given_names || '').trim();
-          const familyNames = (rawData.family_names || '').trim();
-          const docType = (rawData.document_type || 'DNI').trim();
-          const docNumber = (rawData.document_number || '').trim() || null;
+          const code = String(rawData.student_code || rowKey).trim();
+          const givenNames = String(rawData.given_names || '').trim();
+          const familyNames = String(rawData.family_names || '').trim();
+          const rawDocType = String(rawData.document_type ?? '').trim() || null;
+          const docNumber = String(rawData.document_number ?? '').trim() || null;
 
-          // Revalidación contra la DB actual para detectar cambios concurrentes (docs/09)
           const currentRes = await client.query(
-            `SELECT id, version, status FROM app.students WHERE school_id = $1 AND code = $2 FOR UPDATE`,
+            `SELECT id, version, status, document_type, document_number FROM app.students WHERE school_id = $1 AND code = $2 FOR UPDATE`,
             [schoolId, code]
           );
 
@@ -1212,12 +1329,15 @@ export class ImportService {
               );
             }
 
+            const nextDocType = rawDocType ?? 'DNI';
+            await assertUniqueDoc(nextDocType, docNumber, code);
+
             const insertRes = await client.query(
               `INSERT INTO app.students (
                  school_id, code, given_names, family_names, document_type, document_number, status, version
                ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', 1)
                RETURNING id`,
-              [schoolId, code, givenNames, familyNames, docType, docNumber]
+              [schoolId, code, givenNames, familyNames, nextDocType, docNumber]
             );
 
             const newStudentId = insertRes.rows[0].id;
@@ -1245,18 +1365,22 @@ export class ImportService {
             const current = currentRes.rows[0];
             const previewVersion = Number(details.existingVersion);
 
-            if (current.version !== previewVersion) {
+            if (Number(current.version) !== previewVersion) {
               throw new ConflictError(
                 `Conflicto de concurrencia: el estudiante '${code}' fue modificado concurrentemente desde la vista previa (versión actual: ${current.version}, esperada: ${previewVersion})`
               );
             }
+
+            const nextDocType = rawDocType ?? current.document_type ?? 'DNI';
+            const nextDocNum = docNumber ?? current.document_number;
+            await assertUniqueDoc(nextDocType, nextDocNum, code);
 
             const updateRes = await client.query(
               `UPDATE app.students
                SET given_names = $1, family_names = $2, document_type = $3, document_number = $4, version = version + 1
                WHERE school_id = $5 AND code = $6
                RETURNING id`,
-              [givenNames, familyNames, docType, docNumber, schoolId, code]
+              [givenNames, familyNames, nextDocType, nextDocNum, schoolId, code]
             );
 
             const updatedStudentId = updateRes.rows[0].id;
@@ -1275,6 +1399,251 @@ export class ImportService {
               [row.id]
             );
           }
+          continue;
+        }
+
+        // Flujo DEC-19: ROSTER (identidad + asignación anual en una misma transacción)
+        const code = String(rawData.student_code || rowKey).trim();
+        const givenNames = String(rawData.given_names || '').trim();
+        const familyNames = String(rawData.family_names || '').trim();
+        const rawDocType = String(rawData.document_type ?? '').trim() || null;
+        const docNumber = String(rawData.document_number ?? '').trim() || null;
+        const targetSectionId = String(details.sectionId || '');
+        const rowEffectiveDate = String(details.effectiveDate || rosterDefaultEffectiveDate);
+
+        if (!targetSectionId || !validSectionIds.has(targetSectionId)) {
+          throw new ConflictError(
+            `La sección configurada para '${code}' ya no existe en el año lectivo; genere una nueva vista previa`
+          );
+        }
+
+        const currentStuRes = await client.query(
+          `SELECT id, version, status, document_type, document_number
+           FROM app.students
+           WHERE school_id = $1 AND code = $2
+           FOR UPDATE`,
+          [schoolId, code]
+        );
+
+        if (action === 'CREATE') {
+          let studentId: string;
+
+          if (details.studentAction === 'CREATE') {
+            if (currentStuRes.rows.length > 0) {
+              throw new ConflictError(
+                `Conflicto de importación: el estudiante '${code}' fue creado concurrentemente desde la vista previa`
+              );
+            }
+            const nextDocType = rawDocType ?? 'DNI';
+            await assertUniqueDoc(nextDocType, docNumber, code);
+            const insStu = await client.query(
+              `INSERT INTO app.students (
+                 school_id, code, given_names, family_names, document_type, document_number, status, version
+               ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', 1)
+               RETURNING id`,
+              [schoolId, code, givenNames, familyNames, nextDocType, docNumber]
+            );
+            studentId = insStu.rows[0].id;
+          } else {
+            if (currentStuRes.rows.length === 0) {
+              throw new ConflictError(`Conflicto de importación: el estudiante '${code}' ya no existe en la institución`);
+            }
+            const stu = currentStuRes.rows[0];
+            if (stu.status !== 'ACTIVE') {
+              throw new ConflictError(`Conflicto de importación: el estudiante '${code}' fue desactivado desde la vista previa`);
+            }
+            if (Number(stu.version) !== Number(details.existingVersion)) {
+              throw new ConflictError(
+                `Conflicto de concurrencia: el estudiante '${code}' fue modificado desde la vista previa`
+              );
+            }
+            studentId = stu.id;
+            if (details.studentAction === 'UPDATE') {
+              const nextDocType = rawDocType ?? stu.document_type ?? 'DNI';
+              const nextDocNum = docNumber ?? stu.document_number;
+              await assertUniqueDoc(nextDocType, nextDocNum, code);
+              await client.query(
+                `UPDATE app.students
+                 SET given_names = $1, family_names = $2, document_type = $3, document_number = $4, version = version + 1
+                 WHERE id = $5 AND school_id = $6`,
+                [givenNames, familyNames, nextDocType, nextDocNum, studentId, schoolId]
+              );
+            }
+          }
+
+          // Revalidar que no exista asignación activa concurrente en el año lectivo
+          const activeEnrRes = await client.query(
+            `SELECT id FROM app.enrollments
+             WHERE school_id = $1 AND student_id = $2 AND academic_year_id = $3 AND status = 'ACTIVE'
+             FOR UPDATE`,
+            [schoolId, studentId, job.academic_year_id]
+          );
+          if (activeEnrRes.rows.length > 0) {
+            throw new ConflictError(
+              `Conflicto de concurrencia: el estudiante '${code}' ya tiene una asignación activa creada desde la vista previa`
+            );
+          }
+
+          const insEnr = await client.query(
+            `INSERT INTO app.enrollments (
+               school_id, student_id, academic_year_id, section_id, valid_from, valid_to, status, version
+             ) VALUES ($1, $2, $3, $4, $5::date, NULL, 'ACTIVE', 1)
+             RETURNING id`,
+            [schoolId, studentId, job.academic_year_id, targetSectionId, rowEffectiveDate]
+          );
+
+          createdCount++;
+          processedRows.push({
+            rowIndex,
+            rowKey,
+            action: 'CREATE',
+            status: 'COMMITTED',
+            studentId,
+            enrollmentId: insEnr.rows[0].id,
+          });
+          await client.query(`UPDATE app.import_rows SET commit_status = 'COMMITTED' WHERE id = $1`, [row.id]);
+        } else if (action === 'MATCH') {
+          if (currentStuRes.rows.length === 0) {
+            throw new ConflictError(`Conflicto de importación: el estudiante '${code}' ya no existe en la institución`);
+          }
+          const stu = currentStuRes.rows[0];
+          if (stu.status !== 'ACTIVE' || Number(stu.version) !== Number(details.existingVersion)) {
+            throw new ConflictError(
+              `Conflicto de concurrencia: el estudiante '${code}' cambió de estado o versión desde la vista previa`
+            );
+          }
+          const enrRes = await client.query(
+            `SELECT id, section_id, status, version
+             FROM app.enrollments
+             WHERE school_id = $1 AND id = $2 AND student_id = $3 AND academic_year_id = $4
+             FOR UPDATE`,
+            [schoolId, details.existingEnrollmentId, stu.id, job.academic_year_id]
+          );
+          if (
+            enrRes.rows.length === 0 ||
+            enrRes.rows[0].status !== 'ACTIVE' ||
+            Number(enrRes.rows[0].version) !== Number(details.existingEnrollmentVersion) ||
+            String(enrRes.rows[0].section_id) !== targetSectionId
+          ) {
+            throw new ConflictError(
+              `Conflicto de concurrencia: la asignación actual de '${code}' cambió desde la vista previa`
+            );
+          }
+
+          matchedCount++;
+          processedRows.push({
+            rowIndex,
+            rowKey,
+            action: 'MATCH',
+            status: 'COMMITTED',
+            studentId: stu.id,
+            enrollmentId: enrRes.rows[0].id,
+          });
+          await client.query(`UPDATE app.import_rows SET commit_status = 'COMMITTED' WHERE id = $1`, [row.id]);
+        } else if (action === 'DIFF') {
+          if (currentStuRes.rows.length === 0) {
+            throw new ConflictError(`Conflicto de importación: el estudiante '${code}' ya no existe en la institución`);
+          }
+          const stu = currentStuRes.rows[0];
+          if (stu.status !== 'ACTIVE') {
+            throw new ConflictError(`Conflicto de importación: el estudiante '${code}' fue desactivado desde la vista previa`);
+          }
+          if (Number(stu.version) !== Number(details.existingVersion)) {
+            throw new ConflictError(
+              `Conflicto de concurrencia: el estudiante '${code}' fue modificado desde la vista previa`
+            );
+          }
+
+          const enrRes = await client.query(
+            `SELECT id, section_id, valid_from, valid_to, status, version
+             FROM app.enrollments
+             WHERE school_id = $1 AND id = $2 AND student_id = $3 AND academic_year_id = $4
+             FOR UPDATE`,
+            [schoolId, details.existingEnrollmentId, stu.id, job.academic_year_id]
+          );
+          if (
+            enrRes.rows.length === 0 ||
+            enrRes.rows[0].status !== 'ACTIVE' ||
+            Number(enrRes.rows[0].version) !== Number(details.existingEnrollmentVersion)
+          ) {
+            throw new ConflictError(
+              `Conflicto de concurrencia: la asignación de '${code}' cambió desde la vista previa`
+            );
+          }
+          const currentEnr = enrRes.rows[0];
+          let resultingEnrollmentId: string = currentEnr.id;
+
+          if (details.studentAction === 'UPDATE') {
+            const nextDocType = rawDocType ?? stu.document_type ?? 'DNI';
+            const nextDocNum = docNumber ?? stu.document_number;
+            await assertUniqueDoc(nextDocType, nextDocNum, code);
+            await client.query(
+              `UPDATE app.students
+               SET given_names = $1, family_names = $2, document_type = $3, document_number = $4, version = version + 1
+               WHERE id = $5 AND school_id = $6`,
+              [givenNames, familyNames, nextDocType, nextDocNum, stu.id, schoolId]
+            );
+          }
+
+          if (details.enrollmentAction === 'CHANGE') {
+            const curValidFrom = this.formatSqlDate(currentEnr.valid_from)!;
+            const curValidTo = this.formatSqlDate(currentEnr.valid_to);
+            if (rowEffectiveDate <= curValidFrom || (curValidTo && rowEffectiveDate > curValidTo)) {
+              throw new ConflictError(
+                `Conflicto de vigencia: la fecha ${rowEffectiveDate} no es compatible con la asignación actual de '${code}'`
+              );
+            }
+
+            // Revalidar que ningún padrón de puerta o aula fue fijado desde la vista previa
+            const fixedRes = await client.query(
+              `SELECT MAX(day_hit) AS latest_day FROM (
+                 SELECT gd.school_day AS day_hit
+                 FROM app.gate_expected ge
+                 JOIN app.gate_days gd ON gd.id = ge.gate_day_id AND gd.school_id = ge.school_id
+                 WHERE ge.school_id = $1 AND ge.student_id = $2 AND gd.school_day >= $3::date AND gd.school_day <= $4::date
+                 UNION ALL
+                 SELECT cs.school_day AS day_hit
+                 FROM app.class_roster cr
+                 JOIN app.class_sessions cs ON cs.id = cr.session_id AND cs.school_id = cr.school_id
+                 WHERE cr.school_id = $1 AND cr.student_id = $2 AND cs.school_day >= $3::date AND cs.school_day <= $4::date
+               ) hits`,
+              [schoolId, stu.id, rowEffectiveDate, rosterYearEnd]
+            );
+            if (fixedRes.rows[0]?.latest_day) {
+              const hitDay = this.formatSqlDate(fixedRes.rows[0].latest_day);
+              throw new ConflictError(
+                `Conflicto de padrón fijado: existe asistencia fijada el ${hitDay} para '${code}'; no se puede modificar silenciosamente desde la importación`
+              );
+            }
+
+            const prevEndDate = previousDay(rowEffectiveDate);
+            await client.query(
+              `UPDATE app.enrollments
+               SET valid_to = $1::date, status = 'TRANSFERRED', version = version + 1
+               WHERE id = $2 AND school_id = $3`,
+              [prevEndDate, currentEnr.id, schoolId]
+            );
+
+            const insNewEnr = await client.query(
+              `INSERT INTO app.enrollments (
+                 school_id, student_id, academic_year_id, section_id, valid_from, valid_to, status, version
+               ) VALUES ($1, $2, $3, $4, $5::date, NULL, 'ACTIVE', 1)
+               RETURNING id`,
+              [schoolId, stu.id, job.academic_year_id, targetSectionId, rowEffectiveDate]
+            );
+            resultingEnrollmentId = insNewEnr.rows[0].id;
+          }
+
+          updatedCount++;
+          processedRows.push({
+            rowIndex,
+            rowKey,
+            action: 'DIFF',
+            status: 'COMMITTED',
+            studentId: stu.id,
+            enrollmentId: resultingEnrollmentId,
+          });
+          await client.query(`UPDATE app.import_rows SET commit_status = 'COMMITTED' WHERE id = $1`, [row.id]);
         }
       }
 
@@ -1285,8 +1654,10 @@ export class ImportService {
         schoolId,
         status: 'COMMITTED',
         committedAt,
+        selectedRowKeys: selectedSet ? [...selectedSet].sort() : null,
         totalProcessed: rows.length,
         createdCount,
+        matchedCount,
         updatedCount,
         skippedCount,
         rejectedCount,
@@ -1297,8 +1668,8 @@ export class ImportService {
       await client.query(
         `UPDATE app.import_jobs
          SET status = 'COMMITTED', committed_at = $1, committed_by = $2, commit_summary = $3
-         WHERE id = $4`,
-        [committedAt, actorId, JSON.stringify(result), job.id]
+         WHERE id = $4 AND school_id = $5`,
+        [committedAt, actorId, JSON.stringify(result), job.id, schoolId]
       );
 
       // 5. Registrar auditoría append-only
@@ -1313,7 +1684,9 @@ export class ImportService {
           correlationId || randomUUID(),
           JSON.stringify({
             kind: job.kind,
+            academicYearId: job.academic_year_id || null,
             createdCount,
+            matchedCount,
             updatedCount,
             skippedCount,
             rejectedCount,
@@ -1324,8 +1697,18 @@ export class ImportService {
 
       await client.query('COMMIT');
       return result;
-    } catch (err) {
-      await client.query('ROLLBACK');
+    } catch (err: any) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Conservar error original si la conexión ya cayó
+      }
+      if (err?.code === '23505' || err?.code === '23P01') {
+        throw new ConflictError('Conflicto de unicidad o vigencia concurrente al confirmar la importación del padrón');
+      }
+      if (err?.code === '22001') {
+        throw new ValidationError('Uno de los datos de la importación supera la longitud máxima permitida');
+      }
       throw err;
     } finally {
       client.release();

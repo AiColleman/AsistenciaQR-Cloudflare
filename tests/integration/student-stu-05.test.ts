@@ -2,8 +2,10 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
+import { StructureService } from '../../src/server/structure/structure_service.js';
 import { StudentService } from '../../src/server/students/student_service.js';
 import { ImportService } from '../../src/server/students/import_service.js';
+import { GateService } from '../../src/server/gate/gate_service.js';
 import {
   ForbiddenError,
   ValidationError,
@@ -15,8 +17,10 @@ describe('T-STU-05: Commit de importación masiva (RF-STU-05, TC-STU-05-P/N)', (
   const pool = getAppPool();
   let clock: ControlledTestClock;
   let authService: AuthService;
+  let structureService: StructureService;
   let studentService: StudentService;
   let importService: ImportService;
+  let gateService: GateService;
 
   const schoolId = '00000000-0000-4000-8000-000000000015';
   const otherSchoolId = '00000000-0000-4000-8000-000000000016';
@@ -29,12 +33,18 @@ describe('T-STU-05: Commit de importación masiva (RF-STU-05, TC-STU-05-P/N)', (
   let teacherAccountId: string;
 
   let existingStudentId: string;
+  let academicYearId: string;
+  let shiftId: string;
+  let section1AId: string;
+  let section1BId: string;
 
   beforeEach(async () => {
     clock = new ControlledTestClock('2026-03-01T08:00:00.000Z');
     authService = new AuthService(pool, clock, 'test-secret-key-for-session-tokens-min-32-chars');
+    structureService = new StructureService(pool, clock, authService);
     studentService = new StudentService(pool, clock, authService);
     importService = new ImportService(pool, clock, authService);
+    gateService = new GateService(pool, clock, authService, structureService);
 
     // 1. Preparar escuelas de prueba
     await pool.query(
@@ -51,9 +61,18 @@ describe('T-STU-05: Commit de importación masiva (RF-STU-05, TC-STU-05-P/N)', (
       [otherSchoolId]
     );
 
-    // 2. Limpiar datos de importación y alumnos en estas escuelas
+    // 2. Limpiar datos de importación, padrón y estructura en estas escuelas
+    await pool.query(`DELETE FROM app.gate_expected WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.gate_days WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.import_jobs WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.enrollments WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.students WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.calendar_days WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.sections WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.shifts WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.grades WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.levels WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.academic_years WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
 
     // 3. Crear cuentas de prueba
     const emails = [adminEmail, teacherEmail];
@@ -95,11 +114,54 @@ describe('T-STU-05: Commit de importación masiva (RF-STU-05, TC-STU-05-P/N)', (
       [teacherAccountId, schoolId]
     );
 
-    // 4. Sembrar un estudiante preexistente para validar la detección de UPDATE y concurrencia
+    // 4. Sembrar estructura escolar 2026 y estudiante preexistente
+    const year = await structureService.createYear(adminAccountId, schoolId, {
+      name: 'Año Lectivo 2026',
+      startDate: '2026-03-01',
+      endDate: '2026-12-20',
+    });
+    academicYearId = year.id;
+    const level = await structureService.createStructure(adminAccountId, schoolId, {
+      kind: 'LEVEL',
+      name: 'Primaria',
+      code: 'PRIMARIA',
+    });
+    const shift = await structureService.createStructure(adminAccountId, schoolId, {
+      kind: 'SHIFT',
+      name: 'Mañana',
+      code: 'MANANA',
+      levelId: level.id,
+    });
+    shiftId = shift.id;
+    const grade = await structureService.createStructure(adminAccountId, schoolId, {
+      kind: 'GRADE',
+      name: '1.° Grado',
+      code: '1G',
+      levelId: level.id,
+    });
+    const sec1A = await structureService.createStructure(adminAccountId, schoolId, {
+      kind: 'SECTION',
+      name: '1.° A',
+      code: '1A',
+      academicYearId,
+      gradeId: grade.id,
+      shiftId: shift.id,
+    });
+    section1AId = sec1A.id;
+    const sec1B = await structureService.createStructure(adminAccountId, schoolId, {
+      kind: 'SECTION',
+      name: '1.° B',
+      code: '1B',
+      academicYearId,
+      gradeId: grade.id,
+      shiftId: shift.id,
+    });
+    section1BId = sec1B.id;
+
     const existing = await studentService.createStudent(adminAccountId, schoolId, {
       code: 'EST-PRE-01',
-      givenNames: 'Mario',
-      familyNames: 'Vargas Llosa',
+      givenNames: 'EstudianteBase',
+      familyNames: 'SinteticoPre',
       documentType: 'DNI',
       documentNumber: '71112233',
     });
@@ -332,6 +394,295 @@ describe('T-STU-05: Commit de importación masiva (RF-STU-05, TC-STU-05-P/N)', (
       await expect(
         importService.commitImport(teacherAccountId, schoolId, { jobId: preview.id })
       ).rejects.toThrow(ForbiddenError);
+    });
+  });
+
+  describe('DEC-19: Confirmación atómica e idempotente del padrón integrado (ROSTER)', () => {
+    it('aplica identidad y sección juntos (CREATE, MATCH, DIFF de sección e identidad, REJECT) y conserva ausentes del archivo', async () => {
+      // Asignar EST-PRE-01 a 1A y crear EST-KEEP-01 (ausente del archivo) y EST-MATCH-01 (coincidirá)
+      await studentService.createEnrollment(adminAccountId, schoolId, {
+        studentId: existingStudentId,
+        academicYearId,
+        sectionId: section1AId,
+        validFrom: '2026-03-01',
+        reason: 'Asignación inicial 1A antes de cambio de sección',
+      });
+
+      const matchStu = await studentService.createStudent(adminAccountId, schoolId, {
+        code: 'EST-MATCH-01',
+        givenNames: 'EstudianteIgual',
+        familyNames: 'SinteticoUno',
+        documentNumber: '72000001',
+      });
+      await studentService.createEnrollment(adminAccountId, schoolId, {
+        studentId: matchStu.id,
+        academicYearId,
+        sectionId: section1AId,
+        validFrom: '2026-03-01',
+        reason: 'Asignación inicial 1A para coincidencia exacta',
+      });
+
+      const absentStu = await studentService.createStudent(adminAccountId, schoolId, {
+        code: 'EST-ABSENT-01',
+        givenNames: 'EstudianteAusente',
+        familyNames: 'SinteticoConservado',
+        documentNumber: '72000002',
+      });
+      await studentService.createEnrollment(adminAccountId, schoolId, {
+        studentId: absentStu.id,
+        academicYearId,
+        sectionId: section1AId,
+        validFrom: '2026-03-01',
+        reason: 'Debe conservarse activo aunque no figure en el archivo',
+      });
+
+      // Fijar puerta el 2026-03-20 (anterior a vigencia 2026-04-01) -> debe quedar intacta en 1A
+      const priorGate = await gateService.createGateDay(adminAccountId, schoolId, {
+        schoolDay: '2026-03-20',
+        shiftId,
+      });
+
+      const csv = [
+        'student_code,given_names,family_names,level,grade,section,document_number',
+        'EST-ROSTER-NEW,AlumnoNuevo,SinteticoAlta,Primaria,1G,1A,73000001',
+        'EST-MATCH-01,EstudianteIgual,SinteticoUno,Primaria,1G,1A,72000001',
+        'EST-PRE-01,EstudianteBaseEdit,SinteticoPre,Primaria,1G,1B,71112233',
+        'EST-BAD-SEC,AlumnoErr,SinteticoErr,Primaria,1G,9Z,73000099',
+      ].join('\n');
+
+      const preview = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'padron_2026.csv',
+        content: csv,
+        academicYearId,
+        effectiveDate: '2026-04-01',
+      });
+
+      expect(preview.createdRows).toBe(1);
+      expect(preview.matchedRows).toBe(1);
+      expect(preview.diffRows).toBe(1);
+      expect(preview.rejectedRows).toBe(1);
+
+      const commit = await importService.commitImport(adminAccountId, schoolId, {
+        jobId: preview.id,
+      });
+
+      expect(commit.status).toBe('COMMITTED');
+      expect(commit.createdCount).toBe(1);
+      expect(commit.matchedCount).toBe(1);
+      expect(commit.updatedCount).toBe(1);
+      expect(commit.rejectedCount).toBe(1);
+      expect(commit.skippedCount).toBe(0);
+
+      // 1. Alta nueva tiene alumno + asignación activa en 1A desde 2026-04-01
+      const rosterNew = await studentService.listRoster(adminAccountId, schoolId, {
+        academicYearId,
+        asOfDate: '2026-04-01',
+        search: 'EST-ROSTER-NEW',
+      });
+      expect(rosterNew.items).toHaveLength(1);
+      expect(rosterNew.items[0].sectionId).toBe(section1AId);
+
+      // 2. Coincidencia conservó versión y sin duplicar asignación
+      const matchAfter = await studentService.getStudent(adminAccountId, schoolId, matchStu.id);
+      expect(matchAfter.version).toBe(1);
+      const matchEnrs = await pool.query(`SELECT id FROM app.enrollments WHERE school_id = $1 AND student_id = $2`, [schoolId, matchStu.id]);
+      expect(matchEnrs.rows).toHaveLength(1);
+
+      // 3. Diferencia (BOTH: nombre + 1A -> 1B) actualizó identidad, cerró 1A el 2026-03-31 como TRANSFERRED y creó 1B ACTIVE desde 2026-04-01
+      const preAfter = await studentService.getStudent(adminAccountId, schoolId, existingStudentId);
+      expect(preAfter.givenNames).toBe('EstudianteBaseEdit');
+      expect(preAfter.version).toBe(2);
+      const preEnrs = await pool.query(
+        `SELECT section_id, status, valid_from::text AS valid_from, valid_to::text AS valid_to
+         FROM app.enrollments WHERE school_id = $1 AND student_id = $2 ORDER BY valid_from ASC`,
+        [schoolId, existingStudentId]
+      );
+      expect(preEnrs.rows).toEqual([
+        { section_id: section1AId, status: 'TRANSFERRED', valid_from: '2026-03-01', valid_to: '2026-03-31' },
+        { section_id: section1BId, status: 'ACTIVE', valid_from: '2026-04-01', valid_to: null },
+      ]);
+
+      // Padrón fijado del 2026-03-20 conserva intacta a EST-PRE-01 en 1A
+      const gateRow = await pool.query(
+        `SELECT section_id FROM app.gate_expected WHERE gate_day_id = $1 AND student_id = $2`,
+        [priorGate.id, existingStudentId]
+      );
+      expect(gateRow.rows[0].section_id).toBe(section1AId);
+
+      // 4. Estudiante ausente del archivo sigue ACTIVE en 1A
+      const absentAfter = await studentService.getStudent(adminAccountId, schoolId, absentStu.id);
+      expect(absentAfter.status).toBe('ACTIVE');
+      const absentRoster = await studentService.listRoster(adminAccountId, schoolId, {
+        academicYearId,
+        search: 'EST-ABSENT-01',
+      });
+      expect(absentRoster.items).toHaveLength(1);
+
+      // 5. Reimportar el mismo padrón (solo válidas) produce 100% MATCH sin duplicar asignaciones
+      const reimportPreview = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'padron_2026_reimport.csv',
+        content: [
+          'student_code,given_names,family_names,level,grade,section,document_number',
+          'EST-ROSTER-NEW,AlumnoNuevo,SinteticoAlta,Primaria,1G,1A,73000001',
+          'EST-MATCH-01,EstudianteIgual,SinteticoUno,Primaria,1G,1A,72000001',
+          'EST-PRE-01,EstudianteBaseEdit,SinteticoPre,Primaria,1G,1B,71112233',
+        ].join('\n'),
+        academicYearId,
+        effectiveDate: '2026-04-05',
+      });
+      expect(reimportPreview.matchedRows).toBe(3);
+      expect(reimportPreview.createdRows).toBe(0);
+      expect(reimportPreview.diffRows).toBe(0);
+
+      const reimportCommit = await importService.commitImport(adminAccountId, schoolId, { jobId: reimportPreview.id });
+      expect(reimportCommit.matchedCount).toBe(3);
+      expect(reimportCommit.createdCount).toBe(0);
+      expect(reimportCommit.updatedCount).toBe(0);
+    });
+
+    it('es idempotente ante doble confirmación concurrente y soporta selección explícita parcial en ROSTER', async () => {
+      const csv = [
+        'student_code,given_names,family_names,level,grade,section',
+        'EST-CONC-01,AlumnoUno,SinteticoConc,Primaria,1G,1A',
+        'EST-CONC-02,AlumnoDos,SinteticoConc,Primaria,1G,1B',
+      ].join('\n');
+
+      const preview = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'concurrente.csv',
+        content: csv,
+        academicYearId,
+      });
+
+      const [r1, r2] = await Promise.all([
+        importService.commitImport(adminAccountId, schoolId, {
+          jobId: preview.id,
+          selectedRowKeys: ['EST-CONC-01'],
+        }),
+        importService.commitImport(adminAccountId, schoolId, {
+          jobId: preview.id,
+          selectedRowKeys: ['EST-CONC-01'],
+        }),
+      ]);
+
+      expect(r1.status).toBe('COMMITTED');
+      expect(r2.status).toBe('COMMITTED');
+      expect(r1.createdCount).toBe(1);
+      expect(r1.skippedCount).toBe(1);
+      expect(r2.createdCount).toBe(1);
+      expect(r2.skippedCount).toBe(1);
+
+      const enrs = await pool.query(
+        `SELECT s.code FROM app.enrollments e JOIN app.students s ON s.id = e.student_id WHERE e.school_id = $1`,
+        [schoolId]
+      );
+      expect(enrs.rows.map((r) => r.code)).toEqual(['EST-CONC-01']);
+    });
+
+    it('bloquea con ConflictError y revierte atómicamente si se fijó un padrón o se cerró el año entre preview y commit', async () => {
+      await studentService.createEnrollment(adminAccountId, schoolId, {
+        studentId: existingStudentId,
+        academicYearId,
+        sectionId: section1AId,
+        validFrom: '2026-03-01',
+        reason: 'Asignación inicial 1A antes de preview',
+      });
+
+      const preview = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'conflicto_post_preview.csv',
+        content: [
+          'student_code,given_names,family_names,level,grade,section',
+          'EST-ROLLBACK-01,AlumnoRollback,SinteticoRb,Primaria,1G,1A',
+          'EST-PRE-01,EstudianteBase,SinteticoPre,Primaria,1G,1B',
+        ].join('\n'),
+        academicYearId,
+        effectiveDate: '2026-04-05',
+      });
+
+      // Entre preview y commit se fija la puerta el 2026-04-10
+      await gateService.createGateDay(adminAccountId, schoolId, {
+        schoolDay: '2026-04-10',
+        shiftId,
+      });
+
+      await expect(
+        importService.commitImport(adminAccountId, schoolId, { jobId: preview.id })
+      ).rejects.toThrow(ConflictError);
+
+      // Atomicidad: EST-ROLLBACK-01 NO debe haberse creado y el job sigue PREVIEWED
+      const rbStu = await pool.query(`SELECT id FROM app.students WHERE school_id = $1 AND code = 'EST-ROLLBACK-01'`, [schoolId]);
+      expect(rbStu.rows).toHaveLength(0);
+      const jobAfter = await importService.getImport(adminAccountId, schoolId, preview.id);
+      expect(jobAfter.status).toBe('PREVIEWED');
+
+      // También debe bloquear si el año lectivo se cerró entre preview y commit
+      const previewYear = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'cierre_post_preview.csv',
+        content: 'student_code,given_names,family_names,level,grade,section\nEST-YEAR-01,Nombre,Apellido,Primaria,1G,1A',
+        academicYearId,
+      });
+      await pool.query(`UPDATE app.academic_years SET status = 'CLOSED', version = version + 1 WHERE id = $1`, [academicYearId]);
+
+      await expect(
+        importService.commitImport(adminAccountId, schoolId, { jobId: previewYear.id })
+      ).rejects.toThrow(ConflictError);
+    });
+
+    it('conserva document_type existente si el archivo lo omite y rechaza selecciones inválidas o contradictorias en reintento', async () => {
+      const ceStu = await studentService.createStudent(adminAccountId, schoolId, {
+        code: 'EST-CE-01',
+        givenNames: 'EstudianteCE',
+        familyNames: 'SinteticoDoc',
+        documentType: 'CE',
+        documentNumber: '001234567',
+      });
+      await studentService.createEnrollment(adminAccountId, schoolId, {
+        studentId: ceStu.id,
+        academicYearId,
+        sectionId: section1AId,
+        validFrom: '2026-03-01',
+        reason: 'Asignación inicial 1A para verificar conservación de CE',
+      });
+
+      const preview = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'sin_doctype.csv',
+        content: [
+          'student_code,given_names,family_names,level,grade,section',
+          'EST-CE-01,EstudianteCEActualizado,SinteticoDoc,Primaria,1G,1A',
+          'EST-BAD-01,Error,Seccion,Primaria,1G,9Z',
+        ].join('\n'),
+        academicYearId,
+      });
+
+      // Selección de fila rechazada o inexistente debe fallar con ValidationError
+      await expect(
+        importService.commitImport(adminAccountId, schoolId, {
+          jobId: preview.id,
+          selectedRowKeys: ['EST-BAD-01'],
+        })
+      ).rejects.toThrow(ValidationError);
+
+      await importService.commitImport(adminAccountId, schoolId, {
+        jobId: preview.id,
+        selectedRowKeys: ['EST-CE-01'],
+      });
+
+      const updated = await studentService.getStudent(adminAccountId, schoolId, ceStu.id);
+      expect(updated.givenNames).toBe('EstudianteCEActualizado');
+      expect(updated.documentType).toBe('CE');
+      expect(updated.documentNumber).toBe('001234567');
+
+      // Reintentar con distinta selección (ej. lote completo en vez de parcial) debe fallar con ConflictError
+      await expect(
+        importService.commitImport(adminAccountId, schoolId, {
+          jobId: preview.id,
+        })
+      ).rejects.toThrow(ConflictError);
     });
   });
 });
