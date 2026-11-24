@@ -1,65 +1,43 @@
-# Evidencia de Implementación — T-STU-04: Preview de importación masiva
+# Evidencia de Implementación — T-STU-04: Preview de importación del padrón (DEC-19)
 
 ## 1. Identificación y Requisitos
 - **Tarea:** `T-STU-04`
-- **Requisito Funcional:** `RF-STU-04`
-- **Bloque:** 03 — Estudiantes y Matrícula
-- **Fecha de Verificación:** 2026-10-13
-- **Ambiente:** PostgreSQL 18.6 oficial (`127.0.0.1:5432/asistencia_escolar_v3`), Node.js v22, Vitest v3.2.7
+- **Requisito Funcional:** `RF-STU-04` (adaptación DEC-19 / ADR-16)
+- **Bloque:** 03 — Estudiantes y Padrón de Asistencia
+- **Fecha de Verificación:** 2026-11-23
+- **Ambiente:** PostgreSQL real (`127.0.0.1:5432/asistencia_escolar_v3`), Node.js v22, Vitest v3.2.7
 
 ---
 
 ## 2. Reglas Críticas Demostradas
-1. **Flujo de Importación por Etapas sin Mutación Inicial:**
-   - La fase de vista previa ([previewImport](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/src/server/students/import_service.ts#L108)) analiza el archivo fila por fila y almacena la propuesta en `app.import_jobs` y `app.import_rows`.
-   - Constatado en pruebas con PostgreSQL real: durante el preview la tabla `app.students` no sufre ninguna alteración (cero mutaciones destructivas ni inserciones prematuras).
-2. **Sanitización contra Inyección de Fórmulas y Macros (CSV Injection):**
-   - Escaneo determinista contra celdas que comiencen con caracteres ejecutables de hojas de cálculo (`=`, `+`, `@`, `|`, `%`, `cmd|`, `dde|`).
-   - Cualquier archivo con fórmulas activas es rechazado de inmediato con `ValidationError`, neutralizando vectores de ejecución de código en estaciones administrativas.
-3. **Validación Fila por Fila y Cruce con Base de Datos:**
-   - Clasificación precisa de cada registro:
-     - `CREATE`: Estudiante nuevo no existente previamente en el colegio.
-     - `UPDATE`: Estudiante ya registrado en la institución (identificado por código), asociando el `existingStudentId` y versión actual para control concurrente.
-     - `REJECT`: Fila rechazada con motivo explícito legible (código duplicado en el mismo archivo, código malformado, o nombres incompletos).
-4. **Ticket de Carga Temporal y Límites Operativos:**
-   - Generación de tickets seguros con expiración (`createUploadTicket`) acotados a 15 minutos.
-   - Límites operativos normativos respetados: máximo 10 MB y 5 000 filas por archivo.
-5. **Seguridad y Control de Acceso:**
-   - La subida, generación y consulta de previsualizaciones de importación están reservadas exclusivamente al rol `ADMIN` (`ForbiddenError` ante intentos de otros roles).
+1. **Vista previa integrada del padrón (`ROSTER`) sin mutación:**
+   - Migración [`048_roster_import_dec19.sql`](../../db/migrations/048_roster_import_dec19.sql) aplicada (`npm run db:migrate`): habilita `kind = 'ROSTER'`, acciones `MATCH` y `DIFF`, y columnas `academic_year_id`, `effective_date`, `column_mapping`, `matched_rows`, `diff_rows` y `section_totals`. Rollback seguro en [`048_roster_import_dec19.down.sql`](../../db/migrations/048_roster_import_dec19.down.sql).
+   - [`previewImport`](../../src/server/students/import_service.ts) valida identidad + sección anual por fila con mapeo de columnas configurable, clasifica en `CREATE`, `MATCH`, `DIFF` (`SECTION_DIFF`, `IDENTITY_UPDATE`, `BOTH`) y `REJECT`, calcula totales por sección y persiste el reporte reproducible en `app.import_jobs`/`app.import_rows` sin mutar `app.students` ni `app.enrollments`.
+2. **Parseo seguro CSV UTF-8 y XLSX sin macros/fórmulas:**
+   - [`spreadsheet_parser.ts`](../../src/server/students/spreadsheet_parser.ts) soporta CSV (`,` y `;` detectado sin comillas) y XLSX real en Node puro (`node:zlib`) sin dependencias externas.
+   - Rechaza `.xlsm`/`.xlsb`/ejecutables, `xl/vbaProject.bin`, `xl/calcChain.xml`, vínculos externos, fórmulas XML (`<f>`, `<x:f>`, `<f/>`), fórmulas CSV (`=`, `+`, `-`, `@`, `|`, `%`, `cmd|`, `dde|`, `powershell`), bombas ZIP (`MAX_ZIP_ENTRIES=500`, `MAX_UNCOMPRESSED_BYTES=25MB`, `maxOutputLength`) y referencias de columna fuera de rango (`XFD`).
+3. **Protección de integridad y seguridad multi-colegio:**
+   - Exige rol `ADMIN` vigente en `schoolId`; rechaza años lectivos cerrados (`ConflictError`) o de otro colegio (`NotFoundError`), fechas calendario inválidas, secciones desconocidas o ambiguas sin turno, desajuste de turno, estudiantes desactivados localmente, códigos/documentos duplicados en archivo o en la institución, y diferencias de sección que afecten días con padrón ya fijado (`app.gate_expected` / `app.class_roster`).
 
 ---
 
-## 3. Pruebas Ejecutadas y Resultados (Vitest)
-- **Suite de Pruebas:** `tests/integration/student-stu-04.test.ts`
-- **Casos Probados:**
-  - `TC-STU-04-P`:
-    - Generación de ticket de carga temporal (`createUploadTicket`).
-    - Procesamiento de archivo CSV con 7 filas clasificando altas (`CREATE`), modificaciones (`UPDATE`) y rechazos (`REJECT`).
-    - Verificación de no-mutación en la tabla del padrón (`app.students`).
-    - Consulta reproducible e idempotente del informe mediante `getImport`.
-  - `TC-STU-04-N`:
-    - Rechazo de archivo con inyección de fórmula/DDE maliciosa con `ValidationError`.
-    - Rechazo de archivo con fórmulas que comiencen con `@` o `+` con `ValidationError`.
-    - Rechazo de plantilla con encabezados obligatorios faltantes con `ValidationError`.
-    - Rechazo de archivo vacío con `ValidationError`.
-    - Rechazo de archivo que supere el tamaño máximo de 10 MB con `ValidationError`.
-    - Rechazo de operaciones de importación a usuarios sin rol ADMIN con `ForbiddenError`.
-    - Rechazo de consulta de trabajo inexistente con `NotFoundError`.
+## 3. Verificaciones Ejecutadas
+- `npm run db:migrate` → **PASS** (`048_roster_import_dec19` aplicada).
+- `npx vitest run tests/integration/student-stu-04.test.ts` → **13 / 13 PASS** (8 casos base + 5 casos nuevos DEC-19: clasificación `ROSTER`, XLSX real + rechazo de `vbaProject.bin`/fórmulas XML, año cerrado/ajeno/macros, protección de `gate_expected` fijado, hardening de fórmulas con `-`, fecha `2026-02-30`, código >100 chars y DNI duplicado).
+- Regresión enfocada `npx vitest run tests/integration/student-stu-05.test.ts` → **7 / 7 PASS**.
+- `npm run typecheck` (`tsc --noEmit`) → **PASS** (0 errores).
+- Revisión independiente de seguridad y contrato (subagente solo lectura `research`): detectó 11 hallazgos (ZIP bomb, celdas XLSX `<c/>` autocerradas, inyección `-`, `<f/>`/namespace, ambigüedad de sección, `row_key > 100`, unicidad de DNI, `colIdx`, fecha calendario, `.down.sql`, `NaN byteSize`), todos corregidos y reverificados con veredicto **PASS**.
+- Pruebas de frontend: **no aplicables / omitidas** por instrucción explícita del propietario.
 
 ---
 
-## 4. Métricas de Pruebas TDD
-- **Pruebas previas:** 143
-- **Pruebas nuevas:** 8
-- **Total acumulado:** 151
-- **Archivos de pruebas pasando:** 17 / 17 (100 %)
+## 4. Artefactos
+- [`db/migrations/048_roster_import_dec19.sql`](../../db/migrations/048_roster_import_dec19.sql)
+- [`db/migrations/048_roster_import_dec19.down.sql`](../../db/migrations/048_roster_import_dec19.down.sql)
+- [`src/server/students/spreadsheet_parser.ts`](../../src/server/students/spreadsheet_parser.ts)
+- [`src/server/students/import_service.ts`](../../src/server/students/import_service.ts)
+- [`tests/integration/student-stu-04.test.ts`](../../tests/integration/student-stu-04.test.ts)
+- [`control/estado_implementacion.md`](../estado_implementacion.md) (`T-STU-04` → `DONE`)
+- [`odd/tasks/estudiantes-matricula-v3.md`](../../odd/tasks/estudiantes-matricula-v3.md)
 
----
-
-## 5. Artefactos Modificados / Creados
-- `db/migrations/014_import_jobs_schema.sql` (Migración de tablas `app.import_jobs` y `app.import_rows`)
-- `db/migrations/014_import_jobs_schema.down.sql` (Script de rollback)
-- `src/server/students/import_service.ts` (Servicio `ImportService` con `createUploadTicket`, `previewImport`, `getImport`)
-- `tests/integration/student-stu-04.test.ts` (Suite de pruebas de integración con PostgreSQL real)
-- `control/estado_implementacion.md` (Actualizado a `DONE`)
-- `odd/tasks/estudiantes-matricula-v3.md` (Tracking ODD: 4/6 tareas completadas)
+**Próxima tarea elegible:** `T-STU-05` — Commit de importación (DEC-19).

@@ -8,9 +8,36 @@ import {
   ValidationError,
   ConflictError,
 } from '../contracts/errors.js';
+import { assertAllowedImportFileName, parseSpreadsheet } from './spreadsheet_parser.js';
 
-export type ImportKind = 'STUDENTS' | 'ENROLLMENTS' | 'GUARDIANS' | 'ASSIGNMENTS' | 'CALENDAR' | 'PHOTOS';
-export type ImportRowAction = 'CREATE' | 'UPDATE' | 'REJECT';
+export type ImportKind = 'ROSTER' | 'STUDENTS' | 'ENROLLMENTS' | 'GUARDIANS' | 'ASSIGNMENTS' | 'CALENDAR' | 'PHOTOS';
+export type ImportRowAction = 'CREATE' | 'MATCH' | 'DIFF' | 'UPDATE' | 'REJECT';
+
+export type RosterCanonicalField =
+  | 'student_code'
+  | 'given_names'
+  | 'family_names'
+  | 'level'
+  | 'grade'
+  | 'section'
+  | 'document_type'
+  | 'document_number'
+  | 'shift'
+  | 'academic_year';
+
+export type RosterColumnMapping = Partial<Record<RosterCanonicalField, string>>;
+
+export interface RosterSectionTotal {
+  sectionId: string;
+  levelName: string;
+  gradeName: string;
+  sectionName: string;
+  shiftName: string;
+  total: number;
+  createCount: number;
+  matchCount: number;
+  diffCount: number;
+}
 
 export interface ImportRow {
   id?: string;
@@ -28,10 +55,16 @@ export interface ImportJobPreview {
   kind: ImportKind;
   fileName: string;
   fileFingerprint: string;
+  academicYearId?: string | null;
+  effectiveDate?: string | null;
+  columnMapping?: RosterColumnMapping;
   totalRows: number;
   createdRows: number;
+  matchedRows?: number;
+  diffRows?: number;
   updatedRows: number;
   rejectedRows: number;
+  sectionTotals?: RosterSectionTotal[];
   status: 'PREVIEWED' | 'COMMITTED' | 'CANCELLED';
   createdAt: string;
   committedAt?: string | null;
@@ -114,10 +147,12 @@ export class ImportService {
     input: { kind: ImportKind; fileName: string; byteSize: number }
   ): Promise<UploadTicket> {
     await this.assertAdmin(actorId, schoolId);
+    assertAllowedImportFileName(input.fileName);
 
-    if (input.byteSize > MAX_IMPORT_BYTES) {
+    if (!Number.isFinite(input.byteSize) || input.byteSize <= 0 || input.byteSize > MAX_IMPORT_BYTES) {
+      const mb = Number.isFinite(input.byteSize) ? (input.byteSize / (1024 * 1024)).toFixed(2) : 'inválido';
       throw new ValidationError(
-        `El archivo (${(input.byteSize / (1024 * 1024)).toFixed(2)} MB) excede el tamaño máximo permitido de 10 MB`
+        `El archivo (${mb} MB) está vacío o excede el tamaño máximo permitido de 10 MB`
       );
     }
 
@@ -131,17 +166,52 @@ export class ImportService {
     };
   }
 
+  private normalizeLookup(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toUpperCase();
+  }
+
+  private isValidCalendarDate(dateStr: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  }
+
+  private safeRowKey(code: string, rowIndex: number): string {
+    return code && code.length <= 100 ? code : `ROW-${rowIndex}`;
+  }
+
+  private formatSqlDate(val: unknown): string | null {
+    if (!val) return null;
+    if (typeof val === 'string') return val.substring(0, 10);
+    const d = val instanceof Date ? val : new Date(val as string | number);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
   /**
    * Procesa y valida el archivo de importación generando una vista previa detallada
-   * por fila (altas, modificaciones, rechazos) antes de cualquier mutación (RF-STU-04, T-STU-04).
+   * por fila (altas, coincidencias, diferencias, rechazos y totales por sección) antes de cualquier mutación (RF-STU-04, DEC-19, T-STU-04).
    */
   async previewImport(
     actorId: string,
     schoolId: string,
-    input: { kind: ImportKind; fileName: string; content: Buffer | string },
+    input: {
+      kind: ImportKind;
+      fileName: string;
+      content: Buffer | string;
+      academicYearId?: string;
+      effectiveDate?: string;
+      columnMapping?: RosterColumnMapping;
+    },
     correlationId?: string
   ): Promise<ImportJobPreview> {
     await this.assertAdmin(actorId, schoolId);
+    assertAllowedImportFileName(input.fileName);
 
     const rawBuffer = Buffer.isBuffer(input.content) ? input.content : Buffer.from(input.content, 'utf-8');
 
@@ -152,13 +222,10 @@ export class ImportService {
     }
 
     const fileFingerprint = createHash('sha256').update(rawBuffer).digest('hex');
-    const contentStr = rawBuffer.toString('utf-8');
 
-    // 1. Escaneo estricto contra fórmulas y macros (CSV / Spreadsheet Injection)
-    this.scanForFormulaInjection(contentStr);
-
-    // 2. Parseo de CSV
-    const rows = this.parseCsv(contentStr);
+    // 1. Parseo seguro (CSV UTF-8 o XLSX) con rechazo estricto de fórmulas y macros
+    const parsed = parseSpreadsheet(input.fileName, rawBuffer);
+    const rows = parsed.rows;
     if (rows.length === 0) {
       throw new ValidationError('El archivo de importación está vacío o no contiene filas de datos');
     }
@@ -167,8 +234,20 @@ export class ImportService {
       throw new ValidationError(`El archivo excede el límite operativo de ${MAX_IMPORT_ROWS} filas`);
     }
 
-    // 3. Validación de encabezados obligatorios según tipo
-    const headers = Object.keys(rows[0]).map((h) => h.trim().toLowerCase());
+    if (input.kind === 'ROSTER') {
+      return this.previewRosterImport(actorId, schoolId, {
+        fileName: input.fileName,
+        fileFingerprint,
+        headers: parsed.headers,
+        rows,
+        academicYearId: input.academicYearId,
+        effectiveDate: input.effectiveDate,
+        columnMapping: input.columnMapping,
+      }, correlationId);
+    }
+
+    // 3. Validación de encabezados obligatorios para compatibilidad STUDENTS
+    const headers = parsed.headers.map((h) => h.trim().toLowerCase());
     if (input.kind === 'STUDENTS') {
       const required = ['student_code', 'given_names', 'family_names'];
       const missing = required.filter((r) => !headers.includes(r));
@@ -179,7 +258,7 @@ export class ImportService {
       throw new ValidationError(`Tipo de importación '${input.kind}' no soportado en esta fase`);
     }
 
-    // 4. Validación fila por fila y contra base de datos
+    // 4. Validación fila por fila y contra base de datos (STUDENTS)
     const processedRows: ImportRow[] = [];
     const seenCodesInFile = new Set<string>();
 
@@ -193,23 +272,19 @@ export class ImportService {
       const code = (rawRow['student_code'] || '').trim();
       const givenNames = (rawRow['given_names'] || '').trim();
       const familyNames = (rawRow['family_names'] || '').trim();
-      const docType = (rawRow['document_type'] || 'DNI').trim();
-      const docNumber = (rawRow['document_number'] || '').trim() || null;
 
-      // Validación de formato de código
-      if (!code || code.length < 3 || !/^[A-Za-z0-9\-_]+$/.test(code)) {
+      if (!code || code.length < 3 || code.length > 50 || !/^[A-Za-z0-9\-_]+$/.test(code)) {
         processedRows.push({
           rowIndex,
-          rowKey: code || `ROW-${rowIndex}`,
+          rowKey: this.safeRowKey(code, rowIndex),
           rawData: rawRow,
           action: 'REJECT',
-          validationError: 'Código de estudiante inválido (debe tener >= 3 caracteres alfanuméricos)',
+          validationError: 'Código de estudiante inválido (debe tener entre 3 y 50 caracteres alfanuméricos)',
         });
         rejectedCount++;
         continue;
       }
 
-      // Detección de duplicado en el mismo archivo
       if (seenCodesInFile.has(code)) {
         processedRows.push({
           rowIndex,
@@ -223,7 +298,6 @@ export class ImportService {
       }
       seenCodesInFile.add(code);
 
-      // Validación de nombres y apellidos
       if (!givenNames || !familyNames) {
         processedRows.push({
           rowIndex,
@@ -236,7 +310,6 @@ export class ImportService {
         continue;
       }
 
-      // Comprobación contra DB: verificar si el estudiante ya existe en la escuela
       const existingRes = await this.pool.query(
         `SELECT id, version, given_names, family_names FROM app.students WHERE school_id = $1 AND code = $2`,
         [schoolId, code]
@@ -266,7 +339,6 @@ export class ImportService {
       }
     }
 
-    // 5. Persistir el job y las filas de preview en base de datos
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -307,7 +379,6 @@ export class ImportService {
         );
       }
 
-      // Auditoría append-only
       await client.query(
         `INSERT INTO app.audit_events (
            school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
@@ -353,13 +424,620 @@ export class ImportService {
   }
 
   /**
+   * Vista previa integrada del padrón de asistencia por año y sección (DEC-19 / RF-STU-04 / T-STU-04).
+   */
+  private async previewRosterImport(
+    actorId: string,
+    schoolId: string,
+    params: {
+      fileName: string;
+      fileFingerprint: string;
+      headers: string[];
+      rows: Record<string, string>[];
+      academicYearId?: string;
+      effectiveDate?: string;
+      columnMapping?: RosterColumnMapping;
+    },
+    correlationId?: string
+  ): Promise<ImportJobPreview> {
+    if (!params.academicYearId) {
+      throw new ValidationError('Debe seleccionar el año lectivo destino para importar el padrón');
+    }
+
+    const yearRes = await this.pool.query(
+      `SELECT id, name, status, start_date, end_date
+       FROM app.academic_years
+       WHERE school_id = $1 AND id = $2`,
+      [schoolId, params.academicYearId]
+    );
+    if (yearRes.rows.length === 0) {
+      throw new NotFoundError('Año lectivo no encontrado en la institución');
+    }
+    const yearRow = yearRes.rows[0];
+    if (String(yearRow.status) === 'CLOSED') {
+      throw new ConflictError('No se puede importar el padrón en un año lectivo cerrado');
+    }
+
+    const yearStart = this.formatSqlDate(yearRow.start_date)!;
+    const yearEnd = this.formatSqlDate(yearRow.end_date)!;
+    const effectiveDate = params.effectiveDate || yearStart;
+    if (!this.isValidCalendarDate(effectiveDate)) {
+      throw new ValidationError('La fecha de vigencia debe ser una fecha válida en formato YYYY-MM-DD');
+    }
+    if (effectiveDate < yearStart || effectiveDate > yearEnd) {
+      throw new ValidationError(`La fecha de vigencia (${effectiveDate}) debe estar dentro del año lectivo (${yearStart} a ${yearEnd})`);
+    }
+
+    // Resolver mapa de columnas (explícito o encabezados canónicos por defecto)
+    const headerByLower = new Map<string, string>();
+    for (const h of params.headers) {
+      headerByLower.set(h.trim().toLowerCase(), h);
+    }
+
+    const resolvedMapping: RosterColumnMapping = {};
+    const allFields: RosterCanonicalField[] = [
+      'student_code', 'given_names', 'family_names', 'level', 'grade', 'section',
+      'document_type', 'document_number', 'shift', 'academic_year',
+    ];
+    for (const field of allFields) {
+      const requested = params.columnMapping?.[field]?.trim();
+      if (requested) {
+        const match = headerByLower.get(requested.toLowerCase());
+        if (!match) {
+          throw new ValidationError(`La columna mapeada '${requested}' para '${field}' no existe en el archivo`);
+        }
+        resolvedMapping[field] = match;
+      } else {
+        const fallback = headerByLower.get(field);
+        if (fallback) resolvedMapping[field] = fallback;
+      }
+    }
+
+    const requiredFields: RosterCanonicalField[] = [
+      'student_code', 'given_names', 'family_names', 'level', 'grade', 'section',
+    ];
+    const missingFields = requiredFields.filter((f) => !resolvedMapping[f]);
+    if (missingFields.length > 0) {
+      throw new ValidationError(`Encabezados incompatibles en el padrón: faltan mapear [${missingFields.join(', ')}]`);
+    }
+
+    // Precargar catálogo de secciones del colegio para el año lectivo
+    const secRes = await this.pool.query(
+      `SELECT sec.id AS section_id, sec.code AS section_code, sec.name AS section_name,
+              g.id AS grade_id, g.code AS grade_code, g.name AS grade_name,
+              l.id AS level_id, l.code AS level_code, l.name AS level_name,
+              sh.id AS shift_id, sh.code AS shift_code, sh.name AS shift_name
+       FROM app.sections sec
+       JOIN app.grades g ON g.id = sec.grade_id AND g.school_id = sec.school_id
+       JOIN app.levels l ON l.id = g.level_id AND l.school_id = sec.school_id
+       JOIN app.shifts sh ON sh.id = sec.shift_id AND sh.school_id = sec.school_id
+       WHERE sec.school_id = $1 AND sec.academic_year_id = $2
+       ORDER BY l.name ASC, g.name ASC, sec.name ASC, sh.name ASC`,
+      [schoolId, params.academicYearId]
+    );
+
+    const sections = secRes.rows.map((r) => ({
+      sectionId: String(r.section_id),
+      sectionCode: String(r.section_code),
+      sectionName: String(r.section_name),
+      gradeId: String(r.grade_id),
+      gradeCode: String(r.grade_code),
+      gradeName: String(r.grade_name),
+      levelId: String(r.level_id),
+      levelCode: String(r.level_code),
+      levelName: String(r.level_name),
+      shiftId: String(r.shift_id),
+      shiftCode: String(r.shift_code),
+      shiftName: String(r.shift_name),
+    }));
+
+    const matchesShift = (sec: typeof sections[number], shiftVal: string): boolean => {
+      const ns = this.normalizeLookup(shiftVal);
+      return (
+        this.normalizeLookup(sec.shiftCode) === ns ||
+        this.normalizeLookup(sec.shiftName) === ns ||
+        (ns === 'MANANA' && this.normalizeLookup(sec.shiftCode) === 'MANANA') ||
+        (ns === 'TARDE' && this.normalizeLookup(sec.shiftCode) === 'TARDE')
+      );
+    };
+
+    const resolveSection = (levelVal: string, gradeVal: string, sectionVal: string, shiftVal: string) => {
+      const nl = this.normalizeLookup(levelVal);
+      const ng = this.normalizeLookup(gradeVal);
+      const ns = this.normalizeLookup(sectionVal);
+      const candidates = sections.filter((s) => {
+        const levelOk = this.normalizeLookup(s.levelCode) === nl || this.normalizeLookup(s.levelName) === nl;
+        const gradeOk = this.normalizeLookup(s.gradeCode) === ng || this.normalizeLookup(s.gradeName) === ng;
+        const secOk = this.normalizeLookup(s.sectionCode) === ns || this.normalizeLookup(s.sectionName) === ns;
+        return levelOk && gradeOk && secOk;
+      });
+      if (candidates.length === 0) return { kind: 'NOT_FOUND' as const };
+      if (shiftVal) {
+        const byShift = candidates.filter((c) => matchesShift(c, shiftVal));
+        if (byShift.length === 0) {
+          return { kind: 'SHIFT_MISMATCH' as const, candidate: candidates[0] };
+        }
+        if (byShift.length > 1) {
+          return { kind: 'AMBIGUOUS' as const };
+        }
+        return { kind: 'FOUND' as const, section: byShift[0] };
+      }
+      if (candidates.length > 1) {
+        return { kind: 'AMBIGUOUS' as const };
+      }
+      return { kind: 'FOUND' as const, section: candidates[0] };
+    };
+
+    const readCell = (rawRow: Record<string, string>, field: RosterCanonicalField): string => {
+      const col = resolvedMapping[field];
+      return col ? (rawRow[col] || '').trim() : '';
+    };
+
+    const processedRows: ImportRow[] = [];
+    const seenCodes = new Set<string>();
+    const seenDocs = new Set<string>();
+    const totalsBySection = new Map<string, RosterSectionTotal>();
+
+    let createdCount = 0;
+    let matchedCount = 0;
+    let diffCount = 0;
+    let rejectedCount = 0;
+
+    const addSectionTotal = (sec: typeof sections[number], action: 'CREATE' | 'MATCH' | 'DIFF') => {
+      let bucket = totalsBySection.get(sec.sectionId);
+      if (!bucket) {
+        bucket = {
+          sectionId: sec.sectionId,
+          levelName: sec.levelName,
+          gradeName: sec.gradeName,
+          sectionName: sec.sectionName,
+          shiftName: sec.shiftName,
+          total: 0,
+          createCount: 0,
+          matchCount: 0,
+          diffCount: 0,
+        };
+        totalsBySection.set(sec.sectionId, bucket);
+      }
+      bucket.total++;
+      if (action === 'CREATE') bucket.createCount++;
+      else if (action === 'MATCH') bucket.matchCount++;
+      else bucket.diffCount++;
+    };
+
+    for (let i = 0; i < params.rows.length; i++) {
+      const rawRow = params.rows[i];
+      const rowIndex = i + 1;
+      const code = readCell(rawRow, 'student_code');
+      const givenNames = readCell(rawRow, 'given_names');
+      const familyNames = readCell(rawRow, 'family_names');
+      const levelVal = readCell(rawRow, 'level');
+      const gradeVal = readCell(rawRow, 'grade');
+      const sectionVal = readCell(rawRow, 'section');
+      const rawDocType = readCell(rawRow, 'document_type');
+      const docType = rawDocType || 'DNI';
+      const docNumber = readCell(rawRow, 'document_number') || null;
+      const shiftVal = readCell(rawRow, 'shift');
+      const yearVal = readCell(rawRow, 'academic_year');
+
+      const canonicalData = {
+        student_code: code,
+        given_names: givenNames,
+        family_names: familyNames,
+        level: levelVal,
+        grade: gradeVal,
+        section: sectionVal,
+        document_type: docType,
+        document_number: docNumber,
+        shift: shiftVal || null,
+        academic_year: yearVal || null,
+      };
+
+      const reject = (message: string, extra?: Record<string, any>) => {
+        processedRows.push({
+          rowIndex,
+          rowKey: this.safeRowKey(code, rowIndex),
+          rawData: canonicalData,
+          action: 'REJECT',
+          validationError: message,
+          details: extra || {},
+        });
+        rejectedCount++;
+      };
+
+      if (!code || code.length < 3 || code.length > 50 || !/^[A-Za-z0-9\-_]+$/.test(code)) {
+        reject('Código de estudiante inválido (debe tener entre 3 y 50 caracteres alfanuméricos, guiones o guiones bajos)');
+        continue;
+      }
+
+      if (seenCodes.has(code)) {
+        reject(`Código de estudiante '${code}' repetido dentro del mismo archivo`);
+        continue;
+      }
+      seenCodes.add(code);
+
+      if (!givenNames || !familyNames || givenNames.length > 100 || familyNames.length > 100) {
+        reject('Nombres y apellidos son obligatorios y no deben exceder 100 caracteres');
+        continue;
+      }
+
+      if (docType.length > 20 || !/^[A-Za-z0-9\-_. ]+$/.test(docType)) {
+        reject('El tipo de documento es inválido o excede 20 caracteres');
+        continue;
+      }
+
+      if (docNumber) {
+        if (docNumber.length > 30) {
+          reject('El número de documento no puede exceder 30 caracteres');
+          continue;
+        }
+        const docKey = `${docType.toUpperCase()}:${docNumber.toUpperCase()}`;
+        if (seenDocs.has(docKey)) {
+          reject(`Documento ${docType} '${docNumber}' repetido dentro del mismo archivo`);
+          continue;
+        }
+        seenDocs.add(docKey);
+      }
+
+      if (yearVal) {
+        const normYearVal = this.normalizeLookup(yearVal);
+        const normYearName = this.normalizeLookup(String(yearRow.name));
+        const exactYearToken = /^\d{4}$/.test(yearVal) && new RegExp(`\\b${yearVal}\\b`).test(String(yearRow.name));
+        if (normYearVal !== normYearName && !exactYearToken) {
+          reject(`El año declarado en la fila ('${yearVal}') no coincide con el año lectivo seleccionado ('${yearRow.name}')`);
+          continue;
+        }
+      }
+
+      if (!levelVal || !gradeVal || !sectionVal) {
+        reject('Nivel, grado y sección son obligatorios para ubicar al estudiante en el padrón');
+        continue;
+      }
+
+      const secMatch = resolveSection(levelVal, gradeVal, sectionVal, shiftVal);
+      if (secMatch.kind === 'NOT_FOUND') {
+        reject(`Sección desconocida en el año '${yearRow.name}': ${levelVal} / ${gradeVal} / ${sectionVal}`);
+        continue;
+      }
+      if (secMatch.kind === 'AMBIGUOUS') {
+        reject(`Sección ambigua en '${yearRow.name}': ${levelVal} / ${gradeVal} / ${sectionVal}; indique el turno para desambiguar`);
+        continue;
+      }
+      if (secMatch.kind === 'SHIFT_MISMATCH') {
+        reject(`El turno indicado ('${shiftVal}') no coincide con el turno configurado para ${secMatch.candidate.sectionName} (${secMatch.candidate.shiftName})`);
+        continue;
+      }
+      const resolvedSec = secMatch.section;
+
+      if (docNumber) {
+        const docConflict = await this.pool.query(
+          `SELECT code FROM app.students
+           WHERE school_id = $1 AND UPPER(document_type) = UPPER($2) AND UPPER(document_number) = UPPER($3) AND code <> $4
+           LIMIT 1`,
+          [schoolId, docType, docNumber, code]
+        );
+        if (docConflict.rows.length > 0) {
+          reject(`El documento ${docType} '${docNumber}' ya está asignado a otro estudiante ('${docConflict.rows[0].code}')`);
+          continue;
+        }
+      }
+
+      const existingStuRes = await this.pool.query(
+        `SELECT id, given_names, family_names, document_type, document_number, status, version
+         FROM app.students
+         WHERE school_id = $1 AND code = $2`,
+        [schoolId, code]
+      );
+
+      if (existingStuRes.rows.length === 0) {
+        processedRows.push({
+          rowIndex,
+          rowKey: code,
+          rawData: canonicalData,
+          action: 'CREATE',
+          details: {
+            studentAction: 'CREATE',
+            enrollmentAction: 'CREATE',
+            sectionId: resolvedSec.sectionId,
+            sectionName: resolvedSec.sectionName,
+            gradeName: resolvedSec.gradeName,
+            levelName: resolvedSec.levelName,
+            shiftName: resolvedSec.shiftName,
+            effectiveDate,
+          },
+        });
+        createdCount++;
+        addSectionTotal(resolvedSec, 'CREATE');
+        continue;
+      }
+
+      const existingStu = existingStuRes.rows[0];
+      if (existingStu.status !== 'ACTIVE') {
+        reject(`El estudiante '${code}' está desactivado localmente; gestione su estado desde su ficha en Estudiantes`, {
+          existingStudentId: existingStu.id,
+          studentStatus: existingStu.status,
+        });
+        continue;
+      }
+
+      const identityChanged =
+        existingStu.given_names !== givenNames ||
+        existingStu.family_names !== familyNames ||
+        (Boolean(rawDocType) && existingStu.document_type !== docType) ||
+        (docNumber !== null && existingStu.document_number !== docNumber);
+
+      const enrRes = await this.pool.query(
+        `SELECT e.id, e.section_id, e.valid_from, e.valid_to, e.status, e.version, sec.name AS section_name
+         FROM app.enrollments e
+         JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
+         WHERE e.school_id = $1
+           AND e.student_id = $2
+           AND e.academic_year_id = $3
+           AND e.status = 'ACTIVE'
+         ORDER BY e.valid_from DESC
+         LIMIT 1`,
+        [schoolId, existingStu.id, params.academicYearId]
+      );
+
+      if (enrRes.rows.length === 0) {
+        processedRows.push({
+          rowIndex,
+          rowKey: code,
+          rawData: canonicalData,
+          action: 'CREATE',
+          details: {
+            studentAction: identityChanged ? 'UPDATE' : 'MATCH',
+            enrollmentAction: 'CREATE',
+            existingStudentId: existingStu.id,
+            existingVersion: Number(existingStu.version),
+            sectionId: resolvedSec.sectionId,
+            sectionName: resolvedSec.sectionName,
+            gradeName: resolvedSec.gradeName,
+            levelName: resolvedSec.levelName,
+            shiftName: resolvedSec.shiftName,
+            effectiveDate,
+          },
+        });
+        createdCount++;
+        addSectionTotal(resolvedSec, 'CREATE');
+        continue;
+      }
+
+      const existingEnr = enrRes.rows[0];
+      if (existingEnr.section_id === resolvedSec.sectionId) {
+        if (!identityChanged) {
+          processedRows.push({
+            rowIndex,
+            rowKey: code,
+            rawData: canonicalData,
+            action: 'MATCH',
+            details: {
+              studentAction: 'MATCH',
+              enrollmentAction: 'MATCH',
+              existingStudentId: existingStu.id,
+              existingVersion: Number(existingStu.version),
+              existingEnrollmentId: existingEnr.id,
+              existingEnrollmentVersion: Number(existingEnr.version),
+              sectionId: resolvedSec.sectionId,
+              sectionName: resolvedSec.sectionName,
+              gradeName: resolvedSec.gradeName,
+              levelName: resolvedSec.levelName,
+              shiftName: resolvedSec.shiftName,
+            },
+          });
+          matchedCount++;
+          addSectionTotal(resolvedSec, 'MATCH');
+        } else {
+          processedRows.push({
+            rowIndex,
+            rowKey: code,
+            rawData: canonicalData,
+            action: 'DIFF',
+            details: {
+              changeKind: 'IDENTITY_UPDATE',
+              studentAction: 'UPDATE',
+              enrollmentAction: 'MATCH',
+              existingStudentId: existingStu.id,
+              existingVersion: Number(existingStu.version),
+              existingEnrollmentId: existingEnr.id,
+              existingEnrollmentVersion: Number(existingEnr.version),
+              sectionId: resolvedSec.sectionId,
+              sectionName: resolvedSec.sectionName,
+              gradeName: resolvedSec.gradeName,
+              levelName: resolvedSec.levelName,
+              shiftName: resolvedSec.shiftName,
+            },
+          });
+          diffCount++;
+          addSectionTotal(resolvedSec, 'DIFF');
+        }
+        continue;
+      }
+
+      // Diferencia de sección detectada: validar vigencia y protección de padrones fijados
+      const existingValidFrom = this.formatSqlDate(existingEnr.valid_from)!;
+      if (effectiveDate <= existingValidFrom) {
+        reject(
+          `Diferencia de sección (${existingEnr.section_name} → ${resolvedSec.sectionName}) requiere una fecha de vigencia posterior al ${existingValidFrom}`,
+          {
+            previousSectionId: existingEnr.section_id,
+            previousSectionName: existingEnr.section_name,
+            sectionId: resolvedSec.sectionId,
+            sectionName: resolvedSec.sectionName,
+          }
+        );
+        continue;
+      }
+
+      const fixedRes = await this.pool.query(
+        `SELECT MAX(day_hit) AS latest_day FROM (
+           SELECT gd.school_day AS day_hit
+           FROM app.gate_expected ge
+           JOIN app.gate_days gd ON gd.id = ge.gate_day_id AND gd.school_id = ge.school_id
+           WHERE ge.school_id = $1 AND ge.student_id = $2 AND gd.school_day >= $3::date AND gd.school_day <= $4::date
+           UNION ALL
+           SELECT cs.school_day AS day_hit
+           FROM app.class_roster cr
+           JOIN app.class_sessions cs ON cs.id = cr.session_id AND cs.school_id = cr.school_id
+           WHERE cr.school_id = $1 AND cr.student_id = $2 AND cs.school_day >= $3::date AND cs.school_day <= $4::date
+         ) hits`,
+        [schoolId, existingStu.id, effectiveDate, yearEnd]
+      );
+
+      if (fixedRes.rows[0]?.latest_day) {
+        const hitDay = this.formatSqlDate(fixedRes.rows[0].latest_day);
+        reject(
+          `Ya existe un padrón fijado el ${hitDay} para '${code}'; seleccione una fecha de vigencia posterior o tramite una enmienda auditada`,
+          {
+            previousSectionId: existingEnr.section_id,
+            previousSectionName: existingEnr.section_name,
+            sectionId: resolvedSec.sectionId,
+            sectionName: resolvedSec.sectionName,
+          }
+        );
+        continue;
+      }
+
+      processedRows.push({
+        rowIndex,
+        rowKey: code,
+        rawData: canonicalData,
+        action: 'DIFF',
+        details: {
+          changeKind: identityChanged ? 'BOTH' : 'SECTION_DIFF',
+          studentAction: identityChanged ? 'UPDATE' : 'MATCH',
+          enrollmentAction: 'CHANGE',
+          existingStudentId: existingStu.id,
+          existingVersion: Number(existingStu.version),
+          existingEnrollmentId: existingEnr.id,
+          existingEnrollmentVersion: Number(existingEnr.version),
+          previousSectionId: existingEnr.section_id,
+          previousSectionName: existingEnr.section_name,
+          sectionId: resolvedSec.sectionId,
+          sectionName: resolvedSec.sectionName,
+          gradeName: resolvedSec.gradeName,
+          levelName: resolvedSec.levelName,
+          shiftName: resolvedSec.shiftName,
+          effectiveDate,
+        },
+      });
+      diffCount++;
+      addSectionTotal(resolvedSec, 'DIFF');
+    }
+
+    const sectionTotals = [...totalsBySection.values()].sort((a, b) =>
+      `${a.levelName}|${a.gradeName}|${a.sectionName}`.localeCompare(`${b.levelName}|${b.gradeName}|${b.sectionName}`, 'es')
+    );
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const jobInsert = await client.query(
+        `INSERT INTO app.import_jobs (
+           school_id, kind, file_name, file_fingerprint, academic_year_id, effective_date, column_mapping,
+           total_rows, created_rows, matched_rows, diff_rows, updated_rows, rejected_rows, section_totals, status, created_by
+         ) VALUES ($1, 'ROSTER', $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $12, 'PREVIEWED', $13)
+         RETURNING id, school_id, kind, file_name, file_fingerprint, academic_year_id, effective_date, column_mapping,
+                   total_rows, created_rows, matched_rows, diff_rows, updated_rows, rejected_rows, section_totals, status, created_at`,
+        [
+          schoolId,
+          params.fileName,
+          params.fileFingerprint,
+          params.academicYearId,
+          effectiveDate,
+          JSON.stringify(resolvedMapping),
+          params.rows.length,
+          createdCount,
+          matchedCount,
+          diffCount,
+          rejectedCount,
+          JSON.stringify(sectionTotals),
+          actorId,
+        ]
+      );
+      const jobRow = jobInsert.rows[0];
+
+      for (const pr of processedRows) {
+        await client.query(
+          `INSERT INTO app.import_rows (
+             job_id, row_index, row_key, raw_data, action, validation_error, details
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            jobRow.id,
+            pr.rowIndex,
+            pr.rowKey,
+            JSON.stringify(pr.rawData),
+            pr.action,
+            pr.validationError || null,
+            JSON.stringify(pr.details || {}),
+          ]
+        );
+      }
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'IMPORT_PREVIEWED', 'IMPORT_JOB', $3, $4, 'Vista previa de padrón de asistencia (DEC-19)', $5)`,
+        [
+          schoolId,
+          actorId,
+          jobRow.id,
+          correlationId || randomUUID(),
+          JSON.stringify({
+            kind: 'ROSTER',
+            academicYearId: params.academicYearId,
+            effectiveDate,
+            fileName: params.fileName,
+            totalRows: params.rows.length,
+            createdCount,
+            matchedCount,
+            diffCount,
+            rejectedCount,
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        id: jobRow.id,
+        schoolId: jobRow.school_id,
+        kind: 'ROSTER',
+        fileName: jobRow.file_name,
+        fileFingerprint: jobRow.file_fingerprint,
+        academicYearId: jobRow.academic_year_id,
+        effectiveDate: this.formatSqlDate(jobRow.effective_date),
+        columnMapping: jobRow.column_mapping || {},
+        totalRows: Number(jobRow.total_rows),
+        createdRows: Number(jobRow.created_rows),
+        matchedRows: Number(jobRow.matched_rows),
+        diffRows: Number(jobRow.diff_rows),
+        updatedRows: Number(jobRow.updated_rows),
+        rejectedRows: Number(jobRow.rejected_rows),
+        sectionTotals,
+        status: jobRow.status,
+        createdAt: new Date(jobRow.created_at).toISOString(),
+        rows: processedRows,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
    * Obtiene el reporte y estado de una importación por su ID (RF-STU-04, T-STU-04).
    */
   async getImport(actorId: string, schoolId: string, jobId: string): Promise<ImportJobPreview> {
     await this.assertAdmin(actorId, schoolId);
 
     const jobRes = await this.pool.query(
-      `SELECT id, school_id, kind, file_name, file_fingerprint, total_rows, created_rows, updated_rows, rejected_rows, status, created_at, committed_at
+      `SELECT id, school_id, kind, file_name, file_fingerprint, academic_year_id, effective_date, column_mapping,
+              total_rows, created_rows, matched_rows, diff_rows, updated_rows, rejected_rows, section_totals,
+              status, created_at, committed_at
        FROM app.import_jobs
        WHERE school_id = $1 AND id = $2`,
       [schoolId, jobId]
@@ -395,10 +1073,16 @@ export class ImportService {
       kind: jobRow.kind as ImportKind,
       fileName: jobRow.file_name,
       fileFingerprint: jobRow.file_fingerprint,
+      academicYearId: jobRow.academic_year_id || null,
+      effectiveDate: this.formatSqlDate(jobRow.effective_date),
+      columnMapping: jobRow.column_mapping || {},
       totalRows: Number(jobRow.total_rows),
       createdRows: Number(jobRow.created_rows),
+      matchedRows: Number(jobRow.matched_rows ?? 0),
+      diffRows: Number(jobRow.diff_rows ?? 0),
       updatedRows: Number(jobRow.updated_rows),
       rejectedRows: Number(jobRow.rejected_rows),
+      sectionTotals: Array.isArray(jobRow.section_totals) ? jobRow.section_totals : [],
       status: jobRow.status,
       createdAt: new Date(jobRow.created_at).toISOString(),
       committedAt: jobRow.committed_at ? new Date(jobRow.committed_at).toISOString() : null,
@@ -646,59 +1330,5 @@ export class ImportService {
     } finally {
       client.release();
     }
-  }
-
-  /**
-   * Escanea el contenido textual buscando prefijos o patrones de inyección de fórmulas / macros.
-   */
-  private scanForFormulaInjection(content: string): void {
-    const lines = content.split(/\r?\n/);
-    for (const line of lines) {
-      const parts = line.split(',');
-      for (const part of parts) {
-        const trimmed = part.trim().replace(/^["']|["']$/g, '');
-        if (
-          trimmed.startsWith('=') ||
-          trimmed.startsWith('+') ||
-          trimmed.startsWith('@') ||
-          trimmed.startsWith('|') ||
-          trimmed.startsWith('%') ||
-          trimmed.toLowerCase().includes('cmd|') ||
-          trimmed.toLowerCase().includes('dde|') ||
-          trimmed.toLowerCase().includes('powershell')
-        ) {
-          throw new ValidationError(
-            `Fórmulas o macros no permitidas detectadas en el archivo de importación: "${trimmed}"`
-          );
-        }
-      }
-    }
-  }
-
-  /**
-   * Parser simple de CSV para UTF-8 respetando comillas y delimitadores.
-   */
-  private parseCsv(content: string): Record<string, string>[] {
-    const lines = content
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-
-    if (lines.length < 2) return [];
-
-    const headers = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, ''));
-    const result: Record<string, string>[] = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      const line = lines[i];
-      const cols = line.split(',').map((c) => c.trim().replace(/^["']|["']$/g, ''));
-      const obj: Record<string, string> = {};
-      for (let h = 0; h < headers.length; h++) {
-        obj[headers[h]] = cols[h] !== undefined ? cols[h] : '';
-      }
-      result.push(obj);
-    }
-
-    return result;
   }
 }

@@ -22,7 +22,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-STU-01 | 1 | DONE | [evidencias/T-STU-01.md](evidencias/T-STU-01.md) |
 | T-STU-02 | 1 | DONE | [evidencias/T-STU-02.md](evidencias/T-STU-02.md) |
 | T-STU-03 | 1 | DONE | [evidencias/T-STU-03.md](evidencias/T-STU-03.md): adaptación DEC-19 verificada (migración `047`, consulta de padrón, exclusión de desactivados, protección de padrones fijados y verificación independiente PASS) |
-| T-STU-04 | 1 | DONE | [evidencias/T-STU-04.md](evidencias/T-STU-04.md) |
+| T-STU-04 | 1 | DONE | [evidencias/T-STU-04.md](evidencias/T-STU-04.md): adaptación DEC-19 verificada (migración `048`, parser seguro CSV/XLSX, vista previa `ROSTER` con `MATCH`/`DIFF` y totales por sección, 13/13 pruebas + verificación independiente PASS) |
 | T-STU-05 | 1 | DONE | [evidencias/T-STU-05.md](evidencias/T-STU-05.md) |
 | T-STU-06 | 1 | DONE | [evidencias/T-STU-06.md](evidencias/T-STU-06.md) |
 | T-FAM-01 | 1 | DONE | [evidencias/T-FAM-01.md](evidencias/T-FAM-01.md) |
@@ -322,3 +322,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-23 — T-UX-06-I cerrada (`DONE`) por aprobación explícita del propietario («apruealo ya la pantalla 6») sobre la integración `7384cf2` ([evidencia](evidencias/T-UX-06-I.md)). Próxima tarea elegible: `T-UX-07-D`.
 
 2026-11-23 — T-UX-07-D aprobada y cerrada (`DONE`) por aprobación explícita del propietario («me gusta integralo») sobre [ST-07 revisión 01](../design/ST-07/revision-01.md). Siguiente tarea elegible por dependencias antes de `T-UX-07-I`: `T-STU-04`.
+
+2026-11-23 — T-STU-04 adaptada a DEC-19 y cerrada (`DONE`): migración `048_roster_import_dec19.sql`, parser seguro CSV/XLSX (`spreadsheet_parser.ts`), `previewRosterImport` con mapeo de columnas, clasificación `CREATE`/`MATCH`/`DIFF`/`REJECT`, totales por sección y protección de padrones fijados; 13/13 pruebas `T-STU-04`, 7/7 regresión `T-STU-05`, `typecheck` y verificación independiente de seguridad PASS ([evidencia](evidencias/T-STU-04.md)). Siguiente tarea elegible: `T-STU-05`.
