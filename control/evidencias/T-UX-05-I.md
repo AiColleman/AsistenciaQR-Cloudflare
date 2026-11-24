@@ -1,6 +1,6 @@
 # Evidencia — T-UX-05-I · Estudiantes y fotografía
 
-Estado: **REVIEW**. La integración conserva la revisión aprobada por el propietario con «APRBADO IMPLEMENTALO»; queda pendiente su valoración visual de la pantalla integrada. T-UX-05-D se cerró en `ee7d7a6`.
+Estado: **DONE**. La integración conserva la revisión aprobada por el propietario con «APRBADO IMPLEMENTALO»; el propietario aprobó visualmente la pantalla integrada el 2026-11-23 y ordenó cerrarla sin comprobación manual de teclado real. T-UX-05-D se cerró en `ee7d7a6`.
 
 ## Alcance
 
@@ -25,3 +25,5 @@ La verificación independiente ejecutó dos sondas temporales: una cruzó client
 El contrato OpenAPI anterior admite límites más amplios que el DTO y almacenamiento vigentes: nombres 150 frente a 100, tipo de documento 30 frente a 20 y código mínimo 1 frente a 3. La interfaz respeta los límites reales; no se modificó esa compatibilidad previa sin decisión de alcance. La lectura estructural de OpenAPI se hizo sin parser YAML porque no estaba instalado. No se ejecutó suite global.
 
 Riesgo: elementos 1–5 (datos, permisos, contratos compartidos, concurrencia y declaración explícita de dependencia). RDD está desactivado globalmente; la evaluación automática no pudo clasificar el árbol completo por archivos no rastreados preexistentes, por lo que se trató como alto y se realizó la verificación independiente. Próxima acción: revisión visual del propietario de la implementación integrada; no iniciar otra tarea mientras permanezca en REVIEW.
+
+2026-11-23 — El propietario aprobó la pantalla integrada («auebo pantalla 5») y posteriormente ordenó su cierre («1 cierralo, eso de pruebas de teclado ya no debe haber para mas adelante»). Se cierra T-UX-05-I como DONE por su instrucción explícita; no se ejecutó comprobación manual con teclado real.

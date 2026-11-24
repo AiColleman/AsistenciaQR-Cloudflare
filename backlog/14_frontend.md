@@ -339,7 +339,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-05-I — Integrar y validar Estudiantes y fotografía
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** UI · **Estado:** DONE
 
 **Requisitos:** RF-STU-01, RF-STU-02
 
@@ -364,7 +364,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-**Avance 2026-11-08:** integración y verificaciones enfocadas registradas en [T-UX-05-I](../control/evidencias/T-UX-05-I.md). Pendiente valoración visual de la implementación por el propietario.
+**Cierre 2026-11-23:** integración y verificaciones enfocadas registradas en [T-UX-05-I](../control/evidencias/T-UX-05-I.md). El propietario aprobó la pantalla integrada («auebo pantalla 5») y ordenó cerrarla sin comprobación manual de teclado real («1 cierralo, eso de pruebas de teclado ya no debe haber para mas adelante»). T-UX-05-I queda DONE.
 
 ## T-UX-06-D — Diseñar y aprobar Matrícula historial y promoción
 

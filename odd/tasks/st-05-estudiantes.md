@@ -19,7 +19,7 @@ Objective: integrate the approved ST-05 prototype. Branch: feature/fundacion-v3.
 
 - T-UX-05-D · S1–S6 · inline after read-only reference mapping · DONE · owner approved the current prototype for implementation; design closure commit `ee7d7a6`.
 
-- T-UX-05-I · S2–S8 · delegated technical units within one task · REVIEW · integration, focused checks and independent verification completed; owner visual review pending.
+- T-UX-05-I · S2–S8 · delegated technical units within one task · DONE · integration (`8dc2b17`) and technical checks complete; owner approved the screen on 2026-11-23 and instructed closure without manual real-keyboard check.
 
 ## Log
 
@@ -38,3 +38,6 @@ Objective: integrate the approved ST-05 prototype. Branch: feature/fundacion-v3.
 - L8 — T-UX-05-D committed as `ee7d7a6`. Read-only mapping found no student HTTP routes, API/DTO mismatches, absent transactional idempotency/revalidation, and photo sanitization without decode/re-encode. Treat these as implementation gaps, not completed behavior. Integration must protect private photos and never fabricate success.
 
 - L9 — Implemented the approved student interface, server-scoped DNI/effective-shift filters, authenticated private photo handling, transaction idempotency and credential revocation race fix. Focused client, student, photo, transaction and credential checks passed; independent synthetic seam and PostgreSQL probes passed. Typecheck passed after a type-only fix. Exact results and the pre-existing OpenAPI field-limit discrepancy are recorded in `control/evidencias/T-UX-05-I.md`. No automatic browser inspection or global suite. T-UX-05-I remains REVIEW pending owner visual acceptance. Risk items 1–5.
+
+- L10 — ST-05 integration work-unit commit: `8dc2b17` (`feat(students): integrate directory and private photos`). Owner visual review remains pending.
+- L11 — Owner approved the integrated screen on 2026-11-23 («auebo pantalla 5») and instructed «1 cierralo, eso de pruebas de teclado ya no debe haber para mas adelante». T-UX-05-I closed as DONE without manual real-keyboard check.

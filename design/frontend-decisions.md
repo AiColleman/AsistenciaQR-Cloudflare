@@ -25,12 +25,13 @@ Referencia reutilizable del propietario para diseñar las próximas pantallas. L
 
 ## Proceso de aprobación
 
-1. Crear una propuesta HTML directa y mostrar su revisión concreta. No correr pruebas ni builds sobre bocetos pendientes de aprobación.
+1. Crear una propuesta HTML directa y mostrar su revisión concreta. No correr pruebas ni builds sobre prototipos; el propietario reiteró el 2026-11-05 que las pruebas corresponden a la implementación posterior, incluidas las pruebas de interacción con DOM simulado. Primero presentar la propuesta y esperar su valoración.
 2. Esperar aprobación explícita antes de integrar. Una instrucción para proponer no aprueba la implementación real.
 3. Implementar con ODD tarea por tarea: evidencia, pruebas enfocadas y commit por tarea; seguridad requiere verificación independiente.
 4. Abrir navegador, verificar visualmente o generar capturas solamente cuando el propietario lo solicite. La integración no autoriza una inspección visual automática.
 5. Guardar decisiones duraderas aquí y en Engram; actualizar la revisión vigente y la evidencia sin borrar el historial.
 6. Para revisar variantes de una misma pantalla, usar una sola maqueta con controles visibles para cambiar de estado. El propietario confirmó este método el 2026-10-20; no equivale a aprobar automáticamente la apariencia de cada estado.
+7. No exigir ni dejar pendiente una comprobación manual de teclado real para cerrar pantallas integradas: el 2026-11-23 el propietario indicó explícitamente «eso de pruebas de teclado ya no debe haber para mas adelante». Mantener HTML semántico accesible y pruebas enfocadas de implementación, sin bloquear el cierre `DONE` tras la aprobación visual del propietario.
 
 ## Aprobación vigente
 
