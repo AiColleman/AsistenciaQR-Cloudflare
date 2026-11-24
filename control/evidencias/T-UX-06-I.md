@@ -1,6 +1,6 @@
 # Evidencia — T-UX-06-I · Padrón de estudiantes
 
-**Estado:** REVIEW. Integración real del diseño aprobado ([ST-06 revisión 02](../../design/ST-06/revision-02.md), `T-UX-06-D` cerrada en `c79917f`) sobre el backend adaptado de `T-STU-03` (`e94ea7f`). Pendiente únicamente la valoración visual del propietario sobre la pantalla integrada (sin prueba manual de teclado ni pruebas de frontend por instrucción explícita del propietario del 2026-11-23).
+**Estado:** DONE. Integración real del diseño aprobado ([ST-06 revisión 02](../../design/ST-06/revision-02.md), `T-UX-06-D` cerrada en `c79917f`) sobre el backend adaptado de `T-STU-03` (`e94ea7f`), integrada en `7384cf2` y aprobada explícitamente por el propietario el 2026-11-23 («apruealo ya la pantalla 6»). Sin pruebas de frontend ni comprobación manual de teclado por instrucción del propietario.
 
 ## Alcance entregado
 

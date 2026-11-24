@@ -105,7 +105,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-05-D | 1 | DONE | [evidencias/T-UX-05-D.md](evidencias/T-UX-05-D.md): revisión vigente aprobada para integración por el propietario |
 | T-UX-05-I | 1 | DONE | [evidencias/T-UX-05-I.md](evidencias/T-UX-05-I.md): aprobada por el propietario el 2026-11-23; prueba manual de teclado omitida por su instrucción |
 | T-UX-06-D | 1 | DONE | [evidencias/T-UX-06-D.md](evidencias/T-UX-06-D.md): Padrón de estudiantes, revisión 02 aprobada explícitamente el 2026-11-23 («lo apruebo adelante lo que sigue»); integración separada |
-| T-UX-06-I | 1 | REVIEW | [evidencias/T-UX-06-I.md](evidencias/T-UX-06-I.md): `GET /api/v1/roster` y vista Padrón integrados en `/workspace → Estudiantes`; pendiente valoración visual del propietario |
+| T-UX-06-I | 1 | DONE | [evidencias/T-UX-06-I.md](evidencias/T-UX-06-I.md): integrada en `7384cf2` y aprobada explícitamente por el propietario el 2026-11-23 («apruealo ya la pantalla 6») |
 | T-UX-07-D | 1 | PENDING | — |
 | T-UX-07-I | 1 | PENDING | — |
 | T-UX-08-D | 1 | PENDING | — |
@@ -318,3 +318,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-23 — T-STU-03 adaptada a DEC-19 y cerrada (`DONE`): migración `047_enrollment_roster_integrity.sql`, consulta del padrón (`listRoster`), exclusión de desactivados y conservación de vigencias futuras en puerta y aula, protección contra cambios silenciosos sobre padrones fijados y autorización por objeto; 16/16 pruebas `T-STU-03`, 22/22 regresiones, `typecheck` y verificación independiente PASS ([evidencia](evidencias/T-STU-03.md)). Siguiente tarea elegible: `T-UX-06-I`.
 
 2026-11-23 — T-UX-06-I en `REVIEW`: `GET /api/v1/roster` y vista *Padrón de estudiantes* (ST-06 revisión 02) integrados en `/workspace → Estudiantes`, conservando el menú lateral de cinco secciones y enlace directo a fichas ST-05 ([evidencia](evidencias/T-UX-06-I.md)). Verificación backend (`student-http.test.ts` 6/6 PASS, sintaxis JS, `typecheck` PASS y revisión independiente de seguridad sin bloqueos pendientes; sin pruebas de frontend ni teclado manual por instrucción del propietario). Pendiente: valoración visual del propietario.
+
+2026-11-23 — T-UX-06-I cerrada (`DONE`) por aprobación explícita del propietario («apruealo ya la pantalla 6») sobre la integración `7384cf2` ([evidencia](evidencias/T-UX-06-I.md)). Próxima tarea elegible: `T-UX-07-D`.

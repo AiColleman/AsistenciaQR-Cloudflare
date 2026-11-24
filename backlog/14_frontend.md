@@ -396,9 +396,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-06-I — Integrar y validar Padrón de estudiantes
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** UI · **Estado:** DONE
 
-**Integración 2026-11-23:** `GET /api/v1/roster` y vista *Padrón de estudiantes* conectados en `/workspace → Estudiantes`, con filtros reales, año cerrado en solo consulta, enlace a ficha ST-05 y aviso honesto hacia ST-07. Ver [evidencia](../control/evidencias/T-UX-06-I.md). Pendiente valoración visual del propietario (sin pruebas de frontend ni teclado manual por instrucción del 2026-11-23).
+**Cierre 2026-11-23:** `GET /api/v1/roster` y vista *Padrón de estudiantes* integrados en `7384cf2` dentro de `/workspace → Estudiantes`, con filtros reales, año cerrado en solo consulta, enlace a ficha ST-05 y aviso hacia ST-07. Aprobada explícitamente por el propietario («apruealo ya la pantalla 6»). Ver [evidencia](../control/evidencias/T-UX-06-I.md). Sin pruebas de frontend ni teclado manual por instrucción del propietario.
 
 **Requisitos:** RF-STU-03
 
