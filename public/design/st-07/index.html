@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Importar padrón · Asistencia escolar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css?revision=01">
+    <script src="./prototype.js?revision=01" defer></script>
+  </head>
+  <body>
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+      <symbol id="attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 2h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></symbol>
+      <symbol id="students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+      <symbol id="school" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 8v2"/></symbol>
+      <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-3l-.4-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.5-2.6L7.3 15l-.1-2-1.7-1.2L7 9.2l1.7.6a8 8 0 0 1 1.6-1L10.7 7h3l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.5 2.6-1.4 1.1z" transform="translate(-2 -2)"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+      <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+      <symbol id="sheet" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8 13h8M8 17h8M11 13v4"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M4 18v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 3 7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9.5 12.2 1.8 1.8 3.6-4"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="app-shell">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <div class="institution">
+          <span class="institution-type">I.E.P.</span>
+          <span class="institution-name">María Parado<br>de Bellido</span>
+          <span class="institution-subtitle">Asistencia escolar</span>
+        </div>
+        <nav class="navigation" aria-label="Secciones del sistema">
+          <ul>
+            <li><span class="nav-item"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</span></li>
+            <li><span class="nav-item"><svg class="icon" aria-hidden="true"><use href="#attendance"/></svg>Asistencia</span></li>
+            <li><span class="nav-item is-active" aria-current="true"><svg class="icon" aria-hidden="true"><use href="#students"/></svg>Estudiantes</span></li>
+            <li><span class="nav-item"><svg class="icon" aria-hidden="true"><use href="#school"/></svg>Estructura escolar</span></li>
+            <li>
+              <button class="nav-item nav-toggle" type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren"><svg class="icon" aria-hidden="true"><use href="#settings"/></svg><span>Configuración</span><svg class="icon nav-chevron" aria-hidden="true"><use href="#down"/></svg></button>
+              <ul class="nav-children" id="settingsChildren" hidden><li><span class="nav-child"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>Horarios y calendario</span></li></ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button id="menuButton" class="icon-button menu-button" type="button" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#menu"/></svg></button>
+          <nav aria-label="Ruta de ubicación">
+            <ol class="breadcrumbs">
+              <li>Administración</li>
+              <li aria-hidden="true">/</li>
+              <li>Estudiantes</li>
+              <li aria-hidden="true">/</li>
+              <li><a class="crumb-link" href="../st-06/index.html?revision=02">Padrón</a></li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page">Importar padrón</li>
+            </ol>
+          </nav>
+          <div class="account"><span class="account-icon"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></span><span>Administración</span></div>
+        </header>
+
+        <main id="contenido" tabindex="-1">
+          <header class="page-heading">
+            <div>
+              <h1>Importar padrón</h1>
+              <p>Carga el archivo anual del colegio, verifica las columnas y revisa cada fila antes de confirmar.</p>
+            </div>
+            <a class="button button-secondary" href="../st-06/index.html?revision=02"><svg class="icon" aria-hidden="true"><use href="#back"/></svg>Volver al padrón</a>
+          </header>
+
+          <div class="page-content">
+            <div id="stateBanner" class="import-banner" role="alert" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+              <div class="import-banner-copy">
+                <strong id="stateBannerTitle"></strong>
+                <p id="stateBannerDescription"></p>
+              </div>
+              <button class="button button-secondary" type="button" id="stateBannerAction" hidden></button>
+            </div>
+
+            <section class="import-board" aria-label="Flujo de importación de padrón">
+              <ol class="step-rail" aria-label="Pasos de importación">
+                <li class="step-item is-current" id="stepNav1" aria-current="step">
+                  <span class="step-marker" aria-hidden="true">1</span>
+                  <span class="step-copy"><strong>Archivo y año</strong><small>Origen y vigencia</small></span>
+                </li>
+                <li class="step-item" id="stepNav2">
+                  <span class="step-marker" aria-hidden="true">2</span>
+                  <span class="step-copy"><strong>Mapeo de columnas</strong><small>Equivalencia de campos</small></span>
+                </li>
+                <li class="step-item" id="stepNav3">
+                  <span class="step-marker" aria-hidden="true">3</span>
+                  <span class="step-copy"><strong>Revisión y confirmación</strong><small>Diagnóstico por fila</small></span>
+                </li>
+              </ol>
+
+              <div class="import-layout">
+                <div class="import-main">
+                  <!-- PASO 1: ARCHIVO Y AÑO -->
+                  <section id="panelUpload" class="step-panel" aria-labelledby="uploadHeading">
+                    <header class="panel-heading">
+                      <h2 id="uploadHeading">Seleccionar año y archivo</h2>
+                      <p>El archivo debe contener la identificación y la sección anual de cada estudiante. El turno se resuelve automáticamente desde la sección configurada.</p>
+                    </header>
+
+                    <form id="uploadForm" novalidate>
+                      <div class="form-grid">
+                        <label class="form-field">
+                          Año lectivo
+                          <select id="importYear" name="academicYearId" required>
+                            <option value="">Seleccionar año</option>
+                          </select>
+                          <span class="field-hint">Solo se habilita la carga para años lectivos abiertos.</span>
+                          <span class="field-error" id="errorYear" role="alert" hidden></span>
+                        </label>
+
+                        <label class="form-field">
+                          Vigencia para cambios de sección
+                          <input id="effectiveDate" name="effectiveDate" type="date">
+                          <span class="field-hint">Aplica únicamente si una fila registra una sección distinta a la actual; no modifica asistencias pasadas.</span>
+                        </label>
+                      </div>
+
+                      <div class="upload-section">
+                        <span class="upload-label">Archivo del padrón</span>
+                        <div id="dropZone" class="upload-zone" tabindex="0" role="region" aria-label="Área para cargar archivo del padrón">
+                          <input id="fileInput" class="sr-only" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+                          <span class="upload-icon"><svg class="icon" aria-hidden="true"><use href="#sheet"/></svg></span>
+                          <div class="upload-copy">
+                            <h3>Arrastra el archivo aquí o selecciónalo desde tu equipo</h3>
+                            <p>Formatos admitidos: CSV UTF-8 o Excel (.xlsx) sin macros ni fórmulas. Hasta 10 MB y 5 000 filas.</p>
+                          </div>
+                          <button class="button button-secondary" type="button" id="pickFileBtn"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg>Seleccionar archivo</button>
+                        </div>
+
+                        <div id="selectedFileCard" class="selected-file" hidden>
+                          <span class="selected-file-icon"><svg class="icon" aria-hidden="true"><use href="#sheet"/></svg></span>
+                          <div class="selected-file-meta">
+                            <strong id="selectedFileName"></strong>
+                            <span id="selectedFileInfo"></span>
+                          </div>
+                          <button class="icon-button" type="button" id="removeFileBtn" aria-label="Quitar archivo seleccionado"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+                        </div>
+                        <p class="field-error" id="errorFile" role="alert" hidden></p>
+                      </div>
+
+                      <footer class="step-footer">
+                        <a class="button button-quiet" href="../st-06/index.html?revision=02">Cancelar</a>
+                        <button class="button button-primary" type="submit" id="toMappingBtn" disabled>Continuar al mapeo</button>
+                      </footer>
+                    </form>
+                  </section>
+
+                  <!-- PASO 2: MAPEO DE COLUMNAS -->
+                  <section id="panelMapping" class="step-panel" aria-labelledby="mappingHeading" hidden>
+                    <header class="panel-heading">
+                      <h2 id="mappingHeading">Mapeo de columnas</h2>
+                      <p>Relaciona los encabezados de tu archivo con los campos del padrón. Los códigos se conservan exactamente como texto.</p>
+                    </header>
+
+                    <form id="mappingForm" novalidate>
+                      <table class="mapping-table" aria-label="Correspondencia entre campos del padrón y columnas del archivo">
+                        <thead>
+                          <tr>
+                            <th scope="col">Campo del sistema</th>
+                            <th scope="col">Requisito</th>
+                            <th scope="col">Columna del archivo</th>
+                          </tr>
+                        </thead>
+                        <tbody id="mappingBody"></tbody>
+                      </table>
+
+                      <p class="mapping-note">Si tu archivo incluye turno o año lectivo, se verificará que coincidan con el catálogo del colegio antes de guardar.</p>
+
+                      <footer class="step-footer">
+                        <button class="button button-secondary" type="button" id="backToUploadBtn">Volver al archivo</button>
+                        <button class="button button-primary" type="submit" id="toReviewBtn">Validar y revisar filas</button>
+                      </footer>
+                    </form>
+                  </section>
+
+                  <!-- PASO 3: REVISIÓN POR FILA Y CONFIRMACIÓN -->
+                  <section id="panelReview" class="step-panel" aria-labelledby="reviewHeading" hidden>
+                    <header class="panel-heading">
+                      <h2 id="reviewHeading">Revisión por fila antes de confirmar</h2>
+                      <p>Todavía no se ha guardado ningún cambio. Revisa altas, coincidencias, diferencias de sección y rechazos.</p>
+                    </header>
+
+                    <div class="classification-bar" role="tablist" aria-label="Filtrar diagnóstico por tipo de resultado">
+                      <button class="class-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">Todas <span class="tab-count" id="countAll">0</span></button>
+                      <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="create">Altas <span class="tab-count" id="countCreate">0</span></button>
+                      <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="match">Coincidencias <span class="tab-count" id="countMatch">0</span></button>
+                      <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="diff">Diferencias <span class="tab-count" id="countDiff">0</span></button>
+                      <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="reject">Rechazadas <span class="tab-count" id="countReject">0</span></button>
+                    </div>
+
+                    <details class="section-totals" id="sectionTotals">
+                      <summary>Totales por sección resuelta</summary>
+                      <div class="section-totals-body" id="sectionTotalsBody">
+                        <p class="muted-empty">Los totales por nivel, grado, sección y turno aparecerán aquí al completarse la validación del servidor.</p>
+                      </div>
+                    </details>
+
+                    <div class="table-scroll">
+                      <table class="review-table" aria-label="Diagnóstico fila por fila del padrón">
+                        <thead>
+                          <tr>
+                            <th scope="col" class="col-check"><input type="checkbox" id="selectAllRows" aria-label="Seleccionar todas las filas válidas" disabled></th>
+                            <th scope="col" class="col-num">Fila</th>
+                            <th scope="col">Código e identidad</th>
+                            <th scope="col">Sección resuelta</th>
+                            <th scope="col">Diagnóstico</th>
+                          </tr>
+                        </thead>
+                        <tbody id="reviewBody">
+                          <tr>
+                            <td colspan="5">
+                              <div class="list-message review-empty" role="status">
+                                <span class="roster-empty-icon"><svg class="icon" aria-hidden="true"><use href="#sheet"/></svg></span>
+                                <h3 id="reviewEmptyTitle">Vista previa disponible al conectar el servicio</h3>
+                                <p id="reviewEmptyDescription">Cada fila validada se clasificará como alta, coincidencia, diferencia de sección o rechazo con su acción sugerida.</p>
+                              </div>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <footer class="step-footer step-footer-review">
+                      <button class="button button-secondary" type="button" id="backToMappingBtn">Volver al mapeo</button>
+                      <div class="confirm-group">
+                        <label class="partial-option"><input type="checkbox" id="partialConfirmToggle">Confirmar solo filas válidas seleccionadas</label>
+                        <button class="button button-primary" type="button" id="openConfirmBtn" disabled>Confirmar importación</button>
+                      </div>
+                    </footer>
+                  </section>
+
+                  <!-- RESULTADO CONFIRMADO POR SERVIDOR -->
+                  <section id="panelResult" class="step-panel" aria-labelledby="resultHeading" hidden>
+                    <div class="result-header">
+                      <span class="result-check"><svg class="icon" aria-hidden="true"><use href="#check"/></svg></span>
+                      <div>
+                        <h2 id="resultHeading">Importación confirmada</h2>
+                        <p id="resultSummaryCopy">El servidor confirmó el lote y registró el informe auditable. Las filas no incluidas en el archivo conservan su estado actual.</p>
+                      </div>
+                    </div>
+
+                    <dl class="result-ledger" aria-label="Resumen confirmado del lote">
+                      <div><dt>Creados</dt><dd id="resCreated">0</dd></div>
+                      <div><dt>Actualizados</dt><dd id="resUpdated">0</dd></div>
+                      <div><dt>Sin cambios</dt><dd id="resMatched">0</dd></div>
+                      <div><dt>Omitidos</dt><dd id="resSkipped">0</dd></div>
+                      <div><dt>Rechazados</dt><dd id="resRejected">0</dd></div>
+                    </dl>
+
+                    <footer class="step-footer">
+                      <button class="button button-secondary" type="button" id="downloadReportBtn"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>Descargar informe</button>
+                      <a class="button button-primary" href="../st-06/index.html?revision=02">Ver padrón actualizado</a>
+                    </footer>
+                  </section>
+                </div>
+
+                <!-- COLUMNA LATERAL DE RESUMEN Y REGLAS -->
+                <aside class="import-aside" aria-label="Resumen y garantías de la carga">
+                  <div class="detail-heading">
+                    <h3>Resumen de la carga</h3>
+                  </div>
+
+                  <dl class="detail-fields">
+                    <div><dt>Año lectivo</dt><dd id="summaryYear">Sin seleccionar</dd></div>
+                    <div><dt>Archivo</dt><dd id="summaryFile">Ninguno</dd></div>
+                    <div><dt>Vigencia cambios</dt><dd id="summaryDate">Inicio del año</dd></div>
+                    <div><dt>Estado</dt><dd id="summaryStatus">Esperando archivo</dd></div>
+                  </dl>
+
+                  <div class="aside-rules">
+                    <h4>Reglas del padrón</h4>
+                    <ul>
+                      <li><strong>Sin bajas automáticas:</strong> omitir a un estudiante del archivo conserva su estado actual.</li>
+                      <li><strong>Historial protegido:</strong> los cambios de sección solo aplican desde la vigencia elegida y nunca alteran jornadas pasadas.</li>
+                      <li><strong>Desactivación local:</strong> para retirar a un alumno de nuevas listas QR, usa su ficha en Estudiantes.</li>
+                    </ul>
+                  </div>
+
+                  <p class="aside-security">
+                    <svg class="icon" aria-hidden="true"><use href="#shield"/></svg>
+                    <span>Los archivos con fórmulas o macros se rechazan automáticamente antes de procesarse.</span>
+                  </p>
+                </aside>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <dialog class="student-dialog import-confirm-dialog" id="confirmDialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogDescription">
+      <form method="dialog">
+        <header class="dialog-header">
+          <div>
+            <h2 id="confirmDialogTitle">Confirmar importación del padrón</h2>
+            <p id="confirmDialogDescription">Se aplicarán únicamente las filas válidas seleccionadas dentro del año lectivo elegido. Las filas rechazadas quedarán registradas en el informe sin modificar el padrón.</p>
+          </div>
+        </header>
+        <div class="dialog-content">
+          <dl class="review-list">
+            <div><dt>Año lectivo</dt><dd id="dialogYear">—</dd></div>
+            <div><dt>Archivo</dt><dd id="dialogFile">—</dd></div>
+            <div><dt>Alcance</dt><dd id="dialogScope">Filas válidas del lote</dd></div>
+          </dl>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Revisar de nuevo</button>
+          <button class="button button-primary" type="submit" value="confirm" id="dialogConfirmAction">Aplicar cambios</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>

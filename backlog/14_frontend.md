@@ -425,7 +425,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-07-D — Diseñar y aprobar Importación y revisión por fila
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
+
+**Revisión 01 aprobada (2026-11-23):** [Propuesta ST-07](../design/ST-07/revision-01.md) aprobada explícitamente por el propietario («me gusta integralo»). Evidencia en [T-UX-07-D](../control/evidencias/T-UX-07-D.md). Sigue adaptación backend (`T-STU-04`, `T-STU-05`) e integración en `T-UX-07-I`.
 
 **Requisitos:** RF-STU-04, RF-STU-05
 
