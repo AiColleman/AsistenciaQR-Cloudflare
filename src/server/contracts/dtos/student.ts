@@ -167,3 +167,78 @@ export const EnrollmentChangeResultSchema = z
   .strict();
 
 export type EnrollmentChangeResult = z.infer<typeof EnrollmentChangeResultSchema>;
+
+export const RosterEntrySchema = z
+  .object({
+    enrollmentId: z.string().uuid(),
+    studentId: z.string().uuid(),
+    schoolId: z.string().uuid(),
+    academicYearId: z.string().uuid(),
+    studentCode: z.string(),
+    givenNames: z.string(),
+    familyNames: z.string(),
+    studentStatus: StudentStatusEnumSchema,
+    levelId: z.string().uuid(),
+    levelCode: z.string(),
+    levelName: z.string(),
+    gradeId: z.string().uuid(),
+    gradeCode: z.string(),
+    gradeName: z.string(),
+    sectionId: z.string().uuid(),
+    sectionCode: z.string(),
+    sectionName: z.string(),
+    shiftId: z.string().uuid(),
+    shiftCode: z.string(),
+    shiftName: z.string(),
+    validFrom: z.string(),
+    validTo: z.string().nullable(),
+    assignmentStatus: EnrollmentStatusEnumSchema,
+    version: z.number().int(),
+    photoAvailable: z.boolean().optional(),
+  })
+  .strict();
+
+export type RosterEntry = z.infer<typeof RosterEntrySchema>;
+
+export const RosterAcademicYearSummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string(),
+    status: z.string(),
+    startDate: z.string(),
+    endDate: z.string(),
+  })
+  .strict();
+
+export type RosterAcademicYearSummary = z.infer<typeof RosterAcademicYearSummarySchema>;
+
+export const RosterPageSchema = z
+  .object({
+    academicYear: RosterAcademicYearSummarySchema,
+    effectiveDate: z.string(),
+    items: z.array(RosterEntrySchema),
+    nextCursor: z.string().nullable(),
+    totalCount: z.number().int().min(0),
+  })
+  .strict();
+
+export type RosterPage = z.infer<typeof RosterPageSchema>;
+
+export const RosterQuerySchema = z
+  .object({
+    academicYearId: z.string().uuid().optional(),
+    levelId: z.string().uuid().optional(),
+    levelCode: z.string().min(1).max(30).optional(),
+    gradeId: z.string().uuid().optional(),
+    sectionId: z.string().uuid().optional(),
+    shiftId: z.string().uuid().optional(),
+    shift: z.enum(['morning', 'afternoon']).optional(),
+    search: z.string().max(120).optional(),
+    asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'asOfDate debe tener formato YYYY-MM-DD' }).optional(),
+    includeInactive: z.boolean().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+    cursor: z.string().max(250).optional(),
+  })
+  .strict();
+
+export type RosterQuery = z.infer<typeof RosterQuerySchema>;

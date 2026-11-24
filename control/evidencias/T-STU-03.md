@@ -68,3 +68,22 @@
 - `tests/integration/student-stu-03.test.ts` (Suite de pruebas de integración con PostgreSQL real)
 - `control/estado_implementacion.md` (Actualizado a `DONE`)
 - `odd/tasks/estudiantes-matricula-v3.md` (Tracking ODD: 3/6 tareas completadas)
+
+---
+
+## 6. Adaptación DEC-19 — Padrón de asistencia por año y sección (2026-11-23)
+
+- **Estado:** `DONE` (adaptación DEC-19 verificada en PostgreSQL real).
+- **Alcance implementado:**
+  - Migración `db/migrations/047_enrollment_roster_integrity.sql` (y `.down.sql`): índice único parcial `uq_enrollments_single_open_active`, índice de consulta `idx_enrollments_roster_lookup`, y trigger PostgreSQL `trg_enrollments_no_overlap` (`ERRCODE = '23P01'`) con bloqueo `pg_advisory_xact_lock` que impide solapamientos concurrentes en base de datos.
+  - Consulta administrativa del padrón `StudentService.listRoster` (año lectivo, nivel, grado, sección, turno, búsqueda, cursor y `totalCount`), excluyendo estudiantes desactivados en años abiertos y conservando consulta histórica en años cerrados (`CLOSED`).
+  - Exclusión de estudiantes desactivados (`stu.status = 'ACTIVE'`) y respeto de vigencias y transiciones futuras (`e.status IN ('ACTIVE', 'TRANSFERRED')`) en padrones nuevos de puerta (`src/server/gate/gate_service.ts`) y aula (`src/server/classroom/classroom_service.ts`), conservando intactos los padrones ya fijados.
+  - Protección contra cambios silenciosos sobre padrones ya fijados (`findFixedRosterConflict`), validación de límites del año lectivo, bloqueo de cambios en año cerrado y rechazo de extensión silenciosa de `valid_to` acotado.
+  - Autorización por objeto en `getEnrollmentAtDate` y `listEnrollmentHistory` (`assertStudentReadAccess`: apoderado limitado a estudiantes con vínculo activo verificado) y acotación de `getEnrollmentAtDate` al rango del año lectivo.
+- **Pruebas ejecutadas (separadas por categoría):**
+  - **Nuevas y del módulo (`T-STU-03`):** `npx vitest run tests/integration/student-stu-03.test.ts` — RED observado inicialmente (5 fallos antes de implementar), luego 15/15 PASS, y tras incorporar las 3 correcciones del verificador independiente: **16/16 PASS** (PostgreSQL real con datos sintéticos).
+  - **Regresiones seleccionadas de módulos compartidos:** `npx vitest run tests/integration/student-transaction.test.ts tests/integration/classroom-cla-01.test.ts tests/integration/gate-gat-01.test.ts` — **22/22 PASS** (4 transaccionales, 9 aula, 9 puerta; se añadió limpieza de `app.calendar_days` en `beforeEach` de los fixtures de aula/puerta por la migración `046`).
+  - **Tipos:** `npm run typecheck` — PASS (0 errores).
+  - **Verificación independiente (riesgo elementos 1–4):** detectó 3 hallazgos reales en PostgreSQL (desaparición temporal de alumnos con cambio futuro en puerta/aula, extensión silenciosa de `valid_to` acotado y fuga entre años cerrados en `getEnrollmentAtDate`) + nota de formato de fechas local. Corregidos todos; revalidación puntual del verificador independiente: `tests/integration/student-stu-03.test.ts -t "conserva al estudiante en puerta y aula"` **1 PASS / 15 omitidas** + 3/3 sondas aisladas en PostgreSQL **PASS**. Veredicto final: **PASS**.
+- **No ejecutado:** pruebas de frontend (prohibidas por instrucción del propietario) y suite global completa.
+- **Riesgo:** elementos 1–4 (migración y datos `047`, autorización por objeto, contratos/consultas compartidas de puerta/aula/estudiantes y concurrencia transaccional). Próximo ID elegible: `T-UX-06-I`.

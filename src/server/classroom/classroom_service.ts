@@ -318,10 +318,11 @@ export class ClassroomService {
             const enrolled = await client.query(
               `SELECT e.student_id, stu.code, stu.given_names, stu.family_names
                FROM app.enrollments e
-               JOIN app.students stu ON stu.id = e.student_id
+               JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
                WHERE e.school_id = $1
                  AND e.section_id = $2
-                 AND e.status = 'ACTIVE'
+                 AND e.status IN ('ACTIVE', 'TRANSFERRED')
+                 AND stu.status = 'ACTIVE'
                  AND e.valid_from <= $3
                  AND (e.valid_to IS NULL OR e.valid_to >= $3)
                ORDER BY stu.family_names ASC, stu.given_names ASC`,
@@ -587,11 +588,14 @@ export class ClassroomService {
         const enrolledRes = await client.query(
           `SELECT e.student_id, stu.code, stu.given_names, stu.family_names
            FROM app.enrollments e
-           JOIN app.students stu ON stu.id = e.student_id
+           JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
            WHERE e.school_id = $1
              AND e.section_id = $2
-             AND e.status = 'ACTIVE'`,
-          [schoolId, session.section_id]
+             AND e.status IN ('ACTIVE', 'TRANSFERRED')
+             AND stu.status = 'ACTIVE'
+             AND e.valid_from <= $3
+             AND (e.valid_to IS NULL OR e.valid_to >= $3)`,
+          [schoolId, session.section_id, session.school_day]
         );
 
         if (enrolledRes.rows.length === 0) {

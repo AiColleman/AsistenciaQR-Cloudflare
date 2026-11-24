@@ -409,15 +409,18 @@ export class GateService {
               l.name as level_name, l.code as level_code,
               stu.given_names, stu.family_names, stu.code as student_code
        FROM app.enrollments e
-       JOIN app.sections sec ON sec.id = e.section_id
+       JOIN app.academic_years ay ON ay.id = e.academic_year_id AND ay.school_id = e.school_id
+       JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
        JOIN app.grades g ON g.id = sec.grade_id
        JOIN app.levels l ON l.id = g.level_id
-       JOIN app.students stu ON stu.id = e.student_id
+       JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
        WHERE e.school_id = $1
          AND sec.shift_id = $2
+         AND ay.start_date <= $3
+         AND ay.end_date >= $3
          AND e.valid_from <= $3
          AND (e.valid_to IS NULL OR e.valid_to >= $3)
-         AND e.status = 'ACTIVE'
+         AND e.status IN ('ACTIVE', 'TRANSFERRED')
          AND stu.status = 'ACTIVE'
        ORDER BY stu.family_names ASC, stu.given_names ASC`,
       [schoolId, input.shiftId, input.schoolDay]

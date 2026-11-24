@@ -21,7 +21,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-SCH-05 | 1 | DONE | [evidencias/T-SCH-05.md](evidencias/T-SCH-05.md) |
 | T-STU-01 | 1 | DONE | [evidencias/T-STU-01.md](evidencias/T-STU-01.md) |
 | T-STU-02 | 1 | DONE | [evidencias/T-STU-02.md](evidencias/T-STU-02.md) |
-| T-STU-03 | 1 | DONE | [evidencias/T-STU-03.md](evidencias/T-STU-03.md) |
+| T-STU-03 | 1 | DONE | [evidencias/T-STU-03.md](evidencias/T-STU-03.md): adaptación DEC-19 verificada (migración `047`, consulta de padrón, exclusión de desactivados, protección de padrones fijados y verificación independiente PASS) |
 | T-STU-04 | 1 | DONE | [evidencias/T-STU-04.md](evidencias/T-STU-04.md) |
 | T-STU-05 | 1 | DONE | [evidencias/T-STU-05.md](evidencias/T-STU-05.md) |
 | T-STU-06 | 1 | DONE | [evidencias/T-STU-06.md](evidencias/T-STU-06.md) |
@@ -314,3 +314,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-23 — T-UX-05-I cerrada (DONE) por aprobación visual del propietario («auebo pantalla 5») e instrucción explícita («1 cierralo, eso de pruebas de teclado ya no debe haber para mas adelante»); no se ejecutó prueba manual de teclado real y se retira ese requisito para futuras integraciones de pantallas.
 
 2026-11-23 — T-UX-06-D aprobada y cerrada (`DONE`) por aprobación explícita del propietario («lo apruebo adelante lo que sigue») sobre [ST-06 revisión 02](../design/ST-06/revision-02.md). Siguiente tarea elegible por dependencias antes de T-UX-06-I: `T-STU-03` (adaptación DEC-19 del padrón de asistencia).
+
+2026-11-23 — T-STU-03 adaptada a DEC-19 y cerrada (`DONE`): migración `047_enrollment_roster_integrity.sql`, consulta del padrón (`listRoster`), exclusión de desactivados y conservación de vigencias futuras en puerta y aula, protección contra cambios silenciosos sobre padrones fijados y autorización por objeto; 16/16 pruebas `T-STU-03`, 22/22 regresiones, `typecheck` y verificación independiente PASS ([evidencia](evidencias/T-STU-03.md)). Siguiente tarea elegible: `T-UX-06-I`.

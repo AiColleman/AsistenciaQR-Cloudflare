@@ -62,6 +62,7 @@ export class StudentTransactions {
     } catch (error) {
       await client.query('ROLLBACK');
       const code = (error as { code?: string }).code;
+      if (code === '23P01') throw new ConflictError('El estudiante ya cuenta con una asignación solapada en el año lectivo.', 'ENROLLMENT_OVERLAP');
       if (code === '23505') throw new ConflictError('Ya existe un estudiante con ese código.', 'STUDENT_DUPLICATE');
       if (['23514', '22007', '22008', '22001'].includes(code ?? '')) throw new ValidationError('Revisa los datos de la solicitud.');
       throw error;

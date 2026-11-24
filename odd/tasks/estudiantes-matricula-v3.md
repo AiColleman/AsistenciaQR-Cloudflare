@@ -1,5 +1,7 @@
 # Tareas de Estudiantes y Matrícula v3 — Sistema de Asistencia Escolar
 
+> Registro histórico del alcance verificado en octubre de 2026. DEC-19 define el padrón externo de asistencia y la adaptación pendiente de T-STU-03 a T-STU-05. Consultar el [alcance vigente](../../docs/adr/ADR-16.md) y el [estado actual](../../control/estado_implementacion.md).
+
 **Feature:** Estudiantes y Matrícula v3 (`estudiantes-matricula-v3`)  
 **Fecha de inicio:** 2026-10-13  
 **Estado general:** COMPLETED (6/6 tareas completadas)  
@@ -60,3 +62,4 @@ Gestionar el padrón oficial de estudiantes (~800 alumnos), ciclo de vida, priva
 ## Progreso y Cierre
 - 2026-10-13: Creación de documento de tracking ODD para Bloque 03 Estudiantes y Matrícula e inicio de T-STU-01.
 - 2026-10-13: Cierre exitoso y verificación de las 6 tareas del Bloque 03 (T-STU-01 a T-STU-06) con 167 pruebas pasando al 100% en PostgreSQL 18.6 real.
+- 2026-11-23: Adaptación DEC-19 de `T-STU-03` completada y verificada de forma independiente (`047_enrollment_roster_integrity.sql`, `listRoster`, exclusión de desactivados en puerta/aula, protección de padrones fijados, autorización por objeto; 16/16 pruebas `T-STU-03` + 22/22 regresiones + revalidación independiente PASS). `T-STU-04` a `T-STU-06` permanecen `PENDING` de adaptación DEC-19.

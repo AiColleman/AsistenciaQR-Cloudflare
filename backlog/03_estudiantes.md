@@ -58,29 +58,29 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-## T-STU-03 — Matrícula histórica
+## T-STU-03 — Asignación histórica del padrón de asistencia
 
-**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** DONE (adaptación DEC-19 verificada el 2026-11-23; ver [evidencia](../control/evidencias/T-STU-03.md))
 
 **Requisitos:** RF-STU-03
 
 **Dependencias:** [T-STU-01](03_estudiantes.md), [T-SCH-01](02_estructura.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Vincular estudiante a sección con rango efectivo sin solapamiento.
+**Objetivo:** Consultar y conservar la asignación del estudiante a su sección anual de asistencia, con vigencia sin solapamiento (DEC-19).
 
 **Lectura necesaria:** [02](../docs/02_glosario_y_modelo_escolar.md), [09](../docs/09_datos_maestros_importacion_y_carnets.md), [12](../docs/12_modelo_de_datos_y_transacciones.md).
 
 **Pasos de implementación:**
 
-1. Impedir rangos de matrícula incompatibles con constraint/transacción real.
-2. Separar vigencia nueva de snapshots de controles abiertos.
-3. Implementar/verificar operaciones `createEnrollment`, `changeEnrollment`, `listEnrollmentHistory`, con autorización por objeto y errores del contrato.
+1. Impedir rangos de asignación incompatibles con restricción y transacción reales.
+2. Conservar los padrones fijados al confirmar diferencias de grupo mediante importación. Excluir a estudiantes desactivados de los padrones nuevos de puerta y aula.
+3. Verificar consulta e historial con autorización por objeto y reutilizar el modelo de asignaciones en T-STU-05.
 4. Ejecutar el escenario positivo y el negativo TC-STU-03-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** Cambio de sección futuro no mueve asistencias pasadas.
+**Aceptación positiva:** Un estudiante del padrón es consultable por sección y año. Una vigencia nueva conserva padrones y asistencias previos.
 
-**Negativo/fallo obligatorio:** Matrícula incompatible o cambio silencioso del padrón abierto se rechaza.
+**Negativo/fallo obligatorio:** Rechazar asignaciones incompatibles y todo cambio silencioso de un padrón ya fijado.
 
 **Entregables:** Implementación/configuración del comportamiento y pruebas proporcionales; Migración/contrato actualizado cuando corresponda; evidencia de resultado.
 
@@ -94,21 +94,21 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-STU-03](03_estudiantes.md), [T-STU-02](03_estudiantes.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Validar estudiantes/matrículas/vínculos/asignaciones/calendario y fotos antes de mutar.
+**Objetivo:** Validar identidad y sección anual de cada fila del padrón del colegio, antes de aplicar cambios (DEC-19).
 
 **Lectura necesaria:** [09](../docs/09_datos_maestros_importacion_y_carnets.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Validar estudiantes/matrículas/vínculos/asignaciones/calendario y fotos antes de mutar.
-2. Implementar reglas y validaciones del caso: Preview enumera altas, modificaciones y rechazos por fila.
+1. Acordar formatos de entrada y mapear encabezados a los campos del padrón de asistencia.
+2. Resolver año, código y sección por fila. Mostrar altas, coincidencias, diferencias y rechazos, con totales por sección.
 3. Implementar/verificar operaciones `createUploadTicket`, `previewImport`, `getImport`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-STU-04-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** Preview enumera altas, modificaciones y rechazos por fila.
+**Aceptación positiva:** Preview clasifica por fila y muestra totales por sección sin modificar el padrón.
 
-**Negativo/fallo obligatorio:** Fórmulas/macros, encabezados incompatibles y cruces de colegio se rechazan.
+**Negativo/fallo obligatorio:** Rechazar archivos con fórmulas, macros, encabezados incompatibles o cruces de colegio. Identificar filas con código repetido o sección desconocida.
 
 **Entregables:** Implementación/configuración del comportamiento y pruebas proporcionales; Migración/contrato actualizado cuando corresponda; evidencia de resultado.
 
@@ -122,27 +122,27 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-STU-04](03_estudiantes.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Aplicar selección explícita, revalidar y mantener idempotencia por fila/job.
+**Objetivo:** Confirmar el padrón con selección explícita, revalidación e idempotencia por fila y lote.
 
 **Lectura necesaria:** [09](../docs/09_datos_maestros_importacion_y_carnets.md), [12](../docs/12_modelo_de_datos_y_transacciones.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Aplicar selección explícita, revalidar y mantener idempotencia por fila/job.
-2. Implementar reglas y validaciones del caso: Reintentar commit no duplica alumnos y devuelve informe reproducible.
+1. Revalidar el lote y aplicar identidad y asignación juntas en una transacción, con autorización vigente.
+2. Conservar el informe del lote. Reconocer coincidencias en una carga posterior y conservar el estado de estudiantes ausentes del archivo.
 3. Implementar/verificar operaciones `getImport`, `commitImport`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-STU-05-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** Reintentar commit no duplica alumnos y devuelve informe reproducible.
+**Aceptación positiva:** Reintentar la confirmación devuelve el informe guardado. Reimportar un padrón idéntico conserva las asignaciones sin duplicarlas.
 
-**Negativo/fallo obligatorio:** Cambios desde preview no se sobrescriben; filas rechazadas no desaparecen del informe.
+**Negativo/fallo obligatorio:** Bloquear conflictos desde la vista previa, conservar rechazos en el informe y conservar padrones ya fijados.
 
 **Entregables:** Implementación/configuración del comportamiento y pruebas proporcionales; Migración/contrato actualizado cuando corresponda; evidencia de resultado.
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-## T-STU-06 — Promoción y cierre anual
+## T-STU-06 — Cierre del año de asistencia
 
 **Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
 
@@ -150,21 +150,21 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-STU-03](03_estudiantes.md), [T-SCH-04](02_estructura.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Crear matrículas del nuevo año mediante simulación y aprobación, conservando origen.
+**Objetivo:** Cerrar el año de asistencia y conservar la consulta histórica. El nuevo padrón se incorpora por importación (DEC-19).
 
 **Lectura necesaria:** [02](../docs/02_glosario_y_modelo_escolar.md), [09](../docs/09_datos_maestros_importacion_y_carnets.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Crear matrículas del nuevo año mediante simulación y aprobación, conservando origen.
-2. Implementar reglas y validaciones del caso: Promoción genera nuevo grupo anual e historial anterior consultable.
-3. Implementar/verificar operaciones `closeYear`, `previewPromotion`, `commitPromotion`, con autorización por objeto y errores del contrato.
+1. Verificar que cerrar el año conserva su padrón y asistencias.
+2. Impedir escrituras de configuración o padrón en un año cerrado.
+3. Verificar `closeYear` con autorización por objeto, motivo y control de versión.
 4. Ejecutar el escenario positivo y el negativo TC-STU-06-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** Promoción genera nuevo grupo anual e historial anterior consultable.
+**Aceptación positiva:** El año cerrado permanece disponible para consulta histórica autorizada.
 
-**Negativo/fallo obligatorio:** No copia asistencias ni elimina año anterior al promover.
+**Negativo/fallo obligatorio:** Rechazar cierre con versión obsoleta y modificaciones de configuración o padrón en año cerrado.
 
 **Entregables:** Implementación/configuración del comportamiento y pruebas proporcionales; Migración/contrato actualizado cuando corresponda; evidencia de resultado.
 
