@@ -24,7 +24,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-STU-03 | 1 | DONE | [evidencias/T-STU-03.md](evidencias/T-STU-03.md): adaptación DEC-19 verificada (migración `047`, consulta de padrón, exclusión de desactivados, protección de padrones fijados y verificación independiente PASS) |
 | T-STU-04 | 1 | DONE | [evidencias/T-STU-04.md](evidencias/T-STU-04.md): adaptación DEC-19 verificada (migración `048`, parser seguro CSV/XLSX, vista previa `ROSTER` con `MATCH`/`DIFF` y totales por sección, 13/13 pruebas + verificación independiente PASS) |
 | T-STU-05 | 1 | DONE | [evidencias/T-STU-05.md](evidencias/T-STU-05.md): adaptación DEC-19 verificada (`commitImport` atómico e idempotente para `ROSTER`, concurrencia + padrones fijados + selección parcial, 11/11 pruebas + verificación independiente PASS) |
-| T-STU-06 | 1 | DONE | [evidencias/T-STU-06.md](evidencias/T-STU-06.md) |
+| T-STU-06 | 1 | DONE | [evidencias/T-STU-06.md](evidencias/T-STU-06.md): adaptación DEC-19 verificada (`closeYear` con `expectedVersion` y `FOR UPDATE`, consulta histórica y bloqueo de escrituras en año cerrado, 11/11 pruebas + verificación independiente PASS) |
 | T-FAM-01 | 1 | DONE | [evidencias/T-FAM-01.md](evidencias/T-FAM-01.md) |
 | T-FAM-02 | 1 | DONE | [evidencias/T-FAM-02.md](evidencias/T-FAM-02.md) |
 | T-QR-01 | 1 | DONE | [evidencias/T-QR-01.md](evidencias/T-QR-01.md) |
@@ -330,3 +330,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-23 — T-UX-07-I en `REVIEW`: frontera `/api/v1/imports/{inspect,preview,[id],[id]/commit}` y vista aprobada ST-07 integradas en `/workspace → Estudiantes → Padrón de estudiantes → Importar padrón` conservando el menú lateral de cinco secciones ([evidencia](evidencias/T-UX-07-I.md)). Verificación backend (`import-http.test.ts` 4/4 PASS), sintaxis JS, `typecheck` y revisión independiente de seguridad/XSS PASS; sin pruebas de frontend ni teclado manual por instrucción del propietario. Pendiente: valoración visual del propietario para cerrar `T-UX-07-I`.
 
 2026-11-23 — T-UX-07-I cerrada (`DONE`) por aprobación explícita del propietario («aprobada») sobre la integración `0434f16` ([evidencia](evidencias/T-UX-07-I.md)). Vertical completa del Padrón (`ST-05` + `ST-06` + `ST-07` + `T-STU-03`/`04`/`05`) terminada.
+
+2026-11-23 — T-STU-06 adaptada a DEC-19 y cerrada (`DONE`): `closeYear` con `expectedVersion`, bloqueo `FOR UPDATE`, cuenta `ADMIN` activa revalidada dentro de la transacción, conservación de consulta histórica, bloqueo de escrituras de configuración/padrón en año cerrado e incorporación del año nuevo vía importación `ROSTER`; 11/11 pruebas `T-STU-06`, `typecheck` y verificación independiente PASS ([evidencia](evidencias/T-STU-06.md)). Todo el backend de Fase 1 queda al 100 % `DONE`.

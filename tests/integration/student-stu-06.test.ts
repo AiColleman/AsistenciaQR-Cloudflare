@@ -5,6 +5,8 @@ import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StudentService } from '../../src/server/students/student_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
 import { PromotionService } from '../../src/server/students/promotion_service.js';
+import { ImportService } from '../../src/server/students/import_service.js';
+import { GateService } from '../../src/server/gate/gate_service.js';
 import {
   ForbiddenError,
   ValidationError,
@@ -19,6 +21,8 @@ describe('T-STU-06: Promoción y cierre anual (RF-STU-06, TC-STU-06-P/N)', () =>
   let studentService: StudentService;
   let structureService: StructureService;
   let promotionService: PromotionService;
+  let importService: ImportService;
+  let gateService: GateService;
 
   const schoolId = '00000000-0000-4000-8000-000000000017';
   const otherSchoolId = '00000000-0000-4000-8000-000000000018';
@@ -32,6 +36,8 @@ describe('T-STU-06: Promoción y cierre anual (RF-STU-06, TC-STU-06-P/N)', () =>
 
   let year2025Id: string;
   let year2026Id: string;
+  let shiftId: string;
+  let grade1Id: string;
   let section1A2025Id: string;
   let section1A2026Id: string;
   let section2A2026Id: string;
@@ -45,6 +51,8 @@ describe('T-STU-06: Promoción y cierre anual (RF-STU-06, TC-STU-06-P/N)', () =>
     studentService = new StudentService(pool, clock, authService);
     structureService = new StructureService(pool, clock, authService);
     promotionService = new PromotionService(pool, clock, authService);
+    importService = new ImportService(pool, clock, authService);
+    gateService = new GateService(pool, clock, authService, structureService);
 
     // 1. Crear escuelas de prueba
     await pool.query(
@@ -62,9 +70,13 @@ describe('T-STU-06: Promoción y cierre anual (RF-STU-06, TC-STU-06-P/N)', () =>
     );
 
     // 2. Limpiar datos previos
+    await pool.query(`DELETE FROM app.gate_expected WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.gate_days WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.import_jobs WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.promotion_simulations WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.enrollments WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.students WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
+    await pool.query(`DELETE FROM app.calendar_days WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.sections WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.shifts WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.grades WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
@@ -138,12 +150,14 @@ describe('T-STU-06: Promoción y cierre anual (RF-STU-06, TC-STU-06-P/N)', () =>
       code: 'TM',
       levelId: level.id,
     });
+    shiftId = shift.id;
     const grade1 = await structureService.createStructure(adminAccountId, schoolId, {
       kind: 'GRADE',
       name: '1.° Grado',
       code: '1G',
       levelId: level.id,
     });
+    grade1Id = grade1.id;
     const grade2 = await structureService.createStructure(adminAccountId, schoolId, {
       kind: 'GRADE',
       name: '2.° Grado',
@@ -427,6 +441,134 @@ describe('T-STU-06: Promoción y cierre anual (RF-STU-06, TC-STU-06-P/N)', () =>
       await expect(
         promotionService.closeYear(otherAdminId, otherSchoolId, year2025Id, 'Cierre ajeno con caracteres suficientes')
       ).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('DEC-19: Cierre del año de asistencia con control de versión, consulta histórica y bloqueo de escrituras', () => {
+    it('rechaza cierre con versión obsoleta (ConflictError) o inválida (ValidationError) y serializa cierres concurrentes', async () => {
+      await expect(
+        promotionService.closeYear(adminAccountId, schoolId, year2025Id, 'Cierre con versión inválida cero', {
+          expectedVersion: 0,
+        })
+      ).rejects.toThrow(ValidationError);
+
+      await expect(
+        promotionService.closeYear(adminAccountId, schoolId, year2025Id, 'Cierre con versión obsoleta 99', {
+          expectedVersion: 99,
+        })
+      ).rejects.toThrow(ConflictError);
+
+      // Verificar que el año sigue abierto tras el rechazo por versión obsoleta
+      const stillOpen = await pool.query(`SELECT status, version FROM app.academic_years WHERE id = $1`, [year2025Id]);
+      expect(stillOpen.rows[0].status).not.toBe('CLOSED');
+      expect(Number(stillOpen.rows[0].version)).toBe(1);
+
+      // Dos cierres concurrentes con expectedVersion = 1: exactamente uno gana y el otro recibe ConflictError
+      const results = await Promise.allSettled([
+        promotionService.closeYear(adminAccountId, schoolId, year2025Id, 'Cierre oficial concurrente intento A', {
+          expectedVersion: 1,
+        }),
+        promotionService.closeYear(adminAccountId, schoolId, year2025Id, 'Cierre oficial concurrente intento B', {
+          expectedVersion: 1,
+        }),
+      ]);
+
+      const fulfilled = results.filter((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{ status: string; version: number }>[];
+      const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(fulfilled[0].value.status).toBe('CLOSED');
+      expect(fulfilled[0].value.version).toBe(2);
+      expect(rejected[0].reason).toBeInstanceOf(ConflictError);
+    });
+
+    it('conserva el padrón y asistencias históricas del año cerrado, bloquea escrituras en el año cerrado y permite incorporar el año nuevo por importación', async () => {
+      // Registrar jornada de puerta en 2025 antes del cierre
+      const gate2025 = await gateService.createGateDay(adminAccountId, schoolId, {
+        schoolDay: '2025-05-15',
+        shiftId,
+      });
+
+      const closed = await promotionService.closeYear(
+        adminAccountId,
+        schoolId,
+        year2025Id,
+        'Cierre anual DEC-19 con conservación de consulta histórica',
+        { expectedVersion: 1 }
+      );
+      expect(closed.status).toBe('CLOSED');
+      expect(closed.version).toBe(2);
+
+      // 1. Consulta histórica del padrón y puerta 2025 sigue disponible e intacta
+      const historicalRoster = await studentService.listRoster(adminAccountId, schoolId, {
+        academicYearId: year2025Id,
+      });
+      expect(historicalRoster.academicYear.status).toBe('CLOSED');
+      expect(historicalRoster.totalCount).toBe(2);
+
+      const gateExpectedCount = await pool.query(
+        `SELECT COUNT(*)::int AS cnt FROM app.gate_expected WHERE gate_day_id = $1`,
+        [gate2025.id]
+      );
+      expect(gateExpectedCount.rows[0].cnt).toBe(2);
+
+      // 2. Bloquea modificaciones de configuración o padrón en el año cerrado
+      await expect(
+        structureService.updateYear(adminAccountId, schoolId, year2025Id, {
+          name: 'Año 2025 Editado',
+          expectedVersion: 2,
+          reason: 'Intento de editar año cerrado que debe fallar',
+        })
+      ).rejects.toThrow(ConflictError);
+
+      await expect(
+        structureService.createStructure(adminAccountId, schoolId, {
+          kind: 'SECTION',
+          name: '1.° Z 2025',
+          code: '1Z-25',
+          academicYearId: year2025Id,
+          gradeId: grade1Id,
+          shiftId,
+        })
+      ).rejects.toThrow(ConflictError);
+
+      await expect(
+        studentService.createEnrollment(adminAccountId, schoolId, {
+          studentId: student1Id,
+          academicYearId: year2025Id,
+          sectionId: section1A2025Id,
+          validFrom: '2025-06-01',
+          reason: 'Intento de asignar estudiante en año cerrado',
+        })
+      ).rejects.toThrow(ConflictError);
+
+      await expect(
+        importService.previewImport(adminAccountId, schoolId, {
+          kind: 'ROSTER',
+          fileName: 'padron_2025_cerrado.csv',
+          content: 'student_code,given_names,family_names,level,grade,section\nEST-PROM-01,Mateo,Perez Diaz,PRI,1G,1A-25',
+          academicYearId: year2025Id,
+        })
+      ).rejects.toThrow(ConflictError);
+
+      // 3. El nuevo año 2026 incorpora su padrón por importación sin alterar 2025
+      const preview2026 = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'padron_2026.csv',
+        content: [
+          'student_code,given_names,family_names,level,grade,section',
+          'EST-PROM-01,Mateo,Perez Diaz,PRI,2G,2A-26',
+          'EST-PROM-02,Sofia,Gomez Ruiz,PRI,1G,1A-26',
+        ].join('\n'),
+        academicYearId: year2026Id,
+      });
+      const commit2026 = await importService.commitImport(adminAccountId, schoolId, { jobId: preview2026.id });
+      expect(commit2026.createdCount).toBe(2);
+
+      const roster2026 = await studentService.listRoster(adminAccountId, schoolId, { academicYearId: year2026Id });
+      expect(roster2026.totalCount).toBe(2);
+      const roster2025After = await studentService.listRoster(adminAccountId, schoolId, { academicYearId: year2025Id });
+      expect(roster2025After.totalCount).toBe(2);
     });
   });
 });

@@ -81,12 +81,14 @@ export class PromotionService {
   private async assertAdmin(actorId: string, schoolId: string): Promise<void> {
     const today = this.clock.todaySchoolDay();
     const res = await this.pool.query(
-      `SELECT 1 FROM app.account_roles
-       WHERE account_id = $1
-         AND school_id = $2
-         AND role = 'ADMIN'
-         AND valid_from <= $3
-         AND (valid_to IS NULL OR valid_to >= $3)`,
+      `SELECT 1 FROM app.account_roles r
+       JOIN app.accounts a ON a.id = r.account_id
+       WHERE r.account_id = $1
+         AND r.school_id = $2
+         AND a.active = TRUE
+         AND r.role = 'ADMIN'
+         AND r.valid_from <= $3
+         AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
       [actorId, schoolId, today]
     );
 
@@ -96,60 +98,98 @@ export class PromotionService {
   }
 
   /**
-   * Cierra formalmente un año lectivo escolar (RF-STU-06).
+   * Cierra formalmente un año lectivo escolar con autorización por objeto, motivo y control de versión (RF-STU-06, DEC-19).
    */
   async closeYear(
     actorId: string,
     schoolId: string,
     academicYearId: string,
     reason: string,
-    correlationId?: string
-  ): Promise<{ id: string; schoolId: string; name: string; status: string; closedAt: string }> {
+    correlationIdOrOptions?: string | { expectedVersion?: number; correlationId?: string }
+  ): Promise<{ id: string; schoolId: string; name: string; status: string; version: number; closedAt: string }> {
     await this.assertAdmin(actorId, schoolId);
 
-    if (!reason || reason.trim().length < 10) {
-      throw new ValidationError('El motivo de cierre del año debe tener al menos 10 caracteres');
+    const trimmedReason = (reason || '').trim();
+    if (trimmedReason.length < 10 || trimmedReason.length > 500) {
+      throw new ValidationError('El motivo de cierre del año debe tener entre 10 y 500 caracteres');
     }
 
-    const yearRes = await this.pool.query(
-      `SELECT id, school_id, name, status, version
-       FROM app.academic_years
-       WHERE school_id = $1 AND id = $2`,
-      [schoolId, academicYearId]
-    );
+    const opts = typeof correlationIdOrOptions === 'string'
+      ? { correlationId: correlationIdOrOptions }
+      : (correlationIdOrOptions || {});
 
-    if (yearRes.rows.length === 0) {
-      throw new NotFoundError('Año académico no encontrado en la institución');
-    }
-
-    const year = yearRes.rows[0];
-    if (year.status === 'CLOSED') {
-      throw new ConflictError('El año académico ya se encuentra cerrado');
+    if (opts.expectedVersion !== undefined) {
+      if (!Number.isInteger(opts.expectedVersion) || opts.expectedVersion < 1) {
+        throw new ValidationError('La versión esperada del año académico debe ser un entero positivo');
+      }
     }
 
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
 
+      // Revalidar cuenta activa y rol ADMIN vigente dentro de la transacción
+      const today = this.clock.todaySchoolDay();
+      const authRes = await client.query(
+        `SELECT 1 FROM app.account_roles r
+         JOIN app.accounts a ON a.id = r.account_id
+         WHERE r.account_id = $1 AND r.school_id = $2 AND a.active = TRUE AND r.role = 'ADMIN'
+           AND r.valid_from <= $3::date AND (r.valid_to IS NULL OR r.valid_to >= $3::date)
+         LIMIT 1`,
+        [actorId, schoolId, today]
+      );
+      if (authRes.rows.length === 0) {
+        throw new ForbiddenError('Acción restringida: solo un administrador vigente puede gestionar cierre anual');
+      }
+
+      // Bloqueo FOR UPDATE para serializar cierres concurrentes y validar versión vigente
+      const yearRes = await client.query(
+        `SELECT id, school_id, name, status, version
+         FROM app.academic_years
+         WHERE school_id = $1 AND id = $2
+         FOR UPDATE`,
+        [schoolId, academicYearId]
+      );
+
+      if (yearRes.rows.length === 0) {
+        throw new NotFoundError('Año académico no encontrado en la institución');
+      }
+
+      const year = yearRes.rows[0];
+      const currentVersion = Number(year.version);
+
+      if (year.status === 'CLOSED') {
+        throw new ConflictError('El año académico ya se encuentra cerrado', 'YEAR_CLOSED');
+      }
+
+      if (opts.expectedVersion !== undefined && currentVersion !== opts.expectedVersion) {
+        throw new ConflictError(
+          `Conflicto de versión: el año académico fue modificado concurrentemente (versión actual: ${currentVersion}, esperada: ${opts.expectedVersion})`,
+          'VERSION_CONFLICT'
+        );
+      }
+
       const updateRes = await client.query(
         `UPDATE app.academic_years
          SET status = 'CLOSED', version = version + 1
-         WHERE id = $1
-         RETURNING id, school_id, name, status`,
-        [academicYearId]
+         WHERE id = $1 AND school_id = $2
+         RETURNING id, school_id, name, status, version`,
+        [academicYearId, schoolId]
       );
       const updated = updateRes.rows[0];
+      const nextVersion = Number(updated.version);
 
       await client.query(
         `INSERT INTO app.audit_events (
            school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-         ) VALUES ($1, $2, 'YEAR_CLOSED', 'ACADEMIC_YEAR', $3, $4, $5, '{}')`,
+         ) VALUES ($1, $2, 'YEAR_CLOSED', 'ACADEMIC_YEAR', $3, $4, $5, $6)`,
         [
           schoolId,
           actorId,
           academicYearId,
-          correlationId || randomUUID(),
-          reason.trim(),
+          opts.correlationId || randomUUID(),
+          trimmedReason,
+          JSON.stringify({ previousVersion: currentVersion, version: nextVersion }),
         ]
       );
 
@@ -160,10 +200,15 @@ export class PromotionService {
         schoolId: updated.school_id,
         name: updated.name,
         status: updated.status,
+        version: nextVersion,
         closedAt: this.clock.now().toISOString(),
       };
     } catch (err) {
-      await client.query('ROLLBACK');
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Conservar error original si la conexión cayó
+      }
       throw err;
     } finally {
       client.release();
