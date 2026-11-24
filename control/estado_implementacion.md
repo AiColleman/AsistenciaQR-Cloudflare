@@ -104,7 +104,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-04-I | 1 | DONE | [evidencias/T-UX-04-I.md](evidencias/T-UX-04-I.md): aprobada por el propietario; prueba de teclado real omitida por su instrucción |
 | T-UX-05-D | 1 | DONE | [evidencias/T-UX-05-D.md](evidencias/T-UX-05-D.md): revisión vigente aprobada para integración por el propietario |
 | T-UX-05-I | 1 | DONE | [evidencias/T-UX-05-I.md](evidencias/T-UX-05-I.md): aprobada por el propietario el 2026-11-23; prueba manual de teclado omitida por su instrucción |
-| T-UX-06-D | 1 | PENDING | — |
+| T-UX-06-D | 1 | DONE | [evidencias/T-UX-06-D.md](evidencias/T-UX-06-D.md): Padrón de estudiantes, revisión 02 aprobada explícitamente el 2026-11-23 («lo apruebo adelante lo que sigue»); integración separada |
 | T-UX-06-I | 1 | PENDING | — |
 | T-UX-07-D | 1 | PENDING | — |
 | T-UX-07-I | 1 | PENDING | — |
@@ -312,3 +312,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-08 — T-UX-05-I en REVIEW: estudiantes y fotografía integrados con filtros DNI/turno, permisos, idempotencia y protección de fotos; pruebas enfocadas y verificación independiente registradas en la evidencia. Pendiente la valoración visual de la implementación; no avanzar a otra tarea hasta resolverla.
 
 2026-11-23 — T-UX-05-I cerrada (DONE) por aprobación visual del propietario («auebo pantalla 5») e instrucción explícita («1 cierralo, eso de pruebas de teclado ya no debe haber para mas adelante»); no se ejecutó prueba manual de teclado real y se retira ese requisito para futuras integraciones de pantallas.
+
+2026-11-23 — T-UX-06-D aprobada y cerrada (`DONE`) por aprobación explícita del propietario («lo apruebo adelante lo que sigue») sobre [ST-06 revisión 02](../design/ST-06/revision-02.md). Siguiente tarea elegible por dependencias antes de T-UX-06-I: `T-STU-03` (adaptación DEC-19 del padrón de asistencia).

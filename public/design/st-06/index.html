@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Padrón de estudiantes · Asistencia escolar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css?revision=02">
+    <script src="./prototype.js?revision=02" defer></script>
+  </head>
+  <body>
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+      <symbol id="attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 2h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></symbol>
+      <symbol id="students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+      <symbol id="school" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 8v2"/></symbol>
+      <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-3l-.4-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.5-2.6L7.3 15l-.1-2-1.7-1.2L7 9.2l1.7.6a8 8 0 0 1 1.6-1L10.7 7h3l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.5 2.6-1.4 1.1z" transform="translate(-2 -2)"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+      <symbol id="record" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/></symbol>
+      <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="app-shell">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <div class="institution">
+          <span class="institution-type">I.E.P.</span>
+          <span class="institution-name">María Parado<br>de Bellido</span>
+          <span class="institution-subtitle">Asistencia escolar</span>
+        </div>
+        <nav class="navigation" aria-label="Secciones del sistema">
+          <ul>
+            <li><span class="nav-item"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</span></li>
+            <li><span class="nav-item"><svg class="icon" aria-hidden="true"><use href="#attendance"/></svg>Asistencia</span></li>
+            <li><span class="nav-item is-active" aria-current="true"><svg class="icon" aria-hidden="true"><use href="#students"/></svg>Estudiantes</span></li>
+            <li><span class="nav-item"><svg class="icon" aria-hidden="true"><use href="#school"/></svg>Estructura escolar</span></li>
+            <li>
+              <button class="nav-item nav-toggle" type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren"><svg class="icon" aria-hidden="true"><use href="#settings"/></svg><span>Configuración</span><svg class="icon nav-chevron" aria-hidden="true"><use href="#down"/></svg></button>
+              <ul class="nav-children" id="settingsChildren" hidden><li><span class="nav-child"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>Horarios y calendario</span></li></ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button id="menuButton" class="icon-button menu-button" type="button" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#menu"/></svg></button>
+          <nav aria-label="Ruta de ubicación"><ol class="breadcrumbs"><li>Administración</li><li aria-hidden="true">/</li><li>Estudiantes</li><li aria-hidden="true">/</li><li aria-current="page">Padrón</li></ol></nav>
+          <div class="account"><span class="account-icon"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></span><span>Administración</span></div>
+        </header>
+
+        <main id="contenido" tabindex="-1">
+          <header class="page-heading">
+            <div>
+              <h1>Padrón de estudiantes</h1>
+              <p>Consulta qué estudiantes están habilitados para registrar asistencia por QR.</p>
+            </div>
+            <button class="button button-primary" type="button" id="openImport"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg>Importar padrón</button>
+          </header>
+
+          <div class="page-content">
+            <section class="roster-board" aria-labelledby="rosterHeading">
+              <header class="roster-heading">
+                <h2 id="rosterHeading">Estudiantes por sección</h2>
+              </header>
+
+              <form id="rosterFilters" class="roster-filters" role="search" aria-label="Filtros del padrón">
+                <div class="roster-filter-grid">
+                  <label class="form-field">Año lectivo<select name="year"><option value="">Seleccionar año</option></select></label>
+                  <label class="form-field">Nivel<select name="level"><option value="">Todos</option><option value="primary">Primaria</option><option value="secondary">Secundaria</option></select></label>
+                  <label class="form-field">Grado<select name="grade"><option value="">Todos</option></select></label>
+                  <label class="form-field">Sección<select name="section"><option value="">Todas</option></select></label>
+                  <label class="form-field">Turno<select name="shift"><option value="">Todos</option><option value="morning">Mañana</option><option value="afternoon">Tarde</option></select></label>
+                </div>
+                <div class="roster-search">
+                  <label class="search-field" for="rosterQuery">
+                    <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+                    <span class="sr-only">Nombre o código del estudiante</span>
+                    <input id="rosterQuery" name="query" type="search" placeholder="Buscar por nombre o código" autocomplete="off">
+                  </label>
+                  <button class="button button-secondary" type="submit">Buscar</button>
+                </div>
+              </form>
+
+              <table class="roster-table" aria-label="Padrón de estudiantes">
+                <thead>
+                  <tr>
+                    <th scope="col">Estudiante</th>
+                    <th scope="col">Código</th>
+                    <th scope="col">Grado y sección</th>
+                    <th scope="col">Turno</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td colspan="4">
+                      <div class="list-message roster-empty" role="status">
+                        <span class="roster-empty-icon"><svg class="icon" aria-hidden="true"><use href="#record"/></svg></span>
+                        <h3 id="rosterStatusTitle">Aún no hay un padrón importado</h3>
+                        <p id="rosterStatusDescription">Importa el archivo del colegio para consultar a los estudiantes de cada sección.</p>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <dialog class="student-dialog roster-import-dialog" id="importDialog" aria-labelledby="importDialogTitle" aria-describedby="importDialogDescription">
+      <form method="dialog">
+        <header class="dialog-header">
+          <div>
+            <h2 id="importDialogTitle">Importar padrón</h2>
+            <p id="importDialogDescription">La carga del archivo y la revisión por fila se habilitarán en la pantalla de importación.</p>
+          </div>
+        </header>
+        <footer class="dialog-footer">
+          <button class="button button-primary" type="submit" autofocus>Entendido</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -9,8 +9,8 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | ST-02 | APROBADA (escritorio) | [Revisión 01](../design/ST-02/revision-01.md) / `public/design/st-02/index.html` | 2026-10-27: «ESTA BIEN GUARDA EN NEGRAM PARA MAS TARDE IMPLEMENTARLO» | `/access` y SMTP implementados/verificados localmente; T-UX-02-I REVIEW por validación de escritorio y configuración SMTP real autorizada; móvil postergado |
 | ST-03 | APROBADA (escritorio) | [Revisión 02](../design/ST-03/revision-02.md) / `public/design/st-03/index.html` | 2026-11-05: «implemena esa pantalla» | T-UX-03-D DONE; integrada en `d296b4d`; T-UX-03-I REVIEW por aceptación visual integrada, móvil postergado |
 | ST-04 | SIN_DISENO | — | — | — |
-| ST-05 | SIN_DISENO | — | — | — |
-| ST-06 | SIN_DISENO | — | — | — |
+| ST-05 | APROBADA (escritorio) | [Diseño](../design/ST-05/revision-01.md), integración `8dc2b17` | 2026-11-23: «auebo pantalla 5» y cierre sin teclado manual (`a4f6aa8`) | T-UX-05-I DONE |
+| ST-06 | APROBADA (escritorio) | [Padrón de estudiantes · revisión 02](../design/ST-06/revision-02.md) / `public/design/st-06/index.html` | 2026-11-23: «lo apruebo adelante lo que sigue» | T-UX-06-D DONE; integración pendiente de T-STU-03 (DEC-19) en T-UX-06-I |
 | ST-07 | SIN_DISENO | — | — | — |
 | ST-08 | SIN_DISENO | — | — | — |
 | ST-09 | SIN_DISENO | — | — | — |

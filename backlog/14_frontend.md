@@ -366,15 +366,17 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Cierre 2026-11-23:** integración y verificaciones enfocadas registradas en [T-UX-05-I](../control/evidencias/T-UX-05-I.md). El propietario aprobó la pantalla integrada («auebo pantalla 5») y ordenó cerrarla sin comprobación manual de teclado real («1 cierralo, eso de pruebas de teclado ya no debe haber para mas adelante»). T-UX-05-I queda DONE.
 
-## T-UX-06-D — Diseñar y aprobar Matrícula historial y promoción
+## T-UX-06-D — Diseñar y aprobar Padrón de estudiantes
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
 
-**Requisitos:** RF-STU-03, RF-STU-06
+**Requisitos:** RF-STU-03
 
 **Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
 
-**Objetivo:** Gestionar pertenencia al grupo y conservar historia anual.
+**Objetivo:** Consultar el padrón de asistencia e iniciar la carga del archivo del colegio (DEC-19).
+
+**Revisión 02 aprobada (2026-11-23):** [Propuesta ST-06](../design/ST-06/revision-02.md) aprobada explícitamente por el propietario («lo apruebo adelante lo que sigue»). Evidencia en [T-UX-06-D](../control/evidencias/T-UX-06-D.md). Integración separada en T-UX-06-I tras completar T-STU-03 (DEC-19).
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
 
@@ -392,15 +394,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-## T-UX-06-I — Integrar y validar Matrícula historial y promoción
+## T-UX-06-I — Integrar y validar Padrón de estudiantes
 
 **Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
 
-**Requisitos:** RF-STU-03, RF-STU-06
+**Requisitos:** RF-STU-03
 
-**Dependencias:** [T-UX-06-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-STU-03](03_estudiantes.md), [T-STU-06](03_estudiantes.md), [T-UX-00-I](14_frontend.md)
+**Dependencias:** [T-UX-06-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-STU-03](03_estudiantes.md), [T-UX-00-I](14_frontend.md)
 
-**Objetivo:** Gestionar pertenencia al grupo y conservar historia anual.
+**Objetivo:** Consultar datos reales del padrón por año y contexto escolar con navegación a ficha e importación. La disponibilidad de la carga se valida en T-UX-07-I.
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
 
@@ -408,7 +410,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
-3. Cubrir estados específicos: Solapamiento; jornada ya abierta; alumno sin destino; año cerrado; cambios masivos.
+3. Cubrir padrón sin importar, filtros sin coincidencias, año cerrado de solo consulta y errores de sesión, permiso y conexión.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
 
 **Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
@@ -427,7 +429,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-FND-06](00_fundacion.md), [T-UX-00-D](14_frontend.md)
 
-**Objetivo:** Cargar datos con diagnóstico y confirmación explícita.
+**Objetivo:** Diseñar la carga del archivo del colegio con año seleccionado, mapeo, revisión por fila y totales por sección, y confirmación explícita.
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
 
@@ -453,7 +455,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-UX-07-D](14_frontend.md), [T-FND-04](00_fundacion.md), [T-STU-04](03_estudiantes.md), [T-STU-05](03_estudiantes.md), [T-UX-00-I](14_frontend.md)
 
-**Objetivo:** Cargar datos con diagnóstico y confirmación explícita.
+**Objetivo:** Importar el padrón de asistencia desde ST-06 y mostrar un informe por fila después de la confirmación del servidor.
 
 **Lectura necesaria:** [15](../docs/15_experiencia_y_stitch_mcp.md), [16](../docs/16_catalogo_de_pantallas.md).
 
@@ -461,7 +463,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
-3. Cubrir estados específicos: Archivo peligroso; contactos repetidos; fila cambiada desde preview; reintento; trabajo detenido.
+3. Cubrir formato inválido, código repetido, sección desconocida, coincidencia, fila cambiada desde preview, reintento y trabajo detenido.
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
 
 **Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
@@ -1521,7 +1523,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 1. Leer la revisión local aprobada y adaptar sus componentes a la aplicación.
 2. Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.
-3. Cubrir estados específicos: Futuro; exención; falta justificada; tardanza indeterminada; solo teclado; falla de carga.
+3. Cubrir estados específicos: Futuro; falta justificada; tardanza indeterminada; solo teclado; falla de carga. La presentación de exenciones históricas queda pendiente de decisión (DEC-16).
 4. Probar recorrido funcional, teclado y responsive; mostrar implementación para validación.
 
 **Aceptación positiva:** Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.
