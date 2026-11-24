@@ -264,6 +264,7 @@ var SchoolStudents = (function () {
     function change(event) {if (['shiftFilter','statusFilter'].includes(event.target.id)) {window.clearTimeout(searchTimer);return reload();}if (event.target.id === 'photoFile') validatePhoto(true);}
     function cancel(event) {event.preventDefault();closeDialog();}
     root.addEventListener('click',click);root.addEventListener('submit',submit);root.addEventListener('input',input);root.addEventListener('change',change);dialog.addEventListener('cancel',cancel);
+    if (options.initialSearch) node('studentSearch').value = String(options.initialSearch);
     const ready = reload();
     return {ready,reload,dispose() {if (disposed) return;disposed = true;++generation;if (reads) reads.abort();clearPhoto();window.clearTimeout(searchTimer);pending = null;busy = false;closeDialog(true);items = [];for (const [name,handler] of [['click',click],['submit',submit],['input',input],['change',change]]) root.removeEventListener(name,handler);dialog.removeEventListener('cancel',cancel);root.innerHTML = '';}};
   }

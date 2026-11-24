@@ -101,6 +101,9 @@ var SchoolWorkspace = (function () {
     let structure;
     let calendar;
     let students;
+    let roster;
+    let studentsSubView = 'directory';
+    let pendingStudentSearch = '';
     const expandedGroups = new Set(['configuracion']);
     function navSymbol(id) {
       return `<span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true">${navIcons[navIconAliases[id] || id] || navIcons.inicio}</svg></span>`;
@@ -133,6 +136,10 @@ var SchoolWorkspace = (function () {
       if (students) students.controller.dispose();
       students = undefined;
     }
+    function disposeRoster() {
+      if (roster) roster.controller.dispose();
+      roster = undefined;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
@@ -142,6 +149,7 @@ var SchoolWorkspace = (function () {
       disposeStructure();
       disposeCalendar();
       disposeStudents();
+      disposeRoster();
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -172,10 +180,13 @@ var SchoolWorkspace = (function () {
       const current = contexts.find(item => item.id === state.contextId);
       const showStructure = school && state.role === 'ADMIN' && state.page === 'administracion';
       const showCalendar = school && state.role === 'ADMIN' && state.page === 'horarios';
-      const showStudents = school && state.role === 'ADMIN' && state.page === 'estudiantes';
+      const showStudentsSection = school && state.role === 'ADMIN' && state.page === 'estudiantes';
+      const showStudents = showStudentsSection && studentsSubView === 'directory';
+      const showRoster = showStudentsSection && studentsSubView === 'roster';
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
+      if (!showRoster || roster && roster.schoolId !== school.id) disposeRoster();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -196,20 +207,37 @@ var SchoolWorkspace = (function () {
       element('context-field').firstChild.textContent = state.role === 'GUARDIAN' ? 'Estudiante' : state.page === 'puerta' ? 'Turno de puerta' : 'Sección';
       const nav = navigation(school,state.role);
       element('navigation').innerHTML = renderNavigation(nav);
-      const pageLabel = state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page];
+      const pageLabel = showRoster ? 'Padrón de estudiantes' : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
       element('page-title').textContent = pageLabel || 'Mi espacio';
-      element('breadcrumb').textContent = pageLabel || 'Inicio';
+      element('breadcrumb').textContent = showRoster ? 'Estudiantes / Padrón' : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
-      element('context-heading').textContent = showStructure || showCalendar || showStudents ? 'Institución' : 'Tu jornada';
-      element('date-field').hidden = !!(showStructure || showCalendar || showStudents);
-      element('context-field').hidden = !!(showStructure || showCalendar || showStudents);
-      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStudents);
-      if (showStudents) {
-        element('page-description').textContent = 'Consulta y administra los datos y la fotografía de cada estudiante.';
-        if (!students) {
-          if (typeof SchoolStudents === 'undefined') element('view-content').innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
-          else students = {schoolId:school.id,contextId:state.contextId,controller:SchoolStudents.mount({root:element('view-content'),doc,schoolId:school.id,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
+      element('context-heading').textContent = showStructure || showCalendar || showStudentsSection ? 'Institución' : 'Tu jornada';
+      element('date-field').hidden = !!(showStructure || showCalendar || showStudentsSection);
+      element('context-field').hidden = !!(showStructure || showCalendar || showStudentsSection);
+      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStudentsSection);
+      if (showStudentsSection) {
+        element('page-description').textContent = showRoster
+          ? 'Consulta qué estudiantes están habilitados para registrar asistencia por QR.'
+          : 'Consulta y administra los datos y la fotografía de cada estudiante.';
+        let container = element('view-content').querySelector('#students-subview-root');
+        if (!container) {
+          element('view-content').innerHTML = `<div class="students-view-tabs" role="tablist" aria-label="Vistas de estudiantes"><button class="students-view-tab" type="button" role="tab" data-students-tab="directory">Listado y fichas</button><button class="students-view-tab" type="button" role="tab" data-students-tab="roster">Padrón de estudiantes</button></div><div id="students-subview-root"></div>`;
+          container = element('view-content').querySelector('#students-subview-root');
+        }
+        for (const tab of element('view-content').querySelectorAll('[data-students-tab]')) {
+          const active = tab.dataset.studentsTab === studentsSubView;
+          tab.classList.toggle('is-active', active);
+          tab.setAttribute('aria-selected', String(active));
+        }
+        if (showStudents && !students) {
+          const initialSearch = pendingStudentSearch;
+          pendingStudentSearch = '';
+          if (typeof SchoolStudents === 'undefined') container.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          else students = {schoolId:school.id,contextId:state.contextId,controller:SchoolStudents.mount({root:container,doc,schoolId:school.id,initialSearch,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
+        } else if (showRoster && !roster) {
+          if (typeof SchoolRoster === 'undefined') container.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          else roster = {schoolId:school.id,controller:SchoolRoster.mount({root:container,doc,schoolId:school.id,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);},onOpenStudent(code) {pendingStudentSearch = code;studentsSubView = 'directory';render();}})};
         }
       } else if (showCalendar) {
         element('page-description').textContent = 'Organiza los días de clases y los horarios de ingreso al colegio y asistencia en aula.';
@@ -273,6 +301,15 @@ var SchoolWorkspace = (function () {
         if (submenu) submenu.hidden = !open;
         return;
       }
+      const tab = event.target.closest('[data-students-tab]');
+      if (tab && state.role === 'ADMIN' && state.page === 'estudiantes') {
+        const nextView = tab.dataset.studentsTab === 'roster' ? 'roster' : 'directory';
+        if (nextView !== studentsSubView) {
+          studentsSubView = nextView;
+          render();
+        }
+        return;
+      }
       const page = event.target.closest('[data-page]');
       const context = event.target.closest('[data-context]');
       if (page) navigate({ page:page.dataset.page });
@@ -284,6 +321,7 @@ var SchoolWorkspace = (function () {
       if (structure && structure.controller.reload) await structure.controller.reload();
       if (calendar && calendar.controller.reload) await calendar.controller.reload();
       if (students && students.controller.reload) await students.controller.reload();
+      if (roster && roster.controller.reload) await roster.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');

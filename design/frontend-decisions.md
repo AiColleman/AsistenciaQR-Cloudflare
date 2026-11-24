@@ -31,7 +31,8 @@ Referencia reutilizable del propietario para diseñar las próximas pantallas. L
 4. Abrir navegador, verificar visualmente o generar capturas solamente cuando el propietario lo solicite. La integración no autoriza una inspección visual automática.
 5. Guardar decisiones duraderas aquí y en Engram; actualizar la revisión vigente y la evidencia sin borrar el historial.
 6. Para revisar variantes de una misma pantalla, usar una sola maqueta con controles visibles para cambiar de estado. El propietario confirmó este método el 2026-10-20; no equivale a aprobar automáticamente la apariencia de cada estado.
-7. No exigir ni dejar pendiente una comprobación manual de teclado real para cerrar pantallas integradas: el 2026-11-23 el propietario indicó explícitamente «eso de pruebas de teclado ya no debe haber para mas adelante». Mantener HTML semántico accesible y pruebas enfocadas de implementación, sin bloquear el cierre `DONE` tras la aprobación visual del propietario.
+7. No exigir ni dejar pendiente una comprobación manual de teclado real para cerrar pantallas integradas: el 2026-11-23 el propietario indicó explícitamente «eso de pruebas de teclado ya no debe haber para mas adelante». Mantener HTML semántico accesible sin bloquear el cierre `DONE` tras la aprobación visual del propietario.
+8. No ejecutar pruebas de frontend (ni de prototipos ni de cliente/DOM en integración): el 2026-11-23 el propietario instruyó explícitamente «pruebas de frontend no se debe de correr». Las pruebas enfocadas se reservan únicamente para reglas de backend/base de datos/API cuando corresponda.
 
 ## Aprobación vigente
 

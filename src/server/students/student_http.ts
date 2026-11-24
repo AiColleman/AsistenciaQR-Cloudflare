@@ -13,7 +13,7 @@ import { MAX_PHOTO_BYTES } from './image_sanitizer.js';
 import { StudentService } from './student_service.js';
 import type { StudentMutationContext } from './student_transactions.js';
 
-type Resource = 'students' | 'student' | 'deactivate' | 'photos' | 'photo' | 'content';
+type Resource = 'students' | 'student' | 'deactivate' | 'photos' | 'photo' | 'content' | 'roster';
 export interface StudentHttpDependencies {
   identify: (token: string) => Promise<SessionView>;
   authorize: (actorId: string, schoolId: string) => Promise<void>;
@@ -23,7 +23,9 @@ export interface StudentHttpDependencies {
 const uuid = z.string().uuid();
 const querySchema = z.object({ schoolId: uuid, q: z.string().max(100).optional(), dni: z.string().regex(/^\d{1,8}$/).optional(),
   shift: z.enum(['morning', 'afternoon']).optional(), status: z.enum(['ACTIVE', 'INACTIVE']).optional(), sectionId: uuid.optional(),
-  cursor: z.string().max(50).optional(), limit: z.coerce.number().int().min(1).max(100).optional(),
+  academicYearId: uuid.optional(), levelId: uuid.optional(), levelCode: z.string().min(1).max(30).optional(), gradeId: uuid.optional(),
+  shiftId: uuid.optional(), asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  cursor: z.string().max(120).optional(), limit: z.coerce.number().int().min(1).max(100).optional(),
   photoId: uuid.optional(), expires: z.coerce.number().int().positive().optional() }).strict();
 const view = (student: Student) => ({ id: student.id, code: student.code, givenNames: student.givenNames, familyNames: student.familyNames,
   active: student.status === 'ACTIVE', status: student.status, version: student.version, documentType: student.documentType,
@@ -75,10 +77,12 @@ export function createStudentHandlers(deps: StudentHttpDependencies) {
       for (const [key, value] of url.searchParams) { if (key in raw) throw new ValidationError('Parámetro duplicado.'); raw[key] = value; }
       const allowedQuery = resource === 'students' && method === 'GET'
         ? ['schoolId', 'q', 'dni', 'shift', 'status', 'sectionId', 'cursor', 'limit']
-        : resource === 'content' ? ['schoolId', 'photoId', 'expires'] : ['schoolId'];
+        : resource === 'roster'
+          ? ['schoolId', 'academicYearId', 'levelId', 'levelCode', 'gradeId', 'sectionId', 'shiftId', 'shift', 'q', 'asOfDate', 'cursor', 'limit']
+          : resource === 'content' ? ['schoolId', 'photoId', 'expires'] : ['schoolId'];
       if (Object.keys(raw).some(key => !allowedQuery.includes(key))) throw new ValidationError('Parámetro no permitido para esta operación.');
       const query = querySchema.parse(raw);
-      const id = resource === 'students' ? undefined : uuid.parse(url.pathname.split('/').at(resource === 'student' ? -1 : resource === 'content' ? -3 : -2));
+      const id = resource === 'students' || resource === 'roster' ? undefined : uuid.parse(url.pathname.split('/').at(resource === 'student' ? -1 : resource === 'content' ? -3 : -2));
       await deps.authorize(session.accountId, query.schoolId);
       const service = deps.service(), actor = session.accountId, school = query.schoolId;
       const photoView = (photo: { id: string; createdAt?: string }, fresh = false) => {
@@ -87,6 +91,29 @@ export function createStudentHandlers(deps: StudentHttpDependencies) {
         return { photoId: photo.id, url: `${url.origin}/api/v1/students/${id}/photo/content?schoolId=${school}&photoId=${photo.id}&expires=${expiry}`, expiresAt: new Date(expiry).toISOString() };
       };
       if (!writing) {
+        if (resource === 'roster') {
+          try {
+            const page = await service.listRoster(actor, school, {
+              academicYearId: query.academicYearId,
+              levelId: query.levelId,
+              levelCode: query.levelCode,
+              gradeId: query.gradeId,
+              sectionId: query.sectionId,
+              shiftId: query.shiftId,
+              shift: query.shift,
+              search: query.q,
+              asOfDate: query.asOfDate,
+              cursor: query.cursor,
+              limit: query.limit,
+            });
+            return Response.json(page, { headers });
+          } catch (err) {
+            if (!query.academicYearId && err instanceof NotFoundError) {
+              return Response.json({ academicYear: null, effectiveDate: null, items: [], nextCursor: null, totalCount: 0 }, { headers });
+            }
+            throw err;
+          }
+        }
         if (resource === 'students') {
           const page = await service.listStudents(actor, school, { search: query.q, dni: query.dni, shift: query.shift, sectionId: query.sectionId, status: query.status, cursor: query.cursor, limit: query.limit });
           return Response.json({ ...page, items: page.items.map(student => ({ ...view(student), photoAvailable: student.photoAvailable ?? false })) }, { headers });
@@ -121,7 +148,7 @@ export function createStudentHandlers(deps: StudentHttpDependencies) {
       return Response.json({ error: { code: safe.code, message: safe.message, correlationId, retryable: safe.retryable } }, { status: safe.statusCode, headers });
     }
   };
-  return { students: handle('students'), student: handle('student'), deactivate: handle('deactivate'), photos: handle('photos'), photo: handle('photo'), content: handle('content') };
+  return { students: handle('students'), student: handle('student'), deactivate: handle('deactivate'), photos: handle('photos'), photo: handle('photo'), content: handle('content'), roster: handle('roster') };
 }
 
 export const studentHttp = createStudentHandlers({

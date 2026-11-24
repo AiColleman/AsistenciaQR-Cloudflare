@@ -13,7 +13,21 @@ describe('ST-05 authenticated student boundary', () => {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   beforeEach(() => {
-    service = { listStudents: vi.fn().mockResolvedValue({ items: [student], nextCursor: null }), createStudent: vi.fn().mockResolvedValue(student),
+    service = { listStudents: vi.fn().mockResolvedValue({ items: [student], nextCursor: null }), listRoster: vi.fn().mockResolvedValue({
+      academicYear: { id: key, name: '2026', status: 'OPEN', startDate: '2026-03-01', endDate: '2026-12-20' },
+      effectiveDate: '2026-04-01',
+      items: [{
+        enrollmentId: id, studentId: id, schoolId, academicYearId: key, studentCode: 'ST-001',
+        givenNames: 'Synthetic', familyNames: 'Fixture', studentStatus: 'ACTIVE',
+        levelId: id, levelCode: 'PRIMARIA', levelName: 'Primaria',
+        gradeId: id, gradeCode: '1G', gradeName: '1.° Grado',
+        sectionId: id, sectionCode: '1A', sectionName: '1.° A',
+        shiftId: id, shiftCode: 'MANANA', shiftName: 'Mañana',
+        validFrom: '2026-03-01', validTo: null, assignmentStatus: 'ACTIVE', version: 1, photoAvailable: false,
+      }],
+      nextCursor: null,
+      totalCount: 1,
+    }), createStudent: vi.fn().mockResolvedValue(student),
       updateStudent: vi.fn().mockResolvedValue(student), deactivateStudent: vi.fn().mockResolvedValue(student), uploadPhoto: vi.fn(), getPhotoMetadata: vi.fn().mockResolvedValue({ id }), getPrivatePhoto: vi.fn() };
     identify = vi.fn().mockResolvedValue({ accountId: id, roles: ['ADMIN'], mfaRequired: true, mfaVerified: true });
     authorize = vi.fn().mockResolvedValue(undefined);
@@ -56,5 +70,25 @@ describe('ST-05 authenticated student boundary', () => {
     const content = await handlers.content(new Request(view.url, { headers: request().headers }));
     expect(content.headers.get('x-content-type-options')).toBe('nosniff');
     expect(content.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('ST-06 roster boundary enforces auth, ADMIN role, method, query allow-list, and forwards filters', async () => {
+    const rosterUrl = `http://school.test/api/v1/roster?schoolId=${schoolId}&academicYearId=${key}&levelCode=primary&shift=morning&q=Fix&limit=25`;
+    expect((await handlers.roster(new Request(rosterUrl))).status).toBe(401);
+    expect((await handlers.roster(new Request(rosterUrl, { method: 'POST', headers: { cookie: 'school_session=opaque-session' } }))).status).toBe(405);
+
+    const ok = await handlers.roster(new Request(rosterUrl, { headers: { cookie: 'school_session=opaque-session' } }));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toContain('no-store');
+    const body = await ok.json();
+    expect(body.totalCount).toBe(1);
+    expect(body.items[0].studentCode).toBe('ST-001');
+    expect(service.listRoster.mock.calls[0][2]).toMatchObject({ academicYearId: key, levelCode: 'primary', shift: 'morning', search: 'Fix', limit: 25 });
+
+    const unknownParam = await handlers.roster(new Request(`${rosterUrl}&extra=1`, { headers: { cookie: 'school_session=opaque-session' } }));
+    expect(unknownParam.status).toBe(422);
+
+    authorize.mockRejectedValue(new ForbiddenError());
+    expect((await handlers.roster(new Request(rosterUrl, { headers: { cookie: 'school_session=opaque-session' } }))).status).toBe(403);
   });
 });
