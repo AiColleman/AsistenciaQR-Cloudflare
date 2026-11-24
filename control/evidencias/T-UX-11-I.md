@@ -1,6 +1,6 @@
 # Evidencia — T-UX-11-I · Integración de Carnets y credenciales QR (ST-11)
 
-**Estado:** REVIEW (integración técnica y verificación independiente de seguridad en **PASS**; pendiente únicamente valoración visual del propietario sobre `/workspace` → `Estudiantes` → `Carnets y credenciales` — sin compuerta de teclado manual ni pruebas de frontend por instrucción permanente del propietario).
+**Estado:** DONE (aprobada explícitamente por el propietario el 2026-11-24: «esta aprbada»; integración en `0029376` con 27/27 pruebas backend y verificación independiente de seguridad PASS; cero pruebas de frontend ni compuerta de teclado manual por directiva permanente).
 
 ## Entregables implementados
 - **Motor QR y almacenamiento PDF privado real (cero dependencias externas):**
@@ -24,4 +24,4 @@
 
 ## Riesgo y próxima acción
 - `Risk: item 2 (autenticación, autorización ADMIN/MFA, tokens QR opacos, idempotencia y descarga de PDF privados — mitigado con verificación independiente PASS)`.
-- Pendiente únicamente revisión y aprobación visual del propietario en `/workspace` → `Estudiantes` → `Carnets y credenciales` para marcar `T-UX-11-I` como `DONE`.
+- `T-UX-11-I` cerrada (`DONE`). Próxima tarea elegible del núcleo operativo diario: `T-UX-12-D` (`ST-12` — Control de puerta).

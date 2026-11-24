@@ -15,7 +15,7 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | ST-08 | SIN_DISENO | — | — | — |
 | ST-09 | SIN_DISENO | — | — | — |
 | ST-10 | SIN_DISENO | — | — | — |
-| ST-11 | APROBADA (escritorio) | [Carnets y credenciales · revisión 02](../design/ST-11/revision-02.md) / `public/design/st-11/index.html` | 2026-11-24: «integralo» | `T-UX-11-D` DONE (`893b906`); `T-UX-11-I` integrada en `/workspace` (`REVIEW` pendiente visto bueno visual) |
+| ST-11 | APROBADA (escritorio) | [Carnets y credenciales · revisión 02](../design/ST-11/revision-02.md) / `public/design/st-11/index.html`, integración `0029376` | 2026-11-24: «integralo» y «esta aprbada» | `T-UX-11-D` y `T-UX-11-I` DONE |
 | ST-12 | SIN_DISENO | — | — | — |
 | ST-13 | SIN_DISENO | — | — | — |
 | ST-14 | SIN_DISENO | — | — | — |

@@ -669,9 +669,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-11-I — Integrar y validar Carnets y credenciales
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+**Fase:** 1 · **Tipo:** UI · **Estado:** DONE
 
-**Integración 2026-11-24:** adaptada ST-11 revisión 02 en `/workspace` (`public/workspace/credentials.js`, `credentials.css`, `workspace.js`, `index.html`) conectada a `/api/v1/credentials/*` con generador PDF CR-80 privado real (`qr_matrix.ts`, `card_pdf_storage.ts`, `credential_http.ts`). 27/27 pruebas de backend (PostgreSQL real + límite HTTP), `typecheck`, sintaxis JS y verificación independiente de seguridad en **PASS** (cero pruebas de frontend por directiva permanente). [Evidencia](../control/evidencias/T-UX-11-I.md). Pendiente aprobación visual del propietario para marcar `DONE`.
+**Cierre 2026-11-24:** aprobada explícitamente por el propietario («esta aprbada»). Integrada en `0029376` (`public/workspace/credentials.js`, `credentials.css`, `workspace.js`, `index.html`) conectada a `/api/v1/credentials/*` con generador PDF CR-80 privado real (`qr_matrix.ts`, `card_pdf_storage.ts`, `credential_http.ts`). 27/27 pruebas de backend (PostgreSQL real + límite HTTP), `typecheck`, sintaxis JS y verificación independiente de seguridad en **PASS** (cero pruebas de frontend por directiva permanente). [Evidencia](../control/evidencias/T-UX-11-I.md).
 
 **Requisitos:** RF-QR-01, RF-QR-02, RF-QR-03
 
