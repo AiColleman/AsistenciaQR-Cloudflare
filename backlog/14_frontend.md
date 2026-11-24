@@ -698,7 +698,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-12-D — Diseñar y aprobar Puerta contexto y cámara
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
+
+**Revisión 01 aprobada (2026-11-24, DEC-20):** [Control de puerta unificado](../design/ST-12/revision-01.md) (`ST-12` + `ST-13` + `ST-14` consolidadas) en `public/design/st-12/index.html` y [evidencia](../control/evidencias/T-UX-12-D.md), aprobada explícitamente por el propietario («ya implementalo»). Sin pruebas de frontend por instrucción permanente; integración en `T-UX-12-I`.
 
 **Requisitos:** RF-GAT-01, RF-GAT-02
 

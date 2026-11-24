@@ -16,9 +16,9 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | ST-09 | SIN_DISENO | — | — | — |
 | ST-10 | SIN_DISENO | — | — | — |
 | ST-11 | APROBADA (escritorio) | [Carnets y credenciales · revisión 02](../design/ST-11/revision-02.md) / `public/design/st-11/index.html`, integración `0029376` | 2026-11-24: «integralo» y «esta aprbada» | `T-UX-11-D` y `T-UX-11-I` DONE |
-| ST-12 | SIN_DISENO | — | — | — |
-| ST-13 | SIN_DISENO | — | — | — |
-| ST-14 | SIN_DISENO | — | — | — |
+| ST-12 | APROBADA (escritorio/móvil) | [Control de puerta unificado · revisión 01 (DEC-20: ST-12+13+14)](../design/ST-12/revision-01.md) / `public/design/st-12/index.html` | 2026-11-24: «ya implementalo» | `T-UX-12-D` DONE; integración `T-UX-12-I` en curso |
+| ST-13 | CONSOLIDADA_EN_ST12 | Absorbida en `ST-12` por `DEC-20` (`ADR-17`) | — | — |
+| ST-14 | CONSOLIDADA_EN_ST12 | Absorbida en `ST-12` por `DEC-20` (`ADR-17`) | — | — |
 | ST-15 | SIN_DISENO | — | — | — |
 | ST-16 | SIN_DISENO | — | — | — |
 | ST-17 | SIN_DISENO | — | — | — |
