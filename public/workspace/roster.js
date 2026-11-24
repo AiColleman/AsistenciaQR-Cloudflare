@@ -71,7 +71,7 @@ var SchoolRoster = (function () {
   }
 
   function mount(options) {
-    const { root, schoolId, onAccessFailure, onOpenStudent } = options;
+    const { root, schoolId, onAccessFailure, onOpenStudent, onOpenImport } = options;
     const api = createClient(options.fetcher || window.fetch.bind(window), schoolId);
     const node = id => root.querySelector(`#${id}`);
 
@@ -368,7 +368,12 @@ var SchoolRoster = (function () {
     });
 
     importBtn.addEventListener('click', () => {
-      if (!importBtn.disabled && typeof importDialog.showModal === 'function') importDialog.showModal();
+      if (importBtn.disabled) return;
+      if (onOpenImport) {
+        onOpenImport(yearSelect.value || '');
+      } else if (typeof importDialog.showModal === 'function') {
+        importDialog.showModal();
+      }
     });
 
     loadMoreBtn.addEventListener('click', () => {

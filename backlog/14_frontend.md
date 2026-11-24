@@ -453,7 +453,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-07-I — Integrar y validar Importación y revisión por fila
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** REVIEW
+
+**Integración 2026-11-23:** revisión 01 aprobada conectada en `/workspace → Estudiantes → Padrón de estudiantes → Importar padrón` sobre `/api/v1/imports/{inspect,preview,[id],[id]/commit}` (`T-STU-04` `cd3e555` y `T-STU-05` `7868334`). Verificación backend (`import-http.test.ts` 4/4 PASS), sintaxis JS, `typecheck` y revisión independiente de seguridad PASS; sin pruebas de frontend ni teclado manual por instrucción del propietario ([evidencia](../control/evidencias/T-UX-07-I.md)). Pendiente aprobación visual del propietario.
 
 **Requisitos:** RF-STU-04, RF-STU-05
 
