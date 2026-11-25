@@ -14,7 +14,7 @@ Tareas: `T-UX-10-D` (`DONE`, Revisión 01 aprobada por el propietario el 2026-11
 ## Tasks
 
 - [x] `T-UX-10-D` · S1-S3 · Inline · Revisión 01 aprobada explícitamente por el propietario el 2026-11-25 («APRUEBO EL DISEÑO E INTEGRALO AL SISTEMA Y TAMBIEN EL BAKEND») junto con `DEC-23` (`docs/adr/ADR-20.md`). Evidencia en `control/evidencias/T-UX-10-D.md`.
-- [x] `T-UX-10-I` · S1-S3 · Inline + `verify` PASS · Integración híbrida de ST-10 con contacto verificado, revocación auditada de volante y asignación de columnas tras una vista previa firmada. [Evidencia](../../control/evidencias/T-UX-10-I.md).
+- [x] `T-UX-10-I` · S1-S3 · Inline + `verify` PASS · Commit `58743e4`. Integración híbrida de ST-10 con contacto verificado, revocación auditada de volante y asignación de columnas tras una vista previa firmada. [Evidencia](../../control/evidencias/T-UX-10-I.md).
 
 ## Log
 

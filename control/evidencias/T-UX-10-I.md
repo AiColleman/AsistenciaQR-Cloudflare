@@ -2,6 +2,8 @@
 
 **Estado:** `DONE`. La revisión 01 fue aprobada en `0080c53`. El propietario autorizó primero el frontend de la revisión 02 («pimero haz el frontend») y luego el cierre de la integración («pero termina todo de `T-UX-10-I`»).
 
+**Commit de integración:** `58743e4`.
+
 ## Resultado de la integración
 
 - **Pantalla 4 de 6 de Fase 1.** `/workspace → Estudiantes → Apoderados y vínculos` integra el directorio, el alta puntual, la emisión de PDF y el canje público limitado al estudiante del volante. [Contrato HTTP](../../contracts/01_catalogo_api.md#frontera-http-st-10).
