@@ -112,8 +112,8 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-08-I | 1 | PENDING | — |
 | T-UX-09-D | 1 | PENDING | — |
 | T-UX-09-I | 1 | PENDING | — |
-| T-UX-10-D | 1 | PENDING | — |
-| T-UX-10-I | 1 | PENDING | — |
+| T-UX-10-D | 1 | DONE | [evidencias/T-UX-10-D.md](evidencias/T-UX-10-D.md): Apoderados y vínculos híbrido (DEC-20 + DEC-23 / ADR-20), revisión 01 aprobada explícitamente el 2026-11-25 («APRUEBO EL DISEÑO E INTEGRALO AL SISTEMA Y TAMBIEN EL BAKEND») |
+| T-UX-10-I | 1 | DONE | [evidencias/T-UX-10-I.md](evidencias/T-UX-10-I.md): integración híbrida de apoderados y vínculos, edición verificada de contacto, revocación auditada de QR pendiente y asignación de columnas con vista previa. Tipos, pruebas enfocadas y `verify` PASS. |
 | T-UX-11-D | 1 | PENDING | — |
 | T-UX-11-I | 1 | PENDING | — |
 | T-UX-12-D | 1 | PENDING | — |
@@ -332,3 +332,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-23 — T-UX-07-I cerrada (`DONE`) por aprobación explícita del propietario («aprobada») sobre la integración `0434f16` ([evidencia](evidencias/T-UX-07-I.md)). Vertical completa del Padrón (`ST-05` + `ST-06` + `ST-07` + `T-STU-03`/`04`/`05`) terminada.
 
 2026-11-23 — T-STU-06 adaptada a DEC-19 y cerrada (`DONE`): `closeYear` con `expectedVersion`, bloqueo `FOR UPDATE`, cuenta `ADMIN` activa revalidada dentro de la transacción, conservación de consulta histórica, bloqueo de escrituras de configuración/padrón en año cerrado e incorporación del año nuevo vía importación `ROSTER`; 11/11 pruebas `T-STU-06`, `typecheck` y verificación independiente PASS ([evidencia](evidencias/T-STU-06.md)). Todo el backend de Fase 1 queda al 100 % `DONE`.
+
+2026-11-25 — `T-UX-10-I` queda `DONE`. La pantalla 4 de 6 de Fase 1 tiene operativos el contacto verificado, la revocación del volante pendiente y la asignación de columnas con confirmación de la vista previa. Se verificaron 30 casos distintos de backend, tipos y seguridad independiente PASS. [Evidencia de cierre](evidencias/T-UX-10-I.md). Próximo ID elegible: `T-UX-23-D`, Supervisión y reportes.

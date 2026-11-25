@@ -1,6 +1,6 @@
 # ST-10 — Apoderados y vínculos híbrido (`DEC-20` + `DEC-23`)
 
-Tareas: `T-UX-10-D` (`DONE`, Revisión 01 aprobada por el propietario el 2026-11-25 con `DEC-23`, Pantalla 4 de 6 `DEC-20`) → `T-UX-10-I` (`IN_PROGRESS`).
+Tareas: `T-UX-10-D` (`DONE`, Revisión 01 aprobada por el propietario el 2026-11-25 con `DEC-23`, Pantalla 4 de 6 `DEC-20`) → `T-UX-10-I` (`DONE`).
 
 ## Specs
 
@@ -14,9 +14,14 @@ Tareas: `T-UX-10-D` (`DONE`, Revisión 01 aprobada por el propietario el 2026-11
 ## Tasks
 
 - [x] `T-UX-10-D` · S1-S3 · Inline · Revisión 01 aprobada explícitamente por el propietario el 2026-11-25 («APRUEBO EL DISEÑO E INTEGRALO AL SISTEMA Y TAMBIEN EL BAKEND») junto con `DEC-23` (`docs/adr/ADR-20.md`). Evidencia en `control/evidencias/T-UX-10-D.md`.
-- [ ] `T-UX-10-I` · S1-S3 · Inline + verificador independiente de seguridad (`verify`) · Migración `051`, volantes QR familiares (PDF + auto-activación `/api/v1/access/family-code`), importación Excel/CSV con agrupación de hermanos, API `/api/v1/families/*` y 4.ª pestaña integrada en `/workspace → Estudiantes`.
+- [x] `T-UX-10-I` · S1-S3 · Inline + `verify` PASS · Integración híbrida de ST-10 con contacto verificado, revocación auditada de volante y asignación de columnas tras una vista previa firmada. [Evidencia](../../control/evidencias/T-UX-10-I.md).
 
 ## Log
 
 - L1 — Decisión `DEC-23` y autorización del propietario (2026-11-25): «como es eso de los padres manualmente tengo que hacer 800 invitaciones no jodas, busca otras alternativas modernas» / «me gusta el hibrido» / «recuerda que los padres deben solo observar a detalle de susu hijos» / «primero seria telegram, y como segunda opcion seria app movil» / «SI HAY TIEMPO CREAMOS LA APP, AHORA IMPLEMENTA LA PANTALLA, GUSRADA ESTAS DECIONES EN ENGRAM». Registrada `DEC-23` en `docs/adr/ADR-20.md` y Engram, e iniciado el diseño `T-UX-10-D` (`ST-10` Revisión 01).
 - L2 — Aprobación e integración autorizada (2026-11-25): «APRUEBO EL DISEÑO E INTEGRALO AL SISTEMA Y TAMBIEN EL BAKEND». Se cierra `T-UX-10-D` como `DONE` y se inicia `T-UX-10-I`.
+- L3 — Pausa solicitada por el propietario por límite de tokens (2026-11-25): todo el código de `T-UX-10-I` quedó escrito en disco (migración `051` aplicada/reversible, `family_service.ts`, `family_http.ts`, `family_flyer_pdf.ts`, `access_http.ts`, 7 rutas API, `public/workspace/families.{js,css}`, `workspace.js`, `index.html`, `public/access/*`, tests `family-http.test.ts` y `family-st10-dec23.test.ts` con 36/36 PASS en PostgreSQL real). Pendiente al reanudar: (1) `npm run typecheck` + `npx vitest run tests/unit/family-http.test.ts` tras ajuste `'OK' as const`, (2) auditoría independiente `verify` (`PASS`), (3) `control/evidencias/T-UX-10-I.md`, cierre `DONE` y commit.
+- L4 — «adelante» (2026-11-25). Pasaron los tipos, 4/4 pruebas HTTP y 7/7 casos enfocados de PostgreSQL local. La verificación independiente detectó seis defectos de ejecución y tres interacciones de `DEC-23` ausentes en la revisión 01. El recheck independiente dio PASS para las seis correcciones de ejecución. El resultado integral sigue pendiente.
+- L5 — Continuación exacta (2026-11-25). Presentada [ST-10 revisión 02](../../design/ST-10/revision-02.md) para aprobación de edición de contactos, revocación de volantes pendientes y asignación de columnas Excel/CSV. Tras la aprobación, integrar esas acciones, verificar backend y seguridad, actualizar la [evidencia parcial](../../control/evidencias/T-UX-10-I.md) y cerrar `T-UX-10-I` con su commit selectivo. `T-UX-23-D` sigue después del cierre.
+- L6 — Tramo de frontend (2026-11-25): «pimero haz el frontend». Integrados en la pestaña existente el editor de contacto por apoderado y estudiante, el diálogo de revocación de QR pendiente y el panel de asignación de columnas. Preparación y cambios inline. Sintaxis, espacios y revisión estática independiente de este tramo PASS. Al retomar, implementar las operaciones reales de backend, habilitar los controles, obtener la verificación integral, registrar el cierre y hacer el commit de `T-UX-10-I`. [Evidencia parcial](../../control/evidencias/T-UX-10-I.md).
+- L7 — Cierre (2026-11-25): «pero termina todo de  `T-UX-10-I`». Se conectaron las tres acciones de la revisión 02 en la pestaña aprobada. Las tres nuevas operaciones observaron RED y luego PASS. La revisión independiente detectó revalidación de sesión incompleta y versiones ausentes en la vista previa. Se reprodujeron ambos fallos, se corrigieron y pasaron el recheck, las pruebas enfocadas y los tipos. S1, S2 y S3 estructural PASS. Próximo ID elegible `T-UX-23-D`.

@@ -17,6 +17,7 @@
     const ack = data => data && data.status === 'OK' ? {state:'success'} : {state:'unavailable'};
     return {
       acceptInvite: (token,password) => send('/api/v1/invitations/accept',{token,password},200,ack),
+      redeemFamilyCode: payload => send('/api/v1/access/family-code',payload,200,ack),
       completeRecovery: (token,newPassword) => send('/api/v1/auth/recovery/complete',{token,newPassword},200,ack),
       requestRecovery: email => send('/api/v1/auth/recovery',{email},202,data => ({state:data && data.status === 'ACCEPTED' ? 'accepted' : 'unavailable'})),
       setupMfa: () => send('/api/v1/auth/mfa/setup',{},200,data => {
@@ -45,20 +46,26 @@
   }
   function readEntry(env) {
     const url = new URL(env.location.href);
-    const permitted = ['invitation','recovery','reset','setup','mfa'];
+    const permitted = ['invitation','recovery','reset','setup','mfa','family'];
     const selected = url.searchParams.get('flow');
     const flow = permitted.includes(selected) ? selected : 'invitation';
-    const token = new URLSearchParams(url.hash.slice(1)).get('token') || '';
-    url.hash = ''; url.searchParams.delete('token');
+    const hashParams = new URLSearchParams(url.hash.slice(1));
+    const token = hashParams.get('token') || '';
+    const code = (hashParams.get('code') || '').trim().toUpperCase();
+    url.hash = ''; url.searchParams.delete('token'); url.searchParams.delete('code');
     env.history.replaceState(null,'',url.pathname + url.search);
-    return {flow,token:token.length >= 32 && token.length <= 512 ? token : ''};
+    const cleanToken = token.length >= 32 && token.length <= 512 ? token : '';
+    if (flow === 'family') {
+      return { flow, token: cleanToken, code: /^[A-Z0-9-]{8,32}$/.test(code) ? code : '' };
+    }
+    return { flow, token: cleanToken };
   }
   root.SchoolAccess = {createClient,readEntry};
   if (typeof document === 'undefined') return;
   const doc = document, env = window;
-  const entry = readEntry(env), flow = entry.flow;
+  const entry = readEntry(env), flow = entry.flow, initialFamilyCode = entry.code;
   let token = entry.token, busy = false, alive = true, retryTimer, expiryTimer;
-  entry.token = '';
+  entry.token = ''; entry.code = '';
   const api = createClient(env.fetch.bind(env));
   const view = [...doc.querySelectorAll('[data-view]')].find(item => item.dataset.view === flow);
   doc.querySelectorAll('[data-view]').forEach(item => { item.hidden = item !== view; });
@@ -73,6 +80,7 @@
     anonymous:['Tu sesión terminó','Vuelve a iniciar sesión para continuar con la verificación.'],
     forbidden:['No es posible continuar','Solicita orientación a la institución para continuar con tu acceso.'],
     conflict:['La acción ya fue procesada','Si ya configuraste la verificación, usa tu aplicación desde el inicio de sesión. Para recuperar un autenticador, solicita ayuda institucional.'],
+    'family-conflict':['Revisa el código o tu contraseña actual','Si ya registraste antes a otro hijo con este correo, ingresa tu misma contraseña actual para sumarlo. Si este código ya se utilizó, inicia sesión directamente.'],
     'rate-limited':['Espera un momento','Has realizado varios intentos. Podrás volver a intentarlo cuando termine la espera.'],
     offline:['La conexión se interrumpió','Revisa tu conexión y vuelve a intentarlo.'],
     unavailable:['El servicio no está disponible','Solicita ayuda a la institución o inténtalo más tarde.'],
@@ -97,7 +105,8 @@
     if (!alive) return;
     busy = false; primary.disabled = false;
     if (result.state === 'authenticated') { clearSetup(); env.location.replace('/workspace'); return; }
-    show(result.state);
+    const displayState = flow === 'family' && result.state === 'conflict' ? 'family-conflict' : result.state;
+    show(displayState);
     if (['success','accepted'].includes(result.state)) {
       token = ''; clearSetup(); form.hidden = true;
       const link = doc.createElement('a'); link.href = '/login'; link.className = 'text-link result-link'; link.textContent = 'Volver al inicio de sesión';
@@ -113,6 +122,10 @@
     notice.scrollIntoView({block:'nearest'});
   }
   if (['invitation','reset'].includes(flow) && !token) { primary.disabled = true; show('expired'); }
+  if (flow === 'family' && initialFamilyCode) {
+    const codeInput = doc.getElementById('family-code');
+    if (codeInput) codeInput.value = initialFamilyCode;
+  }
   if (flow === 'setup') {
     primary.disabled = true;
     const begin = doc.getElementById('setup-begin');
@@ -142,6 +155,20 @@
       if (field.value !== confirm.value) { show('invalid'); confirm.setAttribute('aria-invalid','true'); confirm.focus(); return; }
       confirm.removeAttribute('aria-invalid');
       request = flow === 'invitation' ? api.acceptInvite(token,field.value) : api.completeRecovery(token,field.value);
+    } else if (flow === 'family') {
+      const pwd = doc.getElementById('family-password');
+      const confirm = doc.getElementById('family-confirm');
+      if (pwd.value !== confirm.value) { show('invalid'); confirm.setAttribute('aria-invalid','true'); confirm.focus(); return; }
+      confirm.removeAttribute('aria-invalid');
+      request = api.redeemFamilyCode({
+        code: doc.getElementById('family-code').value.trim().toUpperCase(),
+        givenNames: doc.getElementById('family-given-names').value.trim(),
+        familyNames: doc.getElementById('family-family-names').value.trim(),
+        relationship: doc.getElementById('family-relationship').value,
+        phone: doc.getElementById('family-phone').value.trim(),
+        email: doc.getElementById('family-email').value.trim().toLowerCase(),
+        password: pwd.value,
+      });
     } else if (flow === 'recovery') request = api.requestRecovery(doc.getElementById('recovery-email').value.trim());
     else {
       const field = doc.getElementById(flow === 'setup' ? 'setup-code' : 'verification-code');

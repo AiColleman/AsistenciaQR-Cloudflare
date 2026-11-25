@@ -1,0 +1,430 @@
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { z, ZodError } from 'zod';
+import { AuthService } from '../auth/auth_service.js';
+import { configuredSecret, readJson, requireJsonOrigin, sessionToken } from '../auth/auth_http.js';
+import type { SessionView } from '../contracts/dtos/auth.js';
+import {
+  EditGuardianContactInputSchema,
+  GuardianImportCommitInputSchema,
+  GuardianImportFileInputSchema,
+  IssueFamilyFlyersInputSchema,
+  ManualGuardianLinkInputSchema,
+  RevokeFamilyCodeInputSchema,
+  RevokeGuardianLinkBodySchema,
+  type GuardianImportFileInput,
+} from '../contracts/dtos/guardian.js';
+import { resolveCorrelationId } from '../contracts/correlation.js';
+import {
+  AppError,
+  ConflictError,
+  DependencyUnavailableError,
+  ForbiddenError,
+  ValidationError,
+} from '../contracts/errors.js';
+import { getAppPool } from '../db/pool.js';
+import { computeCanonicalRequestHash } from '../operations/operation_service.js';
+import { SystemClock } from '../utils/clock.js';
+import { FamilyService } from './family_service.js';
+import { runFamilyIdempotent, type FamilyIdempotencyContext } from './family_transactions.js';
+
+export interface FamilyHttpDependencies {
+  identify: (token: string) => Promise<SessionView>;
+  authorizeAdmin: (actorId: string, schoolId: string) => Promise<void>;
+  familyService: () => FamilyService;
+  runIdempotent: <T>(ctx: FamilyIdempotencyContext, work: (client?: PoolClient) => Promise<T>) => Promise<T>;
+  previewSecret: () => string;
+}
+
+const uuid = z.string().uuid();
+const schoolQuerySchema = z.object({ schoolId: uuid }).strict();
+const previewTtlMs = 15 * 60_000;
+
+function importRequestHash(schoolId: string, input: GuardianImportFileInput): string {
+  return computeCanonicalRequestHash({
+    op: 'families.commitImport',
+    schoolId,
+    fileName: input.fileName,
+    fileHash: createHash('sha256').update(input.fileBase64).digest('hex'),
+    columnMapping: input.columnMapping ?? {},
+  });
+}
+
+function previewSignature(secret: string, actorId: string, requestHash: string, expiresAt: string, fingerprint: string): Buffer {
+  return createHmac('sha256', secret)
+    .update(JSON.stringify(['family-import-preview/v1', actorId, requestHash, expiresAt, fingerprint])).digest();
+}
+
+function confirmedFingerprint(secret: string, actorId: string, requestHash: string, token: string): string {
+  const match = token.match(/^(\d{13})\.([a-f0-9]{64})\.([a-f0-9]{64})$/);
+  if (match && Number(match[1]) > Date.now() &&
+    timingSafeEqual(previewSignature(secret, actorId, requestHash, match[1], match[2]), Buffer.from(match[3], 'hex'))) {
+    return match[2];
+  }
+  throw new ConflictError('Revisa una vista previa vigente del archivo y sus columnas antes de confirmar.', 'IMPORT_PREVIEW_STALE');
+}
+
+function parseQuery<T extends z.ZodTypeAny>(request: Request, schema: T): z.infer<T> {
+  const url = new URL(request.url);
+  const raw: Record<string, string> = {};
+  for (const [k, v] of url.searchParams.entries()) {
+    if (k in raw) throw new ValidationError(`Parámetro duplicado: ${k}`);
+    raw[k] = v;
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message || 'Parámetros inválidos.');
+  return parsed.data;
+}
+
+function readIdempotencyKey(request: Request): string {
+  const raw = request.headers.get('idempotency-key')?.trim() || '';
+  if (!uuid.safeParse(raw).success) {
+    throw new ValidationError('Encabezado Idempotency-Key (UUID) obligatorio.');
+  }
+  return raw;
+}
+
+function extractPathId(request: Request, pattern: RegExp): string {
+  const pathname = new URL(request.url).pathname;
+  const match = pathname.match(pattern);
+  const id = match?.[1] || '';
+  if (!uuid.safeParse(id).success) {
+    throw new ValidationError('Identificador de recurso inválido.');
+  }
+  return id;
+}
+
+function jsonResponse(body: unknown, status: number, correlationId: string): Response {
+  return Response.json(body, {
+    status,
+    headers: {
+      'Cache-Control': 'private, no-store',
+      Vary: 'Cookie',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'x-correlation-id': correlationId,
+    },
+  });
+}
+
+export function createFamilyHandlers(deps: FamilyHttpDependencies) {
+  async function authenticateAdmin(
+    request: Request,
+    requireMfa: boolean
+  ): Promise<{ session: SessionView; schoolId: string; token: string }> {
+    const token = sessionToken(request);
+    const session = await deps.identify(token);
+    if (session.mfaRequired && !session.mfaVerified) {
+      throw new ForbiddenError('Requiere verificación de segundo factor (MFA) activa.');
+    }
+    if (requireMfa && !session.mfaVerified) {
+      throw new ForbiddenError('Esta acción administrativa requiere verificación de segundo factor (MFA) activa.');
+    }
+    const { schoolId } = parseQuery(request, schoolQuerySchema);
+    await deps.authorizeAdmin(session.accountId, schoolId);
+    return { session, schoolId, token };
+  }
+
+  async function mutateFamilyObject<Input, Result>(
+    request: Request,
+    operationName: string,
+    path: RegExp,
+    schema: z.ZodType<Input, z.ZodTypeDef, unknown>,
+    work: (service: FamilyService, actorId: string, schoolId: string, id: string, input: Input, correlationId: string, client?: PoolClient) => Promise<Result>
+  ): Promise<Response> {
+    const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+    try {
+      requireJsonOrigin(request);
+      const { session, schoolId, token } = await authenticateAdmin(request, true);
+      const actorId = session.accountId;
+      const idempotencyKey = readIdempotencyKey(request);
+      const id = extractPathId(request, path);
+      const input = schema.parse(await readJson(request));
+      const result = await deps.runIdempotent({
+        actorId, schoolId, operationName, idempotencyKey, httpStatus: 200,
+        requestHash: computeCanonicalRequestHash({ op: operationName, schoolId, id, input }),
+        revalidateAccess: (client) => deps.familyService().assertAdminMutationSession(client, actorId, schoolId, token),
+      }, (client) => work(deps.familyService(), actorId, schoolId, id, input, correlationId, client));
+      return jsonResponse(result, 200, correlationId);
+    } catch (err) {
+      return handleError(err, correlationId);
+    }
+  }
+
+  function handleError(err: unknown, correlationId: string): Response {
+    if (err instanceof ZodError) {
+      return jsonResponse(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: err.issues[0]?.message || 'Datos de solicitud inválidos.',
+            correlationId,
+          },
+        },
+        422,
+        correlationId
+      );
+    }
+    if (err instanceof AppError) {
+      return jsonResponse(
+        {
+          error: {
+            code: err.code,
+            message: err.message,
+            correlationId,
+            ...(err.details ? { details: err.details } : {}),
+          },
+        },
+        err.statusCode,
+        correlationId
+      );
+    }
+    if (err instanceof DependencyUnavailableError) {
+      return jsonResponse(
+        {
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'El servicio no está disponible temporalmente.',
+            correlationId,
+          },
+        },
+        503,
+        correlationId
+      );
+    }
+    return jsonResponse(
+      {
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: 'Ocurrió un error interno al procesar apoderados y vínculos.',
+          correlationId,
+        },
+      },
+      500,
+      correlationId
+    );
+  }
+
+  return {
+    async list(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        const { session, schoolId } = await authenticateAdmin(request, false);
+        const directory = await deps.familyService().getFamilyDirectory(
+          session.accountId,
+          schoolId,
+          session.mfaVerified
+        );
+        return jsonResponse(directory, 200, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
+    async createManualLinks(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        requireJsonOrigin(request);
+        const { session, schoolId, token } = await authenticateAdmin(request, true);
+        const idemKey = readIdempotencyKey(request);
+        const body = ManualGuardianLinkInputSchema.parse(await readJson(request));
+        const requestHash = computeCanonicalRequestHash({ op: 'families.createManualLinks', schoolId, body });
+
+        const result = await deps.runIdempotent(
+          {
+            actorId: session.accountId,
+            schoolId,
+            operationName: 'families.createManualLinks',
+            idempotencyKey: idemKey,
+            requestHash,
+            httpStatus: 201,
+            revalidateAccess: (client) => deps.familyService().assertAdminMutationSession(client, session.accountId, schoolId, token),
+          },
+          (client) => deps.familyService().registerManualGuardianWithLinks(session.accountId, schoolId, body, correlationId, client)
+        );
+        return jsonResponse(result, 201, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
+    async revokeLink(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        requireJsonOrigin(request);
+        const { session, schoolId, token } = await authenticateAdmin(request, true);
+        const idemKey = readIdempotencyKey(request);
+        const linkId = extractPathId(request, /\/api\/v1\/families\/links\/([^/]+)\/revoke$/);
+        const body = RevokeGuardianLinkBodySchema.parse(await readJson(request));
+        const requestHash = computeCanonicalRequestHash({ op: 'families.revokeLink', schoolId, linkId, body });
+
+        const result = await deps.runIdempotent(
+          {
+            actorId: session.accountId,
+            schoolId,
+            operationName: 'families.revokeLink',
+            idempotencyKey: idemKey,
+            requestHash,
+            httpStatus: 200,
+            revalidateAccess: (client) => deps.familyService().assertAdminMutationSession(client, session.accountId, schoolId, token),
+          },
+          (client) => deps.familyService().revokeGuardianLink(session.accountId, schoolId, linkId, body, correlationId, client)
+        );
+        return jsonResponse(result, 200, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
+    async issueFlyers(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        requireJsonOrigin(request);
+        const { session, schoolId, token } = await authenticateAdmin(request, true);
+        const idemKey = readIdempotencyKey(request);
+        const body = IssueFamilyFlyersInputSchema.parse(await readJson(request));
+        const requestHash = computeCanonicalRequestHash({ op: 'families.issueFlyers', schoolId, body });
+        const origin = new URL(request.url).origin;
+
+        // Nunca persistir el PDF ni los códigos crudos en app.idempotency_records
+        let freshPdfBase64: string | null = null;
+
+        const persisted = await deps.runIdempotent(
+          {
+            actorId: session.accountId,
+            schoolId,
+            operationName: 'families.issueFlyers',
+            idempotencyKey: idemKey,
+            requestHash,
+            httpStatus: 201,
+            revalidateAccess: (client) => deps.familyService().assertAdminMutationSession(client, session.accountId, schoolId, token),
+          },
+          async (client) => {
+            const generated = await deps.familyService().issueFamilyFlyers(
+              session.accountId,
+              schoolId,
+              body,
+              origin,
+              correlationId,
+              client
+            );
+            freshPdfBase64 = generated.pdfBuffer.toString('base64');
+            return {
+              generatedCount: generated.generatedCount,
+              expiresAt: generated.expiresAt,
+              items: generated.items,
+            };
+          }
+        );
+
+        return jsonResponse(
+          {
+            ...persisted,
+            pdfBase64: freshPdfBase64,
+            replayed: freshPdfBase64 === null,
+          },
+          201,
+          correlationId
+        );
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
+    editContact(request: Request): Promise<Response> {
+      return mutateFamilyObject(request, 'families.editContact', /\/api\/v1\/families\/guardians\/([^/]+)\/contact$/,
+        EditGuardianContactInputSchema,
+        (service, actorId, schoolId, id, input, correlationId, client) =>
+          service.editGuardianContact(actorId, schoolId, id, input, correlationId, client));
+    },
+
+    revokeCode(request: Request): Promise<Response> {
+      return mutateFamilyObject(request, 'families.revokeCode', /\/api\/v1\/families\/codes\/([^/]+)\/revoke$/,
+        RevokeFamilyCodeInputSchema,
+        (service, actorId, schoolId, id, input, correlationId, client) =>
+          service.revokeFamilyCode(actorId, schoolId, id, input, correlationId, client));
+    },
+
+    async inspectImport(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        requireJsonOrigin(request);
+        const { session, schoolId } = await authenticateAdmin(request, false);
+        const body = GuardianImportFileInputSchema.parse(await readJson(request));
+        return jsonResponse(await deps.familyService().inspectGuardianImport(session.accountId, schoolId, body), 200, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
+    async previewImport(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        requireJsonOrigin(request);
+        const { session, schoolId } = await authenticateAdmin(request, false);
+        const body = GuardianImportFileInputSchema.parse(await readJson(request));
+        const { fingerprint, ...preview } = await deps.familyService().previewGuardianImport(session.accountId, schoolId, body);
+        const expiresAt = String(Date.now() + previewTtlMs);
+        const signature = previewSignature(deps.previewSecret(), session.accountId, importRequestHash(schoolId, body), expiresAt, fingerprint);
+        return jsonResponse({ ...preview, previewToken: `${expiresAt}.${fingerprint}.${signature.toString('hex')}` }, 200, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
+    async commitImport(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        requireJsonOrigin(request);
+        const { session, schoolId, token } = await authenticateAdmin(request, true);
+        const idemKey = readIdempotencyKey(request);
+        const { previewToken, ...body } = GuardianImportCommitInputSchema.parse(await readJson(request));
+        const requestHash = importRequestHash(schoolId, body);
+
+        const result = await deps.runIdempotent(
+          {
+            actorId: session.accountId,
+            schoolId,
+            operationName: 'families.commitImport',
+            idempotencyKey: idemKey,
+            requestHash,
+            httpStatus: 200,
+            revalidateAccess: (client) => deps.familyService().assertAdminMutationSession(client, session.accountId, schoolId, token),
+          },
+          (client) => {
+            const fingerprint = confirmedFingerprint(deps.previewSecret(), session.accountId, requestHash, previewToken);
+            return deps.familyService().commitGuardianImport(session.accountId, schoolId, body, correlationId, client, fingerprint);
+          }
+        );
+        return jsonResponse(result, 200, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+  };
+}
+
+let cachedAuth: AuthService | null = null;
+let cachedFamily: FamilyService | null = null;
+
+function getRuntimeAuth(): AuthService {
+  if (!cachedAuth) {
+    cachedAuth = new AuthService(getAppPool(), new SystemClock(), configuredSecret());
+  }
+  return cachedAuth;
+}
+
+function getRuntimeFamily(): FamilyService {
+  if (!cachedFamily) {
+    cachedFamily = new FamilyService(getAppPool(), new SystemClock(), getRuntimeAuth());
+  }
+  return cachedFamily;
+}
+
+export const familyHttp = createFamilyHandlers({
+  identify: (token) => getRuntimeAuth().getMe(token),
+  authorizeAdmin: (actorId, schoolId) => getRuntimeFamily().assertAdminAccess(actorId, schoolId),
+  familyService: getRuntimeFamily,
+  runIdempotent: (context, work) => runFamilyIdempotent(getAppPool(), context, work),
+  previewSecret: configuredSecret,
+});

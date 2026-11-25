@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Apoderados y vínculos · Revisión 02</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css">
+    <style>
+      .review-workspace { width: min(100% - 40px, 790px); margin: 40px auto; }
+      .review-workspace .page-heading { margin: 24px 0 12px; padding: 0; }
+      .review-workspace .review-list { margin-top: 28px; }
+      .review-workspace .review-list div { align-items: center; }
+      .review-workspace .review-list dd { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+      .review-field-note { grid-column: 1 / -1; margin: 0; color: var(--ink-secondary); }
+      @media (max-width: 620px) {
+        .review-workspace { width: min(100% - 28px, 790px); margin: 24px auto; }
+        .review-workspace .review-list div { grid-template-columns: 1fr; gap: 9px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="review-workspace">
+      <a href="./index.html">Volver a Apoderados y vínculos</a>
+      <header class="page-heading fam-heading">
+        <div class="heading-copy">
+          <h1>Apoderados y vínculos</h1>
+          <p>Revisión 02 con datos de ejemplo.</p>
+        </div>
+        <div class="heading-actions">
+          <button class="button button-secondary" type="button" data-open="import-dialog">Importar Excel o CSV</button>
+        </div>
+      </header>
+
+      <dl class="review-list">
+        <div><dt>Apoderada</dt><dd>Rosa de Ejemplo <button class="button button-secondary" type="button" data-open="contact-dialog">Editar contacto</button></dd></div>
+        <div><dt>Contacto</dt><dd id="contact-summary">+51 900 000 001 · rosa@example.org · Contacto principal</dd></div>
+        <div><dt>Estudiante</dt><dd>Estudiante 0102 · EST-2026-0102</dd></div>
+        <div><dt>Volante familiar</dt><dd><span id="code-status">Código pendiente · MPB-••••-7K</span> <button class="button button-secondary" type="button" data-open="revoke-dialog" id="open-revoke">Revocar código</button></dd></div>
+      </dl>
+      <p id="review-status" role="status"></p>
+    </main>
+
+    <dialog class="student-dialog is-compact" id="contact-dialog" aria-labelledby="contact-title">
+      <header class="dialog-header">
+        <div><h2 id="contact-title">Editar contacto</h2><p>Rosa de Ejemplo · EST-2026-0102</p></div>
+      </header>
+      <form method="dialog" id="contact-form">
+        <div class="dialog-content form-grid">
+          <label class="form-field"><span>Celular</span><input type="tel" id="contact-phone" value="+51 900 000 001" required></label>
+          <label class="form-field"><span>Correo de contacto</span><input type="email" id="contact-email" value="rosa@example.org" required></label>
+          <p class="review-field-note">El correo de inicio de sesión de la cuenta se gestiona en el flujo de identidad.</p>
+          <label class="form-field full"><span><input type="checkbox" id="contact-primary" checked> Contacto principal de Estudiante 0102</span></label>
+          <label class="form-field full"><span>Motivo del cambio</span><textarea rows="2" minlength="10" maxlength="500" required></textarea></label>
+          <label class="form-field full"><span><input type="checkbox" required> Confirmo que verifiqué los datos con la apoderada.</span></label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close="contact-dialog">Cancelar</button>
+          <button class="button button-primary" type="submit">Guardar contacto</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog class="student-dialog is-compact" id="revoke-dialog" aria-labelledby="revoke-title">
+      <header class="dialog-header">
+        <div><h2 id="revoke-title">Revocar código familiar</h2><p>El volante dejará de servir para activar un nuevo vínculo. Los vínculos existentes seguirán activos.</p></div>
+      </header>
+      <form method="dialog" id="revoke-form">
+        <div class="dialog-content">
+          <dl class="review-list">
+            <div><dt>Estudiante</dt><dd>Estudiante 0102 · EST-2026-0102</dd></div>
+            <div><dt>Código pendiente</dt><dd>MPB-••••-7K</dd></div>
+          </dl>
+          <label class="form-field full"><span>Motivo de revocación</span><textarea rows="3" minlength="10" maxlength="500" required></textarea></label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close="revoke-dialog">Cancelar</button>
+          <button class="button button-danger" type="submit">Revocar código</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog class="student-dialog is-wide" id="import-dialog" aria-labelledby="import-title">
+      <header class="dialog-header">
+        <div><h2 id="import-title">Asignar columnas del archivo</h2><p>Relaciona los encabezados de tu Excel o CSV con los campos del padrón y revisa las coincidencias.</p></div>
+      </header>
+      <form id="mapping-form">
+        <div class="dialog-content">
+          <div class="excel-file-strip"><strong>apoderados_muestra.xlsx</strong></div>
+          <div class="form-grid">
+            <label class="form-field"><span>Código del estudiante</span><select name="code" aria-describedby="student-identifier"></select></label>
+            <label class="form-field"><span>Documento del estudiante</span><select name="studentDocument" aria-describedby="student-identifier"></select></label>
+            <p class="review-field-note" id="student-identifier">Asigna el código, el documento o ambos. Los apellidos del estudiante no identifican un vínculo.</p>
+            <label class="form-field"><span>Nombres del apoderado</span><select name="givenNames" required></select></label>
+            <label class="form-field"><span>Apellidos del apoderado</span><select name="familyNames" required></select></label>
+            <label class="form-field"><span>Celular del apoderado</span><select name="phone"></select></label>
+            <label class="form-field"><span>Correo del apoderado</span><select name="email"></select></label>
+            <label class="form-field"><span>DNI del apoderado</span><select name="guardianDocument"></select></label>
+            <label class="form-field"><span>Parentesco</span><select name="relationship"></select></label>
+            <label class="form-field"><span>Contacto principal</span><select name="primaryContact"></select></label>
+          </div>
+          <p id="mapping-error" class="form-alert is-danger" role="alert" hidden></p>
+          <section id="mapping-preview" aria-labelledby="mapping-preview-title" hidden>
+            <h3 id="mapping-preview-title" tabindex="-1">Vista previa de ejemplo</h3>
+            <p>Dos estudiantes coinciden en el padrón y comparten el celular de la apoderada.</p>
+            <dl class="review-list">
+              <div><dt>Apoderada</dt><dd>Rosa de Ejemplo</dd></div>
+              <div><dt>Hermanos</dt><dd>EST-2026-0102 y EST-2026-0103</dd></div>
+            </dl>
+          </section>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close="import-dialog">Cerrar</button>
+          <button class="button button-primary" type="submit">Revisar coincidencias</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <script>
+      const status = document.getElementById('review-status');
+      for (const button of document.querySelectorAll('[data-open]')) {
+        button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
+      }
+      for (const button of document.querySelectorAll('[data-close]')) {
+        button.addEventListener('click', () => document.getElementById(button.dataset.close).close());
+      }
+      document.getElementById('contact-form').addEventListener('submit', () => {
+        const phone = document.getElementById('contact-phone').value;
+        const email = document.getElementById('contact-email').value;
+        const primary = document.getElementById('contact-primary').checked;
+        document.getElementById('contact-summary').textContent = [phone, email, primary ? 'Contacto principal' : ''].filter(Boolean).join(' · ');
+        status.textContent = 'Se actualizó el contacto de ejemplo.';
+      });
+      document.getElementById('revoke-form').addEventListener('submit', () => {
+        document.getElementById('code-status').textContent = 'Código revocado';
+        document.getElementById('open-revoke').hidden = true;
+        status.textContent = 'Se revocó el código de ejemplo.';
+      });
+
+      const mappingForm = document.getElementById('mapping-form');
+      const columns = {
+        code: 'Código', studentDocument: 'Documento alumno', givenNames: 'Nombres responsable',
+        familyNames: 'Apellidos responsable', phone: 'Móvil', email: 'Correo', guardianDocument: 'DNI responsable',
+        relationship: 'Vínculo', primaryContact: 'Principal',
+      };
+      for (const select of mappingForm.querySelectorAll('select')) {
+        select.add(new Option('Sin asignar', ''));
+        for (const name of Object.values(columns)) select.add(new Option(name, name));
+        select.value = select.name === 'studentDocument' ? '' : columns[select.name];
+      }
+      const preview = document.getElementById('mapping-preview');
+      const mappingError = document.getElementById('mapping-error');
+      mappingForm.addEventListener('change', () => {
+        preview.hidden = true;
+        mappingError.hidden = true;
+      });
+      mappingForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const mapping = new FormData(mappingForm);
+        const assigned = [...mapping.values()].filter(Boolean);
+        let message = '';
+        if (!mapping.get('code') && !mapping.get('studentDocument')) message = 'Asigna el código o el documento del estudiante.';
+        else if (!mapping.get('phone') && !mapping.get('email') && !mapping.get('guardianDocument')) message = 'Asigna el celular, el correo o el DNI del apoderado.';
+        else if (new Set(assigned).size !== assigned.length) message = 'Usa cada columna para un solo campo.';
+        mappingError.textContent = message;
+        mappingError.hidden = !message;
+        preview.hidden = Boolean(message);
+        if (!message) document.getElementById('mapping-preview-title').focus();
+      });
+    </script>
+  </body>
+</html>

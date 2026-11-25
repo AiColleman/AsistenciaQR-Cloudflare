@@ -12,6 +12,10 @@ export interface ParsedSpreadsheet {
   rows: Record<string, string>[];
 }
 
+interface SpreadsheetOptions {
+  allowPeruvianMobile?: boolean;
+}
+
 export function assertAllowedImportFileName(fileName: string): void {
   const trimmed = (fileName || '').trim();
   if (!trimmed) {
@@ -99,7 +103,12 @@ function parseCsvLine(line: string, delimiter: string): string[] {
   return cells;
 }
 
-function parseCsvBuffer(raw: Buffer): ParsedSpreadsheet {
+function assertSafeDataCell(value: string, options: SpreadsheetOptions): void {
+  if (options.allowPeruvianMobile && /^\+51[ -]*9(?:[ -]*[0-9]){8}$/.test(value)) return;
+  assertSafeCellValue(value);
+}
+
+function parseCsvBuffer(raw: Buffer, options: SpreadsheetOptions): ParsedSpreadsheet {
   const text = raw.toString('utf-8').replace(/^\uFEFF/, '');
   const lines = text
     .split(/\r?\n/)
@@ -121,7 +130,7 @@ function parseCsvBuffer(raw: Buffer): ParsedSpreadsheet {
     const obj: Record<string, string> = {};
     for (let c = 0; c < headers.length; c++) {
       const val = cols[c] !== undefined ? cols[c] : '';
-      assertSafeCellValue(val);
+      assertSafeDataCell(val, options);
       obj[headers[c]] = val;
     }
     rows.push(obj);
@@ -251,7 +260,7 @@ function colRefToIndex(ref: string): number {
   return zeroBased;
 }
 
-function parseXlsxBuffer(raw: Buffer): ParsedSpreadsheet {
+function parseXlsxBuffer(raw: Buffer, options: SpreadsheetOptions): ParsedSpreadsheet {
   const entries = readZipEntries(raw);
   const sheetXmlBuf = entries.get('xl/worksheets/sheet1.xml');
   if (!sheetXmlBuf) {
@@ -309,7 +318,11 @@ function parseXlsxBuffer(raw: Buffer): ParsedSpreadsheet {
       }
 
       const trimmed = value.trim();
-      assertSafeCellValue(trimmed);
+      if (matrix.length === 0) {
+        assertSafeCellValue(trimmed);
+      } else {
+        assertSafeDataCell(trimmed, options);
+      }
       cells[colIdx] = trimmed;
     }
     if (cells.some((c) => c && c.length > 0)) {
@@ -335,7 +348,11 @@ function parseXlsxBuffer(raw: Buffer): ParsedSpreadsheet {
   return { headers: headers.filter(Boolean), rows };
 }
 
-export function parseSpreadsheet(fileName: string, content: Buffer | string): ParsedSpreadsheet {
+export function parseSpreadsheet(
+  fileName: string,
+  content: Buffer | string,
+  options: SpreadsheetOptions = {}
+): ParsedSpreadsheet {
   assertAllowedImportFileName(fileName);
   const buf = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf-8');
   const isZip = buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
@@ -344,12 +361,12 @@ export function parseSpreadsheet(fileName: string, content: Buffer | string): Pa
     if (!isZip) {
       throw new ValidationError('El archivo con extensión .xlsx no tiene estructura válida de Excel');
     }
-    return parseXlsxBuffer(buf);
+    return parseXlsxBuffer(buf, options);
   }
 
   if (isZip) {
     throw new ValidationError('El contenido del archivo no corresponde a CSV UTF-8');
   }
 
-  return parseCsvBuffer(buf);
+  return parseCsvBuffer(buf, options);
 }

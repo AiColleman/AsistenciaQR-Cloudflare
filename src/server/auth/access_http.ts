@@ -2,16 +2,20 @@ import { createHash } from 'node:crypto';
 import { AuthService } from './auth_service.js';
 import { configuredSecret, consumeLoginAttempt, readJson, requireJsonOrigin, sessionToken } from './auth_http.js';
 import { AckSchema, InviteAcceptSchema, RecoveryCompleteSchema, RecoveryInputSchema, MfaSetupSchema, SessionViewSchema } from '../contracts/dtos/auth.js';
+import { FamilyCodeRedeemSchema } from '../contracts/dtos/guardian.js';
 import { AppError, DependencyUnavailableError, ForbiddenError, ValidationError } from '../contracts/errors.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { getAppPool } from '../db/pool.js';
 import { SystemClock } from '../utils/clock.js';
 import { readIdentityMailConfig } from './identity_mail_config.js';
 import { RecoveryMailQueue } from './identity_mail_queue.js';
+import { FamilyService } from '../families/family_service.js';
 
 type AccessService = Pick<AuthService, 'acceptInvite' | 'completeRecovery' | 'getMe' | 'setupMfa'>;
+type FamilyRedeemService = Pick<FamilyService, 'redeemFamilyCode'>;
 interface AccessDependencies {
   service: () => AccessService;
+  familyService?: () => FamilyRedeemService;
   allowAttempt: (key: string) => Promise<number>;
   // An adapter must durably queue every request before returning, without exposing account existence.
   // Token creation and email delivery belong to its worker, outside this public request.
@@ -76,7 +80,7 @@ export function createAccessHandlers(deps: AccessDependencies) {
       await limit(tokenKey('reset', input.token));
       return { body: AckSchema.parse(await deps.service().completeRecovery(input, correlation)) };
     }),
-    setupMfa: handler(async request => {
+      setupMfa: handler(async request => {
       const body = request.body ? await readJson(request) : {};
       if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new ValidationError();
       const token = sessionToken(request), service = deps.service();
@@ -84,11 +88,24 @@ export function createAccessHandlers(deps: AccessDependencies) {
       await limit(`mfa-setup:${session.accountId}`);
       return { body: MfaSetupSchema.parse(await service.setupMfa(token)) };
     }, true),
+    redeemFamilyCode: handler(async (request, correlation) => {
+      const input = parse(FamilyCodeRedeemSchema, await readJson(request));
+      const normalizedCode = input.code.trim().toUpperCase();
+      await limit(tokenKey('family-code', normalizedCode));
+      await limit(`family-email:${input.email.trim().toLowerCase()}`);
+      if (!deps.familyService) throw new DependencyUnavailableError();
+      return { body: AckSchema.parse(await deps.familyService().redeemFamilyCode(input, correlation)) };
+    }),
   };
 }
 
 export const accessHttp = createAccessHandlers({
   service: () => new AuthService(getAppPool(), new SystemClock(), configuredSecret()),
+  familyService: () => {
+    const clock = new SystemClock();
+    const pool = getAppPool();
+    return new FamilyService(pool, clock, new AuthService(pool, clock, configuredSecret()));
+  },
   allowAttempt: consumeLoginAttempt,
   queueRecovery: async (email,correlation) => {
     const config=readIdentityMailConfig();

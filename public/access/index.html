@@ -93,6 +93,31 @@
           </form>
           <div class="assistance"><div><strong>¿No tienes acceso a tu aplicación?</strong><p>Solicita apoyo a la institución para recuperar tu acceso.</p></div><button type="button" class="text-link" data-state="assisted">Ver ayuda <span aria-hidden="true">↗</span></button></div>
         </div>
+
+        <div class="view" data-view="family" hidden>
+          <h1 tabindex="-1">Acompaña su <em>jornada.</em></h1>
+          <p class="lead">Activa tu acceso familiar con el volante del colegio para consultar a detalle la asistencia de tus hijos.</p>
+          <div class="section-heading"><h2>Activar cuenta familiar</h2><span></span></div>
+          <div class="notice" data-notice hidden role="status" aria-live="polite"><span class="notice-icon" aria-hidden="true">!</span><div><strong data-notice-title></strong><p data-notice-copy></p></div></div>
+          <form method="post" class="access-form" data-form="family">
+            <div class="field"><label for="family-code">Código del volante familiar</label><input id="family-code" type="text" autocomplete="off" minlength="8" maxlength="32" required placeholder="MPB-XXXX-XXXX-XX"><p class="field-help">Aparece impreso junto al código QR de la esquela entregada en el salón.</p></div>
+            <div class="field-row">
+              <div class="field"><label for="family-given-names">Tus nombres</label><input id="family-given-names" type="text" autocomplete="given-name" maxlength="100" required placeholder="Ej. Carmen Rosa"></div>
+              <div class="field"><label for="family-family-names">Tus apellidos</label><input id="family-family-names" type="text" autocomplete="family-name" maxlength="100" required placeholder="Ej. Rojas Quispe"></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label for="family-relationship">Parentesco</label><select id="family-relationship" required><option value="Madre">Madre</option><option value="Padre">Padre</option><option value="Apoderado legal">Apoderado legal</option></select></div>
+              <div class="field"><label for="family-phone">Celular (+51)</label><input id="family-phone" type="tel" autocomplete="tel" minlength="7" maxlength="25" required placeholder="+51 987 654 321"></div>
+            </div>
+            <div class="field"><label for="family-email">Correo electrónico</label><input id="family-email" type="email" autocomplete="email" maxlength="255" required placeholder="tu.correo@ejemplo.pe"><p class="field-help">Si tienes otro hijo en el colegio, usa este mismo correo y tu misma contraseña al escanear su volante.</p></div>
+            <div class="field-row">
+              <div class="field"><label for="family-password">Contraseña</label><input id="family-password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required placeholder="Al menos 12 caracteres"></div>
+              <div class="field"><label for="family-confirm">Confirma contraseña</label><input id="family-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="256" required placeholder="Vuelve a escribirla"></div>
+            </div>
+            <button class="primary" type="submit">Activar cuenta familiar <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          </form>
+          <div class="assistance"><div><strong>¿El código ya fue usado o perdiste el volante?</strong><p>Solicita un nuevo código familiar en secretaría.</p></div><button type="button" class="text-link" data-state="assisted">Ver ayuda <span aria-hidden="true">↗</span></button></div>
+        </div>
       </div>
       <footer>Acceso para personal y familias <span>·</span> Cuenta personal</footer>
     </section>

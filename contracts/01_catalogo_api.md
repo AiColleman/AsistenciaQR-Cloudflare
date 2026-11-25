@@ -149,3 +149,21 @@ Años CLOSED rechazan edición, reapertura y cambios de sección/asignación (`Y
 `GET /calendar` y `GET /schedules` requieren `schoolId` y admiten `month` (`YYYY-MM`); retornan la misma vista de configuración, incluidos horarios vigentes, cambios programados e historia. Las cuatro operaciones exigen ADMIN vigente y MFA.
 
 La vista previa recibe una fecha o un horario y la revisión esperada. Calcula el impacto real sin alterar asistencia. La confirmación recibe el identificador de la propuesta, la misma revisión y `confirmed: true`; retorna `{status: "OK", id, revision}` solo después del commit. Si hay jornadas o sesiones afectadas que requieren revisión, rechaza el cambio. Ambas escrituras exigen JSON del mismo origen e `Idempotency-Key` UUID y revalidan sesión, permisos y versión. Las fechas pasadas se consultan pero no se configuran. La auditoría conserva el autor, el instante y los estados anterior y posterior, sin exigir motivo escrito.
+
+## Frontera HTTP ST-10
+
+Las rutas de `/api/v1/families` reciben `schoolId` y requieren sesión de Administración del colegio. Las escrituras requieren MFA, JSON del mismo origen e `Idempotency-Key` UUID.
+
+| Método y ruta relativa | Solicitud y resultado |
+|---|---|
+| `GET /families` | Directorio, estudiantes, apoderados y vínculos. Un volante vigente incluye `pendingCodeId` y su pista enmascarada. |
+| `POST /families/links` | Registro puntual del apoderado y sus vínculos. Devuelve los identificadores confirmados. |
+| `POST /families/links/{id}/revoke` | Versión del vínculo y motivo. Devuelve el vínculo revocado. |
+| `PATCH /families/guardians/{id}/contact` | Versión del apoderado, motivo, `verified: true` y los datos de contacto modificados. Puede incluir el vínculo, su versión y la preferencia de contacto principal para ese estudiante. Devuelve `Ack` tras registrar la verificación institucional. |
+| `POST /families/flyers` | Sección o estudiante y modo de emisión. El PDF con los QR se devuelve en la respuesta original de la emisión. |
+| `POST /families/codes/{id}/revoke` | Identificador del volante y motivo. Devuelve `Ack` si ese código seguía vigente y pendiente. |
+| `POST /families/imports/inspect` | Nombre y contenido del Excel/CSV en base64. Devuelve encabezados y asignaciones sugeridas. |
+| `POST /families/imports/preview` | El archivo y la asignación opcional de columnas. Devuelve coincidencias, grupos, filas rechazadas y un `previewToken` firmado. |
+| `POST /families/imports/commit` | El mismo archivo, asignación y `previewToken`. Confirma los vínculos revisados o devuelve `409 IMPORT_PREVIEW_STALE` si la vista previa expiró o cambió. |
+
+`POST /api/v1/access/family-code` usa el código de un solo uso y el contacto aportado por el apoderado. El código se envía en el cuerpo de la solicitud y la activación se limita al estudiante de ese volante. Las respuestas de ST-10 usan `Cache-Control: private, no-store`.

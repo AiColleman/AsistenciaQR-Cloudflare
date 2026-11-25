@@ -1,0 +1,327 @@
+import { describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { createFamilyHandlers } from '../../src/server/families/family_http.js';
+import { createAccessHandlers } from '../../src/server/auth/access_http.js';
+import { ConflictError, ForbiddenError } from '../../src/server/contracts/errors.js';
+import type { FamilyService } from '../../src/server/families/family_service.js';
+
+const schoolId = randomUUID();
+const adminId = randomUUID();
+const studentId = randomUUID();
+const guardianId = randomUUID();
+const linkId = randomUUID();
+
+function buildFamilyDeps(overrides?: { mfaVerified?: boolean; adminAllowed?: boolean }) {
+  const mfaVerified = overrides?.mfaVerified ?? true;
+  const adminAllowed = overrides?.adminAllowed ?? true;
+  const persistedStore = new Map<string, unknown>();
+  const transactionRevalidations = new Set<string>();
+
+  const mockFamily = {
+    getFamilyDirectory: vi.fn(async () => ({
+      schoolDay: '2026-03-02',
+      schoolName: 'I.E.P. María Parado de Bellido',
+      academicYearName: '2026',
+      mfaVerified,
+      sections: [],
+      students: [],
+      guardians: [],
+      links: [],
+    })),
+    registerManualGuardianWithLinks: vi.fn(async () => ({
+      guardianId,
+      linkedCount: 1,
+      linkIds: [linkId],
+    })),
+    revokeGuardianLink: vi.fn(async () => ({
+      id: linkId,
+      schoolId,
+      guardianId,
+      studentId,
+      relationship: 'Madre',
+      isPrimaryContact: true,
+      validFrom: '2026-03-02',
+      validTo: null,
+      status: 'REVOKED',
+      revocationReason: 'Solicitud documentada en secretaría',
+      version: 2,
+      createdAt: '2026-03-02T12:00:00.000Z',
+      updatedAt: '2026-03-02T12:05:00.000Z',
+    })),
+    editGuardianContact: vi.fn(async () => ({ status: 'OK', resourceId: guardianId })),
+    revokeFamilyCode: vi.fn(async () => ({ status: 'OK', resourceId: linkId })),
+    issueFamilyFlyers: vi.fn(async () => ({
+      generatedCount: 1,
+      expiresAt: '2026-04-01T12:00:00.000Z',
+      items: [{ studentId, studentCode: 'EST-2026-0101', codeHint: 'MPB-••••-9K' }],
+      pdfBuffer: Buffer.from('%PDF-1.4\n%mock-secret-MPB-ABCD-EFGH-9K\n%%EOF', 'latin1'),
+    })),
+    previewGuardianImport: vi.fn(async () => ({
+      fileName: 'apoderados.csv',
+      summary: { totalRows: 2, validLinks: 2, groupedGuardians: 1, siblingsDetected: 1, rejectedRows: 0 },
+      rows: [],
+      fingerprint: 'a'.repeat(64),
+    })),
+    commitGuardianImport: vi.fn(async () => ({
+      status: 'COMMITTED',
+      fileName: 'apoderados.csv',
+      importedLinks: 2,
+      createdGuardians: 1,
+      updatedGuardians: 0,
+      rejectedRows: 0,
+    })),
+  } as unknown as FamilyService;
+
+  const handlers = createFamilyHandlers({
+    identify: async (token) => {
+      if (!token) {
+        const { AuthenticationError } = await import('../../src/server/contracts/errors.js');
+        throw new AuthenticationError();
+      }
+      return {
+        accountId: adminId,
+        roles: ['ADMIN'],
+        mfaRequired: true,
+        mfaVerified,
+        expiresAt: '2099-01-01T00:00:00Z',
+      };
+    },
+    authorizeAdmin: async () => {
+      if (!adminAllowed) throw new ForbiddenError('Solo administradores');
+    },
+    familyService: () => mockFamily,
+    previewSecret: () => 'synthetic-family-preview-secret-32-characters',
+    runIdempotent: async (ctx, work) => {
+      if (ctx.revalidateAccess) transactionRevalidations.add(ctx.operationName);
+      const key = `${ctx.actorId}:${ctx.operationName}:${ctx.idempotencyKey}`;
+      if (persistedStore.has(key)) return persistedStore.get(key) as never;
+      const result = await work();
+      persistedStore.set(key, result);
+      return result;
+    },
+  });
+
+  return { handlers, mockFamily, persistedStore, transactionRevalidations };
+}
+
+describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
+  it('blocks anonymous (401) and non-admin (403) callers on GET /api/v1/families', async () => {
+    const { handlers } = buildFamilyDeps({ adminAllowed: false });
+    const anon = await handlers.list(new Request(`http://localhost:3000/api/v1/families?schoolId=${schoolId}`));
+    expect(anon.status).toBe(401);
+
+    const forbidden = await handlers.list(
+      new Request(`http://localhost:3000/api/v1/families?schoolId=${schoolId}`, {
+        headers: { cookie: 'school_session=tok' },
+      })
+    );
+    expect(forbidden.status).toBe(403);
+  });
+
+  it('requires CSRF Origin, Idempotency-Key and MFA verified on admin mutations', async () => {
+    const noMfa = buildFamilyDeps({ mfaVerified: false });
+    const mfaBlocked = await noMfa.handlers.createManualLinks(
+      new Request(`http://localhost:3000/api/v1/families/links?schoolId=${schoolId}`, {
+        method: 'POST',
+        headers: {
+          cookie: 'school_session=tok',
+          origin: 'http://localhost:3000',
+          'content-type': 'application/json',
+          'idempotency-key': randomUUID(),
+        },
+        body: JSON.stringify({
+          givenNames: 'Carmen',
+          familyNames: 'Rojas',
+          relationship: 'Madre',
+          phone: '+51 987 412 309',
+          studentIds: [studentId],
+        }),
+      })
+    );
+    expect(mfaBlocked.status).toBe(403);
+
+    const { handlers } = buildFamilyDeps();
+    const noOrigin = await handlers.issueFlyers(
+      new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, {
+        method: 'POST',
+        headers: {
+          cookie: 'school_session=tok',
+          'content-type': 'application/json',
+          'idempotency-key': randomUUID(),
+        },
+        body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+      })
+    );
+    expect(noOrigin.status).toBe(403);
+
+    const noIdem = await handlers.revokeLink(
+      new Request(`http://localhost:3000/api/v1/families/links/${linkId}/revoke?schoolId=${schoolId}`, {
+        method: 'POST',
+        headers: {
+          cookie: 'school_session=tok',
+          origin: 'http://localhost:3000',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ expectedVersion: 1, reason: 'Motivo suficientemente largo' }),
+      })
+    );
+    expect(noIdem.status).toBe(422);
+  });
+
+  it('returns pdfBase64 only on fresh flyer generation and never stores PDF or raw codes in idempotency records', async () => {
+    const { handlers, persistedStore, transactionRevalidations } = buildFamilyDeps();
+    const idem = randomUUID();
+    const init = {
+      method: 'POST',
+      headers: {
+        cookie: 'school_session=tok',
+        origin: 'http://localhost:3000',
+        'content-type': 'application/json',
+        'idempotency-key': idem,
+      },
+      body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+    };
+
+    const first = await handlers.issueFlyers(
+      new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, init)
+    );
+    expect(first.status).toBe(201);
+    expect(first.headers.get('cache-control')).toBe('private, no-store');
+    expect(first.headers.get('vary')).toBe('Cookie');
+    expect(first.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(first.headers.get('referrer-policy')).toBe('no-referrer');
+
+    const body1 = await first.json();
+    expect(body1.replayed).toBe(false);
+    expect(typeof body1.pdfBase64).toBe('string');
+    expect(Buffer.from(body1.pdfBase64, 'base64').toString('latin1')).toContain('%PDF-1.4');
+
+    const persistedRaw = JSON.stringify(Array.from(persistedStore.values()));
+    expect(persistedRaw).not.toContain('pdfBase64');
+    expect(persistedRaw).not.toContain('MPB-ABCD-EFGH-9K');
+
+    const replay = await handlers.issueFlyers(
+      new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, init)
+    );
+    expect(replay.status).toBe(201);
+    const body2 = await replay.json();
+    expect(body2.replayed).toBe(true);
+    expect(body2.pdfBase64).toBeNull();
+    expect(transactionRevalidations.has('families.issueFlyers')).toBe(true);
+  });
+
+  it('enforces origin, rate-limit and conflict semantics on POST /api/v1/access/family-code', async () => {
+    let rateRetry = 0;
+    let shouldConflict = false;
+    const access = createAccessHandlers({
+      service: () =>
+        ({
+          acceptInvite: vi.fn(),
+          completeRecovery: vi.fn(),
+          getMe: vi.fn(),
+          setupMfa: vi.fn(),
+        }) as never,
+      familyService: () => ({
+        redeemFamilyCode: vi.fn(async () => {
+          if (shouldConflict) throw new ConflictError('Código usado');
+          return { status: 'OK' as const, resourceId: linkId };
+        }),
+      }),
+      allowAttempt: async () => rateRetry,
+    });
+
+    const payload = {
+      code: 'MPB-2345-6789-AB',
+      givenNames: 'Carmen',
+      familyNames: 'Rojas Quispe',
+      relationship: 'Madre',
+      phone: '+51 987 412 309',
+      email: 'carmen.rojas@ejemplo.pe',
+      password: 'ClaveFamiliarSegura2026!',
+    };
+
+    const okRes = await access.redeemFamilyCode(
+      new Request('http://localhost:3000/api/v1/access/family-code', {
+        method: 'POST',
+        headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ status: 'OK', resourceId: linkId });
+
+    shouldConflict = true;
+    const conflictRes = await access.redeemFamilyCode(
+      new Request('http://localhost:3000/api/v1/access/family-code', {
+        method: 'POST',
+        headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+    );
+    expect(conflictRes.status).toBe(409);
+
+    rateRetry = 45;
+    const limitedRes = await access.redeemFamilyCode(
+      new Request('http://localhost:3000/api/v1/access/family-code', {
+        method: 'POST',
+        headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+    );
+    expect(limitedRes.status).toBe(429);
+    expect(limitedRes.headers.get('retry-after')).toBe('45');
+  });
+
+  it('requires MFA on editing contacts and revoking codes, and replays a successful revocation', async () => {
+    const blocked = buildFamilyDeps({ mfaVerified: false });
+    const request = (path: string, method: string, body: object, key = randomUUID()) => new Request(
+      `http://localhost:3000/api/v1/families/${path}?schoolId=${schoolId}`,
+      {
+        method, body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie: 'school_session=tok', 'idempotency-key': key },
+      }
+    );
+    const edit = { expectedVersion: 1, phone: '900123456', verified: true, reason: 'Verificación presencial' };
+    const revoke = { reason: 'Volante reportado extraviado' };
+    const contact = `guardians/${guardianId}/contact`;
+    const code = `codes/${linkId}/revoke`;
+    expect((await blocked.handlers.editContact(request(contact, 'PATCH', edit))).status).toBe(403);
+    expect((await blocked.handlers.revokeCode(request(code, 'POST', revoke))).status).toBe(403);
+
+    const { handlers, mockFamily, transactionRevalidations } = buildFamilyDeps();
+    expect((await handlers.editContact(request(contact, 'PATCH', { ...edit, verified: false }))).status).toBe(422);
+    expect((await handlers.editContact(request(contact, 'PATCH', edit))).status).toBe(200);
+    const key = randomUUID();
+    expect((await handlers.revokeCode(request(code, 'POST', revoke, key))).status).toBe(200);
+    expect((await handlers.revokeCode(request(code, 'POST', revoke, key))).status).toBe(200);
+    expect(mockFamily.revokeFamilyCode).toHaveBeenCalledTimes(1);
+    const manual = { givenNames: 'Contacto', familyNames: 'Prueba', relationship: 'Madre',
+      phone: '900123456', studentIds: [studentId] };
+    expect((await handlers.createManualLinks(request('links', 'POST', manual))).status).toBe(201);
+    expect((await handlers.revokeLink(request(`links/${linkId}/revoke`, 'POST', { expectedVersion: 1, ...revoke }))).status).toBe(200);
+    expect(transactionRevalidations).toEqual(new Set(['families.editContact', 'families.revokeCode', 'families.createManualLinks', 'families.revokeLink']));
+  });
+
+  it('authorizes import commit only with a signed preview for the exact spreadsheet and mapping', async () => {
+    const { handlers, mockFamily } = buildFamilyDeps();
+    const request = (action: string, body: object) => new Request(
+      `http://localhost:3000/api/v1/families/imports/${action}?schoolId=${schoolId}`,
+      {
+        method: 'POST', body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie: 'school_session=tok', 'idempotency-key': randomUUID() },
+      }
+    );
+    const body = { fileName: 'familias.csv', fileBase64: 'YWJjZA==', columnMapping: { studentCode: 'Matrícula' } };
+    const preview = await handlers.previewImport(request('preview', body));
+    expect(preview.status).toBe(200);
+    const { previewToken } = await preview.json();
+    expect(typeof previewToken).toBe('string');
+    expect((await handlers.commitImport(request('commit', body))).status).toBe(422);
+    expect((await handlers.commitImport(request('commit', {
+      ...body, columnMapping: { studentCode: 'Otro campo' }, previewToken,
+    }))).status).toBe(409);
+    expect(mockFamily.commitGuardianImport).not.toHaveBeenCalled();
+    expect((await handlers.commitImport(request('commit', { ...body, previewToken }))).status).toBe(200);
+    expect(mockFamily.commitGuardianImport).toHaveBeenCalledTimes(1);
+  });
+});
