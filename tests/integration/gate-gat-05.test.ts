@@ -116,6 +116,10 @@ describe('T-GAT-05: Ingreso manual controlado (RF-GAT-05, TC-GAT-05-P/N)', () =>
     await pool.query(`DELETE FROM app.shifts WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.grades WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.levels WHERE school_id = $1`, [schoolId]);
+    await pool.query(`DELETE FROM app.calendar_overrides WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.calendar_days WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.import_rows WHERE job_id IN (SELECT id FROM app.import_jobs WHERE school_id = $1)`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.import_jobs WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.academic_years WHERE school_id = $1`, [schoolId]);
 
     // 3. Cuentas de prueba

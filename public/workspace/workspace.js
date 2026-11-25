@@ -32,6 +32,7 @@ var SchoolWorkspace = (function () {
   function isWorkspace(value) {
     return value && uuid(value.accountId) && typeof value.displayName === 'string' && Date.parse(value.expiresAt) > Date.now() &&
       Array.isArray(value.schools) && value.schools.every(school => uuid(school.id) && typeof school.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(school.day) &&
+        (school.gateEnabled === undefined || typeof school.gateEnabled === 'boolean') && (school.classEnabled === undefined || typeof school.classEnabled === 'boolean') &&
         Array.isArray(school.roles) && school.roles.every(role => Object.hasOwn(roles,role)) && Array.isArray(school.contexts) && school.contexts.every(item =>
           uuid(item.id) && school.roles.includes(item.role) && ['SECTION','GATE_SHIFT','STUDENT'].includes(item.kind) && typeof item.label === 'string' && typeof item.detail === 'string' && typeof item.tutor === 'boolean' &&
           Array.isArray(item.capabilities) && item.capabilities.every(capability => ['classroom','gate','tutoring','reports','corrections'].includes(capability))));
@@ -55,8 +56,10 @@ var SchoolWorkspace = (function () {
     }
     return { load:() => request(false), logout:() => request(true) };
   }
-  function navigation(school, role) {
+  function navigation(school, role, channelOverride) {
     if (!school || !school.roles.includes(role)) return [];
+    const gateEnabled = channelOverride ? channelOverride.gateEnabled !== false : school.gateEnabled !== false;
+    const classEnabled = channelOverride ? channelOverride.classEnabled !== false : school.classEnabled !== false;
     const contexts = school.contexts.filter(item => item.role === role);
     const capable = capability => contexts.some(item => item.capabilities.includes(capability));
     let ids;
@@ -64,19 +67,19 @@ var SchoolWorkspace = (function () {
     else if (role === 'GUARDIAN') ids = ['estudiantes','hoy','resumen','calendario','historial','perfil'];
     else {
       ids = [homes[role]];
-      if (capable('gate')) ids.push('puerta');
-      if (capable('classroom')) ids.push('aula');
+      if (capable('gate') && gateEnabled) ids.push('puerta');
+      if (capable('classroom') && classEnabled) ids.push('aula');
       if (capable('corrections')) ids.push('solicitudes');
       if (capable('tutoring')) ids.push('tutoria');
       if (capable('reports')) ids.push('reportes');
     }
     return ids.map(id => ({ id,label:labels[id] }));
   }
-  function select(data, previous = {}, changes = {}) {
+  function select(data, previous = {}, changes = {}, channelOverrides = {}) {
     const school = data.schools.find(item => item.id === (changes.schoolId || previous.schoolId)) || data.schools[0];
     const desiredRole = changes.role || previous.role;
     const role = school && (school.roles.includes(desiredRole) ? desiredRole : school.roles[0]) || '';
-    const nav = navigation(school,role);
+    const nav = navigation(school, role, school ? channelOverrides[school.id] : undefined);
     const home = role === 'CONTROL_STAFF' && nav.some(item => item.id === 'puerta') ? 'puerta' : homes[role] || '';
     const desiredPage = changes.role && changes.role !== previous.role ? home : changes.page || previous.page;
     const page = nav.some(item => item.id === desiredPage) ? desiredPage : home;
@@ -104,9 +107,11 @@ var SchoolWorkspace = (function () {
     let roster;
     let imports;
     let credentials;
+    let gate;
     let studentsSubView = 'directory';
     let pendingStudentSearch = '';
     let pendingImportYearId = '';
+    const schoolChannels = {};
     const expandedGroups = new Set(['configuracion']);
     function navSymbol(id) {
       return `<span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true">${navIcons[navIconAliases[id] || id] || navIcons.inicio}</svg></span>`;
@@ -151,6 +156,10 @@ var SchoolWorkspace = (function () {
       if (credentials) credentials.controller.dispose();
       credentials = undefined;
     }
+    function disposeGate() {
+      if (gate) gate.controller.dispose();
+      gate = undefined;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
@@ -163,6 +172,7 @@ var SchoolWorkspace = (function () {
       disposeRoster();
       disposeImports();
       disposeCredentials();
+      disposeGate();
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -198,12 +208,14 @@ var SchoolWorkspace = (function () {
       const showRoster = showStudentsSection && studentsSubView === 'roster';
       const showImports = showStudentsSection && studentsSubView === 'import';
       const showCredentials = showStudentsSection && studentsSubView === 'credentials';
+      const showGate = school && ((state.role === 'ADMIN' && (state.page === 'asistencia' || state.page === 'puerta')) || (state.role !== 'ADMIN' && state.page === 'puerta'));
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
       if (!showRoster || roster && roster.schoolId !== school.id) disposeRoster();
       if (!showImports || imports && imports.schoolId !== school.id) disposeImports();
       if (!showCredentials || credentials && credentials.schoolId !== school.id) disposeCredentials();
+      if (!showGate || gate && (gate.schoolId !== school.id || gate.role !== state.role)) disposeGate();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -222,7 +234,7 @@ var SchoolWorkspace = (function () {
       element('context').value = state.contextId;
       element('context').disabled = !contexts.length;
       element('context-field').firstChild.textContent = state.role === 'GUARDIAN' ? 'Estudiante' : state.page === 'puerta' ? 'Turno de puerta' : 'Sección';
-      const nav = navigation(school,state.role);
+      const nav = navigation(school, state.role, school ? schoolChannels[school.id] : undefined);
       element('navigation').innerHTML = renderNavigation(nav);
       const pageLabel = showImports
         ? 'Importar padrón'
@@ -230,7 +242,9 @@ var SchoolWorkspace = (function () {
           ? 'Carnets y credenciales'
           : showRoster
             ? 'Padrón de estudiantes'
-            : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
+            : showGate
+              ? 'Control de puerta'
+              : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
       element('page-title').textContent = pageLabel || 'Mi espacio';
       element('breadcrumb').textContent = showImports
         ? 'Estudiantes / Padrón / Importar padrón'
@@ -238,13 +252,15 @@ var SchoolWorkspace = (function () {
           ? 'Estudiantes / Carnets y credenciales'
           : showRoster
             ? 'Estudiantes / Padrón'
-            : (pageLabel || 'Inicio');
+            : showGate
+              ? (state.role === 'ADMIN' ? 'Asistencia / Control de puerta' : 'Control de puerta')
+              : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
-      element('context-heading').textContent = showStructure || showCalendar || showStudentsSection ? 'Institución' : 'Tu jornada';
-      element('date-field').hidden = !!(showStructure || showCalendar || showStudentsSection);
-      element('context-field').hidden = !!(showStructure || showCalendar || showStudentsSection);
-      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStudentsSection);
+      element('context-heading').textContent = showStructure || showCalendar || showStudentsSection || showGate ? 'Institución' : 'Tu jornada';
+      element('date-field').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate);
+      element('context-field').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate);
+      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate);
       if (showStudentsSection) {
         element('page-description').textContent = showImports
           ? 'Carga el archivo anual del colegio, verifica las columnas y revisa cada fila antes de confirmar.'
@@ -296,8 +312,38 @@ var SchoolWorkspace = (function () {
             structure = {schoolId:school.id,controller:SchoolStructure.mount({root:element('view-content'),doc,schoolId:school.id,day:school.day,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
           }
         } else if (structure.controller.updateContext) structure.controller.updateContext(school.day);
-      } else if (state.role === 'ADMIN' && state.page === 'asistencia') {
-        element('view-content').innerHTML = `<section class="state-panel"><h2>${pageLabel}</h2><p>Este módulo todavía no está habilitado.</p></section>`;
+      } else if (showGate) {
+        element('page-description').textContent = 'Registra la llegada al colegio por turno con verificación fotográfica y confirmación del servidor, independiente del aula.';
+        if (!gate) {
+          element('view-content').replaceChildren();
+          if (typeof SchoolGate === 'undefined') {
+            element('view-content').innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          } else {
+            gate = {
+              schoolId: school.id,
+              role: state.role,
+              controller: SchoolGate.mount({
+                root: element('view-content'),
+                doc,
+                schoolId: school.id,
+                fetcher: window.fetch.bind(window),
+                onAccessFailure(status) { ++generation; clearContext(status); },
+                onChannelsUpdated(ch) {
+                  schoolChannels[school.id] = ch;
+                  if (data) {
+                    const targetSchool = data.schools.find(s => s.id === school.id);
+                    if (targetSchool) {
+                      targetSchool.gateEnabled = ch.gateEnabled !== false;
+                      targetSchool.classEnabled = ch.classEnabled !== false;
+                    }
+                    state = select(data, state, {}, schoolChannels);
+                    render();
+                  }
+                },
+              }),
+            };
+          }
+        }
       } else if (!school || !contexts.length) {
         element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
       } else if (state.page !== homes[state.role]) {
@@ -317,13 +363,13 @@ var SchoolWorkspace = (function () {
       element('refresh').disabled = false;
       if (result.state !== 'ready') { clearContext(result.state); return; }
       data = result.data;
-      state = select(data,state);
+      state = select(data, state, {}, schoolChannels);
       render();
       timer = window.setTimeout(refresh,Math.max(0,Math.min(60000,Date.parse(data.expiresAt) - Date.now())));
     }
     function navigate(changes) {
       if (!data) return;
-      state = select(data,state,changes);
+      state = select(data, state, changes, schoolChannels);
       if (state.role === 'ADMIN' && changes.page) {
         const group = adminGroups.find(entry => entry.pages.includes(state.page));
         if (group) expandedGroups.add(group.id);
@@ -371,6 +417,7 @@ var SchoolWorkspace = (function () {
       if (roster && roster.controller.reload) await roster.controller.reload();
       if (imports && imports.controller.reload) await imports.controller.reload();
       if (credentials && credentials.controller.reload) await credentials.controller.reload();
+      if (gate && gate.controller.reload) await gate.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');

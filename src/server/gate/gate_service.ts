@@ -1,10 +1,11 @@
 import { resolveCalendar } from '../structure/calendar_resolver.js';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
 import { StructureService } from '../structure/structure_service.js';
 import { StudentService } from '../students/student_service.js';
+import { sanitizeAndStripExif } from '../students/image_sanitizer.js';
 import { CredentialService } from '../credentials/credential_service.js';
 import {
   QrPreviewInputSchema,
@@ -28,10 +29,60 @@ import {
   NotFoundError,
   ValidationError,
   ConflictError,
+  OptimisticLockError,
   PreviewExpiredError,
   IdempotencyMismatchError,
 } from '../contracts/errors.js';
 import { validateDomainEvent, DomainEvent } from '../contracts/events.js';
+
+export interface AttendanceChannelSettings {
+  gateEnabled: boolean;
+  classEnabled: boolean;
+  version: number;
+}
+
+export interface GateConsoleShiftView {
+  id: string;
+  code: string;
+  name: string;
+  levelName: string;
+  levelCode: string;
+  isSchoolDay: boolean;
+  dayType: string;
+  dayReason: string | null;
+  schedule: {
+    id: string;
+    openTime: string;
+    lateFrom: string;
+    closeTime: string;
+    punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL';
+  } | null;
+  gateDay: {
+    id: string;
+    state: 'OPEN' | 'CLOSING' | 'CLOSED' | 'CANCELLED';
+    qualityStatus: 'NORMAL' | 'REQUIRES_REVIEW' | 'CONTINGENCY';
+    totalExpected: number;
+    totalExempt: number;
+    entriesCount: number;
+    onTimeCount: number;
+    lateCount: number;
+    noEntryCount: number;
+    openedAt: string;
+    closedAt: string | null;
+    version: number;
+  } | null;
+}
+
+export interface GateConsoleState {
+  schoolDay: string;
+  serverNow: string;
+  isAdmin: boolean;
+  channels: AttendanceChannelSettings;
+  gatePoints: GatePointSummary[];
+  shifts: GateConsoleShiftView[];
+  activeContext: ScanContextSummary | null;
+  activePreview: (ScanPreview & { photoAvailable: boolean }) | null;
+}
 
 export interface CreateGatePointInput {
   code: string;
@@ -148,17 +199,23 @@ export class GateService {
   }
 
   /**
-   * Verifica que el actor tenga rol ADMIN vigente en la escuela.
+   * Verifica que el actor tenga cuenta activa y rol ADMIN vigente en la escuela.
    */
-  private async assertAdmin(actorId: string, schoolId: string): Promise<void> {
+  private async assertAdmin(
+    actorId: string,
+    schoolId: string,
+    client?: Pool | PoolClient
+  ): Promise<void> {
+    const db = client || this.pool;
     const today = this.clock.todaySchoolDay();
-    const res = await this.pool.query(
-      `SELECT 1 FROM app.account_roles
-       WHERE account_id = $1
-         AND school_id = $2
-         AND role = 'ADMIN'
-         AND valid_from <= $3
-         AND (valid_to IS NULL OR valid_to >= $3)`,
+    const res = await db.query(
+      `SELECT 1 FROM app.account_roles r
+       JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+       WHERE r.account_id = $1
+         AND r.school_id = $2
+         AND r.role = 'ADMIN'
+         AND r.valid_from <= $3
+         AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
       [actorId, schoolId, today]
     );
 
@@ -168,37 +225,152 @@ export class GateService {
   }
 
   /**
-   * Verifica que el actor tenga rol ADMIN o CONTROL_STAFF vigente en la escuela (o permiso gate.scan).
+   * Verificación pública de rol ADMIN vigente (permite validar antes de reservar idempotencia HTTP).
    */
-  private async assertGateScanner(actorId: string, schoolId: string): Promise<void> {
+  async assertAdminAccess(actorId: string, schoolId: string): Promise<void> {
+    await this.assertAdmin(actorId, schoolId);
+  }
+
+  /**
+   * Resuelve el alcance efectivo autorizado de puerta para el actor dentro de una única escuela.
+   * - ADMIN vigente: acceso escolar completo.
+   * - Grants acotados a schoolId: si existen grants GATE_POINT o SHIFT/GATE_SHIFT (sin SCHOOL),
+   *   restringen explícitamente los puntos y turnos operables.
+   * - CONTROL_STAFF sin grants restrictivos: acceso escolar completo para compatibilidad operativa.
+   */
+  private async resolveGateScope(
+    actorId: string,
+    schoolId: string,
+    client?: Pool | PoolClient
+  ): Promise<{
+    isAdmin: boolean;
+    allowedPointIds: Set<string> | null;
+    allowedShiftIds: Set<string> | null;
+  }> {
+    const db = client || this.pool;
     const today = this.clock.todaySchoolDay();
-    const roleRes = await this.pool.query(
-      `SELECT role FROM app.account_roles
-       WHERE account_id = $1
-         AND school_id = $2
-         AND role IN ('ADMIN', 'CONTROL_STAFF')
-         AND valid_from <= $3
-         AND (valid_to IS NULL OR valid_to >= $3)`,
+
+    const roleRes = await db.query(
+      `SELECT r.role FROM app.account_roles r
+       JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+       WHERE r.account_id = $1
+         AND r.school_id = $2
+         AND r.role IN ('ADMIN', 'CONTROL_STAFF')
+         AND r.valid_from <= $3
+         AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
       [actorId, schoolId, today]
     );
 
-    if (roleRes.rows.length === 0) {
-      // Verificar si tiene grant específico
-      const grantRes = await this.pool.query(
-        `SELECT 1 FROM app.scope_grants
-         WHERE account_id = $1
-           AND permission = 'gate.scan'
-           AND valid_from <= $2
-           AND (valid_to IS NULL OR valid_to >= $2)
-           AND revoked_at IS NULL`,
-        [actorId, today]
-      );
-      if (grantRes.rows.length === 0) {
-        throw new ForbiddenError(
-          'Acción restringida: el usuario no tiene permisos de operador de control de ingreso en esta institución'
-        );
-      }
+    const roles = roleRes.rows.map((r) => String(r.role));
+    if (roles.includes('ADMIN')) {
+      return { isAdmin: true, allowedPointIds: null, allowedShiftIds: null };
     }
+
+    const isControlStaff = roles.includes('CONTROL_STAFF');
+
+    const grantRes = await db.query(
+      `SELECT sg.scope_type, sg.scope_id FROM app.scope_grants sg
+       JOIN app.accounts a ON a.id = sg.account_id AND a.active = TRUE
+       WHERE sg.account_id = $1
+         AND sg.permission = 'gate.scan'
+         AND sg.valid_from <= $3
+         AND (sg.valid_to IS NULL OR sg.valid_to >= $3)
+         AND sg.revoked_at IS NULL
+         AND (
+           (sg.scope_type = 'SCHOOL' AND sg.scope_id = $2)
+           OR (sg.scope_type IN ('GATE_SHIFT', 'SHIFT') AND EXISTS (
+             SELECT 1 FROM app.shifts sh WHERE sh.id = sg.scope_id AND sh.school_id = $2
+           ))
+           OR (sg.scope_type = 'GATE_POINT' AND EXISTS (
+             SELECT 1 FROM app.gate_points gp WHERE gp.id = sg.scope_id AND gp.school_id = $2
+           ))
+         )`,
+      [actorId, schoolId, today]
+    );
+
+    if (!isControlStaff && grantRes.rows.length === 0) {
+      throw new ForbiddenError(
+        'Acción restringida: el usuario no tiene permisos de operador de control de ingreso en esta institución'
+      );
+    }
+
+    if (grantRes.rows.length === 0) {
+      // CONTROL_STAFF sin grants restrictivos específicos conserva alcance escolar
+      return { isAdmin: false, allowedPointIds: null, allowedShiftIds: null };
+    }
+
+    const hasSchoolGrant = grantRes.rows.some(
+      (g) => g.scope_type === 'SCHOOL' && g.scope_id === schoolId
+    );
+    if (hasSchoolGrant) {
+      return { isAdmin: false, allowedPointIds: null, allowedShiftIds: null };
+    }
+
+    const ptIds = grantRes.rows
+      .filter((g) => g.scope_type === 'GATE_POINT' && g.scope_id)
+      .map((g) => String(g.scope_id));
+    const shIds = grantRes.rows
+      .filter((g) => (g.scope_type === 'GATE_SHIFT' || g.scope_type === 'SHIFT') && g.scope_id)
+      .map((g) => String(g.scope_id));
+
+    return {
+      isAdmin: false,
+      allowedPointIds: ptIds.length > 0 ? new Set(ptIds) : null,
+      allowedShiftIds: shIds.length > 0 ? new Set(shIds) : null,
+    };
+  }
+
+  private assertScopeAllows(
+    scope: { allowedPointIds: Set<string> | null; allowedShiftIds: Set<string> | null },
+    target: { gatePointId?: string | null; shiftId?: string | null }
+  ): void {
+    if (target.gatePointId && scope.allowedPointIds && !scope.allowedPointIds.has(target.gatePointId)) {
+      throw new ForbiddenError('No cuenta con autorización para operar este punto de ingreso');
+    }
+    if (target.shiftId && scope.allowedShiftIds && !scope.allowedShiftIds.has(target.shiftId)) {
+      throw new ForbiddenError('No cuenta con autorización para operar este turno de puerta');
+    }
+  }
+
+  /**
+   * Verifica que el actor tenga cuenta activa y rol ADMIN o CONTROL_STAFF vigente en la escuela
+   * (o concesión explícita gate.scan acotada a la escuela).
+   */
+  private async assertGateScanner(
+    actorId: string,
+    schoolId: string,
+    client?: Pool | PoolClient
+  ): Promise<void> {
+    await this.resolveGateScope(actorId, schoolId, client);
+  }
+
+  /**
+   * Verifica que el control de puerta esté habilitado para la institución (DEC-20 / ADR-17).
+   * Cuando corre dentro de una transacción adquiere bloqueo FOR SHARE sobre app.schools
+   * para serializar frente a updateAttendanceChannels (FOR UPDATE).
+   */
+  private async assertGateChannelEnabled(
+    schoolId: string,
+    client?: Pool | PoolClient
+  ): Promise<void> {
+    const db = client || this.pool;
+    const sql = client
+      ? `SELECT gate_enabled FROM app.schools WHERE id = $1 FOR SHARE`
+      : `SELECT gate_enabled FROM app.schools WHERE id = $1`;
+    const res = await db.query(sql, [schoolId]);
+    if (res.rows.length > 0 && res.rows[0].gate_enabled === false) {
+      throw new ConflictError(
+        'El control de ingreso en puerta se encuentra desactivado en la configuración institucional',
+        'GATE_CHANNEL_DISABLED'
+      );
+    }
+  }
+
+  /**
+   * Verificación pública de canal Puerta habilitado (usado por HTTP antes de registrar excepciones).
+   */
+  async assertGateOperational(schoolId: string): Promise<void> {
+    await this.assertGateChannelEnabled(schoolId);
   }
 
   /**
@@ -334,6 +506,7 @@ export class GateService {
     input: CreateGateDayInput
   ): Promise<GateDaySummary> {
     await this.assertAdmin(actorId, schoolId);
+    await this.assertGateChannelEnabled(schoolId);
 
     // 1. Validar existencia del turno en la escuela
     const shiftRes = await this.pool.query(
@@ -437,6 +610,8 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.assertAdmin(actorId, schoolId, client);
+      await this.assertGateChannelEnabled(schoolId, client);
       // Same lock order as configuration: school first, then attendance rows.
       await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       const effective = await resolveCalendar(client,schoolId,{academicYearId,startDate:input.schoolDay,endDate:input.schoolDay,scopeType:'SHIFT',scopeId:input.shiftId});
@@ -565,7 +740,7 @@ export class GateService {
     schoolId: string,
     gateDayId: string
   ): Promise<GateDaySummary> {
-    await this.assertAdmin(actorId, schoolId);
+    const scope = await this.resolveGateScope(actorId, schoolId);
 
     const res = await this.pool.query(
       `SELECT gd.*,
@@ -581,6 +756,7 @@ export class GateService {
     }
 
     const r = res.rows[0];
+    this.assertScopeAllows(scope, { shiftId: r.shift_id });
     return {
       id: r.id,
       schoolId: r.school_id,
@@ -687,7 +863,8 @@ export class GateService {
     schoolId: string,
     input: CreateScanContextInput
   ): Promise<ScanContextSummary> {
-    await this.assertGateScanner(actorId, schoolId);
+    const initialScope = await this.resolveGateScope(actorId, schoolId);
+    await this.assertGateChannelEnabled(schoolId);
 
     // 1. Validar que la cámara haya sido autorizada (sin permiso no hay registro ni modo anónimo)
     if (!input.cameraGranted) {
@@ -696,7 +873,7 @@ export class GateService {
       );
     }
 
-    // 2. Validar punto físico de ingreso
+    // 2. Validar punto físico de ingreso y alcance del operador
     const ptRes = await this.pool.query(
       `SELECT id, name, code, active FROM app.gate_points WHERE id = $1 AND school_id = $2`,
       [input.gatePointId, schoolId]
@@ -707,11 +884,12 @@ export class GateService {
     if (!ptRes.rows[0].active) {
       throw new ValidationError('El punto de ingreso seleccionado se encuentra inactivo');
     }
+    this.assertScopeAllows(initialScope, { gatePointId: input.gatePointId });
     const gatePoint = ptRes.rows[0];
 
-    // 3. Validar jornada de puerta
+    // 3. Validar jornada de puerta y alcance de turno
     const gdRes = await this.pool.query(
-      `SELECT gd.id, gd.school_day, gd.state, sh.name as shift_name
+      `SELECT gd.id, gd.shift_id, gd.school_day, gd.state, sh.name as shift_name
        FROM app.gate_days gd
        JOIN app.shifts sh ON sh.id = gd.shift_id
        WHERE gd.id = $1 AND gd.school_id = $2`,
@@ -721,6 +899,7 @@ export class GateService {
       throw new NotFoundError('Jornada de puerta no encontrada en la institución');
     }
     const gateDay = gdRes.rows[0];
+    this.assertScopeAllows(initialScope, { shiftId: gateDay.shift_id });
     if (gateDay.state === 'CLOSED' || gateDay.state === 'CANCELLED') {
       throw new ConflictError(
         'No se puede abrir contexto de escaneo para una jornada de puerta que ya se encuentra cerrada'
@@ -734,14 +913,29 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.assertGateChannelEnabled(schoolId, client);
+      const txScope = await this.resolveGateScope(actorId, schoolId, client);
+      this.assertScopeAllows(txScope, { gatePointId: input.gatePointId, shiftId: gateDay.shift_id });
 
-      // Cerrar cualquier contexto activo previo de este operador en la escuela
+      // Expirar vistas previas pendientes de cualquier contexto activo previo de puerta de este operador
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'EXPIRED',
+             updated_at = $1
+         WHERE scan_context_id IN (
+           SELECT id FROM app.scan_contexts
+           WHERE school_id = $2 AND actor_id = $3 AND context = 'GATE' AND active = TRUE
+         ) AND state = 'PENDING'`,
+        [now, schoolId, actorId]
+      );
+
+      // Cerrar cualquier contexto activo previo de puerta de este operador en la escuela
       await client.query(
         `UPDATE app.scan_contexts
          SET active = FALSE,
              ended_at = $1,
              updated_at = $1
-         WHERE school_id = $2 AND actor_id = $3 AND active = TRUE`,
+         WHERE school_id = $2 AND actor_id = $3 AND context = 'GATE' AND active = TRUE`,
         [now, schoolId, actorId]
       );
 
@@ -792,6 +986,7 @@ export class GateService {
 
   /**
    * Finaliza ordenadamente un contexto de escaneo activo (RF-GAT-02).
+   * Exige ser titular del contexto o ADMIN vigente en la escuela.
    */
   async endScanContext(
     actorId: string,
@@ -806,7 +1001,7 @@ export class GateService {
        LEFT JOIN app.gate_points gp ON gp.id = sc.gate_point_id
        LEFT JOIN app.gate_days gd ON gd.id = sc.gate_day_id
        LEFT JOIN app.shifts sh ON sh.id = gd.shift_id
-       WHERE sc.id = $1 AND sc.school_id = $2`,
+       WHERE sc.id = $1 AND sc.school_id = $2 AND sc.context = 'GATE'`,
       [contextId, schoolId]
     );
 
@@ -815,20 +1010,70 @@ export class GateService {
     }
 
     const row = res.rows[0];
-    const now = this.clock.now();
-
-    await this.pool.query(
-      `UPDATE app.scan_contexts
-       SET active = FALSE,
-           ended_at = $1,
-           updated_at = $1
-       WHERE id = $2`,
-      [now, contextId]
-    );
+    if (row.actor_id !== actorId) {
+      const today = this.clock.todaySchoolDay();
+      const adminRes = await this.pool.query(
+        `SELECT 1 FROM app.account_roles r
+         JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+         WHERE r.account_id = $1 AND r.school_id = $2 AND r.role = 'ADMIN'
+           AND r.valid_from <= $3 AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
+        [actorId, schoolId, today]
+      );
+      if (adminRes.rows.length === 0) {
+        throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+      }
+    }
 
     const schoolDayStr = row.school_day
       ? (row.school_day.toISOString ? row.school_day.toISOString().split('T')[0] : String(row.school_day).slice(0, 10))
       : '';
+
+    // Idempotente: si el contexto ya estaba inactivo, conservar su ended_at original sin sobreescribir
+    if (!row.active) {
+      return {
+        id: row.id,
+        schoolId: row.school_id,
+        actorId: row.actor_id,
+        context: row.context,
+        gatePointId: row.gate_point_id,
+        gatePointName: row.gate_point_name || '',
+        gateDayId: row.gate_day_id,
+        shiftName: row.shift_name || '',
+        schoolDay: schoolDayStr,
+        deviceInfo: typeof row.device_info === 'string' ? JSON.parse(row.device_info) : row.device_info,
+        active: false,
+        startedAt: new Date(row.started_at).toISOString(),
+        endedAt: row.ended_at ? new Date(row.ended_at).toISOString() : this.clock.now().toISOString(),
+      };
+    }
+
+    const now = this.clock.now();
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'EXPIRED',
+             updated_at = $1
+         WHERE scan_context_id = $2 AND school_id = $3 AND state = 'PENDING'`,
+        [now, contextId, schoolId]
+      );
+      await client.query(
+        `UPDATE app.scan_contexts
+         SET active = FALSE,
+             ended_at = $1,
+             updated_at = $1
+         WHERE id = $2 AND school_id = $3`,
+        [now, contextId, schoolId]
+      );
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
 
     return {
       id: row.id,
@@ -848,6 +1093,17 @@ export class GateService {
   }
 
   /**
+   * Alias explícito para cierre de contexto validando titularidad u operador ADMIN.
+   */
+  async endScanContextOwned(
+    actorId: string,
+    schoolId: string,
+    contextId: string
+  ): Promise<ScanContextSummary> {
+    return this.endScanContext(actorId, schoolId, contextId);
+  }
+
+  /**
    * Obtiene el contexto de escaneo activo para un operador en la escuela.
    */
   async getActiveScanContext(
@@ -862,7 +1118,7 @@ export class GateService {
        LEFT JOIN app.gate_points gp ON gp.id = sc.gate_point_id
        LEFT JOIN app.gate_days gd ON gd.id = sc.gate_day_id
        LEFT JOIN app.shifts sh ON sh.id = gd.shift_id
-       WHERE sc.school_id = $1 AND sc.actor_id = $2 AND sc.active = TRUE
+       WHERE sc.school_id = $1 AND sc.actor_id = $2 AND sc.context = 'GATE' AND sc.active = TRUE
        ORDER BY sc.started_at DESC
        LIMIT 1`,
       [schoolId, actorId]
@@ -905,118 +1161,201 @@ export class GateService {
     input: QrPreviewInput
   ): Promise<ScanPreview> {
     const validated = QrPreviewInputSchema.parse(input);
-    await this.assertGateScanner(actorId, schoolId);
-
-    // 1. Obtener y validar el contexto de escaneo y la jornada de puerta
-    const ctxRes = await this.pool.query(
-      `SELECT sc.*, gd.state as gate_day_state, gd.shift_id, gd.school_day, gd.schedule_version_id
-       FROM app.scan_contexts sc
-       JOIN app.gate_days gd ON gd.id = sc.gate_day_id
-       WHERE sc.id = $1 AND sc.school_id = $2`,
-      [validated.scanContextId, schoolId]
-    );
-
-    if (ctxRes.rows.length === 0) {
-      throw new NotFoundError('Contexto de escaneo no encontrado');
-    }
-
-    const scanContext = ctxRes.rows[0];
-
-    if (scanContext.actor_id !== actorId) {
-      throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
-    }
-
-    if (!scanContext.active) {
-      throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
-    }
-
-    if (scanContext.gate_day_state !== 'OPEN') {
-      throw new ConflictError(
-        'La jornada escolar no se encuentra abierta para nuevos registros',
-        'SESSION_CLOSED'
-      );
-    }
-
     const now = this.clock.now();
-
-    // 2. Comprobación y expiración de fichas pendientes (TC-GAT-03-N)
-    // Marcar como EXPIRED cualquier preview previo cuya ventana TTL haya caducado
-    await this.pool.query(
-      `UPDATE app.scan_previews
-       SET state = 'EXPIRED',
-           updated_at = $1
-       WHERE scan_context_id = $2
-         AND state = 'PENDING'
-         AND expires_at <= $1`,
-      [now, validated.scanContextId]
-    );
-
-    // Verificar si queda alguna ficha en estado PENDING aún no caducada
-    const pendingRes = await this.pool.query(
-      `SELECT id, student_id, expires_at 
-       FROM app.scan_previews
-       WHERE scan_context_id = $1 AND state = 'PENDING'`,
-      [validated.scanContextId]
-    );
-
-    if (pendingRes.rows.length > 0) {
-      throw new ConflictError(
-        'Existe una ficha de vista previa pendiente de confirmación en este contexto',
-        'PENDING_SCAN_PREVIEW'
-      );
-    }
-
-    // 3. Resolución y validación del token QR
+    const previewId = randomUUID();
+    const expiresAt = new Date(now.getTime() + 30 * 1000);
     const tokenHash = createHash('sha256').update(validated.token).digest('hex');
-    const credRes = await this.pool.query(
-      `SELECT id, student_id, school_id, status, version
-       FROM app.student_qr_credentials
-       WHERE token_hash = $1 AND school_id = $2`,
-      [tokenHash, schoolId]
-    );
 
-    if (credRes.rows.length === 0) {
-      throw new NotFoundError('Credencial QR no encontrada o desconocida');
-    }
+    let gateDayId = '';
+    let studentRow: any;
+    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
+    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'AT_ARRIVAL';
 
-    const cred = credRes.rows[0];
-    if (cred.status === 'REVOKED') {
-      throw new ConflictError(
-        'La credencial QR ha sido revocada y no es válida para el ingreso',
-        'QR_REVOKED'
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Orden de bloqueo estricto: school (FOR SHARE) -> scan_context (FOR UPDATE)
+      await this.assertGateChannelEnabled(schoolId, client);
+      const scope = await this.resolveGateScope(actorId, schoolId, client);
+
+      // 1. Obtener y bloquear el contexto de escaneo y leer la jornada de puerta
+      const ctxRes = await client.query(
+        `SELECT sc.*, gd.state as gate_day_state, gd.shift_id, gd.school_day, gd.schedule_version_id
+         FROM app.scan_contexts sc
+         JOIN app.gate_days gd ON gd.id = sc.gate_day_id
+         WHERE sc.id = $1 AND sc.school_id = $2
+         FOR UPDATE OF sc`,
+        [validated.scanContextId, schoolId]
       );
-    }
 
-    if (cred.status !== 'ACTIVE') {
-      throw new ConflictError(
-        'La credencial QR no se encuentra activa',
-        'QR_INVALID'
+      if (ctxRes.rows.length === 0) {
+        throw new NotFoundError('Contexto de escaneo no encontrado');
+      }
+
+      const scanContext = ctxRes.rows[0];
+      if (scanContext.context !== 'GATE') {
+        throw new ValidationError('El contexto seleccionado no corresponde a control de puerta');
+      }
+      if (scanContext.actor_id !== actorId) {
+        throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+      }
+      this.assertScopeAllows(scope, {
+        gatePointId: scanContext.gate_point_id,
+        shiftId: scanContext.shift_id,
+      });
+      if (!scanContext.active) {
+        throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+      }
+      if (scanContext.gate_day_state !== 'OPEN') {
+        throw new ConflictError(
+          'La jornada escolar no se encuentra abierta para nuevos registros',
+          'SESSION_CLOSED'
+        );
+      }
+
+      gateDayId = scanContext.gate_day_id;
+
+      // 2. Expiración atómica y bloqueo antisustitución de fichas PENDING (TC-GAT-03-N)
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'EXPIRED',
+             updated_at = $1
+         WHERE scan_context_id = $2
+           AND state = 'PENDING'
+           AND expires_at <= $1`,
+        [now, validated.scanContextId]
       );
-    }
 
-    // 4. Validar pertenencia del estudiante al turno escolar de esta jornada (WRONG_SHIFT)
-    const expRes = await this.pool.query(
-      `SELECT ge.student_id, ge.section_id, ge.exempt, ge.exemption_reason,
-              stu.code as student_code, stu.given_names, stu.family_names,
-              sec.name as section_name, g.name as grade_name
-       FROM app.gate_expected ge
-       JOIN app.students stu ON stu.id = ge.student_id
-       JOIN app.sections sec ON sec.id = ge.section_id
-       JOIN app.grades g ON g.id = sec.grade_id
-       WHERE ge.gate_day_id = $1 AND ge.student_id = $2`,
-      [scanContext.gate_day_id, cred.student_id]
-    );
-
-    if (expRes.rows.length === 0) {
-      throw new ConflictError(
-        'El estudiante no pertenece al turno o sección de esta jornada de puerta',
-        'WRONG_SHIFT'
+      const pendingRes = await client.query(
+        `SELECT id, student_id, expires_at
+         FROM app.scan_previews
+         WHERE scan_context_id = $1 AND state = 'PENDING'`,
+        [validated.scanContextId]
       );
+
+      if (pendingRes.rows.length > 0) {
+        throw new ConflictError(
+          'Existe una ficha de vista previa pendiente de confirmación en este contexto',
+          'PENDING_SCAN_PREVIEW'
+        );
+      }
+
+      // 3. Resolución y validación del token QR
+      const credRes = await client.query(
+        `SELECT id, student_id, school_id, status, version
+         FROM app.student_qr_credentials
+         WHERE token_hash = $1 AND school_id = $2`,
+        [tokenHash, schoolId]
+      );
+
+      if (credRes.rows.length === 0) {
+        throw new NotFoundError('Credencial QR no encontrada o desconocida');
+      }
+
+      const cred = credRes.rows[0];
+      if (cred.status === 'REVOKED') {
+        throw new ConflictError(
+          'La credencial QR ha sido revocada y no es válida para el ingreso',
+          'QR_REVOKED'
+        );
+      }
+      if (cred.status !== 'ACTIVE') {
+        throw new ConflictError('La credencial QR no se encuentra activa', 'QR_INVALID');
+      }
+
+      // 4. Validar pertenencia del estudiante al turno escolar de esta jornada (WRONG_SHIFT)
+      const expRes = await client.query(
+        `SELECT ge.student_id, ge.section_id, ge.exempt, ge.exemption_reason,
+                stu.code as student_code, stu.given_names, stu.family_names,
+                sec.name as section_name, g.name as grade_name
+         FROM app.gate_expected ge
+         JOIN app.students stu ON stu.id = ge.student_id
+         JOIN app.sections sec ON sec.id = ge.section_id
+         JOIN app.grades g ON g.id = sec.grade_id
+         WHERE ge.gate_day_id = $1 AND ge.student_id = $2`,
+        [gateDayId, cred.student_id]
+      );
+
+      if (expRes.rows.length === 0) {
+        throw new ConflictError(
+          'El estudiante no pertenece al turno o sección de esta jornada de puerta',
+          'WRONG_SHIFT'
+        );
+      }
+
+      studentRow = expRes.rows[0];
+
+      // 5. Detección temprana de ingreso ya confirmado en la jornada (ALREADY_REGISTERED)
+      const dupRes = await client.query(
+        `SELECT id FROM app.gate_entries
+         WHERE gate_day_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+        [gateDayId, studentRow.student_id]
+      );
+      if (dupRes.rows.length > 0) {
+        throw new ConflictError(
+          'El estudiante ya cuenta con un ingreso confirmado en esta jornada',
+          'ALREADY_REGISTERED'
+        );
+      }
+
+      // 6. Evaluación de puntualidad sugerida según horario versionado
+      if (scanContext.schedule_version_id) {
+        const schRes = await client.query(
+          `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
+          [scanContext.schedule_version_id]
+        );
+        if (schRes.rows.length > 0) {
+          punctualityMode = schRes.rows[0].punctuality_mode;
+          const lateFrom = String(schRes.rows[0].late_from);
+          const localTimeStr = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'America/Lima',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }).format(now);
+
+          suggestedPunctuality = localTimeStr < lateFrom ? 'ON_TIME' : 'LATE';
+        }
+      }
+
+      // 7. Persistir preview con TTL estricto de 30 segundos dentro del bloqueo
+      await client.query(
+        `INSERT INTO app.scan_previews (
+           id, school_id, scan_context_id, context, target_id,
+           student_id, credential_id, credential_version, method,
+           observed_at, expires_at, punctuality_mode, suggested_punctuality,
+           state, version, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, 'GATE', $4,
+           $5, $6, $7, 'QR',
+           $8, $9, $10, $11,
+           'PENDING', 1, $8, $8
+         )`,
+        [
+          previewId,
+          schoolId,
+          validated.scanContextId,
+          gateDayId,
+          studentRow.student_id,
+          cred.id,
+          cred.version,
+          now,
+          expiresAt,
+          punctualityMode,
+          suggestedPunctuality,
+        ]
+      );
+
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
 
-    const studentRow = expRes.rows[0];
-
-    // 5. Obtener URL de foto firmada si el estudiante cuenta con foto activa
+    // 8. Resolver URL firmada fuera del bloqueo (la capa HTTP la reescribe a /api/v1/gate/previews/[id]/photo)
     let photoUrl: string | null = null;
     try {
       const signedPhoto = await this.studentService.getSignedPhotoUrl(
@@ -1030,70 +1369,10 @@ export class GateService {
       photoUrl = null;
     }
 
-    // 6. Evaluación de puntualidad sugerida según horario versionado
-    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
-    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'AT_ARRIVAL';
-
-    if (scanContext.schedule_version_id) {
-      const schRes = await this.pool.query(
-        `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
-        [scanContext.schedule_version_id]
-      );
-      if (schRes.rows.length > 0) {
-        punctualityMode = schRes.rows[0].punctuality_mode;
-        const lateFrom = String(schRes.rows[0].late_from);
-        const localTimeStr = new Intl.DateTimeFormat('en-GB', {
-          timeZone: 'America/Lima',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: false,
-        }).format(now);
-
-        if (localTimeStr < lateFrom) {
-          suggestedPunctuality = 'ON_TIME';
-        } else {
-          suggestedPunctuality = 'LATE';
-        }
-      }
-    }
-
-    // 7. Persistir preview con TTL estricto de 30 segundos
-    const previewId = randomUUID();
-    const ttlSeconds = 30;
-    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
-
-    await this.pool.query(
-      `INSERT INTO app.scan_previews (
-         id, school_id, scan_context_id, context, target_id,
-         student_id, credential_id, credential_version, method,
-         observed_at, expires_at, punctuality_mode, suggested_punctuality,
-         state, version, created_at, updated_at
-       ) VALUES (
-         $1, $2, $3, 'GATE', $4,
-         $5, $6, $7, 'QR',
-         $8, $9, $10, $11,
-         'PENDING', 1, $8, $8
-       )`,
-      [
-        previewId,
-        schoolId,
-        validated.scanContextId,
-        scanContext.gate_day_id,
-        studentRow.student_id,
-        cred.id,
-        cred.version,
-        now,
-        expiresAt,
-        punctualityMode,
-        suggestedPunctuality,
-      ]
-    );
-
     return {
       id: previewId,
       context: 'GATE',
-      targetId: scanContext.gate_day_id,
+      targetId: gateDayId,
       student: {
         id: studentRow.student_id,
         code: studentRow.student_code,
@@ -1138,9 +1417,10 @@ export class GateService {
     if (preview.context_actor_id !== actorId) {
       const today = this.clock.todaySchoolDay();
       const adminRes = await this.pool.query(
-        `SELECT 1 FROM app.account_roles 
-         WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
-           AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+        `SELECT 1 FROM app.account_roles r
+         JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+         WHERE r.account_id = $1 AND r.school_id = $2 AND r.role = 'ADMIN'
+           AND r.valid_from <= $3 AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
         [actorId, schoolId, today]
       );
       if (adminRes.rows.length === 0) {
@@ -1331,118 +1611,192 @@ export class GateService {
     input: ManualPreviewInput
   ): Promise<ScanPreview> {
     const validated = ManualPreviewInputSchema.parse(input);
-    await this.assertGateScanner(actorId, schoolId);
-
-    // 1. Obtener y validar el contexto de escaneo y la jornada de puerta
-    const ctxRes = await this.pool.query(
-      `SELECT sc.*, gd.state as gate_day_state, gd.shift_id, gd.school_day, gd.schedule_version_id
-       FROM app.scan_contexts sc
-       JOIN app.gate_days gd ON gd.id = sc.gate_day_id
-       WHERE sc.id = $1 AND sc.school_id = $2`,
-      [validated.scanContextId, schoolId]
-    );
-
-    if (ctxRes.rows.length === 0) {
-      throw new NotFoundError('Contexto de escaneo no encontrado');
-    }
-
-    const scanContext = ctxRes.rows[0];
-
-    if (scanContext.actor_id !== actorId) {
-      throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
-    }
-
-    if (!scanContext.active) {
-      throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
-    }
-
-    if (scanContext.gate_day_state !== 'OPEN') {
-      throw new ConflictError(
-        'La jornada escolar no se encuentra abierta para nuevos registros',
-        'SESSION_CLOSED'
-      );
-    }
-
     const now = this.clock.now();
+    const previewId = randomUUID();
+    const expiresAt = new Date(now.getTime() + 30 * 1000);
 
-    // 2. Comprobación y expiración de fichas pendientes (TC-GAT-05-N)
-    await this.pool.query(
-      `UPDATE app.scan_previews
-       SET state = 'EXPIRED',
-           updated_at = $1
-       WHERE scan_context_id = $2
-         AND state = 'PENDING'
-         AND expires_at <= $1`,
-      [now, validated.scanContextId]
-    );
+    let gateDayId = '';
+    let studentRow: any;
+    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
+    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'AT_ARRIVAL';
 
-    const pendingRes = await this.pool.query(
-      `SELECT id, student_id, expires_at 
-       FROM app.scan_previews
-       WHERE scan_context_id = $1 AND state = 'PENDING'`,
-      [validated.scanContextId]
-    );
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Orden de bloqueo estricto: school (FOR SHARE) -> scan_context (FOR UPDATE)
+      await this.assertGateChannelEnabled(schoolId, client);
+      const scope = await this.resolveGateScope(actorId, schoolId, client);
 
-    if (pendingRes.rows.length > 0) {
-      throw new ConflictError(
-        'Existe una ficha de vista previa pendiente de confirmación en este contexto',
-        'PENDING_SCAN_PREVIEW'
+      // 1. Obtener y bloquear el contexto de escaneo y la jornada de puerta
+      const ctxRes = await client.query(
+        `SELECT sc.*, gd.state as gate_day_state, gd.shift_id, gd.school_day, gd.schedule_version_id
+         FROM app.scan_contexts sc
+         JOIN app.gate_days gd ON gd.id = sc.gate_day_id
+         WHERE sc.id = $1 AND sc.school_id = $2
+         FOR UPDATE OF sc`,
+        [validated.scanContextId, schoolId]
       );
-    }
 
-    // 3. Validar existencia y estado del estudiante
-    const stuRes = await this.pool.query(
-      `SELECT id, code, given_names, family_names, status 
-       FROM app.students 
-       WHERE id = $1 AND school_id = $2`,
-      [validated.studentId, schoolId]
-    );
+      if (ctxRes.rows.length === 0) {
+        throw new NotFoundError('Contexto de escaneo no encontrado');
+      }
 
-    if (stuRes.rows.length === 0) {
-      throw new NotFoundError('Estudiante no encontrado en la institución');
-    }
+      const scanContext = ctxRes.rows[0];
+      if (scanContext.context !== 'GATE') {
+        throw new ValidationError('El contexto seleccionado no corresponde a control de puerta');
+      }
+      if (scanContext.actor_id !== actorId) {
+        throw new ForbiddenError('El contexto de escaneo pertenece a otro operador');
+      }
+      this.assertScopeAllows(scope, {
+        gatePointId: scanContext.gate_point_id,
+        shiftId: scanContext.shift_id,
+      });
+      if (!scanContext.active) {
+        throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
+      }
+      if (scanContext.gate_day_state !== 'OPEN') {
+        throw new ConflictError(
+          'La jornada escolar no se encuentra abierta para nuevos registros',
+          'SESSION_CLOSED'
+        );
+      }
 
-    if (stuRes.rows[0].status !== 'ACTIVE') {
-      throw new ConflictError('El estudiante no se encuentra en estado activo');
-    }
+      gateDayId = scanContext.gate_day_id;
 
-    // 4. Validar pertenencia del estudiante al turno escolar de esta jornada (WRONG_SHIFT)
-    const expRes = await this.pool.query(
-      `SELECT ge.student_id, ge.section_id, ge.exempt, ge.exemption_reason,
-              stu.code as student_code, stu.given_names, stu.family_names,
-              sec.name as section_name, g.name as grade_name
-       FROM app.gate_expected ge
-       JOIN app.students stu ON stu.id = ge.student_id
-       JOIN app.sections sec ON sec.id = ge.section_id
-       JOIN app.grades g ON g.id = sec.grade_id
-       WHERE ge.gate_day_id = $1 AND ge.student_id = $2`,
-      [scanContext.gate_day_id, validated.studentId]
-    );
-
-    if (expRes.rows.length === 0) {
-      throw new ConflictError(
-        'El estudiante no pertenece al turno o sección de esta jornada de puerta',
-        'WRONG_SHIFT'
+      // 2. Expiración atómica y bloqueo antisustitución de fichas PENDING (TC-GAT-05-N)
+      await client.query(
+        `UPDATE app.scan_previews
+         SET state = 'EXPIRED',
+             updated_at = $1
+         WHERE scan_context_id = $2
+           AND state = 'PENDING'
+           AND expires_at <= $1`,
+        [now, validated.scanContextId]
       );
-    }
 
-    const studentRow = expRes.rows[0];
-
-    // 5. Validar unicidad (rechazar si ya tiene un ingreso confirmado activo en la jornada)
-    const dupRes = await this.pool.query(
-      `SELECT id FROM app.gate_entries
-       WHERE gate_day_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
-      [scanContext.gate_day_id, validated.studentId]
-    );
-
-    if (dupRes.rows.length > 0) {
-      throw new ConflictError(
-        'El estudiante ya cuenta con un ingreso confirmado en esta jornada',
-        'ALREADY_REGISTERED'
+      const pendingRes = await client.query(
+        `SELECT id, student_id, expires_at
+         FROM app.scan_previews
+         WHERE scan_context_id = $1 AND state = 'PENDING'`,
+        [validated.scanContextId]
       );
+
+      if (pendingRes.rows.length > 0) {
+        throw new ConflictError(
+          'Existe una ficha de vista previa pendiente de confirmación en este contexto',
+          'PENDING_SCAN_PREVIEW'
+        );
+      }
+
+      // 3. Validar existencia y estado del estudiante
+      const stuRes = await client.query(
+        `SELECT id, code, given_names, family_names, status
+         FROM app.students
+         WHERE id = $1 AND school_id = $2`,
+        [validated.studentId, schoolId]
+      );
+
+      if (stuRes.rows.length === 0) {
+        throw new NotFoundError('Estudiante no encontrado en la institución');
+      }
+      if (stuRes.rows[0].status !== 'ACTIVE') {
+        throw new ConflictError('El estudiante no se encuentra en estado activo');
+      }
+
+      // 4. Validar pertenencia del estudiante al turno escolar de esta jornada (WRONG_SHIFT)
+      const expRes = await client.query(
+        `SELECT ge.student_id, ge.section_id, ge.exempt, ge.exemption_reason,
+                stu.code as student_code, stu.given_names, stu.family_names,
+                sec.name as section_name, g.name as grade_name
+         FROM app.gate_expected ge
+         JOIN app.students stu ON stu.id = ge.student_id
+         JOIN app.sections sec ON sec.id = ge.section_id
+         JOIN app.grades g ON g.id = sec.grade_id
+         WHERE ge.gate_day_id = $1 AND ge.student_id = $2`,
+        [gateDayId, validated.studentId]
+      );
+
+      if (expRes.rows.length === 0) {
+        throw new ConflictError(
+          'El estudiante no pertenece al turno o sección de esta jornada de puerta',
+          'WRONG_SHIFT'
+        );
+      }
+
+      studentRow = expRes.rows[0];
+
+      // 5. Validar unicidad (rechazar si ya tiene un ingreso confirmado activo en la jornada)
+      const dupRes = await client.query(
+        `SELECT id FROM app.gate_entries
+         WHERE gate_day_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+        [gateDayId, validated.studentId]
+      );
+
+      if (dupRes.rows.length > 0) {
+        throw new ConflictError(
+          'El estudiante ya cuenta con un ingreso confirmado en esta jornada',
+          'ALREADY_REGISTERED'
+        );
+      }
+
+      // 6. Evaluación de puntualidad sugerida según horario versionado
+      if (scanContext.schedule_version_id) {
+        const schRes = await client.query(
+          `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
+          [scanContext.schedule_version_id]
+        );
+        if (schRes.rows.length > 0) {
+          punctualityMode = schRes.rows[0].punctuality_mode;
+          const lateFrom = String(schRes.rows[0].late_from);
+          const localTimeStr = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'America/Lima',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }).format(now);
+
+          suggestedPunctuality = localTimeStr < lateFrom ? 'ON_TIME' : 'LATE';
+        }
+      }
+
+      // 7. Persistir preview manual con TTL estricto de 30 segundos dentro del bloqueo
+      await client.query(
+        `INSERT INTO app.scan_previews (
+           id, school_id, scan_context_id, context, target_id,
+           student_id, credential_id, credential_version, method, manual_reason,
+           observed_at, expires_at, punctuality_mode, suggested_punctuality,
+           state, version, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, 'GATE', $4,
+           $5, NULL, NULL, 'MANUAL', $6,
+           $7, $8, $9, $10,
+           'PENDING', 1, $7, $7
+         )`,
+        [
+          previewId,
+          schoolId,
+          validated.scanContextId,
+          gateDayId,
+          studentRow.student_id,
+          validated.reason.trim(),
+          now,
+          expiresAt,
+          punctualityMode,
+          suggestedPunctuality,
+        ]
+      );
+
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
 
-    // 6. Obtener foto firmada si existe
+    // 8. Resolver foto firmada fuera del bloqueo
     let photoUrl: string | null = null;
     try {
       const signedPhoto = await this.studentService.getSignedPhotoUrl(
@@ -1456,69 +1810,10 @@ export class GateService {
       photoUrl = null;
     }
 
-    // 7. Evaluación de puntualidad sugerida según horario versionado
-    let suggestedPunctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' = 'UNDETERMINED';
-    let punctualityMode: 'AT_ARRIVAL' | 'ROLL_CALL' = 'AT_ARRIVAL';
-
-    if (scanContext.schedule_version_id) {
-      const schRes = await this.pool.query(
-        `SELECT late_from, punctuality_mode FROM app.schedules WHERE id = $1`,
-        [scanContext.schedule_version_id]
-      );
-      if (schRes.rows.length > 0) {
-        punctualityMode = schRes.rows[0].punctuality_mode;
-        const lateFrom = String(schRes.rows[0].late_from);
-        const localTimeStr = new Intl.DateTimeFormat('en-GB', {
-          timeZone: 'America/Lima',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: false,
-        }).format(now);
-
-        if (localTimeStr < lateFrom) {
-          suggestedPunctuality = 'ON_TIME';
-        } else {
-          suggestedPunctuality = 'LATE';
-        }
-      }
-    }
-
-    // 8. Persistir preview manual con TTL estricto de 30 segundos
-    const previewId = randomUUID();
-    const ttlSeconds = 30;
-    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
-
-    await this.pool.query(
-      `INSERT INTO app.scan_previews (
-         id, school_id, scan_context_id, context, target_id,
-         student_id, credential_id, credential_version, method, manual_reason,
-         observed_at, expires_at, punctuality_mode, suggested_punctuality,
-         state, version, created_at, updated_at
-       ) VALUES (
-         $1, $2, $3, 'GATE', $4,
-         $5, NULL, NULL, 'MANUAL', $6,
-         $7, $8, $9, $10,
-         'PENDING', 1, $7, $7
-       )`,
-      [
-        previewId,
-        schoolId,
-        validated.scanContextId,
-        scanContext.gate_day_id,
-        studentRow.student_id,
-        validated.reason.trim(),
-        now,
-        expiresAt,
-        punctualityMode,
-        suggestedPunctuality,
-      ]
-    );
-
     return {
       id: previewId,
       context: 'GATE',
-      targetId: scanContext.gate_day_id,
+      targetId: gateDayId,
       student: {
         id: studentRow.student_id,
         code: studentRow.student_code,
@@ -1572,35 +1867,40 @@ export class GateService {
     options?: { idempotencyKey?: string; correlationId?: string }
   ): Promise<AttendanceRecord> {
     const validated = GateConfirmInputSchema.parse(input);
-    await this.assertGateScanner(actorId, schoolId);
-
-    // 1. Idempotencia previa
     const requestHash = createHash('sha256')
-      .update(JSON.stringify({ previewId: validated.previewId }))
+      .update(JSON.stringify({ schoolId, previewId: validated.previewId }))
       .digest('hex');
 
-    if (options?.idempotencyKey) {
-      const idemRes = await this.pool.query(
-        `SELECT response_body, request_hash 
-         FROM app.idempotency_records
-         WHERE actor_id = $1 AND operation_name = 'confirmGate' AND idempotency_key = $2`,
-        [actorId, options.idempotencyKey]
-      );
-
-      if (idemRes.rows.length > 0) {
-        if (idemRes.rows[0].request_hash !== requestHash) {
-          throw new IdempotencyMismatchError();
-        }
-        return (typeof idemRes.rows[0].response_body === 'string'
-          ? JSON.parse(idemRes.rows[0].response_body)
-          : idemRes.rows[0].response_body) as AttendanceRecord;
-      }
-    }
-
-    // 2. Transacción y bloqueos en orden estricto (docs/12)
+    // Transacción atómica única: school (FOR SHARE) -> advisory lock idempotency -> scan_preview (FOR UPDATE)
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await this.assertGateChannelEnabled(schoolId, client);
+      const scope = await this.resolveGateScope(actorId, schoolId, client);
+
+      // 1. Idempotencia serializada dentro de la misma transacción del commit
+      if (options?.idempotencyKey) {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+          `confirmGate:${actorId}:${options.idempotencyKey}`,
+        ]);
+        const idemRes = await client.query(
+          `SELECT response_body, request_hash
+           FROM app.idempotency_records
+           WHERE actor_id = $1 AND operation_name = 'confirmGate' AND idempotency_key = $2
+           FOR UPDATE`,
+          [actorId, options.idempotencyKey]
+        );
+        if (idemRes.rows.length > 0) {
+          if (idemRes.rows[0].request_hash !== requestHash) {
+            throw new IdempotencyMismatchError();
+          }
+          const cached = (typeof idemRes.rows[0].response_body === 'string'
+            ? JSON.parse(idemRes.rows[0].response_body)
+            : idemRes.rows[0].response_body) as AttendanceRecord;
+          await client.query('COMMIT');
+          return cached;
+        }
+      }
 
       // Bloquear y releer scan_preview
       const prevRes = await client.query(
@@ -1619,6 +1919,10 @@ export class GateService {
       }
 
       const preview = prevRes.rows[0];
+      this.assertScopeAllows(scope, {
+        gatePointId: preview.gate_point_id,
+        shiftId: preview.shift_id,
+      });
 
       // Rechazar si no es de contexto GATE
       if (preview.context !== 'GATE') {
@@ -1843,19 +2147,26 @@ export class GateService {
       // 7. Guardar idempotencia si se proporcionó Idempotency-Key
       if (options?.idempotencyKey) {
         const expiresIdem = new Date(now.getTime() + 7 * 24 * 3600 * 1000); // 7 días
-        await client.query(
-          `INSERT INTO app.idempotency_records (
-             actor_id, operation_name, idempotency_key, request_hash, state, http_status, resource_id, response_body, expires_at
-           ) VALUES ($1, 'confirmGate', $2, $3, 'COMPLETED', 201, $4, $5, $6)`,
-          [
-            actorId,
-            options.idempotencyKey,
-            requestHash,
-            entryId,
-            JSON.stringify(record),
-            expiresIdem,
-          ]
-        );
+        try {
+          await client.query(
+            `INSERT INTO app.idempotency_records (
+               actor_id, operation_name, idempotency_key, request_hash, state, http_status, resource_id, response_body, expires_at
+             ) VALUES ($1, 'confirmGate', $2, $3, 'COMPLETED', 201, $4, $5, $6)`,
+            [
+              actorId,
+              options.idempotencyKey,
+              requestHash,
+              entryId,
+              JSON.stringify(record),
+              expiresIdem,
+            ]
+          );
+        } catch (idemErr: any) {
+          if (idemErr && idemErr.code === '23505') {
+            throw new IdempotencyMismatchError();
+          }
+          throw idemErr;
+        }
       }
 
       await client.query('COMMIT');
@@ -1876,14 +2187,31 @@ export class GateService {
     schoolId: string,
     query?: { gateDayId?: string; studentId?: string; limit?: number }
   ): Promise<AttendanceRecord[]> {
-    await this.assertGateScanner(actorId, schoolId);
+    const scope = await this.resolveGateScope(actorId, schoolId);
 
     const conditions: string[] = ['ge.school_id = $1'];
     const params: any[] = [schoolId];
 
     if (query?.gateDayId) {
+      const gdCheck = await this.pool.query(
+        `SELECT shift_id FROM app.gate_days WHERE id = $1 AND school_id = $2`,
+        [query.gateDayId, schoolId]
+      );
+      if (gdCheck.rows.length === 0) {
+        throw new NotFoundError('Jornada de puerta no encontrada');
+      }
+      this.assertScopeAllows(scope, { shiftId: gdCheck.rows[0].shift_id });
       params.push(query.gateDayId);
       conditions.push(`ge.gate_day_id = $${params.length}`);
+    }
+
+    if (scope.allowedShiftIds) {
+      params.push(Array.from(scope.allowedShiftIds));
+      conditions.push(`gd.shift_id = ANY($${params.length}::uuid[])`);
+    }
+    if (scope.allowedPointIds) {
+      params.push(Array.from(scope.allowedPointIds));
+      conditions.push(`ge.gate_point_id = ANY($${params.length}::uuid[])`);
     }
 
     if (query?.studentId) {
@@ -1915,10 +2243,10 @@ export class GateService {
     schoolId: string,
     entryId: string
   ): Promise<AttendanceRecord> {
-    await this.assertGateScanner(actorId, schoolId);
+    const scope = await this.resolveGateScope(actorId, schoolId);
 
     const res = await this.pool.query(
-      `SELECT ge.*, gd.school_day
+      `SELECT ge.*, gd.school_day, gd.shift_id
        FROM app.gate_entries ge
        JOIN app.gate_days gd ON gd.id = ge.gate_day_id
        WHERE ge.id = $1 AND ge.school_id = $2`,
@@ -1928,6 +2256,11 @@ export class GateService {
     if (res.rows.length === 0) {
       throw new NotFoundError('Registro de ingreso no encontrado');
     }
+
+    this.assertScopeAllows(scope, {
+      gatePointId: res.rows[0].gate_point_id,
+      shiftId: res.rows[0].shift_id,
+    });
 
     return this.mapGateEntryRow(res.rows[0], res.rows[0].school_day);
   }
@@ -1945,11 +2278,10 @@ export class GateService {
     schoolId: string,
     gateDayId: string
   ): Promise<GateDayClosureSummary> {
-    await this.assertGateScanner(actorId, schoolId);
-
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const scope = await this.resolveGateScope(actorId, schoolId, client);
 
       // 1. Obtener y bloquear la jornada de puerta
       const gdRes = await client.query(
@@ -1966,6 +2298,7 @@ export class GateService {
       }
 
       const gateDay = gdRes.rows[0];
+      this.assertScopeAllows(scope, { shiftId: gateDay.shift_id });
       const schoolDayStr = gateDay.school_day.toISOString
         ? gateDay.school_day.toISOString().split('T')[0]
         : String(gateDay.school_day).slice(0, 10);
@@ -2129,7 +2462,16 @@ export class GateService {
     schoolId: string,
     gateDayId: string
   ): Promise<GateRosterStatusItem[]> {
-    await this.assertGateScanner(actorId, schoolId);
+    const scope = await this.resolveGateScope(actorId, schoolId);
+
+    const gdRes = await this.pool.query(
+      `SELECT shift_id FROM app.gate_days WHERE id = $1 AND school_id = $2`,
+      [gateDayId, schoolId]
+    );
+    if (gdRes.rows.length === 0) {
+      throw new NotFoundError('Jornada de puerta no encontrada');
+    }
+    this.assertScopeAllows(scope, { shiftId: gdRes.rows[0].shift_id });
 
     const res = await this.pool.query(
       `SELECT 
@@ -2261,8 +2603,9 @@ export class GateService {
     } else {
       const today = this.clock.todaySchoolDay();
       const adminRes = await this.pool.query(
-        `SELECT 1 FROM app.account_roles
-         WHERE account_id = $1 AND role = 'ADMIN' AND valid_from <= $2 AND (valid_to IS NULL OR valid_to >= $2)`,
+        `SELECT 1 FROM app.account_roles r
+         JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+         WHERE r.account_id = $1 AND r.role = 'ADMIN' AND r.valid_from <= $2 AND (r.valid_to IS NULL OR r.valid_to >= $2)`,
         [actorId, today]
       );
       if (adminRes.rows.length === 0) {
@@ -2354,6 +2697,452 @@ export class GateService {
       processed,
       total,
       version: 2,
+    };
+  }
+
+  /**
+   * Consulta los interruptores institucionales independientes de Puerta y Aula (DEC-20 / ADR-17).
+   */
+  async getAttendanceChannels(
+    actorId: string,
+    schoolId: string
+  ): Promise<AttendanceChannelSettings> {
+    await this.assertGateScanner(actorId, schoolId);
+    const res = await this.pool.query(
+      `SELECT gate_enabled, class_enabled, version FROM app.schools WHERE id = $1`,
+      [schoolId]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Institución no encontrada');
+    }
+    const row = res.rows[0];
+    return {
+      gateEnabled: row.gate_enabled !== false,
+      classEnabled: row.class_enabled !== false,
+      version: Number(row.version || 1),
+    };
+  }
+
+  /**
+   * Actualiza de forma independiente los canales institucionales de Puerta y Aula (DEC-20 / ADR-17).
+   * Restringido a ADMIN vigente; no elimina ni altera datos históricos.
+   */
+  async updateAttendanceChannels(
+    actorId: string,
+    schoolId: string,
+    input: { gateEnabled?: boolean; classEnabled?: boolean; expectedVersion?: number; reason?: string }
+  ): Promise<AttendanceChannelSettings> {
+    await this.assertAdmin(actorId, schoolId);
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await this.assertAdmin(actorId, schoolId, client);
+
+      const schoolRes = await client.query(
+        `SELECT id, gate_enabled, class_enabled, version
+         FROM app.schools
+         WHERE id = $1
+         FOR UPDATE`,
+        [schoolId]
+      );
+      if (schoolRes.rows.length === 0) {
+        throw new NotFoundError('Institución no encontrada');
+      }
+
+      const current = schoolRes.rows[0];
+      const currentVersion = Number(current.version || 1);
+      if (input.expectedVersion !== undefined && currentVersion !== input.expectedVersion) {
+        throw new OptimisticLockError();
+      }
+
+      const nextGateEnabled =
+        input.gateEnabled !== undefined ? Boolean(input.gateEnabled) : current.gate_enabled !== false;
+      const nextClassEnabled =
+        input.classEnabled !== undefined ? Boolean(input.classEnabled) : current.class_enabled !== false;
+
+      if (!nextGateEnabled && !nextClassEnabled) {
+        throw new ValidationError(
+          'Al menos uno de los módulos operativos (Puerta o Aula) debe permanecer habilitado en la institución.'
+        );
+      }
+
+      const now = this.clock.now();
+      const nextVersion = currentVersion + 1;
+
+      await client.query(
+        `UPDATE app.schools
+         SET gate_enabled = $1,
+             class_enabled = $2,
+             version = $3,
+             updated_at = $4
+         WHERE id = $5`,
+        [nextGateEnabled, nextClassEnabled, nextVersion, now, schoolId]
+      );
+
+      // Si se desactiva Puerta, cerrar contextos activos de escaneo de Puerta y expirar fichas pendientes
+      if (!nextGateEnabled && current.gate_enabled !== false) {
+        await client.query(
+          `UPDATE app.scan_previews
+           SET state = 'EXPIRED',
+               updated_at = $1
+           WHERE school_id = $2 AND context = 'GATE' AND state = 'PENDING'`,
+          [now, schoolId]
+        );
+        await client.query(
+          `UPDATE app.scan_contexts
+           SET active = FALSE,
+               ended_at = $1,
+               updated_at = $1
+           WHERE school_id = $2 AND context = 'GATE' AND active = TRUE`,
+          [now, schoolId]
+        );
+      }
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
+         ) VALUES ($1, $2, 'ATTENDANCE_CHANNELS_UPDATED', 'SCHOOL', $1, $3, $4, $5, $6)`,
+        [
+          schoolId,
+          actorId,
+          randomUUID(),
+          input.reason?.trim() || 'Actualización de módulos independientes de asistencia (DEC-20)',
+          JSON.stringify({
+            previousGateEnabled: current.gate_enabled !== false,
+            previousClassEnabled: current.class_enabled !== false,
+            gateEnabled: nextGateEnabled,
+            classEnabled: nextClassEnabled,
+            version: nextVersion,
+          }),
+          now,
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        gateEnabled: nextGateEnabled,
+        classEnabled: nextClassEnabled,
+        version: nextVersion,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Indica si el estudiante cuenta con una fotografía activa almacenada de forma privada.
+   */
+  async hasActiveStudentPhoto(schoolId: string, studentId: string): Promise<boolean> {
+    const res = await this.pool.query(
+      `SELECT 1 FROM app.student_photos
+       WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+       LIMIT 1`,
+      [schoolId, studentId]
+    );
+    return res.rows.length > 0;
+  }
+
+  /**
+   * Devuelve los bytes saneados (sin EXIF) de la fotografía oficial únicamente cuando
+   * existe una vista previa PENDING no vencida perteneciente al mismo operador en un contexto activo de puerta.
+   */
+  async getActivePreviewPrivatePhoto(
+    actorId: string,
+    schoolId: string,
+    previewId: string
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const res = await this.pool.query(
+      `SELECT sp.id, sp.student_id, sp.state, sp.expires_at, sp.context,
+              sc.actor_id AS context_actor_id, sc.active AS context_active,
+              ph.mime_type, ph.image_data, ph.thumbnail_data
+       FROM app.scan_previews sp
+       JOIN app.scan_contexts sc ON sc.id = sp.scan_context_id
+       LEFT JOIN app.student_photos ph
+         ON ph.school_id = sp.school_id AND ph.student_id = sp.student_id AND ph.status = 'ACTIVE'
+       WHERE sp.id = $1 AND sp.school_id = $2`,
+      [previewId, schoolId]
+    );
+
+    if (res.rows.length === 0) {
+      throw new NotFoundError('Vista previa de escaneo no encontrada');
+    }
+
+    const row = res.rows[0];
+    if (row.context !== 'GATE') {
+      throw new NotFoundError('Vista previa no corresponde a control de puerta');
+    }
+    if (row.context_actor_id !== actorId) {
+      throw new ForbiddenError('La vista previa pertenece a otro operador');
+    }
+
+    const now = this.clock.now();
+    if (!row.context_active || row.state !== 'PENDING' || new Date(row.expires_at).getTime() <= now.getTime()) {
+      throw new NotFoundError('La vista previa ha caducado o ya no se encuentra activa');
+    }
+
+    const rawBytes: Buffer | null = row.image_data || row.thumbnail_data || null;
+    if (!rawBytes || rawBytes.length === 0) {
+      throw new NotFoundError('El estudiante no cuenta con fotografía activa');
+    }
+
+    const clean = await sanitizeAndStripExif(Buffer.from(rawBytes), row.mime_type || undefined);
+    return {
+      buffer: clean.sanitizedBuffer,
+      mimeType: clean.mimeType,
+    };
+  }
+
+  /**
+   * Resuelve el UUID de un estudiante activo en la institución a partir de su código institucional.
+   */
+  async resolveStudentIdByCode(
+    actorId: string,
+    schoolId: string,
+    code: string
+  ): Promise<string> {
+    await this.assertGateScanner(actorId, schoolId);
+
+    const cleanCode = String(code || '').trim();
+    if (!cleanCode) {
+      throw new ValidationError('Ingresa el código institucional del estudiante.');
+    }
+
+    const res = await this.pool.query(
+      `SELECT id FROM app.students
+       WHERE school_id = $1 AND UPPER(code) = UPPER($2)
+       LIMIT 1`,
+      [schoolId, cleanCode]
+    );
+    if (res.rows.length === 0) {
+      throw new NotFoundError('No se encontró un estudiante con ese código en la institución.');
+    }
+    return res.rows[0].id;
+  }
+
+  /**
+   * Hidrata el estado operativo consolidado de la consola unificada de Puerta (ST-12 / DEC-20)
+   * tanto para CONTROL_STAFF como para ADMIN, respetando grants acotados a schoolId.
+   */
+  async getGateConsoleState(actorId: string, schoolId: string): Promise<GateConsoleState> {
+    const scope = await this.resolveGateScope(actorId, schoolId);
+
+    const schoolDay = this.clock.todaySchoolDay();
+    const now = this.clock.now();
+
+    const [schoolRes, yearRes] = await Promise.all([
+      this.pool.query(
+        `SELECT gate_enabled, class_enabled, version FROM app.schools WHERE id = $1`,
+        [schoolId]
+      ),
+      this.pool.query(
+        `SELECT id FROM app.academic_years
+         WHERE school_id = $1 AND status = 'OPEN' AND start_date <= $2 AND end_date >= $2
+         ORDER BY start_date DESC LIMIT 1`,
+        [schoolId, schoolDay]
+      ),
+    ]);
+
+    if (schoolRes.rows.length === 0) {
+      throw new NotFoundError('Institución no encontrada');
+    }
+
+    const { isAdmin, allowedPointIds, allowedShiftIds } = scope;
+
+    const [pointsRes, shiftsRes] = await Promise.all([
+      this.pool.query(
+        `SELECT * FROM app.gate_points WHERE school_id = $1 AND active = TRUE ORDER BY code ASC`,
+        [schoolId]
+      ),
+      this.pool.query(
+        `SELECT sh.id, sh.code, sh.name, l.name AS level_name, l.code AS level_code
+         FROM app.shifts sh
+         JOIN app.levels l ON l.id = sh.level_id
+         WHERE sh.school_id = $1
+         ORDER BY sh.code ASC, sh.name ASC`,
+        [schoolId]
+      ),
+    ]);
+
+    const gatePoints: GatePointSummary[] = pointsRes.rows
+      .filter((r) => !allowedPointIds || allowedPointIds.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        schoolId: r.school_id,
+        code: r.code,
+        name: r.name,
+        active: Boolean(r.active),
+        version: Number(r.version),
+        createdAt: new Date(r.created_at).toISOString(),
+      }));
+
+    const academicYearId: string | null = yearRes.rows[0]?.id ?? null;
+
+    const shifts: GateConsoleShiftView[] = [];
+    for (const sh of shiftsRes.rows) {
+      if (allowedShiftIds && !allowedShiftIds.has(sh.id)) continue;
+
+      let isSchoolDay = false;
+      let dayType = 'NO_ACADEMIC_YEAR';
+      let dayReason: string | null = academicYearId
+        ? null
+        : 'No existe un año escolar abierto para la fecha actual.';
+
+      if (academicYearId) {
+        const cal = await resolveCalendar(this.pool, schoolId, {
+          academicYearId,
+          startDate: schoolDay,
+          endDate: schoolDay,
+          scopeType: 'SHIFT',
+          scopeId: sh.id,
+        });
+        const dayInfo = cal.days[0];
+        if (dayInfo) {
+          isSchoolDay = Boolean(dayInfo.isSchoolDay);
+          dayType = dayInfo.dayType || (isSchoolDay ? 'REGULAR' : 'NON_SCHOOL_DAY');
+          dayReason = dayInfo.reason || null;
+        }
+      }
+
+      const [schedRes, gdRes] = await Promise.all([
+        this.pool.query(
+          `SELECT id, open_time, late_from, close_time, punctuality_mode
+           FROM app.schedules
+           WHERE school_id = $1 AND context = 'GATE' AND scope_type = 'SHIFT' AND scope_id = $2
+             AND status = 'ACTIVE' AND effective_from <= $3
+             AND (effective_to IS NULL OR effective_to >= $3)
+           ORDER BY effective_from DESC, version DESC
+           LIMIT 1`,
+          [schoolId, sh.id, schoolDay]
+        ),
+        this.pool.query(
+          `SELECT gd.*,
+                  (SELECT count(*)::int FROM app.gate_expected ge WHERE ge.gate_day_id = gd.id) AS total_expected,
+                  (SELECT count(*)::int FROM app.gate_expected ge WHERE ge.gate_day_id = gd.id AND ge.exempt = TRUE) AS total_exempt,
+                  (SELECT count(*)::int FROM app.gate_entries e WHERE e.gate_day_id = gd.id AND e.status = 'ACTIVE') AS entries_count,
+                  (SELECT count(*)::int FROM app.gate_entries e WHERE e.gate_day_id = gd.id AND e.status = 'ACTIVE' AND e.punctuality = 'ON_TIME') AS on_time_count,
+                  (SELECT count(*)::int FROM app.gate_entries e WHERE e.gate_day_id = gd.id AND e.status = 'ACTIVE' AND e.punctuality = 'LATE') AS late_count
+           FROM app.gate_days gd
+           WHERE gd.school_id = $1 AND gd.shift_id = $2 AND gd.school_day = $3
+           LIMIT 1`,
+          [schoolId, sh.id, schoolDay]
+        ),
+      ]);
+
+      const sched = schedRes.rows[0];
+      const gd = gdRes.rows[0];
+      const totalExpected = gd ? Number(gd.total_expected || 0) : 0;
+      const totalExempt = gd ? Number(gd.total_exempt || 0) : 0;
+      const entriesCount = gd ? Number(gd.entries_count || 0) : 0;
+      const noEntryCount = gd ? Math.max(0, totalExpected - entriesCount - totalExempt) : 0;
+
+      shifts.push({
+        id: sh.id,
+        code: sh.code,
+        name: sh.name,
+        levelName: sh.level_name,
+        levelCode: sh.level_code,
+        isSchoolDay,
+        dayType,
+        dayReason,
+        schedule: sched
+          ? {
+              id: sched.id,
+              openTime: String(sched.open_time),
+              lateFrom: String(sched.late_from),
+              closeTime: String(sched.close_time),
+              punctualityMode: sched.punctuality_mode,
+            }
+          : null,
+        gateDay: gd
+          ? {
+              id: gd.id,
+              state: gd.state,
+              qualityStatus: gd.quality_status,
+              totalExpected,
+              totalExempt,
+              entriesCount,
+              onTimeCount: Number(gd.on_time_count || 0),
+              lateCount: Number(gd.late_count || 0),
+              noEntryCount,
+              openedAt: new Date(gd.opened_at).toISOString(),
+              closedAt: gd.closed_at ? new Date(gd.closed_at).toISOString() : null,
+              version: Number(gd.version),
+            }
+          : null,
+      });
+    }
+
+    const activeContext = await this.getActiveScanContext(actorId, schoolId);
+    let activePreview: (ScanPreview & { photoAvailable: boolean }) | null = null;
+
+    if (activeContext) {
+      await this.pool.query(
+        `UPDATE app.scan_previews
+         SET state = 'EXPIRED', updated_at = $1
+         WHERE scan_context_id = $2 AND state = 'PENDING' AND expires_at <= $1`,
+        [now, activeContext.id]
+      );
+
+      const prevRes = await this.pool.query(
+        `SELECT sp.*, stu.code AS student_code, stu.given_names, stu.family_names,
+                sec.name AS section_name, g.name AS grade_name
+         FROM app.scan_previews sp
+         JOIN app.students stu ON stu.id = sp.student_id
+         LEFT JOIN app.gate_expected ge ON ge.gate_day_id = sp.target_id AND ge.student_id = sp.student_id
+         LEFT JOIN app.sections sec ON sec.id = ge.section_id
+         LEFT JOIN app.grades g ON g.id = sec.grade_id
+         WHERE sp.scan_context_id = $1 AND sp.school_id = $2 AND sp.state = 'PENDING' AND sp.expires_at > $3
+         ORDER BY sp.observed_at DESC
+         LIMIT 1`,
+        [activeContext.id, schoolId, now]
+      );
+
+      if (prevRes.rows.length > 0) {
+        const pr = prevRes.rows[0];
+        const photoAvailable = await this.hasActiveStudentPhoto(schoolId, pr.student_id);
+        activePreview = {
+          id: pr.id,
+          context: 'GATE',
+          targetId: pr.target_id,
+          student: {
+            id: pr.student_id,
+            code: pr.student_code,
+            displayName: `${pr.family_names}, ${pr.given_names}`,
+            sectionLabel: `${pr.grade_name || ''} "${pr.section_name || ''}"`.trim(),
+            photoUrl: photoAvailable
+              ? `/api/v1/gate/previews/${pr.id}/photo?schoolId=${schoolId}`
+              : null,
+          },
+          observedAt: new Date(pr.observed_at).toISOString(),
+          expiresAt: new Date(pr.expires_at).toISOString(),
+          punctualityMode: pr.punctuality_mode,
+          suggestedPunctuality: pr.suggested_punctuality,
+          version: Number(pr.version),
+          photoAvailable,
+        };
+      }
+    }
+
+    const schoolRow = schoolRes.rows[0];
+    return {
+      schoolDay,
+      serverNow: now.toISOString(),
+      isAdmin,
+      channels: {
+        gateEnabled: schoolRow.gate_enabled !== false,
+        classEnabled: schoolRow.class_enabled !== false,
+        version: Number(schoolRow.version || 1),
+      },
+      gatePoints,
+      shifts,
+      activeContext,
+      activePreview,
     };
   }
 }

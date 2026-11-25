@@ -19,6 +19,8 @@ export const WorkspaceViewSchema = z.object({
     id: z.string().uuid(),
     name: z.string(),
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    gateEnabled: z.boolean().optional(),
+    classEnabled: z.boolean().optional(),
     roles: z.array(RoleEnumSchema),
     contexts: z.array(WorkspaceContextSchema),
   }).strict()),

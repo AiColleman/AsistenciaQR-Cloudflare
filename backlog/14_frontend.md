@@ -726,7 +726,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-12-I — Integrar y validar Puerta contexto y cámara
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** DONE
+
+**Integración y cierre 2026-11-24 (`DEC-20`, consolida `ST-12` + `ST-13` + `ST-14`):** migración `049_attendance_channel_toggles.sql` (`gate_enabled`/`class_enabled` + `CHECK`, ensayada `down`/`up`), `GateService` endurecido (`resolveGateScope` por `schoolId`, bloqueos `FOR SHARE`/`FOR UPDATE`, idempotencia atómica en `confirmGate`, foto privada sin EXIF), 14 rutas `/api/v1/gate/*`, `WorkspaceService` con propagación de módulos activos y consola `SchoolGate` en `/workspace`. 74/74 pruebas backend (`gate-http` 6, `gate-gat-01..07` 62, `workspace-context` 6), `typecheck`, `node --check` y verificación independiente de seguridad Pasada 2 `PASS`. Cerrada directamente en `DONE` conforme a la regla permanente del propietario (evaluación UX integral con dataset sintético al concluir las 6 pantallas `DEC-20`). Ver [evidencia](../control/evidencias/T-UX-12-I.md).
 
 **Requisitos:** RF-GAT-01, RF-GAT-02
 

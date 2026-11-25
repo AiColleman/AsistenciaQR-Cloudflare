@@ -113,6 +113,10 @@ describe('T-GAT-07: Ingreso excepcional y contingencia (RF-GAT-07, TC-GAT-07-P/N
     await pool.query(`DELETE FROM app.shifts WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.grades WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.levels WHERE school_id = $1`, [schoolId]);
+    await pool.query(`DELETE FROM app.calendar_overrides WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.calendar_days WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.import_rows WHERE job_id IN (SELECT id FROM app.import_jobs WHERE school_id = $1)`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.import_jobs WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.academic_years WHERE school_id = $1`, [schoolId]);
 
     // 3. Cuentas

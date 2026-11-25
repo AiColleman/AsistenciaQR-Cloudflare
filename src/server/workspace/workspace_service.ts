@@ -7,7 +7,7 @@ import type { Clock } from '../utils/clock.js';
 // A single statement keeps identity, dated roles and scoped contexts in one database snapshot.
 const selfContextSql = `
 WITH roles AS (
-  SELECT DISTINCT r.school_id, r.role, s.name, s.timezone,
+  SELECT DISTINCT r.school_id, r.role, s.name, s.timezone, s.gate_enabled, s.class_enabled,
     (timezone(s.timezone, $2::timestamptz))::date AS day
   FROM app.account_roles r JOIN app.schools s ON s.id = r.school_id
   JOIN app.accounts a ON a.id = r.account_id AND a.active
@@ -88,10 +88,11 @@ WITH roles AS (
 SELECT a.id, trim(a.given_names || ' ' || a.family_names) AS display_name,
   (EXISTS (SELECT 1 FROM roles WHERE role = 'ADMIN') OR EXISTS (SELECT 1 FROM app.account_mfa m WHERE m.account_id = a.id)) AS mfa_needed,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id',sc.school_id,'name',sc.name,'day',sc.day::text,
+    'gateEnabled',sc.gate_enabled,'classEnabled',sc.class_enabled,
     'roles',(SELECT jsonb_agg(r.role ORDER BY r.role) FROM roles r WHERE r.school_id = sc.school_id),
     'contexts',COALESCE((SELECT jsonb_agg(c.context ORDER BY c.context->>'role',c.context->>'label',c.context->>'id')
       FROM (SELECT DISTINCT school_id,context FROM contexts) c WHERE c.school_id = sc.school_id),'[]'::jsonb)) ORDER BY sc.name,sc.school_id)
-    FROM (SELECT DISTINCT school_id,name,day FROM roles) sc),'[]'::jsonb) AS schools
+    FROM (SELECT DISTINCT school_id,name,day,gate_enabled,class_enabled FROM roles) sc),'[]'::jsonb) AS schools
 FROM app.accounts a WHERE a.id = $1 AND a.active`;
 
 export class WorkspaceService {
