@@ -14,6 +14,8 @@ DEC confirmadas: docs/01. DT: docs/adr. DP: docs/20. No convertir los siguientes
 
 **DEC-21 · 2026-11-24:** el propietario confirmó para **Asistencia en aula (`ST-15`)** la pizarra gradual de secciones (disponibles arriba; en curso/cerradas abajo en gris bloqueadas con nombre del responsable, sin desaparecer), límite estricto de **1 lista abierta a la vez por docente** (al iniciar desaparece el selector de otras aulas), candado de confirmación previo a iniciar, botón **Cancelar apertura / Liberar sección** para el docente mientras tenga 0 registros confirmados, y **separación completa de pantallas por rol**: menú y flujo enfocado para **Docente** frente a un **Monitor en Tiempo Real de Aulas** para **Administrador** (inspección en vivo, destrabe/toma de control, apertura de emergencia y reapertura auditada). Véase [ADR-18](../docs/adr/ADR-18.md).
 
+**DEC-22 · 2026-11-25:** el propietario decidió simplificar la gestión de personal eliminando definitivamente «Tutor de sección», «Primer registrador», «Suplencias» (`ST-09`) y la asignación manual de «ámbitos/grants» con fechas. El personal del colegio usa únicamente los 3 roles **`ADMIN`**, **`TEACHER`** y **`CONTROL_STAFF`** (con alta manual por invitación de 72 h en `ST-08`), mientras que supervisión, justificaciones y exportación Excel/PDF quedan centralizados en `ADMIN`. Tanto en frontend como en backend (`T-UX-08-I`), tener el rol **`CONTROL_STAFF`** o **`TEACHER`** activo autoriza y carga automáticamente la jornada de hoy lista para iniciar, conservando bloqueo inmediato al suspender cuenta o retirar el rol. Véase [ADR-19](../docs/adr/ADR-19.md).
+
 | Campo | Estado |
 |---|---|
 | Nombre y logo del colegio | PENDIENTE |

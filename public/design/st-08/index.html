@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Personal del colegio · Asistencia escolar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css?revision=02">
+    <script src="./prototype.js?revision=02" defer></script>
+  </head>
+  <body>
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+      <symbol id="attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 2h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></symbol>
+      <symbol id="students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+      <symbol id="school" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 8v2"/></symbol>
+      <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.3.9a7 7 0 0 0-1.8-1L14.5 3h-5l-.3 2.9a7 7 0 0 0-1.8 1L5.1 6l-2 3.5L5.1 11a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.3-.9a7 7 0 0 0 1.8 1L9.5 21h5l.3-2.9a7 7 0 0 0 1.8-1l2.3.9 2-3.5-2-1.5a7 7 0 0 0 .1-1Z"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
+      <symbol id="users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.85"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 3 7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9.5 12.2 1.8 1.8 3.6-4"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+      <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="app-shell">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <div class="institution">
+          <span class="institution-type">I.E.P.</span>
+          <span class="institution-name">María Parado<br>de Bellido</span>
+          <span class="institution-subtitle">Asistencia escolar</span>
+        </div>
+
+        <nav class="navigation" aria-label="Secciones de administración">
+          <ul>
+            <li><a class="nav-item" href="../st-00/revision-03.html"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</a></li>
+            <li><a class="nav-item" href="../st-12/index.html"><svg class="icon" aria-hidden="true"><use href="#attendance"/></svg>Asistencia</a></li>
+            <li><a class="nav-item" href="../st-11/index.html?revision=02b"><svg class="icon" aria-hidden="true"><use href="#students"/></svg>Estudiantes</a></li>
+            <li><a class="nav-item" href="../st-03/index.html"><svg class="icon" aria-hidden="true"><use href="#school"/></svg>Estructura escolar</a></li>
+            <li>
+              <button class="nav-item nav-toggle is-group-active" type="button" id="settingsToggle" aria-expanded="true" aria-controls="settingsChildren">
+                <svg class="icon" aria-hidden="true"><use href="#settings"/></svg>
+                <span>Configuración</span>
+                <svg class="icon nav-chevron" aria-hidden="true"><use href="#down"/></svg>
+              </button>
+              <ul class="nav-children" id="settingsChildren">
+                <li><a class="nav-child" href="../st-04/index.html"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>Horarios y calendario</a></li>
+                <li><span class="nav-child is-active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#users"/></svg>Personal del colegio</span></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button id="menuButton" class="icon-button menu-button" type="button" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar">
+            <svg class="icon" aria-hidden="true"><use href="#menu"/></svg>
+          </button>
+          <nav aria-label="Ruta de ubicación">
+            <ol class="breadcrumbs">
+              <li>Mi espacio</li>
+              <li aria-hidden="true">/</li>
+              <li>Configuración</li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page">Personal del colegio</li>
+            </ol>
+          </nav>
+          <div class="account">
+            <span class="mfa-session-chip" id="mfaSessionChip">
+              <svg class="icon" aria-hidden="true"><use href="#shield"/></svg>
+              <span id="mfaSessionLabel">MFA verificado</span>
+            </span>
+            <span class="account-icon"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></span>
+            <span>Elena Mendoza · Administrador</span>
+          </div>
+        </header>
+
+        <main id="contenido" tabindex="-1">
+          <header class="page-heading staff-heading">
+            <div class="heading-copy">
+              <h1>Personal del colegio</h1>
+              <p>Invita cuentas individuales y asigna su rol. El sistema entrega automáticamente la puerta o los salones del día listos para iniciar, sin configuraciones adicionales.</p>
+            </div>
+            <div class="heading-actions" id="headingActions">
+              <button class="button button-primary" type="button" id="openInviteBtn">
+                <svg class="icon" aria-hidden="true"><use href="#plus"/></svg>
+                <span>Invitar personal</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="page-content">
+            <!-- AVISO TRANSVERSAL -->
+            <div id="staffBanner" class="staff-banner" role="alert" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+              <div class="staff-banner-copy">
+                <strong id="staffBannerTitle"></strong>
+                <p id="staffBannerDesc"></p>
+              </div>
+              <button class="button button-secondary" type="button" id="staffBannerAction" hidden></button>
+            </div>
+
+            <!-- ESTADO BLOQUEANTE (403 / ERROR) -->
+            <section id="blockingState" class="blocking-surface" hidden aria-live="polite">
+              <div class="message-icon"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg></div>
+              <h2 id="blockingTitle"></h2>
+              <p id="blockingDesc"></p>
+              <div class="blocking-actions">
+                <button class="button button-primary" type="button" id="blockingPrimaryBtn" hidden></button>
+                <a class="button button-secondary" href="../st-00/revision-03.html">Volver a Mi espacio</a>
+              </div>
+            </section>
+
+            <!-- CONTENIDO PRINCIPAL -->
+            <div id="staffWorkspace">
+              <!-- FRANJA COMPACTA DE RESUMEN -->
+              <div class="staff-subbar">
+                <div class="summary-strip" aria-label="Resumen de personal">
+                  <div class="summary-item">
+                    <span>Activos</span>
+                    <strong id="metricActive">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span>Docentes</span>
+                    <strong id="metricTeachers">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span>Control de puerta</span>
+                    <strong id="metricGate">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span>Administración</span>
+                    <strong id="metricAdmins">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span>Invitaciones (72 h)</span>
+                    <strong id="metricInvites">0</strong>
+                  </div>
+                </div>
+              </div>
+
+              <!-- DIRECTORIO MAESTRO-DETALLE -->
+              <div class="staff-directory">
+                <div class="directory-main">
+                  <div class="directory-heading">
+                    <div>
+                      <h2>Cuentas del personal</h2>
+                      <p>Cada persona usa su propia cuenta. Los apoderados y sus vínculos con estudiantes se gestionan aparte.</p>
+                    </div>
+                    <span class="count" id="accountsCountLabel">0 cuentas</span>
+                  </div>
+
+                  <div class="staff-filters">
+                    <label class="search-field" for="staffSearchInput">
+                      <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+                      <span class="sr-only">Buscar por nombre o correo</span>
+                      <input id="staffSearchInput" type="search" placeholder="Buscar por nombre o correo" autocomplete="off" maxlength="80">
+                    </label>
+
+                    <div class="role-chips" role="group" aria-label="Filtrar por rol">
+                      <button class="filter-chip is-active" type="button" data-role-filter="ALL">Todos</button>
+                      <button class="filter-chip" type="button" data-role-filter="ADMIN">Administrador</button>
+                      <button class="filter-chip" type="button" data-role-filter="TEACHER">Docente</button>
+                      <button class="filter-chip" type="button" data-role-filter="CONTROL_STAFF">Control de puerta</button>
+                    </div>
+
+                    <label class="status-filter" for="staffStatusFilter">
+                      <span>Estado</span>
+                      <select id="staffStatusFilter">
+                        <option value="ALL">Todas</option>
+                        <option value="ACTIVE">Activas</option>
+                        <option value="SUSPENDED">Suspendidas</option>
+                        <option value="INVITES">Invitaciones</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div id="accountsListWrap">
+                    <div class="staff-list-head" aria-hidden="true">
+                      <span>Persona</span>
+                      <span>Rol</span>
+                      <span>Estado</span>
+                      <span></span>
+                    </div>
+                    <ul class="staff-list" id="accountsList"></ul>
+                    <div id="accountsEmpty" class="list-message" hidden>
+                      <div class="message-icon"><svg class="icon" aria-hidden="true"><use href="#users"/></svg></div>
+                      <h3 id="accountsEmptyTitle">Sin coincidencias</h3>
+                      <p id="accountsEmptyDesc">No hay personal que coincida con el filtro seleccionado.</p>
+                      <button class="button button-secondary" type="button" id="clearFiltersBtn">Restablecer filtros</button>
+                    </div>
+                  </div>
+
+                  <!-- INVITACIONES PENDIENTES -->
+                  <div id="invitationsBlock" class="invitations-block">
+                    <header class="invitations-header">
+                      <div>
+                        <h3>Invitaciones pendientes</h3>
+                        <p>Enlace de un solo uso válido por 72 horas para que cada persona defina su contraseña.</p>
+                      </div>
+                      <span class="count" id="invitationsCountLabel">0 pendientes</span>
+                    </header>
+                    <ul class="invitations-list" id="invitationsList"></ul>
+                  </div>
+                </div>
+
+                <!-- FICHA LATERAL DE LA PERSONA -->
+                <aside class="staff-inspector" id="accountInspector" aria-label="Detalle de cuenta seleccionada">
+                  <div id="inspectorEmpty" class="detail-empty" hidden>
+                    <p>Selecciona una persona del listado para ver qué puede hacer en el sistema, cambiar su rol o suspender su acceso.</p>
+                  </div>
+
+                  <div id="inspectorBody">
+                    <div class="inspector-top">
+                      <div class="inspector-identity">
+                        <span class="staff-avatar is-large" id="inspAvatar" aria-hidden="true">RM</span>
+                        <div class="inspector-title">
+                          <h3 id="inspName">—</h3>
+                          <p id="inspEmail">—</p>
+                        </div>
+                      </div>
+                      <div class="inspector-pills">
+                        <span class="status" id="inspStatusPill">Activa</span>
+                        <span class="mfa-pill" id="inspMfaPill">MFA activo</span>
+                      </div>
+                    </div>
+
+                    <div class="inspector-actions">
+                      <button class="button button-primary" type="button" id="editAccountBtn">
+                        <svg class="icon" aria-hidden="true"><use href="#edit"/></svg>
+                        <span>Editar rol o estado</span>
+                      </button>
+                      <button class="button button-secondary" type="button" id="quickSuspendBtn">
+                        <svg class="icon" aria-hidden="true"><use href="#ban"/></svg>
+                        <span id="quickSuspendLabel">Suspender acceso</span>
+                      </button>
+                    </div>
+
+                    <section class="effective-box" aria-label="Qué puede hacer al ingresar">
+                      <h4>Qué puede hacer al ingresar</h4>
+                      <ul class="effective-list" id="inspEffectiveList"></ul>
+                    </section>
+
+                    <section class="inspector-section">
+                      <header class="inspector-section-head">
+                        <h4>Roles activos</h4>
+                        <span class="meta-version" id="inspVersion">v1</span>
+                      </header>
+                      <div class="inspector-role-tags" id="inspRoles"></div>
+                      <p class="guardian-separation-note" id="inspGuardianNote" hidden>
+                        También tiene acceso como <strong>Apoderado</strong>. Sus vínculos con hijos se gestionan aparte en <em>Apoderados y vínculos</em>.
+                      </p>
+                    </section>
+
+                    <section class="inspector-section">
+                      <header class="inspector-section-head">
+                        <h4>Seguridad de acceso</h4>
+                      </header>
+                      <p class="inspector-muted" id="inspSecurityCopy"></p>
+                    </section>
+                  </div>
+                </aside>
+              </div>
+
+              <div class="separation-strip">
+                <svg class="icon" aria-hidden="true"><use href="#shield"/></svg>
+                <p><strong>Operación diaria automática:</strong> Cuando un <strong>Docente</strong> o personal de <strong>Control de puerta</strong> inicia sesión, el sistema carga automáticamente la fecha de hoy y sus módulos listos para iniciar. Los reportes Excel y justificaciones se gestionan desde Administración.</p>
+              </div>
+            </div>
+          </div>
+
+          <footer class="footer">
+            <span>I.E.P. María Parado de Bellido · Ayacucho</span>
+            <span>Asistencia escolar · Año lectivo 2026</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- DIÁLOGO 1: INVITAR PERSONAL (72 h, UN SOLO USO)              -->
+    <!-- ============================================================ -->
+    <dialog id="inviteDialog" class="student-dialog" aria-labelledby="inviteDialogTitle">
+      <header class="dialog-header">
+        <div>
+          <h2 id="inviteDialogTitle">Invitar personal</h2>
+          <p>Genera un enlace de un solo uso (válido por 72 horas) para que la persona active su cuenta y cree su contraseña.</p>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog="inviteDialog" aria-label="Cerrar diálogo">
+          <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+        </button>
+      </header>
+      <form id="inviteForm" novalidate>
+        <div class="dialog-content">
+          <div id="inviteFormAlert" class="form-alert is-danger" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+            <span id="inviteFormAlertText"></span>
+          </div>
+
+          <div class="form-grid">
+            <label class="form-field full">
+              <span>Correo electrónico</span>
+              <input id="inviteEmail" type="email" placeholder="nombre.apellido@colegio.edu.pe" required autocomplete="off" maxlength="120">
+              <span class="field-hint">Cada cuenta es individual y no debe compartirse entre varias personas.</span>
+            </label>
+
+            <label class="form-field">
+              <span>Nombres</span>
+              <input id="inviteGiven" type="text" placeholder="Ej. Lucía" required maxlength="80">
+            </label>
+
+            <label class="form-field">
+              <span>Apellidos</span>
+              <input id="inviteFamily" type="text" placeholder="Ej. Quispe Huamán" required maxlength="80">
+            </label>
+          </div>
+
+          <p class="form-section-label">Rol en el colegio</p>
+          <div class="role-checklist" id="inviteRolesGroup">
+            <label class="role-check-item">
+              <input type="checkbox" name="inviteRole" value="TEACHER" checked>
+              <div>
+                <strong>Docente</strong>
+                <span>Al entrar ve automáticamente las aulas disponibles del día y pulsa Iniciar (máximo 1 abierta a la vez).</span>
+              </div>
+            </label>
+            <label class="role-check-item">
+              <input type="checkbox" name="inviteRole" value="CONTROL_STAFF">
+              <div>
+                <strong>Control de puerta</strong>
+                <span>Al entrar ve automáticamente la puerta del día configurada por el colegio y pulsa Iniciar para escanear.</span>
+              </div>
+            </label>
+            <label class="role-check-item">
+              <input type="checkbox" name="inviteRole" value="ADMIN">
+              <div>
+                <strong>Administrador · exige MFA</strong>
+                <span>Configura horarios y padrón, supervisa en vivo, aprueba justificaciones y descarga reportes Excel/PDF.</span>
+              </div>
+            </label>
+          </div>
+
+          <div id="inviteSuccessBox" class="invite-result-box" hidden>
+            <strong>Invitación emitida (vigencia 72 h · un solo uso)</strong>
+            <p>Comparte este enlace directamente con la persona invitada:</p>
+            <div class="invite-link-row">
+              <code id="inviteGeneratedLink"></code>
+              <button class="button button-secondary" type="button" id="copyInviteLinkBtn">
+                <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+                <span>Copiar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close-dialog="inviteDialog">Cerrar</button>
+          <button class="button button-primary" type="submit" id="submitInviteBtn">Emitir invitación</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- ============================================================ -->
+    <!-- DIÁLOGO 2: EDITAR ROL Y ESTADO DE CUENTA                     -->
+    <!-- ============================================================ -->
+    <dialog id="editAccountDialog" class="student-dialog" aria-labelledby="editAccountTitle">
+      <header class="dialog-header">
+        <div>
+          <h2 id="editAccountTitle">Editar rol y estado</h2>
+          <p id="editAccountSubtitle">Cada cambio queda auditado y aplica de inmediato.</p>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog="editAccountDialog" aria-label="Cerrar diálogo">
+          <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+        </button>
+      </header>
+      <form id="editAccountForm" novalidate>
+        <div class="dialog-content">
+          <div id="editAccountAlert" class="form-alert is-danger" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+            <div id="editAccountAlertText"></div>
+          </div>
+
+          <p class="form-section-label is-first">Roles asignados</p>
+          <div class="role-checklist" id="editRolesGroup">
+            <label class="role-check-item">
+              <input type="checkbox" name="editRole" value="TEACHER">
+              <div>
+                <strong>Docente</strong>
+                <span>Opera asistencia en aula con las secciones disponibles del día.</span>
+              </div>
+            </label>
+            <label class="role-check-item">
+              <input type="checkbox" name="editRole" value="CONTROL_STAFF">
+              <div>
+                <strong>Control de puerta</strong>
+                <span>Opera escaneo y confirmación en la puerta del día.</span>
+              </div>
+            </label>
+            <label class="role-check-item">
+              <input type="checkbox" name="editRole" value="ADMIN">
+              <div>
+                <strong>Administrador · exige MFA</strong>
+                <span>Administración completa, justificaciones y reportes.</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="form-grid" style="margin-top: 18px;">
+            <label class="form-field full">
+              <span>Estado de la cuenta</span>
+              <select id="editAccountActive">
+                <option value="true">Activa — puede ingresar según su rol</option>
+                <option value="false">Suspendida — cierra sus sesiones al instante</option>
+              </select>
+              <span class="field-hint" id="suspendHint" hidden>Al suspender la cuenta, el servidor cierra de inmediato todas sus sesiones activas e impide cualquier nuevo registro.</span>
+            </label>
+
+            <label class="form-field full">
+              <span>Motivo del cambio (mínimo 10 caracteres)</span>
+              <textarea id="editAccountReason" rows="3" placeholder="Ej. Cambio de funciones para el segundo bimestre." required minlength="10" maxlength="500"></textarea>
+              <span class="field-hint" id="editReasonCounter">0 / 10 caracteres mínimos</span>
+            </label>
+          </div>
+        </div>
+        <footer class="dialog-footer">
+          <span class="version-footnote" id="editVersionLabel">Versión: v1</span>
+          <button class="button button-secondary" type="button" data-close-dialog="editAccountDialog">Cancelar</button>
+          <button class="button button-primary" type="submit" id="submitEditAccountBtn">Guardar cambios</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <div id="staffToast" class="notice" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

@@ -22,3 +22,4 @@ Estado: DT propuestas como base técnica de construcción, salvo decisiones de p
 | ADR-16 | [Padrón externo para asistencia por QR](ADR-16.md) — DEC-19; implementada en T-STU-03..06 y ST-06/ST-07 |
 | ADR-17 | [Consolidación de pantallas Fase 1, interruptores Puerta/Aula y retiro Stitch/Figma](ADR-17.md) — DEC-20 confirmada |
 | ADR-18 | [Pizarra gradual de aulas, 1 lista activa por docente y separación Docente/Administrador](ADR-18.md) — DEC-21 confirmada |
+| ADR-19 | [Eliminación de tutorías/suplencias y operación automática por rol activo](ADR-19.md) — DEC-22 confirmada |
