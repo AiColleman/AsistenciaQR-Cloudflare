@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Supervisión y reportes · Asistencia escolar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css?revision=02">
+    <script src="./prototype.js?revision=02" defer></script>
+  </head>
+  <body>
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+      <symbol id="attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 2h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></symbol>
+      <symbol id="students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+      <symbol id="school" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 8v2"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></symbol>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/></symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><path d="M10.3 4.5 3 18a1.5 1.5 0 0 0 1.3 2.2h15.4A1.5 1.5 0 0 0 21 18L13.7 4.5a2 2 0 0 0-3.4 0ZM12 9v4m0 3.5v.1"/></symbol>
+      <symbol id="inbox" viewBox="0 0 24 24"><path d="M3 14l3-8h12l3 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 14h6l1.5 3h3l1.5-3h6"/></symbol>
+      <symbol id="door" viewBox="0 0 24 24"><path d="M4 21h16M7 21V5l9-2v18m0-16h2v16m-7-9h.01"/></symbol>
+      <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2-9-1v14c4-1 7-1 9 1 2-2 5-2 9-1V5c-4-1-7-1-9 1zm0 0v14"/></symbol>
+      <symbol id="file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="app-shell supervision-shell">
+      <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Cerrar navegación" tabindex="-1" hidden></button>
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <div class="institution">
+          <span class="institution-type">I.E.P.</span>
+          <span class="institution-name">María Parado<br>de Bellido</span>
+          <span class="institution-subtitle">Asistencia escolar</span>
+        </div>
+        <nav class="navigation" aria-label="Secciones de administración">
+          <ul>
+            <li><a class="nav-item" href="../st-00/revision-03.html"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</a></li>
+            <li><a class="nav-item is-active" href="./index.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#attendance"/></svg>Asistencia</a></li>
+            <li><a class="nav-item" href="../st-05/index.html"><svg class="icon" aria-hidden="true"><use href="#students"/></svg>Estudiantes</a></li>
+            <li><a class="nav-item" href="../st-03/index.html"><svg class="icon" aria-hidden="true"><use href="#school"/></svg>Estructura escolar</a></li>
+            <li><a class="nav-item" href="../st-08/index.html"><svg class="icon" aria-hidden="true"><use href="#person"/></svg>Personal del colegio</a></li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button id="menu-button" class="icon-button menu-button" type="button" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar">
+            <svg class="icon" aria-hidden="true"><use href="#menu"/></svg>
+          </button>
+          <nav aria-label="Ruta de ubicación">
+            <ol class="breadcrumbs">
+              <li>Mi espacio</li>
+              <li aria-hidden="true">/</li>
+              <li>Asistencia</li>
+            </ol>
+          </nav>
+          <div class="account" id="account">
+            <span class="account-icon"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></span>
+            <span>Administración</span>
+          </div>
+        </header>
+
+        <main id="contenido" class="supervision-main" tabindex="-1">
+          <nav class="supervision-tabs" aria-label="Vistas de asistencia">
+            <a href="../st-12/index.html" id="gate-workspace-link">Control de puerta</a>
+            <a href="../st-15/index.html" id="classroom-workspace-link">Monitor de aulas</a>
+            <a href="./index.html" aria-current="page">Supervisión y reportes</a>
+          </nav>
+
+          <div class="supervision-content">
+            <header class="supervision-heading">
+              <div>
+                <h1>Supervisión diaria</h1>
+                <p id="day-caption"></p>
+              </div>
+              <div class="supervision-actions" id="heading-actions">
+                <button class="icon-button refresh-button" id="refresh-button" type="button" aria-label="Actualizar datos" title="Actualizar datos">
+                  <svg class="icon" aria-hidden="true"><use href="#refresh"/></svg>
+                </button>
+                <button class="button button-primary" id="export-button" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#download"/></svg>Exportar reporte
+                </button>
+              </div>
+            </header>
+
+            <div id="board">
+              <nav class="channel-tabs" id="channel-tabs" aria-label="Control de asistencia">
+                <button type="button" id="show-gate" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#door"/></svg>Puerta</button>
+                <button type="button" id="show-classroom" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#book"/></svg>Aula</button>
+              </nav>
+              <form class="supervision-filters" id="filters" aria-label="Filtros de supervisión">
+                <div class="date-filter">
+                  <label for="filter-date">Fecha
+                    <input id="filter-date" type="date" value="2026-11-25" required>
+                  </label>
+                  <button class="button button-quiet" id="sample-day" type="button">Hoy</button>
+                </div>
+                <label for="filter-level">Nivel
+                  <select id="filter-level"><option>Primaria</option><option>Secundaria</option></select>
+                </label>
+                <label for="filter-section">Sección
+                  <select id="filter-section"><option value="">Todas</option></select>
+                </label>
+                <label class="check-filter" for="filter-pending">
+                  <input id="filter-pending" type="checkbox"> Solo secciones pendientes
+                </label>
+              </form>
+
+              <div class="supervision-notice" id="gate-notice" role="status" hidden></div>
+              <section class="gate-overview" id="gate-overview" aria-labelledby="gate-progress-title" hidden>
+                <div class="gate-progress-panel">
+                  <header class="gate-panel-heading">
+                    <h2 id="gate-progress-title">Avance de ingresos</h2>
+                    <span id="gate-schedule"></span>
+                  </header>
+                  <div id="gate-progress-content"></div>
+                  <div class="gate-simulation">
+                    <button class="button button-secondary" type="button" id="gate-demo">Simular ingresos</button>
+                    <p id="gate-demo-status" role="status"></p>
+                  </div>
+                </div>
+                <section class="gate-activity" aria-labelledby="gate-activity-title">
+                  <h2 id="gate-activity-title">Últimos ingresos</h2>
+                  <div id="gate-activity-content"></div>
+                </section>
+              </section>
+              <div class="classroom-overview" id="classroom-overview" hidden></div>
+              <section class="attention-panel" id="attention-panel" aria-labelledby="attention-title" hidden>
+                <header>
+                  <span class="attention-icon"><svg class="icon" aria-hidden="true"><use href="#inbox"/></svg></span>
+                  <div><h2 id="attention-title">Requieren atención</h2><p id="attention-count"></p></div>
+                </header>
+                <ul class="attention-items" id="attention-items"></ul>
+              </section>
+
+              <section class="sections-panel" id="sections-panel" aria-labelledby="sections-title">
+                <header class="sections-heading">
+                  <div><h2 id="sections-title" tabindex="-1">Asistencia por sección</h2><p id="sections-count" aria-live="polite"></p></div>
+                  <p id="updated-at"><svg class="icon" aria-hidden="true"><use href="#clock"/></svg><span></span></p>
+                </header>
+                <div id="sections-content"></div>
+              </section>
+            </div>
+
+            <section class="supervision-empty" id="forbidden" aria-labelledby="forbidden-title" hidden>
+              <h2 id="forbidden-title">Acceso restringido</h2>
+              <p>La supervisión diaria y la exportación están disponibles para Administración.</p>
+              <a class="button button-secondary" href="../st-00/revision-03.html">Volver a Mi espacio</a>
+            </section>
+            <p class="feedback" id="feedback" role="status" hidden></p>
+
+            <footer class="review-bar">
+              <p>Revisión 02 <span aria-hidden="true">·</span> Datos de ejemplo</p>
+              <label for="review-mode">Controles de ejemplo
+                <select id="review-mode">
+                  <option value="ambos">Puerta y Aula</option>
+                  <option value="solo-puerta">Solo Puerta</option>
+                  <option value="solo-aula">Solo Aula</option>
+                </select>
+              </label>
+              <label for="review-state">Vista de revisión
+                <select id="review-state">
+                  <option value="normal">Vista principal</option>
+                  <option value="pendientes-puerta">Estudiantes por ingresar</option>
+                  <option value="anterior">Jornada anterior</option>
+                  <option value="sesion">Detalle de sesión</option>
+                  <option value="incidencia">Incidencia de Puerta</option>
+                  <option value="correccion">Corrección de asistencia</option>
+                  <option value="justificacion">Justificación</option>
+                  <option value="exportar">Exportar reporte</option>
+                  <option value="cargando">Cargando</option>
+                  <option value="vacio">Sin resultados</option>
+                  <option value="error-puerta">Error de consulta en Puerta</option>
+                  <option value="sin-permisos">Acceso restringido (403)</option>
+                </select>
+              </label>
+            </footer>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <dialog class="supervision-dialog" id="detail" aria-labelledby="detail-title">
+      <div class="dialog-frame">
+        <header class="dialog-heading">
+          <div><h2 id="detail-title"></h2><p id="detail-subtitle"></p></div>
+          <button class="icon-button" type="button" data-close aria-label="Cerrar detalle">
+            <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+          </button>
+        </header>
+        <div class="dialog-content" id="detail-content"></div>
+      </div>
+    </dialog>
+    <noscript><p>Activa JavaScript para recorrer esta revisión interactiva.</p></noscript>
+  </body>
+</html>
