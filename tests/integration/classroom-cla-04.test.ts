@@ -341,7 +341,7 @@ describe('T-CLA-04: Presencia confirmada en aula (RF-CLA-04, TC-CLA-04-P/N)', ()
       expect(confirmed.schoolDay).toBe('2026-03-02');
       expect(confirmed.state).toBe('PRESENT');
       expect(confirmed.justification).toBe('NONE');
-      expect(confirmed.timeSource).toBe('SERVER_OBSERVED');
+      expect(confirmed.timeSource).toBe('NONE');
       expect(confirmed.version).toBe(1);
 
       // 4. Regla crítica de independencia: confirmar en aula NO crea ningún registro en app.gate_entries
@@ -462,18 +462,13 @@ describe('T-CLA-04: Presencia confirmada en aula (RF-CLA-04, TC-CLA-04-P/N)', ()
         previewId: preview1.id,
       });
 
-      // Segundo escaneo del mismo alumno (Carlos) en la misma sesión
-      const preview2 = await classroomService.previewQr(teacher1AccountId, schoolId, {
-        scanContextId: scanContextAId,
-        token: tokenA,
-      });
-
-      // La segunda confirmación debe ser rechazada con conflicto
+      // Segundo escaneo del mismo alumno en la misma sesión: rechazado de inmediato con ALREADY_REGISTERED
       await expect(
-        classroomService.confirmClass(teacher1AccountId, schoolId, {
-          previewId: preview2.id,
+        classroomService.previewQr(teacher1AccountId, schoolId, {
+          scanContextId: scanContextAId,
+          token: tokenA,
         })
-      ).rejects.toThrow(ConflictError);
+      ).rejects.toMatchObject({ code: 'ALREADY_REGISTERED' });
 
       // Comprobar que en la base de datos sigue existiendo exactamente 1 registro activo
       const countRes = await pool.query(

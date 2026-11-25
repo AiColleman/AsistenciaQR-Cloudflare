@@ -19,7 +19,7 @@ Registro histórico de revisiones y aprobaciones. Desde la instrucción del prop
 | ST-12 | APROBADA (escritorio/móvil) | [Control de puerta unificado · revisión 01 (DEC-20: ST-12+13+14)](../design/ST-12/revision-01.md) / `public/design/st-12/index.html` | 2026-11-24: «ya implementalo» | `T-UX-12-D` y `T-UX-12-I` DONE ([evidencia](evidencias/T-UX-12-I.md)); revisión UX integral al cierre de Fase 1 con dataset sintético |
 | ST-13 | CONSOLIDADA_EN_ST12 | Absorbida en `ST-12` por `DEC-20` (`ADR-17`) | — | — |
 | ST-14 | CONSOLIDADA_EN_ST12 | Absorbida en `ST-12` por `DEC-20` (`ADR-17`) | — | — |
-| ST-15 | APROBADA (escritorio/móvil) | [Asistencia en aula unificada · revisión 02 (DEC-20 + DEC-21: Vista Docente + Monitor Admin)](../design/ST-15/revision-02.md) / `public/design/st-15/index.html` | 2026-11-25: «LO APRUEBO IMPLEMENTALO» | `T-UX-15-D` DONE ([evidencia](evidencias/T-UX-15-D.md)); `T-UX-15-I` en implementación |
+| ST-15 | APROBADA (escritorio/móvil) | [Asistencia en aula unificada · revisión 02 (DEC-20 + DEC-21: Vista Docente + Monitor Admin)](../design/ST-15/revision-02.md) / `public/design/st-15/index.html` | 2026-11-25: «LO APRUEBO IMPLEMENTALO» | `T-UX-15-D` (`6e39681`) y `T-UX-15-I` DONE ([evidencia](evidencias/T-UX-15-I.md)); revisión UX integral al cierre de Fase 1 con dataset sintético |
 | ST-16 | CONSOLIDADA_EN_ST15 | Absorbida en `ST-15` por `DEC-20` (`ADR-17`) | — | — |
 | ST-17 | CONSOLIDADA_EN_ST15 | Absorbida en `ST-15` por `DEC-20` (`ADR-17`) | — | — |
 | ST-18 | CONSOLIDADA_EN_ST15 | Absorbida en `ST-15` por `DEC-20` (`ADR-17`) | — | — |

@@ -2799,6 +2799,25 @@ export class GateService {
         );
       }
 
+      // DEC-20: si se desactiva Aula, cerrar contextos activos de escaneo de Aula y expirar fichas pendientes (preservando historial)
+      if (!nextClassEnabled && current.class_enabled !== false) {
+        await client.query(
+          `UPDATE app.scan_previews
+           SET state = 'EXPIRED',
+               updated_at = $1
+           WHERE school_id = $2 AND context = 'CLASS' AND state = 'PENDING'`,
+          [now, schoolId]
+        );
+        await client.query(
+          `UPDATE app.scan_contexts
+           SET active = FALSE,
+               ended_at = $1,
+               updated_at = $1
+           WHERE school_id = $2 AND context = 'CLASS' AND active = TRUE`,
+          [now, schoolId]
+        );
+      }
+
       await client.query(
         `INSERT INTO app.audit_events (
            school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at

@@ -87,6 +87,11 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
     await pool.query(`DELETE FROM app.outbox_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.audit_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.idempotency_records WHERE actor_id IN (SELECT id FROM app.accounts WHERE email LIKE '%cla02%')`).catch(() => {});
+    await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.close_previews WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.session_transfers WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.scan_previews WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.scan_contexts WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.class_roster WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.class_sessions WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.section_staff_assignments WHERE school_id = $1`, [schoolId]).catch(() => {});
@@ -348,15 +353,183 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
       expect(dbRes.rows[0].ownership_version).toBe(1);
     });
 
-    it('debe rechazar con ForbiddenError si un docente ajeno a la sección intenta iniciar la sesión', async () => {
+    it('DEC-21: rechaza con ForbiddenError a un docente de otra institución, pero permite a un docente del mismo colegio iniciar una sección PLANNED sin asignación previa', async () => {
+      // Docente de otra institución no puede iniciar sesión en schoolId
+      const otherSchoolId = '00000000-0000-4000-8000-000000000099';
+      await pool.query(
+        `INSERT INTO app.schools (id, name, timezone, status, support_contact, version)
+         VALUES ($1, 'Otra Institucion Test', 'America/Lima', 'ACTIVE', 'soporte@otra.edu.pe', 1)
+         ON CONFLICT (id) DO NOTHING`,
+        [otherSchoolId]
+      );
+      const extPass = authService.hashPassword('ExtPassCla02!');
+      const extRes = await pool.query(
+        `INSERT INTO app.accounts (auth_provider, auth_subject, email, given_names, family_names, active, session_epoch, password_hash)
+         VALUES ('LOCAL', 'docente.externo.cla02@otra.edu.pe', 'docente.externo.cla02@otra.edu.pe', 'Docente', 'Externo', TRUE, 1, $1)
+         ON CONFLICT (email) DO UPDATE SET active = TRUE
+         RETURNING id`,
+        [extPass]
+      );
+      const externalTeacherId = extRes.rows[0].id;
+      await pool.query(`DELETE FROM app.account_roles WHERE account_id = $1`, [externalTeacherId]);
+      await pool.query(
+        `INSERT INTO app.account_roles (account_id, school_id, role, valid_from) VALUES ($1, $2, 'TEACHER', '2026-01-01')`,
+        [externalTeacherId, otherSchoolId]
+      );
+
       await expect(
         classroomService.startClassSession(
-          teacherForeignAccountId,
+          externalTeacherId,
           schoolId,
           sessionAId,
           { expectedVersion: 1 }
         )
       ).rejects.toThrow(ForbiddenError);
+
+      // DEC-21: docente vigente del MISMO colegio (sin section_staff_assignments previa) sí puede tomar la sección PLANNED
+      const claimed = await classroomService.startClassSession(
+        teacherForeignAccountId,
+        schoolId,
+        sessionAId,
+        { expectedVersion: 1 }
+      );
+      expect(claimed.state).toBe('OPEN');
+      expect(claimed.ownerId).toBe(teacherForeignAccountId);
+    });
+
+    it('DEC-21: impone máximo 1 lista abierta simultánea por docente (incluso en concurrencia) y permite liberar con 0 registros pero bloquea si ya hay confirmados', async () => {
+      // Crear Sección B con 1 estudiante matriculado
+      const secBRes = await pool.query(
+        `INSERT INTO app.sections (school_id, academic_year_id, grade_id, shift_id, name, code, version)
+         VALUES ($1, $2, (SELECT grade_id FROM app.sections WHERE id = $3), $4, 'Sección B', '1B', 1)
+         RETURNING id`,
+        [schoolId, academicYearId, sectionAId, shiftMananaId]
+      );
+      const sectionBId = secBRes.rows[0].id;
+      const stuB = await studentService.createStudent(adminAccountId, schoolId, {
+        code: 'EST-CLA02-02',
+        givenNames: 'Estudiante',
+        familyNames: 'Sintético B',
+      });
+      await pool.query(
+        `INSERT INTO app.enrollments (school_id, academic_year_id, section_id, student_id, status, valid_from, version)
+         VALUES ($1, $2, $3, $4, 'ACTIVE', '2026-03-01', 1)`,
+        [schoolId, academicYearId, sectionBId, stuB.id]
+      );
+
+      // Materializar tablero gradual (DEC-21)
+      const boardBefore = await classroomService.getClassroomBoard(teacher1AccountId, schoolId, {
+        schoolDay: '2026-03-02',
+      });
+      expect(boardBefore.role).toBe('TEACHER');
+      expect(boardBefore.classEnabled).toBe(true);
+      expect(boardBefore.availableSections.length).toBeGreaterThanOrEqual(2);
+      // La tutoría de teacher1 (Sección A) debe aparecer primero
+      expect(boardBefore.availableSections[0].sectionId).toBe(sectionAId);
+      expect(boardBefore.availableSections[0].isTutor).toBe(true);
+
+      const sessionBItem = boardBefore.availableSections.find((s) => s.sectionId === sectionBId)!;
+      expect(sessionBItem).toBeDefined();
+
+      // Concurrencia: el mismo docente intenta abrir A y B al mismo tiempo → solo 1 debe pasar
+      const [resA, resB] = await Promise.allSettled([
+        classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 }),
+        classroomService.startClassSession(teacher1AccountId, schoolId, sessionBItem.sessionId, { expectedVersion: 1 }),
+      ]);
+      const fulfilled = [resA, resB].filter((r) => r.status === 'fulfilled');
+      const rejected = [resA, resB].filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].reason).toBeInstanceOf(ConflictError);
+      expect(rejected[0].reason.code).toBe('TEACHER_ALREADY_HAS_OPEN_SESSION');
+
+      const openedSession = (fulfilled[0] as PromiseFulfilledResult<any>).value;
+
+      // Otro docente ve el tablero gradual: la sesión abierta permanece visible en lockedSections (no desaparece)
+      const otherTeacherBoard = await classroomService.getClassroomBoard(teacher2AccountId, schoolId, {
+        schoolDay: '2026-03-02',
+      });
+      const lockedCard = otherTeacherBoard.lockedSections.find((s) => s.sessionId === openedSession.id);
+      expect(lockedCard).toBeDefined();
+      expect(lockedCard?.state).toBe('OPEN');
+      expect(lockedCard?.ownerId).toBe(teacher1AccountId);
+
+      // ALTA-2: otro docente (incluso con asignación SUBSTITUTE) NO puede leer PII/detalle de sesión abierta por teacher1
+      await expect(
+        classroomService.getSessionDetail(teacher2AccountId, schoolId, openedSession.id)
+      ).rejects.toThrow(ForbiddenError);
+
+      // ADMIN sí puede inspeccionar en vivo en modo solo lectura sin interrumpir
+      const adminInspect = await classroomService.getSessionDetail(adminAccountId, schoolId, openedSession.id);
+      expect(adminInspect.isReadOnly).toBe(true);
+      expect(adminInspect.session.id).toBe(openedSession.id);
+
+      // DEC-21: Con 0 registros confirmados, el docente puede cancelar apertura (liberar sección -> PLANNED)
+      const released = await classroomService.releaseEmptySession(
+        teacher1AccountId,
+        schoolId,
+        openedSession.id,
+        { expectedVersion: openedSession.version }
+      );
+      expect(released.state).toBe('PLANNED');
+      expect(released.ownerId).toBeNull();
+
+      // Verificar auditoría de liberación
+      const auditRel = await pool.query(
+        `SELECT action FROM app.audit_events WHERE object_id = $1 AND action = 'CLASS_SESSION_RELEASED_EMPTY'`,
+        [openedSession.id]
+      );
+      expect(auditRel.rows).toHaveLength(1);
+
+      // Volver a abrir, registrar 1 presencia manual y verificar que releaseEmptySession ahora se bloquea
+      const reopened = await classroomService.startClassSession(teacher1AccountId, schoolId, openedSession.id, {
+        expectedVersion: released.version,
+      });
+      const roster = await classroomService.getClassRoster(teacher1AccountId, schoolId, reopened.id);
+      const scanCtx = await classroomService.createScanContext(teacher1AccountId, schoolId, {
+        classSessionId: reopened.id,
+      });
+      const manualPrev = await classroomService.previewManual(teacher1AccountId, schoolId, {
+        scanContextId: scanCtx.id,
+        studentId: roster.items[0].studentId,
+        identityVerified: true,
+        reason: 'Estudiante sin carnet físico en prueba sintética',
+      });
+      await classroomService.confirmClass(teacher1AccountId, schoolId, { previewId: manualPrev.id });
+
+      await expect(
+        classroomService.releaseEmptySession(teacher1AccountId, schoolId, reopened.id, {
+          expectedVersion: reopened.version,
+        })
+      ).rejects.toMatchObject({ code: 'SESSION_HAS_CONFIRMED_RECORDS' });
+
+      // Vista Administrador (Torre de control en tiempo real)
+      const adminBoard = await classroomService.getClassroomBoard(adminAccountId, schoolId, {
+        schoolDay: '2026-03-02',
+        mode: 'admin',
+      });
+      expect(adminBoard.role).toBe('ADMIN');
+      expect(adminBoard.kpis.open).toBe(1);
+      expect(adminBoard.sessions.find((s) => s.sessionId === reopened.id)?.presentCount).toBe(1);
+      expect(adminBoard.staffOptions.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('DEC-20: deshabilitar class_enabled bloquea escrituras operativas de aula pero conserva consulta de tablero', async () => {
+      await pool.query(`UPDATE app.schools SET class_enabled = FALSE WHERE id = $1`, [schoolId]);
+      try {
+        await expect(
+          classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 })
+        ).rejects.toMatchObject({ code: 'CLASS_CHANNEL_DISABLED' });
+
+        const board = await classroomService.getClassroomBoard(adminAccountId, schoolId, {
+          schoolDay: '2026-03-02',
+          mode: 'admin',
+        });
+        expect(board.classEnabled).toBe(false);
+        expect(board.sessions.length).toBeGreaterThanOrEqual(1);
+      } finally {
+        await pool.query(`UPDATE app.schools SET class_enabled = TRUE WHERE id = $1`, [schoolId]);
+      }
     });
 
     it('debe rechazar con ForbiddenError si un apoderado intenta iniciar la sesión de aula', async () => {

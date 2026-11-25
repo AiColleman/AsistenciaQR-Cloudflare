@@ -2,8 +2,8 @@
 var SchoolWorkspace = (function () {
   'use strict';
   const roles = { ADMIN:'Administrador', TEACHER:'Docente', CONTROL_STAFF:'Personal de control', GUARDIAN:'Apoderado' };
-  const labels = { inicio:'Inicio', asistencia:'Asistencia', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Puerta', aula:'Aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Estructura escolar', horarios:'Horarios y calendario', solicitudes:'Solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
-  const homes = { ADMIN:'inicio', TEACHER:'secciones', CONTROL_STAFF:'operaciones', GUARDIAN:'estudiantes' };
+  const labels = { inicio:'Mi espacio', asistencia:'Asistencia', secciones:'Mis secciones', operaciones:'Mis operaciones', estudiantes:'Mis estudiantes', puerta:'Control de puerta', aula:'Asistencia en aula', supervision:'Supervisión', comunidad:'Comunidad', reportes:'Reportes', administracion:'Estructura escolar', horarios:'Horarios y calendario', solicitudes:'Mis solicitudes', tutoria:'Tutoría de sección', hoy:'Hoy', resumen:'Resumen', calendario:'Calendario', historial:'Historial', perfil:'Mi perfil' };
+  const homes = { ADMIN:'inicio', TEACHER:'aula', CONTROL_STAFF:'operaciones', GUARDIAN:'estudiantes' };
   const navIcons = {
     inicio:'<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',
     asistencia:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2M8 11l2 2 5-5M8 17h8"/>',
@@ -65,7 +65,15 @@ var SchoolWorkspace = (function () {
     let ids;
     if (role === 'ADMIN') ids = ['inicio','asistencia','estudiantes','puerta','aula','supervision','comunidad','reportes','administracion','horarios'];
     else if (role === 'GUARDIAN') ids = ['estudiantes','hoy','resumen','calendario','historial','perfil'];
-    else {
+    else if (role === 'TEACHER') {
+      // DEC-21: barra exclusiva para docente (Mi espacio, Asistencia en aula, Mis solicitudes/Tutoría)
+      ids = ['inicio'];
+      if (classEnabled) ids.push('aula');
+      if (capable('gate') && gateEnabled) ids.push('puerta');
+      if (capable('corrections')) ids.push('solicitudes');
+      if (capable('tutoring')) ids.push('tutoria');
+      if (capable('reports')) ids.push('reportes');
+    } else {
       ids = [homes[role]];
       if (capable('gate') && gateEnabled) ids.push('puerta');
       if (capable('classroom') && classEnabled) ids.push('aula');
@@ -80,7 +88,12 @@ var SchoolWorkspace = (function () {
     const desiredRole = changes.role || previous.role;
     const role = school && (school.roles.includes(desiredRole) ? desiredRole : school.roles[0]) || '';
     const nav = navigation(school, role, school ? channelOverrides[school.id] : undefined);
-    const home = role === 'CONTROL_STAFF' && nav.some(item => item.id === 'puerta') ? 'puerta' : homes[role] || '';
+    const home =
+      role === 'CONTROL_STAFF' && nav.some(item => item.id === 'puerta')
+        ? 'puerta'
+        : role === 'TEACHER'
+          ? (nav.some(item => item.id === 'aula') ? 'aula' : 'inicio')
+          : homes[role] || '';
     const desiredPage = changes.role && changes.role !== previous.role ? home : changes.page || previous.page;
     const page = nav.some(item => item.id === desiredPage) ? desiredPage : home;
     const contexts = school ? school.contexts.filter(item => item.role === role && (page === 'puerta' ? item.kind === 'GATE_SHIFT' : item.kind !== 'GATE_SHIFT')) : [];
@@ -108,7 +121,9 @@ var SchoolWorkspace = (function () {
     let imports;
     let credentials;
     let gate;
+    let classroom;
     let studentsSubView = 'directory';
+    let attendanceSubView = 'gate';
     let pendingStudentSearch = '';
     let pendingImportYearId = '';
     const schoolChannels = {};
@@ -160,6 +175,10 @@ var SchoolWorkspace = (function () {
       if (gate) gate.controller.dispose();
       gate = undefined;
     }
+    function disposeClassroom() {
+      if (classroom) classroom.controller.dispose();
+      classroom = undefined;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
@@ -173,6 +192,7 @@ var SchoolWorkspace = (function () {
       disposeImports();
       disposeCredentials();
       disposeGate();
+      disposeClassroom();
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -208,7 +228,13 @@ var SchoolWorkspace = (function () {
       const showRoster = showStudentsSection && studentsSubView === 'roster';
       const showImports = showStudentsSection && studentsSubView === 'import';
       const showCredentials = showStudentsSection && studentsSubView === 'credentials';
-      const showGate = school && ((state.role === 'ADMIN' && (state.page === 'asistencia' || state.page === 'puerta')) || (state.role !== 'ADMIN' && state.page === 'puerta'));
+      const showAttendanceSection = school && state.role === 'ADMIN' && (state.page === 'asistencia' || state.page === 'puerta' || state.page === 'aula');
+      if (showAttendanceSection) {
+        if (state.page === 'aula') attendanceSubView = 'classroom';
+        else if (state.page === 'puerta') attendanceSubView = 'gate';
+      }
+      const showGate = school && ((showAttendanceSection && attendanceSubView === 'gate') || (state.role !== 'ADMIN' && state.page === 'puerta'));
+      const showClassroom = school && ((showAttendanceSection && attendanceSubView === 'classroom') || (state.role !== 'ADMIN' && state.page === 'aula'));
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
@@ -216,6 +242,7 @@ var SchoolWorkspace = (function () {
       if (!showImports || imports && imports.schoolId !== school.id) disposeImports();
       if (!showCredentials || credentials && credentials.schoolId !== school.id) disposeCredentials();
       if (!showGate || gate && (gate.schoolId !== school.id || gate.role !== state.role)) disposeGate();
+      if (!showClassroom || classroom && (classroom.schoolId !== school.id || classroom.role !== state.role)) disposeClassroom();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -244,7 +271,9 @@ var SchoolWorkspace = (function () {
             ? 'Padrón de estudiantes'
             : showGate
               ? 'Control de puerta'
-              : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
+              : showClassroom
+                ? (state.role === 'ADMIN' ? 'Monitor de aulas' : 'Asistencia en aula')
+                : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
       element('page-title').textContent = pageLabel || 'Mi espacio';
       element('breadcrumb').textContent = showImports
         ? 'Estudiantes / Padrón / Importar padrón'
@@ -254,13 +283,15 @@ var SchoolWorkspace = (function () {
             ? 'Estudiantes / Padrón'
             : showGate
               ? (state.role === 'ADMIN' ? 'Asistencia / Control de puerta' : 'Control de puerta')
-              : (pageLabel || 'Inicio');
+              : showClassroom
+                ? (state.role === 'ADMIN' ? 'Asistencia / Monitor de aulas' : 'Asistencia en aula')
+                : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
-      element('context-heading').textContent = showStructure || showCalendar || showStudentsSection || showGate ? 'Institución' : 'Tu jornada';
-      element('date-field').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate);
-      element('context-field').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate);
-      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate);
+      element('context-heading').textContent = showStructure || showCalendar || showStudentsSection || showGate || showClassroom ? 'Institución' : 'Tu jornada';
+      element('date-field').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate || showClassroom);
+      element('context-field').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate || showClassroom);
+      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStudentsSection || showGate || showClassroom);
       if (showStudentsSection) {
         element('page-description').textContent = showImports
           ? 'Carga el archivo anual del colegio, verifica las columnas y revisa cada fila antes de confirmar.'
@@ -312,34 +343,73 @@ var SchoolWorkspace = (function () {
             structure = {schoolId:school.id,controller:SchoolStructure.mount({root:element('view-content'),doc,schoolId:school.id,day:school.day,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
           }
         } else if (structure.controller.updateContext) structure.controller.updateContext(school.day);
-      } else if (showGate) {
-        element('page-description').textContent = 'Registra la llegada al colegio por turno con verificación fotográfica y confirmación del servidor, independiente del aula.';
-        if (!gate) {
-          element('view-content').replaceChildren();
+      } else if (showGate || showClassroom) {
+        const updateChannels = ch => {
+          schoolChannels[school.id] = ch;
+          if (data) {
+            const targetSchool = data.schools.find(s => s.id === school.id);
+            if (targetSchool) {
+              targetSchool.gateEnabled = ch.gateEnabled !== false;
+              targetSchool.classEnabled = ch.classEnabled !== false;
+            }
+            state = select(data, state, {}, schoolChannels);
+            render();
+          }
+        };
+        element('page-description').textContent = showGate
+          ? 'Registra la llegada al colegio por turno con verificación fotográfica y confirmación del servidor, independiente del aula.'
+          : (state.role === 'ADMIN'
+              ? 'Supervisa en tiempo real qué secciones están tomando lista, su avance, alertas abiertas y acciones administrativas auditadas.'
+              : 'Una sola lista diaria por sección anual, independiente de puerta. Solo puedes mantener una lista abierta a la vez; sin tardanzas ni faltas automáticas.');
+        let targetRoot = element('view-content');
+        if (showAttendanceSection) {
+          let container = element('view-content').querySelector('#attendance-subview-root');
+          if (!container) {
+            element('view-content').innerHTML = `<div class="students-view-tabs" role="tablist" aria-label="Canales de asistencia"><button class="students-view-tab" type="button" role="tab" data-attendance-tab="gate">Control de puerta</button><button class="students-view-tab" type="button" role="tab" data-attendance-tab="classroom">Monitor de aulas</button></div><div id="attendance-subview-root"></div>`;
+            container = element('view-content').querySelector('#attendance-subview-root');
+          }
+          for (const tab of element('view-content').querySelectorAll('[data-attendance-tab]')) {
+            const active = tab.dataset.attendanceTab === attendanceSubView;
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-selected', String(active));
+          }
+          targetRoot = container;
+        }
+        if (showGate && !gate) {
+          targetRoot.replaceChildren();
           if (typeof SchoolGate === 'undefined') {
-            element('view-content').innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+            targetRoot.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
           } else {
             gate = {
               schoolId: school.id,
               role: state.role,
               controller: SchoolGate.mount({
-                root: element('view-content'),
+                root: targetRoot,
                 doc,
                 schoolId: school.id,
                 fetcher: window.fetch.bind(window),
                 onAccessFailure(status) { ++generation; clearContext(status); },
-                onChannelsUpdated(ch) {
-                  schoolChannels[school.id] = ch;
-                  if (data) {
-                    const targetSchool = data.schools.find(s => s.id === school.id);
-                    if (targetSchool) {
-                      targetSchool.gateEnabled = ch.gateEnabled !== false;
-                      targetSchool.classEnabled = ch.classEnabled !== false;
-                    }
-                    state = select(data, state, {}, schoolChannels);
-                    render();
-                  }
-                },
+                onChannelsUpdated: updateChannels,
+              }),
+            };
+          }
+        } else if (showClassroom && !classroom) {
+          targetRoot.replaceChildren();
+          if (typeof SchoolClassroom === 'undefined') {
+            targetRoot.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          } else {
+            classroom = {
+              schoolId: school.id,
+              role: state.role,
+              controller: SchoolClassroom.mount({
+                root: targetRoot,
+                doc,
+                schoolId: school.id,
+                role: state.role,
+                day: school.day,
+                fetcher: window.fetch.bind(window),
+                onAccessFailure(status) { ++generation; clearContext(status); },
+                onChannelsUpdated: updateChannels,
               }),
             };
           }
@@ -403,6 +473,16 @@ var SchoolWorkspace = (function () {
         }
         return;
       }
+      const attendanceTab = event.target.closest('[data-attendance-tab]');
+      if (attendanceTab && state.role === 'ADMIN' && (state.page === 'asistencia' || state.page === 'puerta' || state.page === 'aula')) {
+        const nextView = attendanceTab.dataset.attendanceTab === 'classroom' ? 'classroom' : 'gate';
+        if (nextView !== attendanceSubView) {
+          attendanceSubView = nextView;
+          state.page = 'asistencia';
+          render();
+        }
+        return;
+      }
       const page = event.target.closest('[data-page]');
       const context = event.target.closest('[data-context]');
       if (page) navigate({ page:page.dataset.page });
@@ -418,6 +498,7 @@ var SchoolWorkspace = (function () {
       if (imports && imports.controller.reload) await imports.controller.reload();
       if (credentials && credentials.controller.reload) await credentials.controller.reload();
       if (gate && gate.controller.reload) await gate.controller.reload();
+      if (classroom && classroom.controller.reload) await classroom.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');

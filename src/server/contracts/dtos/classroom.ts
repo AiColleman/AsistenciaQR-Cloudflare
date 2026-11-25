@@ -268,4 +268,123 @@ export const ReopenInputSchema = z
 
 export type ReopenInput = z.infer<typeof ReopenInputSchema>;
 
+/**
+ * DTO para liberación inmediata de sesión abierta con 0 registros confirmados (DEC-21).
+ */
+export const ReleaseEmptySessionInputSchema = z
+  .object({
+    expectedVersion: z
+      .number()
+      .int({ message: 'expectedVersion debe ser un entero' })
+      .min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+    reason: z
+      .string()
+      .trim()
+      .max(1000, { message: 'reason no puede exceder 1000 caracteres' })
+      .optional(),
+  })
+  .strict({ message: 'No se permiten campos adicionales en ReleaseEmptySessionInput' });
+
+export type ReleaseEmptySessionInput = z.infer<typeof ReleaseEmptySessionInputSchema>;
+
+export interface ClassroomBoardSectionItem {
+  sessionId: string;
+  sectionId: string;
+  sectionName: string;
+  gradeName: string;
+  levelName: string;
+  shiftName: string;
+  roomLabel: string | null;
+  schoolDay: string;
+  state: ClassSessionState;
+  qualityStatus: ClassSessionQualityStatus;
+  ownerId: string | null;
+  ownerName: string | null;
+  openedAt: string | null;
+  closedAt: string | null;
+  elapsedMinutes: number;
+  isStale: boolean;
+  expectedCount: number;
+  presentCount: number;
+  exemptCount: number;
+  notRegisteredCount: number;
+  isTutor: boolean;
+  isMine: boolean;
+  canStart: boolean;
+  canReleaseEmpty: boolean;
+  version: number;
+  closureCycle: number;
+}
+
+export interface ClassroomStaffOption {
+  accountId: string;
+  displayName: string;
+  role: 'ADMIN' | 'TEACHER';
+}
+
+export interface ClassroomBoardView {
+  role: 'ADMIN' | 'TEACHER';
+  schoolDay: string;
+  serverNow: string;
+  gateEnabled: boolean;
+  classEnabled: boolean;
+  channelsVersion: number;
+  calendarInfo: {
+    schoolDay: string;
+    isSchoolDay: boolean;
+    dayType: string;
+    reason: string | null;
+  };
+  myOpenSession: ClassroomBoardSectionItem | null;
+  availableSections: ClassroomBoardSectionItem[];
+  lockedSections: ClassroomBoardSectionItem[];
+  sessions: ClassroomBoardSectionItem[];
+  kpis: {
+    total: number;
+    open: number;
+    planned: number;
+    closed: number;
+    staleCount: number;
+  };
+  staffOptions: ClassroomStaffOption[];
+}
+
+export interface ClassroomSessionDetailView {
+  session: ClassSessionView;
+  roomLabel: string | null;
+  levelName: string | null;
+  classEnabled: boolean;
+  roster: ClassRosterStudentItem[];
+  results: Array<{
+    id: string;
+    studentId: string;
+    presence: string;
+    method: string;
+    recordedAt: string;
+    observation: string | null;
+    version: number;
+  }>;
+  activeScanContext: ScanContextView | null;
+  activePreview: {
+    id: string;
+    context: 'CLASS';
+    targetId: string;
+    student: {
+      id: string;
+      code: string;
+      displayName: string;
+      sectionLabel: string;
+      photoUrl: string | null;
+    };
+    observedAt: string;
+    expiresAt: string;
+    punctualityMode: string;
+    suggestedPunctuality: string;
+    version: number;
+    photoAvailable: boolean;
+  } | null;
+  canReleaseEmpty: boolean;
+  isReadOnly: boolean;
+}
+
 

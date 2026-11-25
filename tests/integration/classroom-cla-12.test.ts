@@ -103,6 +103,8 @@ describe('T-CLA-12: Reapertura administrativa de aula (RF-CLA-12, TC-CLA-12-P/N)
     await pool.query(`DELETE FROM app.class_roster WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.class_sessions WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.schedules WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.calendar_overrides WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.calendar_days WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.section_staff_assignments WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.enrollments WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.students WHERE school_id = $1`, [schoolId]).catch(() => {});
@@ -352,23 +354,15 @@ describe('T-CLA-12: Reapertura administrativa de aula (RF-CLA-12, TC-CLA-12-P/N)
       expect(results.items[0].studentId).toBe(student1Id);
       expect(results.items[0].state).toBe('PRESENT');
 
-      // Lucía y Carlos volvieron a PENDING (sus registros de ausencia pasaron a status = 'INVALIDATED')
-      const invalidAbsences = await pool.query(
-        `SELECT student_id, status, observation FROM app.class_results 
-         WHERE session_id = $1 AND student_id IN ($2, $3)`,
-        [closedSessionId, student2Id, student3Id]
-      );
-      expect(invalidAbsences.rows).toHaveLength(2);
-      expect(invalidAbsences.rows[0].status).toBe('INVALIDATED');
-      expect(invalidAbsences.rows[1].status).toBe('INVALIDATED');
-
-      // Padrón de aula recuperado con 3 alumnos
+      // DEC-18: al cerrar no se crean filas ABSENT; al reabrir, los 2 alumnos no registrados vuelven a PENDING en el padrón
       const roster = await classroomService.getClassRoster(
         teacherBAccountId,
         schoolId,
         closedSessionId
       );
       expect(roster.items).toHaveLength(3);
+      const pendingRoster = roster.items.filter((r) => r.attendanceState === 'PENDING');
+      expect(pendingRoster.map((r) => r.studentId)).toEqual(expect.arrayContaining([student2Id, student3Id]));
 
       // Evento outbox ClassroomSessionReopened.v1
       const outboxRes = await pool.query(

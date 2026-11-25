@@ -1,6 +1,6 @@
 # ST-15 — Asistencia en aula unificada (DEC-17, DEC-18, DEC-20, DEC-21)
 
-Tareas: `T-UX-15-D` (`DONE`, Revisión 02 aprobada el 2026-11-25: «LO APRUEBO IMPLEMENTALO») → `T-UX-15-I` (`IN_PROGRESS`, integración backend `/api/v1/classroom/*` + `DEC-18`/`DEC-20`/`DEC-21` + vistas Docente y Monitor Admin en `/workspace`).
+Tareas: `T-UX-15-D` (`DONE`, `6e39681`) → `T-UX-15-I` (`DONE`, integración backend `/api/v1/classroom/*` + `DEC-18`/`DEC-20`/`DEC-21` + vistas Docente y Monitor Admin en `/workspace`, 143/143 pruebas backend + `typecheck` + verificación independiente de seguridad `PASS`).
 
 ## Specs
 
@@ -10,11 +10,12 @@ Tareas: `T-UX-15-D` (`DONE`, Revisión 02 aprobada el 2026-11-25: «LO APRUEBO I
 
 ## Tasks
 
-- [x] `T-UX-15-D` · S1-S3 · Inline · Revisión 02 aprobada explícitamente por el propietario el 2026-11-25 («LO APRUEBO IMPLEMENTALO»). Evidencia en `control/evidencias/T-UX-15-D.md`.
-- [ ] `T-UX-15-I` · S1-S3 · Inline (con verificador independiente de seguridad) · Integrar Vista Docente + Monitor en Tiempo Real Admin en `/workspace` + `/api/v1/classroom/*` + adaptación `DEC-18` («No registrado»), `DEC-20` (`class_enabled`) y `DEC-21` (1 lista abierta por docente + liberar con 0 registros) (`IN_PROGRESS`).
+- [x] `T-UX-15-D` · S1-S3 · Inline · Revisión 02 aprobada explícitamente por el propietario el 2026-11-25 («LO APRUEBO IMPLEMENTALO», commit `6e39681`). Evidencia en `control/evidencias/T-UX-15-D.md`.
+- [x] `T-UX-15-I` · S1-S3 · Inline + verificador independiente de seguridad (`7b04502a-09f6-46a6-a328-c49b2ec17661`, Pass 2 `PASS`) · Integrada Vista Docente + Monitor en Tiempo Real Admin en `/workspace` + 17 rutas `/api/v1/classroom/*` + `DEC-18`/`DEC-20`/`DEC-21` (`DONE`). Evidencia en `control/evidencias/T-UX-15-I.md`.
 
 ## Log
 
 - L1 — Autorización del propietario (2026-11-24): «si» para diseñar el prototipo de Aula unificada (`T-UX-15-D`, Pantalla 2 de 6 `DEC-20`). Preparada Revisión 01 en `public/design/st-15/`.
 - L2 — Confirmación `DEC-21` del propietario (2026-11-24): «SI Y LAS REGLAS ATERIORES ACORDADASS, GUARDA ESTAS DECISICIONES IMPORTANTES EN ENGRAM» (pizarra gradual que bloquea en gris mostrando responsable, 1 lista abierta a la vez por docente, candado de confirmación, liberar con 0 registros y separación total Docente vs Monitor en Tiempo Real de Administrador). Preparada Revisión 02 (`design/ST-15/revision-02.md`) y registrada `DEC-21` en `docs/adr/ADR-18.md` y Engram (`#1180`).
-- L3 — Aprobación e implementación autorizada (2026-11-25): «LO APRUEBO IMPLEMENTALO». Se cierra `T-UX-15-D` como `DONE` con su commit y se inicia `T-UX-15-I`.
+- L3 — Aprobación e implementación autorizada (2026-11-25): «LO APRUEBO IMPLEMENTALO». Se cerró `T-UX-15-D` como `DONE` en `6e39681` y se inició `T-UX-15-I`.
+- L4 — Cierre `T-UX-15-I` (2026-11-25): 143/143 pruebas enfocadas de backend PASS (15/15 archivos), `npm run typecheck` PASS, `node --check` PASS, verificación independiente de seguridad Pass 2 `PASS` (8/8 hallazgos de Pass 1 resueltos). Cerrada directamente en `DONE` conforme a la regla permanente del propietario del 2026-11-24.

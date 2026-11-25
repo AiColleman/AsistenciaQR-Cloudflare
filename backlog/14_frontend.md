@@ -889,7 +889,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-15-I — Integrar y validar Selección de sección y sesión diaria
 
-**Fase:** 1 · **Tipo:** UI · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** UI · **Estado:** DONE
+
+**Integración y cierre 2026-11-25:** integrada la pantalla unificada `ST-15` (Vista Docente con pizarra gradual, candado de confirmación, límite 1 lista abierta por docente y cancelación con 0 registros + Vista Monitor en Tiempo Real Admin con `DEC-20`) en `/workspace` conectada a 17 endpoints `/api/v1/classroom/*` y `ClassroomService` endurecido (`DEC-18`/`DEC-20`/`DEC-21`). 143/143 pruebas enfocadas de backend, `typecheck`, `node --check` y verificación independiente de seguridad Pass 2 `PASS`. Cerrada directamente en `DONE` conforme a la instrucción del propietario del 2026-11-24. Ver [evidencia](../control/evidencias/T-UX-15-I.md).
 
 **Requisitos:** RF-CLA-01, RF-CLA-02
 
