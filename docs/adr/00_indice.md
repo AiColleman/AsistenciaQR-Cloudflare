@@ -17,3 +17,8 @@ Estado: DT propuestas como base técnica de construcción, salvo decisiones de p
 | ADR-11 | [Stitch como origen visual](ADR-11.md) |
 | ADR-12 | [Fase 2 para comunicación](ADR-12.md) |
 | ADR-13 | [Proveedores iniciales y presupuesto](ADR-13.md) |
+| ADR-14 | [Registro obligatorio sin exenciones individuales](ADR-14.md) — DEC-16 confirmada; adaptación técnica pendiente |
+| ADR-15 | [Una lista diaria de aula sin horario configurado](ADR-15.md) — DEC-17 confirmada; adaptación técnica pendiente |
+| ADR-16 | [Padrón externo para asistencia por QR](ADR-16.md) — DEC-19; implementada en T-STU-03..06 y ST-06/ST-07 |
+| ADR-17 | [Consolidación de pantallas Fase 1, interruptores Puerta/Aula y retiro Stitch/Figma](ADR-17.md) — DEC-20 confirmada |
+| ADR-18 | [Pizarra gradual de aulas, 1 lista activa por docente y separación Docente/Administrador](ADR-18.md) — DEC-21 confirmada |

@@ -861,7 +861,9 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-UX-15-D — Diseñar y aprobar Selección de sección y sesión diaria
 
-**Fase:** 1 · **Tipo:** DESIGN · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** DESIGN · **Estado:** DONE
+
+**Revisión aprobada 2026-11-25:** [ST-15 revisión 02](../design/ST-15/revision-02.md) (`public/design/st-15/`), consolidando `ST-15..ST-19` bajo `DEC-20` (`ADR-17`) y separación Docente / Monitor en Tiempo Real Admin bajo `DEC-21` (`ADR-18`). Aprobación explícita del propietario: «LO APRUEBO IMPLEMENTALO». Ver [evidencia](../control/evidencias/T-UX-15-D.md).
 
 **Requisitos:** RF-CLA-01, RF-CLA-02
 

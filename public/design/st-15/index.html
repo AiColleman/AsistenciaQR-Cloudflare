@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Asistencia en aula · Asistencia escolar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css?revision=02">
+    <script src="./prototype.js?revision=02" defer></script>
+  </head>
+  <body>
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+      <symbol id="attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 2h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></symbol>
+      <symbol id="students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+      <symbol id="school" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 8v2"/></symbol>
+      <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-3l-.4-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.5-2.6L7.3 15l-.1-2-1.7-1.2L7 9.2l1.7.6a8 8 0 0 1 1.6-1L10.7 7h3l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.5 2.6-1.4 1.1z" transform="translate(-2 -2)"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
+      <symbol id="camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.2"/></symbol>
+      <symbol id="qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 3 7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9.5 12.2 1.8 1.8 3.6-4"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+      <symbol id="unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.4-2"/></symbol>
+      <symbol id="gate" viewBox="0 0 24 24"><path d="M4 21h16M6 21V4h12v17M10 12h1.5"/></symbol>
+      <symbol id="classroom" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 21l4-5 4 5M7 8h10M7 12h6"/></symbol>
+      <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+      <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></symbol>
+      <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="file" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="app-shell">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <div class="institution">
+          <span class="institution-type">I.E.P.</span>
+          <span class="institution-name">María Parado<br>de Bellido</span>
+          <span class="institution-subtitle">Asistencia escolar</span>
+        </div>
+
+        <!-- MENÚ EXCLUSIVO DEL DOCENTE (DEC-21: sin Estudiantes, Estructura, Configuración ni Puerta) -->
+        <nav class="navigation" id="teacherNav" aria-label="Secciones del docente">
+          <ul>
+            <li><a class="nav-item" href="../st-00/revision-03.html"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</a></li>
+            <li><span class="nav-item is-active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#classroom"/></svg>Asistencia en aula</span></li>
+            <li><a class="nav-item" href="#solicitudes"><svg class="icon" aria-hidden="true"><use href="#file"/></svg>Mis solicitudes</a></li>
+          </ul>
+        </nav>
+
+        <!-- MENÚ COMPLETO DE 5 SECCIONES DEL ADMINISTRADOR -->
+        <nav class="navigation" id="adminNav" aria-label="Secciones de administración" hidden>
+          <ul>
+            <li><a class="nav-item" href="../st-00/revision-03.html"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</a></li>
+            <li><span class="nav-item is-active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#attendance"/></svg>Asistencia</span></li>
+            <li><a class="nav-item" href="../st-11/index.html?revision=02b"><svg class="icon" aria-hidden="true"><use href="#students"/></svg>Estudiantes</a></li>
+            <li><a class="nav-item" href="../st-03/index.html"><svg class="icon" aria-hidden="true"><use href="#school"/></svg>Estructura escolar</a></li>
+            <li>
+              <button class="nav-item nav-toggle" type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren"><svg class="icon" aria-hidden="true"><use href="#settings"/></svg><span>Configuración</span><svg class="icon nav-chevron" aria-hidden="true"><use href="#down"/></svg></button>
+              <ul class="nav-children" id="settingsChildren" hidden><li><a class="nav-child" href="../st-04/index.html"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>Horarios y calendario</a></li></ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button id="menuButton" class="icon-button menu-button" type="button" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="#menu"/></svg></button>
+          <nav aria-label="Ruta de ubicación">
+            <ol class="breadcrumbs" id="breadcrumbs">
+              <li>Mi espacio</li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page" id="breadcrumbCurrent">Asistencia en aula</li>
+            </ol>
+          </nav>
+          <div class="account"><span class="account-icon"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></span><span id="roleBadgeLabel">Docente titular 01 · Docente</span></div>
+        </header>
+
+        <main id="contenido" tabindex="-1">
+          <!-- SOLO ADMINISTRADOR: PESTAÑAS PUERTA / AULA + INTERRUPTOR DEC-20 -->
+          <div id="adminChannelHeader" class="admin-channel-header" hidden>
+            <nav class="attendance-channel-tabs" aria-label="Módulos de asistencia">
+              <a class="channel-tab" href="../st-12/index.html"><svg class="icon" aria-hidden="true"><use href="#gate"/></svg>Control de puerta</a>
+              <span class="channel-tab is-active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#classroom"/></svg>Monitor de aulas</span>
+            </nav>
+            <div class="channel-toggle-box">
+              <strong>Módulo de aula (DEC-20):</strong>
+              <label class="channel-switch"><input type="checkbox" id="adminClassToggle" checked><span>Habilitado para el colegio</span></label>
+            </div>
+          </div>
+
+          <header class="page-heading class-page-heading">
+            <div>
+              <h1 id="pageTitle">Asistencia en aula</h1>
+              <p id="pageSubtitle">Elige una sección disponible del día para pasar lista. Solo puedes tener una lista activa a la vez; sin tardanzas ni faltas, quienes no se registren quedan como «No registrado».</p>
+            </div>
+            <div class="class-live-telemetry" aria-label="Estado operativo">
+              <span class="net-pill" id="netPill"><span class="net-dot" aria-hidden="true"></span><span id="netLabel">En línea</span></span>
+              <span class="session-pill is-planned" id="sessionStatePill">Fecha escolar: 2026-03-02</span>
+            </div>
+          </header>
+
+          <div class="page-content">
+            <!-- AVISO OPERATIVO TRANSVERSAL -->
+            <div id="classBanner" class="class-banner" role="alert" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+              <div class="class-banner-copy">
+                <strong id="classBannerTitle"></strong>
+                <p id="classBannerDesc"></p>
+              </div>
+              <button class="button button-secondary" type="button" id="classBannerAction" hidden></button>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- VISTA 1 · DOCENTE — TIEMPO 1: PIZARRA GRADUAL DE SECCIONES   -->
+            <!-- ============================================================ -->
+            <section id="teacherBoardView" class="teacher-board" aria-label="Selección gradual de sección del día">
+              <div class="board-toolbar">
+                <div class="shift-pills" role="group" aria-label="Filtrar por nivel y turno">
+                  <button class="filter-chip is-active" type="button" data-shift-filter="ALL">Todos los turnos</button>
+                  <button class="filter-chip" type="button" data-shift-filter="PRIMARIA">Primaria · Mañana</button>
+                  <button class="filter-chip" type="button" data-shift-filter="SECUNDARIA">Secundaria · Tarde</button>
+                </div>
+                <label class="search-box board-search" for="boardSearchInput">
+                  <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+                  <span class="sr-only">Buscar grado o sección</span>
+                  <input id="boardSearchInput" type="search" placeholder="Buscar grado, sección o salón" autocomplete="off" maxlength="60">
+                </label>
+              </div>
+
+              <!-- BLOQUE SUPERIOR: DISPONIBLES PARA INICIAR AHORA -->
+              <div class="board-group">
+                <header class="board-group-header">
+                  <div>
+                    <h2>Disponibles para iniciar ahora</h2>
+                    <p>Elige el aula donde te encuentras físicamente. Al iniciar quedarás como único responsable hasta cerrarla o liberarla.</p>
+                  </div>
+                  <span class="group-count-pill is-available" id="availableCountPill">0 disponibles</span>
+                </header>
+                <div class="compact-section-list" id="availableSectionsList"></div>
+              </div>
+
+              <!-- BLOQUE INFERIOR: EN CURSO POR OTRO DOCENTE O YA CERRADAS (BLOQUEADAS, NO DESAPARECIDAS) -->
+              <div class="board-group is-muted-group">
+                <header class="board-group-header">
+                  <div>
+                    <h2>En curso por otro docente o ya finalizadas hoy</h2>
+                    <p>Se muestran bloqueadas con su responsable actual para evitar aperturas duplicadas o confusión sobre si la sección existe en el padrón.</p>
+                  </div>
+                  <span class="group-count-pill" id="lockedCountPill">0 bloqueadas</span>
+                </header>
+                <div class="compact-section-list" id="lockedSectionsList"></div>
+              </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- VISTA 1 · DOCENTE — TIEMPO 2: SU ÚNICA AULA ACTIVA           -->
+            <!-- (DESAPARECE POR COMPLETO LA LISTA DE OTRAS SECCIONES)        -->
+            <!-- ============================================================ -->
+            <section id="teacherActiveView" class="class-open-workspace" aria-label="Sesión activa de aula del docente" hidden>
+              <div class="active-session-bar">
+                <div class="active-section-identity">
+                  <div class="active-title-row">
+                    <h2 id="openSectionHeading">1.° Grado · Sección A</h2>
+                    <span class="session-pill is-open">En curso · Tu aula activa</span>
+                  </div>
+                  <p id="openSectionSub">Primaria · Mañana · Salón 104 (informativo) · Responsable único: Docente titular 01</p>
+                </div>
+                <div class="active-bar-actions">
+                  <!-- SOLO VISIBLE MIENTRAS TENGA 0 ALUMNOS REGISTRADOS (DEC-21) -->
+                  <button class="button button-quiet-danger" type="button" id="releaseEmptyBtn" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#unlock"/></svg>
+                    <span>Cancelar apertura (me equivoqué de sección)</span>
+                  </button>
+                  <button class="button button-primary" type="button" id="prepareCloseBtn">
+                    <svg class="icon" aria-hidden="true"><use href="#lock"/></svg>
+                    <span>Revisar y cerrar lista</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="session-progress-bar">
+                <div class="progress-metrics">
+                  <div class="p-metric"><span>Esperados</span><strong id="kpiExpected">8</strong></div>
+                  <div class="p-metric is-present"><span>Registrados</span><strong id="kpiRegistered">0</strong></div>
+                  <div class="p-metric is-pending"><span>Pendientes</span><strong id="kpiPending">8</strong></div>
+                </div>
+                <div class="progress-track-wrap" aria-label="Avance de registro">
+                  <div class="progress-track"><div class="progress-fill" id="sessionProgressFill"></div></div>
+                  <span class="progress-caption" id="sessionProgressText">0 de 8 registrados · sin tardanza ni falta</span>
+                </div>
+              </div>
+
+              <div class="class-console-grid">
+                <div class="roster-panel">
+                  <header class="roster-header">
+                    <div>
+                      <h3>Padrón diario de esta sección</h3>
+                      <p>Marca por carnet QR o sin carnet con verificación fotográfica. Puerta y aula son independientes.</p>
+                    </div>
+                    <div class="roster-segmented" role="group" aria-label="Filtrar estudiantes del padrón">
+                      <button class="seg-btn is-active" type="button" data-roster-filter="ALL">Todos</button>
+                      <button class="seg-btn" type="button" data-roster-filter="PENDING">Pendientes</button>
+                      <button class="seg-btn" type="button" data-roster-filter="PRESENT">Registrados</button>
+                    </div>
+                  </header>
+
+                  <div class="roster-search-strip">
+                    <label class="search-box" for="rosterSearchInput">
+                      <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+                      <span class="sr-only">Buscar estudiante de la sección</span>
+                      <input id="rosterSearchInput" type="search" placeholder="Buscar en esta sección por código o rótulo" autocomplete="off" maxlength="100">
+                    </label>
+                  </div>
+
+                  <div class="roster-list-scroll">
+                    <table class="class-roster-table" aria-label="Padrón de asistencia diaria de la sección">
+                      <thead>
+                        <tr>
+                          <th scope="col">Estudiante</th>
+                          <th scope="col">Estado en aula</th>
+                          <th scope="col">Registro</th>
+                          <th scope="col" class="col-actions">Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody id="rosterTableBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <aside class="scanner-column" aria-label="Lector QR y verificación de identidad">
+                  <div class="optical-chamber" id="opticalChamber" data-scanner-state="standby">
+                    <header class="chamber-topbar">
+                      <div class="chamber-status">
+                        <span class="chamber-led" aria-hidden="true"></span>
+                        <strong id="chamberStatusLabel">Cámara de aula en pausa</strong>
+                      </div>
+                      <button class="chamber-toggle-btn" type="button" id="toggleCameraBtn"><svg class="icon" aria-hidden="true"><use href="#camera"/></svg><span id="toggleCameraLabel">Activar cámara QR</span></button>
+                    </header>
+
+                    <div class="viewfinder-stage">
+                      <video id="cameraFeed" class="camera-video" playsinline muted hidden></video>
+                      <div class="reticle-frame" aria-hidden="true">
+                        <svg class="reticle-corners" viewBox="0 0 240 240">
+                          <path d="M8 52 V14 A6 6 0 0 1 14 8 H52"/>
+                          <path d="M188 8 H226 A6 6 0 0 1 232 14 V52"/>
+                          <path d="M8 188 V226 A6 6 0 0 0 14 232 H52"/>
+                          <path d="M188 232 H226 A6 6 0 0 0 232 226 V188"/>
+                        </svg>
+                        <div class="reticle-laser"></div>
+                      </div>
+                      <div class="viewfinder-overlay">
+                        <span class="overlay-badge"><svg class="icon" aria-hidden="true"><use href="#qr"/></svg></span>
+                        <h3 id="overlayTitle">Lectura QR de esta sección</h3>
+                        <p id="overlayDesc">Si escaneas un carnet de otra sección, el sistema lo rechaza al instante para evitar errores.</p>
+                      </div>
+                    </div>
+
+                    <footer class="chamber-footer">
+                      <span class="chamber-privacy"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg>Decodificación local · sin envío de video</span>
+                    </footer>
+                  </div>
+
+                  <div class="verification-card" aria-live="polite">
+                    <div id="deskIdle" class="desk-idle">
+                      <h3>Verificación fotográfica</h3>
+                      <p>Al escanear un carnet QR o elegir «Marcar sin carnet», la fotografía privada se congela 30 segundos antes de confirmar presencia.</p>
+                      <div class="desk-rule-box">
+                        <strong>Sin tardanza ni falta en aula</strong>
+                        <p>La hora de lectura no clasifica tardanza. Al cerrar la lista, quienes no se registren quedan como «No registrado».</p>
+                      </div>
+                    </div>
+
+                    <div id="deskPreview" class="desk-preview" hidden>
+                      <div class="ttl-header">
+                        <div class="ttl-meta">
+                          <span class="lock-pill"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>Ficha congelada</span>
+                          <span class="ttl-clock" id="ttlText">00:28 para confirmar</span>
+                        </div>
+                        <div class="ttl-track"><div class="ttl-bar" id="ttlBar"></div></div>
+                      </div>
+
+                      <div class="identity-sheet">
+                        <div class="identity-photo-box" id="previewPhotoBox">
+                          <svg class="identity-silhouette" viewBox="0 0 80 96" aria-hidden="true">
+                            <circle cx="40" cy="34" r="15" fill="currentColor" opacity=".24"/>
+                            <path d="M15 84 C15 64 26 56 40 56 C54 56 65 64 65 84 Z" fill="currentColor" opacity=".2"/>
+                          </svg>
+                          <span class="photo-seal" id="previewPhotoSeal">Foto privada verificada</span>
+                        </div>
+                        <div class="identity-details">
+                          <span class="presence-tag" id="previewMethodTag">Lectura QR de sección</span>
+                          <h3 class="identity-name" id="previewStudentName">—</h3>
+                          <p class="identity-code" id="previewStudentCode">—</p>
+                          <p class="identity-section" id="previewStudentSection">—</p>
+                          <p class="observed-time" id="previewObservedTime">Hora servidor: —</p>
+                        </div>
+                      </div>
+
+                      <div id="previewAlert" class="preview-alert" role="status" hidden>
+                        <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+                        <div>
+                          <strong id="previewAlertTitle"></strong>
+                          <p id="previewAlertDesc"></p>
+                        </div>
+                      </div>
+
+                      <div class="confirm-actions">
+                        <button class="button-confirm-presence" type="button" id="confirmPresenceBtn"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>Confirmar presencia en aula</button>
+                        <button class="button button-secondary" type="button" id="cancelPreviewBtn">Cancelar lectura</button>
+                      </div>
+                    </div>
+
+                    <div id="deskConfirmed" class="desk-confirmed" hidden>
+                      <div class="confirmed-stamp">
+                        <span class="confirmed-check" aria-hidden="true"><svg class="icon"><use href="#check"/></svg></span>
+                        <div>
+                          <h3>Presencia guardada en servidor</h3>
+                          <p id="confirmedMeta">—</p>
+                        </div>
+                      </div>
+                      <dl class="confirmed-summary">
+                        <div><dt>Estudiante</dt><dd id="confirmedStudent">—</dd></div>
+                        <div><dt>Estado en aula</dt><dd>Registrado (Presente)</dd></div>
+                        <div><dt>Método</dt><dd id="confirmedMethod">—</dd></div>
+                      </dl>
+                      <button class="button button-primary" type="button" id="nextStudentBtn">Continuar con la lista</button>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+            </section>
+
+            <!-- ============================================================ -->
+            <!-- VISTA 2 · ADMINISTRADOR: MONITOR EN TIEMPO REAL DE AULAS     -->
+            <!-- ============================================================ -->
+            <section id="adminTowerView" class="admin-tower" aria-label="Monitor en tiempo real de aulas del colegio" hidden>
+              <div class="tower-kpis">
+                <div class="tower-kpi">
+                  <span>Secciones del día</span>
+                  <strong id="adminKpiTotal">6</strong>
+                  <small>Primaria Mañana y Secundaria Tarde</small>
+                </div>
+                <div class="tower-kpi is-live">
+                  <span><i class="live-dot" aria-hidden="true"></i>Tomándose ahora (En vivo)</span>
+                  <strong id="adminKpiLive">2</strong>
+                  <small>Docentes registrando en tiempo real</small>
+                </div>
+                <div class="tower-kpi is-pending">
+                  <span>Sin iniciar (Pendientes)</span>
+                  <strong id="adminKpiPending">2</strong>
+                  <small>Requieren docente o apoyo</small>
+                </div>
+                <div class="tower-kpi is-closed">
+                  <span>Finalizadas hoy</span>
+                  <strong id="adminKpiClosed">2</strong>
+                  <small id="adminKpiClosedSub">51 registrados · 5 «No registrado»</small>
+                </div>
+              </div>
+
+              <div class="tower-board">
+                <header class="tower-board-header">
+                  <div>
+                    <h2>Control en tiempo real por sección</h2>
+                    <p>Supervisa qué aulas están pasando lista ahora mismo, detecta sesiones olvidadas sin cerrar y destraba o reabre cualquier sección con auditoría.</p>
+                  </div>
+                  <div class="tower-filters">
+                    <select id="adminShiftFilter" aria-label="Filtrar por turno">
+                      <option value="ALL">Todos los turnos</option>
+                      <option value="PRIMARIA">Primaria · Mañana</option>
+                      <option value="SECUNDARIA">Secundaria · Tarde</option>
+                    </select>
+                    <select id="adminStateFilter" aria-label="Filtrar por estado">
+                      <option value="ALL">Todos los estados</option>
+                      <option value="OPEN">Tomándose ahora</option>
+                      <option value="PLANNED">Sin iniciar</option>
+                      <option value="CLOSED">Finalizadas</option>
+                    </select>
+                    <label class="search-box tower-search" for="adminSearchInput">
+                      <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+                      <span class="sr-only">Buscar sección o docente</span>
+                      <input id="adminSearchInput" type="search" placeholder="Buscar sección o docente" autocomplete="off" maxlength="60">
+                    </label>
+                  </div>
+                </header>
+
+                <div class="roster-list-scroll">
+                  <table class="tower-table" aria-label="Estado en vivo de las sesiones diarias de aula">
+                    <thead>
+                      <tr>
+                        <th scope="col">Sección anual y salón</th>
+                        <th scope="col">Estado en vivo</th>
+                        <th scope="col">Responsable actual</th>
+                        <th scope="col">Avance de registro</th>
+                        <th scope="col" class="col-actions">Control administrativo</th>
+                      </tr>
+                    </thead>
+                    <tbody id="adminTowerBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <!-- PANEL COMPARTIDO: ACTA DE SESIÓN FINALIZADA / INSPECCIÓN EN VIVO -->
+            <section id="closedDetailView" class="closed-board" aria-labelledby="closedHeading" hidden>
+              <header class="closed-header">
+                <div>
+                  <div class="closed-title-row">
+                    <h2 id="closedHeading">Acta de lista finalizada</h2>
+                    <span class="session-pill is-closed" id="closedVersionPill">Cierre v2 · Solo consulta</span>
+                  </div>
+                  <p id="closedSubtitle">El registro ordinario está bloqueado. Los estudiantes sin registro al cierre permanecen como «No registrado» y no cuentan como falta.</p>
+                </div>
+                <div class="closed-header-actions">
+                  <button class="button button-secondary" type="button" id="backFromDetailBtn">Volver</button>
+                  <button class="button button-secondary" type="button" id="openLateRequestBtn"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Solicitar registro posterior</button>
+                </div>
+              </header>
+
+              <div class="closed-metrics">
+                <div class="metric-cell"><span>Esperados</span><strong id="closedExpected">8</strong></div>
+                <div class="metric-cell is-present"><span>Registrados</span><strong id="closedRegistered">6</strong></div>
+                <div class="metric-cell"><span>No registrado (DEC-18)</span><strong id="closedUnrecorded">2</strong></div>
+                <div class="metric-cell"><span>Calidad</span><strong id="closedQuality">Normal</strong></div>
+              </div>
+
+              <dl class="closed-audit-strip">
+                <div><dt>Sección y salón</dt><dd id="closedSectionMeta">—</dd></div>
+                <div><dt>Apertura</dt><dd id="closedOpenedMeta">—</dd></div>
+                <div><dt>Cierre / Estado</dt><dd id="closedClosedMeta">—</dd></div>
+                <div><dt>Independencia</dt><dd>Sin efectos sobre control de puerta</dd></div>
+              </dl>
+
+              <div class="roster-list-scroll">
+                <table class="class-roster-table" aria-label="Detalle de registros de aula">
+                  <thead>
+                    <tr>
+                      <th scope="col">Estudiante</th>
+                      <th scope="col">Resultado</th>
+                      <th scope="col">Hora servidor</th>
+                      <th scope="col">Método / Trazabilidad</th>
+                    </tr>
+                  </thead>
+                  <tbody id="closedTableBody"></tbody>
+                </table>
+              </div>
+
+              <div class="closed-history-box">
+                <h3><svg class="icon" aria-hidden="true"><use href="#history"/></svg>Historial y trazabilidad</h3>
+                <ul class="history-timeline" id="closedHistoryList"></ul>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- MODAL 1: CANDADO DE CONFIRMACIÓN ANTES DE INICIAR SECCIÓN (DEC-21) -->
+    <dialog class="student-dialog class-dialog" id="confirmStartDialog" aria-labelledby="confirmStartTitle">
+      <form method="dialog" id="confirmStartForm">
+        <header class="dialog-header">
+          <h2 id="confirmStartTitle">Confirmar apertura de lista diaria</h2>
+          <p>Verifica que te encuentras físicamente en esta sección. Quedarás como único responsable hasta cerrar o cancelar la apertura.</p>
+        </header>
+        <div class="dialog-content">
+          <div class="start-confirm-box">
+            <strong id="confirmStartSectionName">—</strong>
+            <span id="confirmStartSectionMeta">—</span>
+          </div>
+          <p class="dialog-impact-note">Mientras esta sección esté abierta no podrás iniciar otra aula simultáneamente. Si abriste una sección por error y aún tienes 0 alumnos registrados, podrás cancelarla en un clic.</p>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm">Sí, estoy en esta sección</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 2: CANCELAR APERTURA CON 0 REGISTROS (LIBERAR SECCIÓN · DEC-21) -->
+    <dialog class="student-dialog class-dialog" id="releaseEmptyDialog" aria-labelledby="releaseEmptyTitle">
+      <form method="dialog" id="releaseEmptyForm">
+        <header class="dialog-header">
+          <h2 id="releaseEmptyTitle">¿Cancelar apertura y liberar esta sección?</h2>
+          <p>Como todavía tienes <strong>0 estudiantes registrados</strong>, la sección volverá a «Disponible para iniciar» al instante para que el docente correcto la abra.</p>
+        </header>
+        <div class="dialog-content">
+          <p class="dialog-impact-note">Esta liberación quedará registrada en auditoría sin afectar asistencias ni requerir intervención del administrador.</p>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Seguir en esta sección</button>
+          <button class="button button-primary" type="submit" value="confirm">Sí, liberar sección</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 3: REGISTRO MANUAL SIN CARNET (ST-17) -->
+    <dialog class="student-dialog class-dialog" id="manualDialog" aria-labelledby="manualDialogTitle">
+      <form method="dialog" id="manualForm" novalidate>
+        <header class="dialog-header">
+          <h2 id="manualDialogTitle">Registro manual sin carnet en aula</h2>
+          <p>Verifica presencialmente al estudiante y documenta el motivo para congelar la ficha fotográfica de 30 segundos.</p>
+        </header>
+        <div class="dialog-content">
+          <div class="dialog-student-summary">
+            <strong id="manualTargetName">—</strong>
+            <span id="manualTargetCode">—</span>
+          </div>
+          <label class="form-field dialog-spaced-field">
+            Motivo del registro sin QR
+            <select id="manualReasonSelect">
+              <option value="Olvidó el carnet físico en casa">Olvidó el carnet físico en casa</option>
+              <option value="Código QR deteriorado o ilegible">Código QR deteriorado o ilegible</option>
+              <option value="Reposición de carnet en trámite">Reposición de carnet en trámite</option>
+            </select>
+          </label>
+          <label class="verify-checkbox">
+            <input type="checkbox" id="manualIdentityCheck">
+            <span>Confirmo que verifiqué presencialmente la identidad del estudiante en el aula.</span>
+          </label>
+          <span class="field-error" id="manualError" role="alert" hidden></span>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm">Cargar ficha para confirmar</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 4: RETIRAR REGISTRO EN SESIÓN ABIERTA (ST-17) -->
+    <dialog class="student-dialog class-dialog" id="rectifyDialog" aria-labelledby="rectifyDialogTitle">
+      <form method="dialog" id="rectifyForm" novalidate>
+        <header class="dialog-header">
+          <h2 id="rectifyDialogTitle">Retirar registro en sesión abierta</h2>
+          <p>El estudiante volverá a «Pendiente» conservando el evento original en auditoría.</p>
+        </header>
+        <div class="dialog-content">
+          <div class="dialog-student-summary">
+            <strong id="rectifyTargetName">—</strong>
+            <span id="rectifyTargetCode">—</span>
+          </div>
+          <label class="form-field dialog-spaced-field">
+            Motivo verificable (mínimo 10 caracteres)
+            <textarea id="rectifyReason" rows="3" maxlength="300" placeholder="Ej.: Se marcó por error al registro contiguo del padrón" required></textarea>
+            <span class="field-error" id="rectifyError" role="alert" hidden></span>
+          </label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm">Confirmar retiro</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 5: RESUMEN PREVIO DE CIERRE VERSIONADO (ST-18 · DEC-18) -->
+    <dialog class="student-dialog class-dialog" id="closePreviewDialog" aria-labelledby="closePreviewTitle">
+      <form method="dialog" id="closePreviewForm" novalidate>
+        <header class="dialog-header">
+          <div class="close-header-meta">
+            <h2 id="closePreviewTitle">Resumen previo al cierre de aula</h2>
+            <span class="close-ttl-pill" id="closePreviewTtl">Resumen v4 · vence en 00:58</span>
+          </div>
+          <p>Quienes no tengan registro quedarán en estado <strong>«No registrado»</strong> (no se contabilizan como falta).</p>
+        </header>
+        <div class="dialog-content">
+          <div id="closeDialogAlert" class="preview-alert" role="alert" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+            <div>
+              <strong id="closeDialogAlertTitle"></strong>
+              <p id="closeDialogAlertDesc"></p>
+            </div>
+          </div>
+          <div class="close-summary-counts">
+            <div class="close-count-box is-present"><span>Registrados</span><strong id="closeCountRegistered">0</strong></div>
+            <div class="close-count-box"><span>Quedarán «No registrado»</span><strong id="closeCountUnrecorded">8</strong></div>
+          </div>
+          <div class="unrecorded-list-block">
+            <h3>Estudiantes sin registro en esta lista</h3>
+            <ul id="closeUnrecordedList" class="unrecorded-list"></ul>
+          </div>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Volver a la lista</button>
+          <button class="button button-primary" type="submit" value="confirm" id="confirmCloseBtn">Confirmar cierre definitivo</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 6: DESTRABAR / TOMAR CONTROL ADMINISTRATIVO (EXCLUSIVO ADMIN · DEC-21) -->
+    <dialog class="student-dialog class-dialog" id="adminTakeoverDialog" aria-labelledby="adminTakeoverTitle">
+      <form method="dialog" id="adminTakeoverForm" novalidate>
+        <header class="dialog-header">
+          <h2 id="adminTakeoverTitle">Destrabar o tomar control de la sección</h2>
+          <p>Acción administrativa auditada para desbloquear un aula abierta por error o cuyo docente perdió conectividad.</p>
+        </header>
+        <div class="dialog-content">
+          <div class="dialog-student-summary">
+            <strong id="takeoverSectionName">—</strong>
+            <span id="takeoverOwnerMeta">—</span>
+          </div>
+          <label class="form-field dialog-spaced-field">
+            Acción a ejecutar
+            <select id="takeoverModeSelect">
+              <option value="RELEASE">Liberar sección a «Disponible» (permite que el docente correcto la inicie)</option>
+              <option value="TAKEOVER">Asumir control administrativo ahora (continuar y cerrar la lista)</option>
+            </select>
+          </label>
+          <label class="form-field dialog-spaced-field">
+            Motivo auditable (mínimo 10 caracteres)
+            <textarea id="takeoverReason" rows="3" maxlength="300" placeholder="Ej.: Docente abrió sección equivocada y se retiró sin cerrar sesión" required></textarea>
+            <span class="field-error" id="takeoverError" role="alert" hidden></span>
+          </label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm">Aplicar acción administrativa</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 7: REAPERTURA AUDITADA DE LISTA CERRADA (EXCLUSIVO ADMIN) -->
+    <dialog class="student-dialog class-dialog" id="adminReopenDialog" aria-labelledby="adminReopenTitle">
+      <form method="dialog" id="adminReopenForm" novalidate>
+        <header class="dialog-header">
+          <h2 id="adminReopenTitle">Reabrir lista de aula cerrada</h2>
+          <p>Se conserva el historial del cierre anterior y los presentes ya registrados; la sesión volverá a estado abierto en revisión.</p>
+        </header>
+        <div class="dialog-content">
+          <div class="dialog-student-summary">
+            <strong id="reopenSectionName">—</strong>
+            <span id="reopenSummaryMeta">—</span>
+          </div>
+          <label class="form-field dialog-spaced-field">
+            Motivo auditable de reapertura (mínimo 10 caracteres)
+            <textarea id="reopenReason" rows="3" maxlength="300" placeholder="Ej.: Se cerró prematuramente antes del ingreso de un bloque de estudiantes" required></textarea>
+            <span class="field-error" id="reopenError" role="alert" hidden></span>
+          </label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm">Confirmar reapertura</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- MODAL 8: SOLICITUD DE REGISTRO POSTERIOR (SESIÓN CERRADA) -->
+    <dialog class="student-dialog class-dialog" id="lateRequestDialog" aria-labelledby="lateRequestTitle">
+      <form method="dialog" id="lateRequestForm" novalidate>
+        <header class="dialog-header">
+          <h2 id="lateRequestTitle">Solicitar registro posterior en aula</h2>
+          <p>Envía una solicitud auditada de presencia omitida para decisión de tutoría o administración.</p>
+        </header>
+        <div class="dialog-content">
+          <label class="form-field">
+            Estudiante en estado «No registrado»
+            <select id="lateRequestStudent"></select>
+          </label>
+          <label class="form-field dialog-spaced-field">
+            Motivo documentado (mínimo 10 caracteres)
+            <textarea id="lateRequestReason" rows="3" maxlength="300" placeholder="Ej.: Estudiante presente tras actividad escolar autorizada" required></textarea>
+            <span class="field-error" id="lateRequestError" role="alert" hidden></span>
+          </label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="submit" value="cancel">Cancelar</button>
+          <button class="button button-primary" type="submit" value="confirm">Enviar solicitud</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>
