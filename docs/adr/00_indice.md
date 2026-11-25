@@ -23,3 +23,4 @@ Estado: DT propuestas como base técnica de construcción, salvo decisiones de p
 | ADR-17 | [Consolidación de pantallas Fase 1, interruptores Puerta/Aula y retiro Stitch/Figma](ADR-17.md) — DEC-20 confirmada |
 | ADR-18 | [Pizarra gradual de aulas, 1 lista activa por docente y separación Docente/Administrador](ADR-18.md) — DEC-21 confirmada |
 | ADR-19 | [Eliminación de tutorías/suplencias y operación automática por rol activo](ADR-19.md) — DEC-22 confirmada |
+| ADR-20 | [Vinculación híbrida de apoderados (QR por salón + Excel), Portal 100 % lectura y ruta Fase 2](ADR-20.md) — DEC-23 confirmada |

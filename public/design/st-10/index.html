@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Apoderados y vínculos · Asistencia escolar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../st-05/styles.css">
+    <link rel="stylesheet" href="./styles.css?revision=01">
+    <script src="./prototype.js?revision=01" defer></script>
+  </head>
+  <body>
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+      <symbol id="attendance" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6M9 2h6v4H9zM8.5 13l2.2 2.2 4.8-5"/></symbol>
+      <symbol id="students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+      <symbol id="school" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M12 8v2"/></symbol>
+      <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.3.9a7 7 0 0 0-1.8-1L14.5 3h-5l-.3 2.9a7 7 0 0 0-1.8 1L5.1 6l-2 3.5L5.1 11a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.3-.9a7 7 0 0 0 1.8 1L9.5 21h5l.3-2.9a7 7 0 0 0 1.8-1l2.3.9 2-3.5-2-1.5a7 7 0 0 0 .1-1Z"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
+      <symbol id="users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.85"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></symbol>
+      <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></symbol>
+      <symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 3 7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9.5 12.2 1.8 1.8 3.6-4"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <div class="app-shell">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <div class="institution">
+          <span class="institution-type">I.E.P.</span>
+          <span class="institution-name">María Parado<br>de Bellido</span>
+          <span class="institution-subtitle">Asistencia escolar</span>
+        </div>
+
+        <nav class="navigation" aria-label="Secciones de administración">
+          <ul>
+            <li><a class="nav-item" href="../st-00/revision-03.html"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Mi espacio</a></li>
+            <li><a class="nav-item" href="../st-12/index.html"><svg class="icon" aria-hidden="true"><use href="#attendance"/></svg>Asistencia</a></li>
+            <li><span class="nav-item is-active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#students"/></svg>Estudiantes</span></li>
+            <li><a class="nav-item" href="../st-03/index.html"><svg class="icon" aria-hidden="true"><use href="#school"/></svg>Estructura escolar</a></li>
+            <li>
+              <button class="nav-item nav-toggle" type="button" id="settingsToggle" aria-expanded="false" aria-controls="settingsChildren">
+                <svg class="icon" aria-hidden="true"><use href="#settings"/></svg>
+                <span>Configuración</span>
+                <svg class="icon nav-chevron" aria-hidden="true"><use href="#down"/></svg>
+              </button>
+              <ul class="nav-children" id="settingsChildren" hidden>
+                <li><a class="nav-child" href="../st-04/index.html"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>Horarios y calendario</a></li>
+                <li><a class="nav-child" href="../st-08/index.html"><svg class="icon" aria-hidden="true"><use href="#users"/></svg>Personal del colegio</a></li>
+              </ul>
+            </li>
+          </ul>
+        </nav>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <button id="menuButton" class="icon-button menu-button" type="button" aria-label="Abrir navegación" aria-expanded="false" aria-controls="sidebar">
+            <svg class="icon" aria-hidden="true"><use href="#menu"/></svg>
+          </button>
+          <nav aria-label="Ruta de ubicación">
+            <ol class="breadcrumbs">
+              <li>Mi espacio</li>
+              <li aria-hidden="true">/</li>
+              <li>Estudiantes</li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page">Apoderados y vínculos</li>
+            </ol>
+          </nav>
+          <div class="account">
+            <span class="account-icon"><svg class="icon" aria-hidden="true"><use href="#person"/></svg></span>
+            <span>Elena Mendoza · Administrador</span>
+          </div>
+        </header>
+
+        <main id="contenido" tabindex="-1">
+          <!-- SUBNAVEGACIÓN DE ESTUDIANTES (4 PESTAÑAS) -->
+          <div class="students-subnav-bar">
+            <nav class="students-subnav" aria-label="Vistas de estudiantes">
+              <a class="subnav-tab" href="../st-05/index.html">Listado y fichas</a>
+              <a class="subnav-tab" href="../st-06/index.html">Padrón de estudiantes</a>
+              <a class="subnav-tab" href="../st-11/index.html?revision=02b">Carnets y credenciales</a>
+              <span class="subnav-tab is-active" aria-current="page">Apoderados y vínculos</span>
+            </nav>
+          </div>
+
+          <header class="page-heading fam-heading">
+            <div class="heading-copy">
+              <h1>Apoderados y vínculos</h1>
+              <p>Vincula a cada estudiante con sus apoderados autorizados mediante volantes QR por salón o importación Excel, dejando listos sus contactos para consulta familiar y avisos futuros.</p>
+            </div>
+            <div class="heading-actions" id="headingActions">
+              <button class="button button-secondary" type="button" id="openExcelBtn">
+                <svg class="icon" aria-hidden="true"><use href="#upload"/></svg>
+                <span>Importar Excel</span>
+              </button>
+              <button class="button button-secondary" type="button" id="openManualBtn">
+                <svg class="icon" aria-hidden="true"><use href="#plus"/></svg>
+                <span>Registrar puntual</span>
+              </button>
+              <button class="button button-primary" type="button" id="openQrBatchBtn">
+                <svg class="icon" aria-hidden="true"><use href="#qr"/></svg>
+                <span>Volantes QR por salón</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="page-content">
+            <!-- AVISO TRANSVERSAL -->
+            <div id="famBanner" class="fam-banner" role="alert" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+              <div class="fam-banner-copy">
+                <strong id="famBannerTitle"></strong>
+                <p id="famBannerDesc"></p>
+              </div>
+              <button class="button button-secondary" type="button" id="famBannerAction" hidden></button>
+            </div>
+
+            <!-- ESTADO BLOQUEANTE (403 / ERROR) -->
+            <section id="blockingState" class="blocking-surface" hidden aria-live="polite">
+              <div class="message-icon"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg></div>
+              <h2 id="blockingTitle"></h2>
+              <p id="blockingDesc"></p>
+              <div class="blocking-actions">
+                <button class="button button-primary" type="button" id="blockingPrimaryBtn" hidden></button>
+                <a class="button button-secondary" href="../st-00/revision-03.html">Volver a Mi espacio</a>
+              </div>
+            </section>
+
+            <!-- ESPACIO OPERATIVO HÍBRIDO -->
+            <div id="famWorkspace">
+              <!-- FRANJA DE MODO DE VISTA + MÉTRICAS COMPACTAS -->
+              <div class="fam-subbar">
+                <div class="perspective-switch" role="tablist" aria-label="Perspectiva del directorio familiar">
+                  <button class="persp-tab is-active" type="button" role="tab" id="viewByStudentBtn" aria-selected="true">
+                    <span>Cobertura por estudiante</span>
+                    <span class="persp-badge" id="studentCountBadge">0</span>
+                  </button>
+                  <button class="persp-tab" type="button" role="tab" id="viewByGuardianBtn" aria-selected="false">
+                    <span>Familias y hermanos</span>
+                    <span class="persp-badge" id="guardianCountBadge">0</span>
+                  </button>
+                </div>
+
+                <div class="summary-strip" aria-label="Resumen de vinculación familiar">
+                  <div class="summary-item">
+                    <span>Con apoderado</span>
+                    <strong id="metricCovered">0/0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span>Sin apoderado</span>
+                    <strong id="metricUncovered" class="is-warn-num">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span>Portal activo</span>
+                    <strong id="metricPortalActive">0</strong>
+                  </div>
+                  <div class="summary-item">
+                    <span>Celulares listos</span>
+                    <strong id="metricPhones">0</strong>
+                  </div>
+                </div>
+              </div>
+
+              <!-- DIRECTORIO MAESTRO-DETALLE -->
+              <div class="fam-directory">
+                <div class="directory-main">
+                  <div class="directory-heading">
+                    <div>
+                      <h2 id="listHeadingTitle">Cobertura familiar del padrón</h2>
+                      <p id="listHeadingDesc">Revisa qué estudiantes ya cuentan con apoderado verificado y quiénes tienen código QR familiar pendiente de entrega.</p>
+                    </div>
+                    <span class="count" id="listCountLabel">0 registros</span>
+                  </div>
+
+                  <div class="fam-filters">
+                    <label class="search-field" for="famSearchInput">
+                      <svg class="icon" aria-hidden="true"><use href="#search"/></svg>
+                      <span class="sr-only">Buscar estudiante o apoderado</span>
+                      <input id="famSearchInput" type="search" placeholder="Buscar por código de alumno, sección, apoderado o celular" autocomplete="off" maxlength="90">
+                    </label>
+
+                    <label class="status-filter" for="sectionFilter">
+                      <span>Sección</span>
+                      <select id="sectionFilter">
+                        <option value="ALL">Todas</option>
+                        <option value="sec-pri-1a">1.° A · Primaria</option>
+                        <option value="sec-pri-2a">2.° A · Primaria</option>
+                        <option value="sec-sec-1a">1.° A · Secundaria</option>
+                        <option value="sec-sec-3b">3.° B · Secundaria</option>
+                      </select>
+                    </label>
+
+                    <label class="status-filter" for="coverageFilter">
+                      <span>Estado</span>
+                      <select id="coverageFilter">
+                        <option value="ALL">Todos</option>
+                        <option value="UNCOVERED">Sin apoderado</option>
+                        <option value="QR_PENDING">Código QR pendiente</option>
+                        <option value="ACTIVE_PORTAL">Con portal activo</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div id="directoryListWrap">
+                    <div class="fam-list-head" id="listHeaderRow" aria-hidden="true">
+                      <span>Estudiante y sección</span>
+                      <span>Apoderados vinculados</span>
+                      <span>Acceso familiar</span>
+                      <span></span>
+                    </div>
+                    <ul class="fam-list" id="famList"></ul>
+
+                    <div id="famEmpty" class="list-message" hidden>
+                      <div class="message-icon"><svg class="icon" aria-hidden="true"><use href="#users"/></svg></div>
+                      <h3 id="famEmptyTitle">Sin coincidencias</h3>
+                      <p id="famEmptyDesc">Ningún registro coincide con la búsqueda o filtro aplicado.</p>
+                      <button class="button button-secondary" type="button" id="resetFamFiltersBtn">Restablecer filtros</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- PANEL DERECHO: INSPECTOR DE VÍNCULOS Y VOLANTE QR -->
+                <aside class="fam-inspector" id="famInspector" aria-label="Detalle de vinculación familiar">
+                  <div id="inspectorEmpty" class="detail-empty" hidden>
+                    <p>Selecciona un estudiante o apoderado para ver sus vínculos activos, código QR de activación familiar o revocar el acceso.</p>
+                  </div>
+
+                  <div id="inspectorBody"></div>
+                </aside>
+              </div>
+
+              <div class="separation-strip">
+                <svg class="icon" aria-hidden="true"><use href="#shield"/></svg>
+                <p><strong>Portal familiar de solo lectura y base Fase 2:</strong> Los apoderados únicamente observan al detalle el ingreso y aula de sus hijos vinculados, sin editar registros. El celular y contacto principal quedan listos para los avisos en tiempo real de Fase 2 (Telegram y App instalable).</p>
+              </div>
+            </div>
+          </div>
+
+          <footer class="footer">
+            <span>I.E.P. María Parado de Bellido · Ayacucho</span>
+            <span>Asistencia escolar · Año lectivo 2026</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- DIÁLOGO 1: VOLANTES QR FAMILIARES POR SALÓN (CLASSDOJO)      -->
+    <!-- ============================================================ -->
+    <dialog id="qrBatchDialog" class="student-dialog is-wide" aria-labelledby="qrBatchTitle">
+      <header class="dialog-header">
+        <div>
+          <h2 id="qrBatchTitle">Volantes QR de activación familiar</h2>
+          <p>Genera hojas cortables por salón con un código único de un solo uso por estudiante. El apoderado escanea con su celular, registra sus datos y queda vinculado sin digitación manual.</p>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog="qrBatchDialog" aria-label="Cerrar diálogo">
+          <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+        </button>
+      </header>
+      <form id="qrBatchForm" novalidate>
+        <div class="dialog-content">
+          <div class="batch-layout">
+            <div class="batch-controls">
+              <label class="form-field">
+                <span>Sección o grupo a imprimir</span>
+                <select id="qrBatchScope">
+                  <option value="sec-pri-1a">1.° Grado · Sección A · Primaria Mañana</option>
+                  <option value="sec-pri-2a">2.° Grado · Sección A · Primaria Mañana</option>
+                  <option value="sec-sec-1a">1.° Año · Sección A · Secundaria Tarde</option>
+                  <option value="sec-sec-3b">3.° Año · Sección B · Secundaria Tarde</option>
+                  <option value="ALL">Todo el colegio (todas las secciones)</option>
+                </select>
+              </label>
+
+              <label class="form-field" style="margin-top: 14px;">
+                <span>Qué estudiantes incluir</span>
+                <select id="qrBatchFilter">
+                  <option value="PENDING_ONLY">Solo estudiantes sin cuenta familiar activa (recomendado)</option>
+                  <option value="ALL_STUDENTS">Todos los estudiantes de la sección (regenera pendientes)</option>
+                </select>
+                <span class="field-hint">Los vínculos que ya tienen cuenta familiar activa no se desconectan al imprimir pendientes.</span>
+              </label>
+
+              <div class="batch-summary-card" id="qrBatchSummary"></div>
+            </div>
+
+            <!-- VISTA PREVIA DEL VOLANTE IMPRIMIBLE -->
+            <div class="flyer-preview-wrap" aria-label="Vista previa del volante entregable al apoderado">
+              <article class="flyer-sheet">
+                <header class="flyer-head">
+                  <div>
+                    <span class="flyer-school">I.E.P. María Parado de Bellido</span>
+                    <strong> Invitación al Portal Familiar</strong>
+                  </div>
+                  <span class="flyer-tag">Un solo uso</span>
+                </header>
+
+                <div class="flyer-student-box">
+                  <span id="flyerStudentLabel">Estudiante 0102 · EST-2026-0102</span>
+                  <small id="flyerSectionLabel">1.° Grado · Sección A · Primaria Mañana</small>
+                </div>
+
+                <div class="flyer-qr-row">
+                  <div class="flyer-qr-frame" id="flyerQrSvg" aria-hidden="true"></div>
+                  <div class="flyer-steps">
+                    <ol>
+                      <li>Escanea el código QR con la cámara de tu celular.</li>
+                      <li>Ingresa tu nombre, celular y crea tu contraseña personal.</li>
+                      <li>Consulta a diario la hora de ingreso y asistencia de tu hijo(a).</li>
+                    </ol>
+                    <div class="flyer-code-pill">
+                      <span>Código manual:</span>
+                      <strong id="flyerManualCode">MPB-7K4X-92</strong>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close-dialog="qrBatchDialog">Cerrar</button>
+          <button class="button button-primary" type="submit">
+            <svg class="icon" aria-hidden="true"><use href="#download"/></svg>
+            <span id="qrBatchSubmitLabel">Descargar PDF de volantes</span>
+          </button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- ============================================================ -->
+    <!-- DIÁLOGO 2: IMPORTAR EXCEL DE APODERADOS CON VISTA PREVIA     -->
+    <!-- ============================================================ -->
+    <dialog id="excelImportDialog" class="student-dialog is-wide" aria-labelledby="excelImportTitle">
+      <header class="dialog-header">
+        <div>
+          <h2 id="excelImportTitle">Importar apoderados desde Excel o CSV</h2>
+          <p>Empareja por código o documento del estudiante, agrupa hermanos automáticamente bajo un mismo apoderado y muestra errores antes de confirmar.</p>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog="excelImportDialog" aria-label="Cerrar diálogo">
+          <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+        </button>
+      </header>
+      <form id="excelImportForm" novalidate>
+        <div class="dialog-content">
+          <div class="excel-file-strip">
+            <div>
+              <strong>Archivo analizado: <code>apoderados_2026_muestra.xlsx</code></strong>
+              <span>Columnas detectadas: <code>codigo_alumno</code>, <code>nombres_apoderado</code>, <code>apellidos_apoderado</code>, <code>parentesco</code>, <code>celular</code>, <code>correo</code></span>
+            </div>
+            <span class="status status-active">Vista previa lista</span>
+          </div>
+
+          <div class="import-kpi-row">
+            <div class="import-kpi"><span>Filas leídas</span><strong>4</strong></div>
+            <div class="import-kpi is-ok"><span>Vínculos válidos</span><strong>3</strong></div>
+            <div class="import-kpi is-sibling"><span>Hermanos agrupados</span><strong>2 hijos → 1 apoderado</strong></div>
+            <div class="import-kpi is-err"><span>Filas rechazadas</span><strong>1</strong></div>
+          </div>
+
+          <div class="import-preview-scroll">
+            <table class="import-preview-table" aria-label="Vista previa de vinculación por fila">
+              <thead>
+                <tr>
+                  <th scope="col">Fila</th>
+                  <th scope="col">Estudiante en padrón</th>
+                  <th scope="col">Apoderado y contacto</th>
+                  <th scope="col">Resultado de validación</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1</td>
+                  <td><strong>Estudiante 0102</strong><span>EST-2026-0102 · 1.° A Primaria</span></td>
+                  <td><strong>Silvia Quispe Huamán (Madre)</strong><span>+51 984 310 220 · silvia.quispe@ejemplo.pe</span></td>
+                  <td><span class="imp-pill is-ok">Listo · agrupa hermano (fila 2)</span></td>
+                </tr>
+                <tr>
+                  <td>2</td>
+                  <td><strong>Estudiante 0302</strong><span>EST-2026-0302 · 3.° B Secundaria</span></td>
+                  <td><strong>Silvia Quispe Huamán (Madre)</strong><span>+51 984 310 220 · mismo celular/correo</span></td>
+                  <td><span class="imp-pill is-sibling">Hermano vinculado a la misma cuenta</span></td>
+                </tr>
+                <tr>
+                  <td>3</td>
+                  <td><strong>Estudiante 0202</strong><span>EST-2026-0202 · 2.° A Primaria</span></td>
+                  <td><strong>Raúl Mendoza Soto (Padre)</strong><span>+51 991 402 118 · sin correo</span></td>
+                  <td><span class="imp-pill is-ok">Listo · activará con volante QR</span></td>
+                </tr>
+                <tr class="is-rejected-row">
+                  <td>4</td>
+                  <td><strong>Código EST-2026-9999</strong><span>No figura en el padrón 2026</span></td>
+                  <td><strong>Marta Flores Rojas (Madre)</strong><span>+51 975 118 904</span></td>
+                  <td><span class="imp-pill is-err">Rechazada · no se adivina por apellido</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close-dialog="excelImportDialog">Cancelar</button>
+          <button class="button button-primary" type="submit" id="confirmExcelBtn">Confirmar 3 vínculos válidos</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- ============================================================ -->
+    <!-- DIÁLOGO 3: REGISTRAR / VINCULAR APODERADO PUNTUAL            -->
+    <!-- ============================================================ -->
+    <dialog id="manualGuardianDialog" class="student-dialog" aria-labelledby="manualGuardianTitle">
+      <header class="dialog-header">
+        <div>
+          <h2 id="manualGuardianTitle">Registrar y vincular apoderado</h2>
+          <p>Para incorporaciones o cambios de apoderado durante el año. Puedes seleccionar uno o más hermanos a la vez.</p>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog="manualGuardianDialog" aria-label="Cerrar diálogo">
+          <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+        </button>
+      </header>
+      <form id="manualGuardianForm" novalidate>
+        <div class="dialog-content">
+          <div id="manualFormAlert" class="form-alert is-danger" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+            <span id="manualFormAlertText"></span>
+          </div>
+
+          <div class="form-grid">
+            <label class="form-field">
+              <span>Nombres del apoderado</span>
+              <input id="manGiven" type="text" placeholder="Ej. Carmen Rosa" required maxlength="80">
+            </label>
+
+            <label class="form-field">
+              <span>Apellidos del apoderado</span>
+              <input id="manFamily" type="text" placeholder="Ej. Paredes Luján" required maxlength="80">
+            </label>
+
+            <label class="form-field">
+              <span>Parentesco</span>
+              <select id="manRelation">
+                <option value="Madre">Madre</option>
+                <option value="Padre">Padre</option>
+                <option value="Apoderado legal">Apoderado legal</option>
+              </select>
+            </label>
+
+            <label class="form-field">
+              <span>Celular (Perú +51)</span>
+              <input id="manPhone" type="tel" placeholder="+51 987 654 321" required maxlength="20">
+            </label>
+
+            <label class="form-field full">
+              <span>Correo electrónico (opcional si activará por QR)</span>
+              <input id="manEmail" type="email" placeholder="apoderado@ejemplo.pe" maxlength="120">
+            </label>
+          </div>
+
+          <p class="form-section-label">Estudiante(s) a vincular</p>
+          <div class="student-multi-pick" id="manStudentsChecklist"></div>
+
+          <label class="primary-contact-check">
+            <input type="checkbox" id="manPrimary" checked>
+            <span>Marcar como <strong>contacto principal</strong> para avisos de llegada en Fase 2</span>
+          </label>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close-dialog="manualGuardianDialog">Cancelar</button>
+          <button class="button button-primary" type="submit">Guardar vínculo</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <!-- ============================================================ -->
+    <!-- DIÁLOGO 4: REVOCAR VÍNCULO FAMILIAR (AUDITORÍA)              -->
+    <!-- ============================================================ -->
+    <dialog id="revokeLinkDialog" class="student-dialog is-compact" aria-labelledby="revokeLinkTitle">
+      <header class="dialog-header">
+        <div>
+          <h2 id="revokeLinkTitle">Revocar vínculo familiar</h2>
+          <p>El apoderado dejará de ver de inmediato a este estudiante en su Portal Familiar.</p>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog="revokeLinkDialog" aria-label="Cerrar diálogo">
+          <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+        </button>
+      </header>
+      <form id="revokeLinkForm" novalidate>
+        <div class="dialog-content">
+          <div id="revokeLinkAlert" class="form-alert is-danger" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#alert"/></svg>
+            <span id="revokeLinkAlertText"></span>
+          </div>
+
+          <dl class="review-list" id="revokeLinkSummary"></dl>
+
+          <div class="form-grid" style="margin-top: 18px;">
+            <label class="form-field full">
+              <span>Motivo de revocación (mínimo 10 caracteres)</span>
+              <textarea id="revokeLinkReason" rows="3" placeholder="Ej. Actualización de apoderado acreditado en secretaría." required minlength="10" maxlength="500"></textarea>
+            </label>
+          </div>
+        </div>
+        <footer class="dialog-footer">
+          <button class="button button-quiet" type="button" data-close-dialog="revokeLinkDialog">Cancelar</button>
+          <button class="button button-danger" type="submit">Revocar vínculo ahora</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <div id="famToast" class="notice" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>
