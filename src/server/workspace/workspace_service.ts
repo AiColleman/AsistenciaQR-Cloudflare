@@ -49,14 +49,13 @@ WITH roles AS (
   JOIN app.shifts sh ON sh.id = sec.shift_id AND sh.school_id = r.school_id AND sh.level_id = lv.id
   WHERE r.role IN ('ADMIN','TEACHER','CONTROL_STAFF')
 ), contexts AS (
-  SELECT school_id, jsonb_build_object('id',id,'role',role,'kind','SECTION','label',label,'detail',detail,'tutor',tutor,
+  SELECT school_id, jsonb_build_object('id',id,'role',role,'kind','SECTION','label',label,'detail',detail,'tutor',false,
     'capabilities', array_remove(ARRAY[
-      CASE WHEN role = 'ADMIN' OR classroom THEN 'classroom' END,
-      CASE WHEN tutor THEN 'tutoring' END,
-      CASE WHEN role = 'ADMIN' OR (role = 'TEACHER' AND tutor AND reports) THEN 'reports' END,
+      CASE WHEN role IN ('ADMIN','TEACHER') OR classroom THEN 'classroom' END,
+      CASE WHEN role = 'ADMIN' THEN 'reports' END,
       CASE WHEN role = 'ADMIN' OR corrections THEN 'corrections' END
     ],NULL)) AS context
-  FROM section_access WHERE role = 'ADMIN' OR (role = 'TEACHER' AND (tutor OR (assigned AND classroom))) OR (role = 'CONTROL_STAFF' AND classroom)
+  FROM section_access WHERE role IN ('ADMIN','TEACHER') OR (role = 'CONTROL_STAFF' AND classroom)
   UNION ALL
   SELECT r.school_id, jsonb_build_object('id',st.id,'role','GUARDIAN','kind','STUDENT',
     'label',st.given_names || ' ' || st.family_names,'detail',COALESCE(en.label,'Sin matrícula vigente'),'tutor',false,'capabilities',ARRAY[]::text[])
@@ -80,7 +79,7 @@ WITH roles AS (
     'label',sh.name,'detail',lv.name || ' · Puerta','tutor',false,'capabilities',ARRAY['gate'])
   FROM roles r JOIN app.shifts sh ON sh.school_id = r.school_id
   JOIN app.levels lv ON lv.id = sh.level_id AND lv.school_id = r.school_id
-  WHERE r.role IN ('ADMIN','TEACHER','CONTROL_STAFF') AND (r.role = 'ADMIN' OR EXISTS (
+  WHERE r.role IN ('ADMIN','TEACHER','CONTROL_STAFF') AND (r.role IN ('ADMIN','CONTROL_STAFF') OR EXISTS (
     SELECT 1 FROM grants g WHERE g.school_id = r.school_id AND g.permission = 'gate.scan' AND (
       (g.scope_type = 'SCHOOL' AND g.scope_id = r.school_id) OR
       (g.scope_type IN ('SHIFT','GATE_SHIFT') AND g.scope_id = sh.id) OR g.scope_type = 'GATE_POINT')))

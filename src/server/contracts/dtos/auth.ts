@@ -39,10 +39,79 @@ export const InviteInputSchema = z
     email: z.string().email({ message: 'El correo electrónico no tiene un formato válido' }),
     roles: z.array(RoleEnumSchema).min(1, { message: 'Debe especificar al menos un rol' }),
     guardianId: z.string().uuid({ message: 'El identificador de apoderado debe ser un UUID válido' }).optional(),
+    givenNames: z.string().trim().min(1).max(100).optional(),
+    familyNames: z.string().trim().min(1).max(100).optional(),
   })
   .strict({ message: 'No se permiten campos adicionales en InviteInput' });
 
 export type InviteInput = z.infer<typeof InviteInputSchema>;
+
+export const StaffRoleEnumSchema = z.enum(['ADMIN', 'TEACHER', 'CONTROL_STAFF']);
+export type StaffRoleEnum = z.infer<typeof StaffRoleEnumSchema>;
+
+export const StaffInviteInputSchema = z
+  .object({
+    email: z.string().trim().email({ message: 'El correo electrónico no tiene un formato válido' }).max(255),
+    givenNames: z.string().trim().min(1, { message: 'Ingresa los nombres' }).max(100),
+    familyNames: z.string().trim().min(1, { message: 'Ingresa los apellidos' }).max(100),
+    roles: z.array(StaffRoleEnumSchema).min(1, { message: 'Selecciona al menos un rol de personal' }),
+  })
+  .strict({ message: 'No se permiten campos adicionales en StaffInviteInput' });
+
+export type StaffInviteInput = z.infer<typeof StaffInviteInputSchema>;
+
+export const StaffAccountPatchSchema = z
+  .object({
+    roles: z.array(StaffRoleEnumSchema).min(1, { message: 'La cuenta debe conservar al menos un rol de personal' }).optional(),
+    active: z.boolean().optional(),
+    expectedVersion: z.number().int().min(1, { message: 'expectedVersion debe ser mayor o igual a 1' }),
+    reason: z.string().trim().min(10, { message: 'El motivo debe tener al menos 10 caracteres' }).max(1000),
+  })
+  .strict({ message: 'No se permiten campos adicionales en StaffAccountPatch' })
+  .refine((v) => v.roles !== undefined || v.active !== undefined, {
+    message: 'Debe indicar al menos un cambio en roles o estado de la cuenta',
+  });
+
+export type StaffAccountPatch = z.infer<typeof StaffAccountPatchSchema>;
+
+export const StaffAccountViewSchema = z
+  .object({
+    id: z.string().uuid(),
+    displayName: z.string(),
+    email: z.string(),
+    roles: z.array(RoleEnumSchema),
+    active: z.boolean(),
+    mfaEnabled: z.boolean(),
+    version: z.number().int().min(1),
+  })
+  .strict();
+
+export type StaffAccountView = z.infer<typeof StaffAccountViewSchema>;
+
+export const StaffInvitationViewSchema = z
+  .object({
+    id: z.string().uuid(),
+    email: z.string(),
+    displayName: z.string(),
+    roles: z.array(StaffRoleEnumSchema),
+    createdAt: z.string(),
+    expiresAt: z.string(),
+  })
+  .strict();
+
+export type StaffInvitationView = z.infer<typeof StaffInvitationViewSchema>;
+
+export const StaffDirectorySchema = z
+  .object({
+    schoolDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    currentAccountId: z.string().uuid(),
+    mfaVerified: z.boolean(),
+    items: z.array(StaffAccountViewSchema),
+    invitations: z.array(StaffInvitationViewSchema),
+  })
+  .strict();
+
+export type StaffDirectory = z.infer<typeof StaffDirectorySchema>;
 
 export const InviteAcceptSchema = z
   .object({

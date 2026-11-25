@@ -25,6 +25,13 @@ import {
   MfaInputSchema,
   MfaSetup,
   MfaSetupSchema,
+  StaffAccountPatch,
+  StaffAccountPatchSchema,
+  StaffAccountView,
+  StaffAccountViewSchema,
+  StaffDirectory,
+  StaffDirectorySchema,
+  StaffRoleEnum,
 } from '../contracts/dtos/auth.js';
 import { VersionedReason, VersionedReasonSchema } from '../contracts/dtos/common.js';
 import {
@@ -281,98 +288,157 @@ export class AuthService {
 
   /**
    * Operación POST /invitations (RF-IAM-02, T-IAM-02).
-   * Exclusivo para rol ADMIN. Genera token de un solo uso con hash seguro SHA-256 y TTL de 72 horas.
+   * Exclusivo para rol ADMIN activo en colegio activo. Genera token de un solo uso con hash SHA-256 y TTL 72 h.
+   * Serializa por LOWER(email) para evitar duplicidad de invitaciones y bloquea cross-school account takeover.
    */
   async invite(
     adminAccountId: string,
     schoolId: string,
     rawInput: InviteInput,
     correlationId?: string
-  ): Promise<{ ack: Ack; rawToken: string }> {
+  ): Promise<{ ack: Ack; rawToken: string; expiresAt: string }> {
     const input = InviteInputSchema.parse(rawInput);
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const dedupRoles = Array.from(new Set(input.roles));
 
-    // 1. Verificar que el actor tenga rol ADMIN vigente
-    const today = this.clock.todaySchoolDay();
-    const adminCheck = await this.pool.query(
-      `SELECT 1 FROM app.account_roles
-       WHERE account_id = $1
-         AND school_id = $2
-         AND role = 'ADMIN'
-         AND valid_from <= $3
-         AND (valid_to IS NULL OR valid_to >= $3)`,
-      [adminAccountId, schoolId, today]
-    );
-
-    if (adminCheck.rows.length === 0) {
-      throw new ForbiddenError('Acción restringida: solo un administrador vigente puede emitir invitaciones');
-    }
+    // 1. Verificar que el actor tenga cuenta activa y rol ADMIN vigente en un colegio activo
+    await this.assertAdminAccess(adminAccountId, schoolId);
 
     // 2. Generar token criptográficamente seguro (nunca se persiste en texto plano)
     const rawToken = randomBytes(32).toString('hex');
     const tokenHash = createHash('sha256').update(rawToken).digest('hex');
-    const expiresAt = new Date(this.clock.now().getTime() + 72 * 60 * 60 * 1000);
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + 72 * 60 * 60 * 1000);
     const corrId = correlationId || randomUUID();
 
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
 
-      const invRes = await client.query(
-          `INSERT INTO app.invitations (
-             school_id, email, roles, guardian_id, token_hash, invited_by, expires_at
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING id`,
-          [schoolId, input.email, input.roles, input.guardianId || null, tokenHash, adminAccountId, expiresAt]
+      // Serializar invitaciones concurrentes por correo electrónico normalizado
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+        `auth-invite-email:${normalizedEmail}`,
+      ]);
+
+      // Verificar si ya existe una cuenta con ese correo (bloquea cross-school takeover y sobrescritura de cuentas existentes)
+      const existingAccRes = await client.query(
+        `SELECT id, active, password_hash FROM app.accounts WHERE LOWER(email) = $1 FOR UPDATE`,
+        [normalizedEmail]
+      );
+      if (existingAccRes.rows.length > 0) {
+        const existingAcc = existingAccRes.rows[0];
+        const foreignSchoolRes = await client.query(
+          `SELECT 1 FROM app.account_roles WHERE account_id = $1 AND school_id <> $2
+           UNION ALL
+           SELECT 1 FROM app.guardians WHERE account_id = $1 AND school_id <> $2
+           LIMIT 1`,
+          [existingAcc.id, schoolId]
         );
-        const invitationId = invRes.rows[0].id;
+        if (foreignSchoolRes.rows.length > 0) {
+          throw new ConflictError('No es posible emitir una invitación para este correo electrónico.');
+        }
 
-        // Registrar auditoría append-only
-        await client.query(
-          `INSERT INTO app.audit_events (
-             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [
-            schoolId,
-            adminAccountId,
-            'AUTH_INVITATION_CREATED',
-            'INVITATION',
-            invitationId,
-            corrId,
-            'Emisión de invitación institucional de un solo uso',
-            JSON.stringify({ email: input.email, roles: input.roles, guardianId: input.guardianId }),
-          ]
-        );
-
-        await client.query('COMMIT');
-
-        return {
-          ack: {
-            status: 'ACCEPTED',
-            resourceId: invitationId,
-            version: 1,
-          },
-          rawToken,
-        };
-      } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-      } finally {
-        client.release();
+        const isStaffInvite =
+          !input.guardianId &&
+          dedupRoles.some((r) => r === 'ADMIN' || r === 'TEACHER' || r === 'CONTROL_STAFF');
+        if (isStaffInvite) {
+          const sameSchoolRoleRes = await client.query(
+            `SELECT 1 FROM app.account_roles WHERE account_id = $1 AND school_id = $2 LIMIT 1`,
+            [existingAcc.id, schoolId]
+          );
+          if (sameSchoolRoleRes.rows.length > 0 || existingAcc.password_hash) {
+            throw new ConflictError(
+              'Ya existe una cuenta registrada con este correo electrónico. Gestiona sus roles desde el directorio correspondiente.'
+            );
+          }
+        }
       }
-    }
 
-    /**
-     * Operación POST /invitations/accept (RF-IAM-02, T-IAM-02).
-     * Consume invitación de un solo uso, crea/activa la cuenta y asigna roles.
-     */
-    async acceptInvite(rawInput: InviteAccept, correlationId?: string): Promise<Ack> {
-      const input = InviteAcceptSchema.parse(rawInput);
-      const tokenHash = createHash('sha256').update(input.token).digest('hex');
-      const client = await this.pool.connect();
-      try {
-        await client.query('BEGIN');
-        const invRes = await client.query(
-        `SELECT id, school_id, email, roles, guardian_id, expires_at, consumed_at
+      // Evitar invitaciones pendientes duplicadas para el mismo correo en el mismo colegio
+      const pendingInvRes = await client.query(
+        `SELECT id FROM app.invitations
+         WHERE school_id = $1
+           AND LOWER(email) = $2
+           AND consumed_at IS NULL
+           AND revoked_at IS NULL
+           AND expires_at > $3
+         LIMIT 1`,
+        [schoolId, normalizedEmail, now]
+      );
+      if (pendingInvRes.rows.length > 0) {
+        throw new ConflictError(
+          'Ya existe una invitación pendiente vigente para este correo. Anúlala antes de emitir una nueva.'
+        );
+      }
+
+      const invRes = await client.query(
+        `INSERT INTO app.invitations (
+           school_id, email, roles, guardian_id, given_names, family_names, token_hash, invited_by, expires_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id`,
+        [
+          schoolId,
+          normalizedEmail,
+          dedupRoles,
+          input.guardianId || null,
+          input.givenNames?.trim() || null,
+          input.familyNames?.trim() || null,
+          tokenHash,
+          adminAccountId,
+          expiresAt,
+        ]
+      );
+      const invitationId = invRes.rows[0].id;
+
+      // Registrar auditoría append-only (sin exponer token crudo)
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          schoolId,
+          adminAccountId,
+          'AUTH_INVITATION_CREATED',
+          'INVITATION',
+          invitationId,
+          corrId,
+          'Emisión de invitación institucional de un solo uso',
+          JSON.stringify({ email: normalizedEmail, roles: dedupRoles, guardianId: input.guardianId }),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        ack: {
+          status: 'ACCEPTED',
+          resourceId: invitationId,
+          version: 1,
+        },
+        rawToken,
+        expiresAt: expiresAt.toISOString(),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Operación POST /invitations/accept (RF-IAM-02, T-IAM-02).
+   * Consume invitación de un solo uso, crea/activa la cuenta y asigna roles.
+   * Protege cuentas existentes (cross-school, suspendidas, con contraseña previa o solo GUARDIAN) contra sobrescritura.
+   */
+  async acceptInvite(rawInput: InviteAccept, correlationId?: string): Promise<Ack> {
+    const input = InviteAcceptSchema.parse(rawInput);
+    const tokenHash = createHash('sha256').update(input.token).digest('hex');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const invRes = await client.query(
+        `SELECT id, school_id, email, roles, guardian_id, given_names, family_names, expires_at, consumed_at, revoked_at
          FROM app.invitations
          WHERE token_hash = $1 FOR UPDATE`,
         [tokenHash]
@@ -383,23 +449,36 @@ export class AuthService {
       }
 
       const invitation = invRes.rows[0];
+      const now = this.clock.now();
 
       if (invitation.consumed_at !== null) {
         throw new ValidationError('La invitación ya ha sido consumida');
       }
 
-      if (new Date(invitation.expires_at).getTime() <= this.clock.now().getTime()) {
+      if (invitation.revoked_at !== null) {
+        throw new ValidationError('La invitación ha sido anulada');
+      }
+
+      if (new Date(invitation.expires_at).getTime() <= now.getTime()) {
         throw new ValidationError('La invitación ha expirado');
       }
 
       const hashedPassword = this.hashPassword(input.password);
       const today = this.clock.todaySchoolDay();
       const corrId = correlationId || randomUUID();
+      const invEmail = String(invitation.email).trim().toLowerCase();
+      const givenNames = String(invitation.given_names || '').trim() || 'Usuario';
+      const familyNames = String(invitation.family_names || '').trim() || 'Invitado';
+
+      // Serializar contra emisiones concurrentes sobre el mismo correo
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+        `auth-invite-email:${invEmail}`,
+      ]);
 
       // Verificar si ya existe una cuenta con este email
       const accRes = await client.query(
-        `SELECT id FROM app.accounts WHERE email = $1`,
-        [invitation.email]
+        `SELECT id, active, password_hash FROM app.accounts WHERE LOWER(email) = $1 FOR UPDATE`,
+        [invEmail]
       );
 
       let accountId: string;
@@ -407,37 +486,82 @@ export class AuthService {
         const newAcc = await client.query(
           `INSERT INTO app.accounts (
              auth_provider, auth_subject, email, given_names, family_names, active, session_epoch, password_hash
-           ) VALUES ('LOCAL', $1, $1, 'Usuario', 'Invitado', TRUE, 1, $2)
+           ) VALUES ('LOCAL', $1, $1, $2, $3, TRUE, 1, $4)
            RETURNING id`,
-          [invitation.email, hashedPassword]
+          [invEmail, givenNames, familyNames, hashedPassword]
         );
         accountId = newAcc.rows[0].id;
       } else {
-        accountId = accRes.rows[0].id;
+        const existingAcc = accRes.rows[0];
+        // Bloquear sobrescritura cross-school, cuentas suspendidas o cuentas ya activadas con contraseña
+        const foreignSchoolRes = await client.query(
+          `SELECT 1 FROM app.account_roles WHERE account_id = $1 AND school_id <> $2
+           UNION ALL
+           SELECT 1 FROM app.guardians WHERE account_id = $1 AND school_id <> $2
+           LIMIT 1`,
+          [existingAcc.id, invitation.school_id]
+        );
+        if (foreignSchoolRes.rows.length > 0 || !existingAcc.active || existingAcc.password_hash) {
+          throw new ConflictError(
+            'La cuenta asociada a este correo ya existe y no puede sobrescribirse mediante una invitación.'
+          );
+        }
+
+        if (!invitation.guardian_id) {
+          const guardianOnlyRes = await client.query(
+            `SELECT 1 FROM app.account_roles WHERE account_id = $1 AND school_id = $2 AND role = 'GUARDIAN' LIMIT 1`,
+            [existingAcc.id, invitation.school_id]
+          );
+          if (guardianOnlyRes.rows.length > 0) {
+            throw new ConflictError(
+              'La cuenta asociada a este correo ya existe y no puede sobrescribirse mediante una invitación.'
+            );
+          }
+        }
+
+        accountId = existingAcc.id;
         await client.query(
           `UPDATE app.accounts
-           SET password_hash = $1, active = TRUE, session_epoch = session_epoch + 1, updated_at = NOW()
+           SET password_hash = $1,
+               active = TRUE,
+               session_epoch = session_epoch + 1,
+               version = version + 1,
+               updated_at = NOW()
            WHERE id = $2`,
           [hashedPassword, accountId]
         );
       }
 
-      // Asignar roles vigentes
+      // Asignar roles vigentes evitando duplicados activos
       for (const role of invitation.roles) {
         await client.query(
           `INSERT INTO app.account_roles (account_id, school_id, role, valid_from)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT DO NOTHING`,
+           SELECT $1::uuid, $2::uuid, $3::varchar, $4::date
+           WHERE NOT EXISTS (
+             SELECT 1 FROM app.account_roles
+             WHERE account_id = $1::uuid AND school_id = $2::uuid AND role = $3::varchar
+               AND valid_from <= $4::date AND (valid_to IS NULL OR valid_to >= $4::date)
+           )`,
           [accountId, invitation.school_id, role, today]
         );
       }
 
-      // Marcar invitación como consumida
+      // Marcar invitación como consumida y revocar cualquier otra invitación pendiente del mismo correo/colegio
       await client.query(
         `UPDATE app.invitations
          SET consumed_at = $1
          WHERE id = $2`,
-        [this.clock.now(), invitation.id]
+        [now, invitation.id]
+      );
+      await client.query(
+        `UPDATE app.invitations
+         SET revoked_at = $1
+         WHERE school_id = $2
+           AND LOWER(email) = $3
+           AND id <> $4
+           AND consumed_at IS NULL
+           AND revoked_at IS NULL`,
+        [now, invitation.school_id, invEmail, invitation.id]
       );
 
       // Evento de auditoría
@@ -453,7 +577,7 @@ export class AuthService {
           invitation.id,
           corrId,
           'Invitación consumida y cuenta activada',
-          JSON.stringify({ email: invitation.email, roles: invitation.roles }),
+          JSON.stringify({ email: invEmail, roles: invitation.roles }),
         ]
       );
 
@@ -1247,5 +1371,394 @@ export class AuthService {
       await client.query('ROLLBACK');
       throw error;
     } finally { client.release(); }
+  }
+
+  /**
+   * Verifica que el actor tenga cuenta activa y rol ADMIN vigente en una institución activa.
+   */
+  async assertAdminAccess(actorId: string, schoolId: string): Promise<void> {
+    const today = this.clock.todaySchoolDay();
+    const res = await this.pool.query(
+      `SELECT 1 FROM app.account_roles r
+       JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+       JOIN app.schools s ON s.id = r.school_id AND s.status = 'ACTIVE'
+       WHERE r.account_id = $1
+         AND r.school_id = $2
+         AND r.role = 'ADMIN'
+         AND r.valid_from <= $3
+         AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
+      [actorId, schoolId, today]
+    );
+    if (res.rows.length === 0) {
+      throw new ForbiddenError('Acción restringida: solo un administrador vigente puede gestionar personal');
+    }
+  }
+
+  /**
+   * Directorio consolidado de personal del colegio (ST-08 / DEC-22).
+   * Excluye cuentas puramente GUARDIAN (se gestionan en ST-10) y nunca expone token_hash ni secretos.
+   */
+  async listStaffDirectory(
+    adminAccountId: string,
+    schoolId: string,
+    mfaVerified: boolean
+  ): Promise<StaffDirectory> {
+    await this.assertAdminAccess(adminAccountId, schoolId);
+    const today = this.clock.todaySchoolDay();
+    const now = this.clock.now();
+
+    const accountsRes = await this.pool.query(
+      `SELECT a.id, a.email, a.given_names, a.family_names, a.active, a.version,
+              EXISTS (SELECT 1 FROM app.account_mfa m WHERE m.account_id = a.id) AS mfa_enabled,
+              COALESCE(
+                ARRAY_AGG(DISTINCT ar.role) FILTER (
+                  WHERE ar.role IS NOT NULL
+                    AND ar.valid_from <= $2
+                    AND (ar.valid_to IS NULL OR ar.valid_to >= $2)
+                ),
+                '{}'
+              ) AS roles
+       FROM app.accounts a
+       INNER JOIN app.account_roles ar ON ar.account_id = a.id AND ar.school_id = $1
+       WHERE EXISTS (
+         SELECT 1 FROM app.account_roles sr
+         WHERE sr.account_id = a.id
+           AND sr.school_id = $1
+           AND sr.role IN ('ADMIN', 'TEACHER', 'CONTROL_STAFF')
+       )
+       GROUP BY a.id, a.email, a.given_names, a.family_names, a.active, a.version
+       ORDER BY a.active DESC, LOWER(a.family_names) ASC, LOWER(a.given_names) ASC, a.id ASC`,
+      [schoolId, today]
+    );
+
+    const invRes = await this.pool.query(
+      `SELECT id, email, given_names, family_names, roles, created_at, expires_at
+       FROM app.invitations
+       WHERE school_id = $1
+         AND consumed_at IS NULL
+         AND revoked_at IS NULL
+         AND expires_at > $2
+         AND roles && ARRAY['ADMIN', 'TEACHER', 'CONTROL_STAFF']::varchar[]
+       ORDER BY created_at DESC, id ASC`,
+      [schoolId, now]
+    );
+
+    const items: StaffAccountView[] = accountsRes.rows.map((r: any) => ({
+      id: r.id,
+      displayName: `${r.given_names || ''} ${r.family_names || ''}`.trim() || r.email,
+      email: String(r.email),
+      roles: (r.roles || []).filter((role: string) =>
+        ['ADMIN', 'TEACHER', 'CONTROL_STAFF', 'GUARDIAN'].includes(role)
+      ) as RoleEnum[],
+      active: Boolean(r.active),
+      mfaEnabled: Boolean(r.mfa_enabled),
+      version: Number(r.version),
+    }));
+
+    const invitations = invRes.rows.map((r: any) => {
+      const fullName = `${r.given_names || ''} ${r.family_names || ''}`.trim();
+      const staffRoles = (r.roles || []).filter((role: string) =>
+        ['ADMIN', 'TEACHER', 'CONTROL_STAFF'].includes(role)
+      ) as StaffRoleEnum[];
+      return {
+        id: r.id,
+        email: String(r.email),
+        displayName: fullName || String(r.email),
+        roles: staffRoles,
+        createdAt: new Date(r.created_at).toISOString(),
+        expiresAt: new Date(r.expires_at).toISOString(),
+      };
+    });
+
+    return StaffDirectorySchema.parse({
+      schoolDay: today,
+      currentAccountId: adminAccountId,
+      mfaVerified,
+      items,
+      invitations,
+    });
+  }
+
+  /**
+   * Anulación auditada de una invitación pendiente (ST-08 / DEC-22).
+   */
+  async cancelInvitation(
+    adminAccountId: string,
+    schoolId: string,
+    invitationId: string,
+    correlationId?: string
+  ): Promise<Ack> {
+    const today = this.clock.todaySchoolDay();
+    const now = this.clock.now();
+    const corrId = correlationId || randomUUID();
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const adminCheck = await client.query(
+        `SELECT 1 FROM app.account_roles r
+         JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+         JOIN app.schools s ON s.id = r.school_id AND s.status = 'ACTIVE'
+         WHERE r.account_id = $1 AND r.school_id = $2 AND r.role = 'ADMIN'
+           AND r.valid_from <= $3 AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
+        [adminAccountId, schoolId, today]
+      );
+      if (adminCheck.rows.length === 0) {
+        throw new ForbiddenError('Acción restringida: solo un administrador vigente puede anular invitaciones');
+      }
+
+      const invRes = await client.query(
+        `SELECT id, email, consumed_at, revoked_at, expires_at
+         FROM app.invitations
+         WHERE id = $1
+           AND school_id = $2
+           AND roles && ARRAY['ADMIN', 'TEACHER', 'CONTROL_STAFF']::varchar[]
+         FOR UPDATE`,
+        [invitationId, schoolId]
+      );
+      if (invRes.rows.length === 0) {
+        throw new NotFoundError('Invitación de personal no encontrada');
+      }
+
+      const inv = invRes.rows[0];
+      if (inv.consumed_at !== null) {
+        throw new ConflictError('La invitación ya fue activada por la persona invitada');
+      }
+      if (inv.revoked_at !== null) {
+        throw new ConflictError('La invitación ya fue anulada previamente');
+      }
+      if (new Date(inv.expires_at).getTime() <= now.getTime()) {
+        throw new ConflictError('La invitación ya expiró');
+      }
+
+      await client.query(
+        `UPDATE app.invitations
+         SET revoked_at = $1, revoked_by = $2
+         WHERE id = $3`,
+        [now, adminAccountId, invitationId]
+      );
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'AUTH_INVITATION_REVOKED', 'INVITATION', $3, $4, 'Anulación de invitación institucional pendiente', $5)`,
+        [schoolId, adminAccountId, invitationId, corrId, JSON.stringify({ email: inv.email })]
+      );
+
+      await client.query('COMMIT');
+      return { status: 'OK', resourceId: invitationId };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Actualización auditada de roles y estado de personal (ST-08 / DEC-22).
+   * - Exige sesión con MFA verificado.
+   * - Bloquea auto-suspensión y auto-retiro del rol ADMIN.
+   * - Preserva intacto el rol GUARDIAN si la cuenta es dual.
+   * - Bloquea con FOR UPDATE para evitar pérdidas por concurrencia (expectedVersion -> 409).
+   * - Incrementa session_epoch al suspender o retirar cualquier rol (revocación inmediata).
+   */
+  async updateStaffAccount(
+    adminAccountId: string,
+    schoolId: string,
+    targetAccountId: string,
+    rawInput: StaffAccountPatch,
+    session: SessionView,
+    correlationId?: string
+  ): Promise<StaffAccountView> {
+    const input = StaffAccountPatchSchema.parse(rawInput);
+    if (!session.mfaVerified) {
+      throw new ForbiddenError(
+        'Acción administrativa sensible: requiere verificación de segundo factor (MFA) activa'
+      );
+    }
+
+    if (targetAccountId === adminAccountId) {
+      if (input.active === false) {
+        throw new ValidationError('No puedes suspender tu propia cuenta de administrador');
+      }
+      if (input.roles && !input.roles.includes('ADMIN')) {
+        throw new ValidationError('No puedes quitarte a ti mismo el rol de Administrador');
+      }
+    }
+
+    const today = this.clock.todaySchoolDay();
+    const corrId = correlationId || randomUUID();
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      // Serializar cambios administrativos por colegio antes de bloquear cuentas (evita deadlock AB-BA y bloqueo mutuo de admins)
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+        `school-admins:${schoolId}`,
+      ]);
+
+      const adminCheck = await client.query(
+        `SELECT 1 FROM app.account_roles r
+         JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+         JOIN app.schools s ON s.id = r.school_id AND s.status = 'ACTIVE'
+         WHERE r.account_id = $1 AND r.school_id = $2 AND r.role = 'ADMIN'
+           AND r.valid_from <= $3 AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
+        [adminAccountId, schoolId, today]
+      );
+      if (adminCheck.rows.length === 0) {
+        throw new ForbiddenError('Acción restringida: solo un administrador vigente puede modificar cuentas');
+      }
+
+      const accRes = await client.query(
+        `SELECT id, email, given_names, family_names, active, version, session_epoch
+         FROM app.accounts
+         WHERE id = $1
+         FOR UPDATE`,
+        [targetAccountId]
+      );
+      if (accRes.rows.length === 0) {
+        throw new NotFoundError('Cuenta de personal no encontrada');
+      }
+
+      // Verificar pertenencia de la cuenta como personal de esta escuela (anti-IDOR y separación de apoderados)
+      const schoolStaffRes = await client.query(
+        `SELECT role FROM app.account_roles
+         WHERE account_id = $1
+           AND school_id = $2
+           AND role IN ('ADMIN', 'TEACHER', 'CONTROL_STAFF')`,
+        [targetAccountId, schoolId]
+      );
+      if (schoolStaffRes.rows.length === 0) {
+        throw new NotFoundError('Cuenta de personal no encontrada en esta institución');
+      }
+
+      const currentAcc = accRes.rows[0];
+      if (Number(currentAcc.version) !== input.expectedVersion) {
+        throw new ConflictError(
+          `Otro administrador actualizó esta cuenta (versión actual: v${currentAcc.version}). Recarga antes de guardar.`
+        );
+      }
+
+      const existingValidStaffRoles = (
+        await client.query(
+          `SELECT DISTINCT role FROM app.account_roles
+           WHERE account_id = $1 AND school_id = $2
+             AND role IN ('ADMIN', 'TEACHER', 'CONTROL_STAFF')
+             AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+          [targetAccountId, schoolId, today]
+        )
+      ).rows.map((r: any) => String(r.role));
+
+      const nextActive = input.active !== undefined ? input.active : Boolean(currentAcc.active);
+      const nextStaffRoles = input.roles ? Array.from(new Set(input.roles)) : null;
+
+      // Garantizar al menos 1 ADMIN activo restante en el colegio (evita bloqueo mutuo concurrente)
+      const targetCurrentlyActiveAdmin =
+        Boolean(currentAcc.active) && existingValidStaffRoles.includes('ADMIN');
+      const targetLosesAdmin =
+        targetCurrentlyActiveAdmin &&
+        (!nextActive || (nextStaffRoles !== null && !nextStaffRoles.includes('ADMIN')));
+      if (targetLosesAdmin) {
+        const otherAdminsRes = await client.query(
+          `SELECT COUNT(DISTINCT r.account_id)::int AS cnt
+           FROM app.account_roles r
+           JOIN app.accounts a ON a.id = r.account_id AND a.active = TRUE
+           WHERE r.school_id = $1
+             AND r.role = 'ADMIN'
+             AND r.account_id <> $2
+             AND r.valid_from <= $3
+             AND (r.valid_to IS NULL OR r.valid_to >= $3)`,
+          [schoolId, targetAccountId, today]
+        );
+        if (Number(otherAdminsRes.rows[0]?.cnt || 0) < 1) {
+          throw new ConflictError(
+            'La institución debe conservar al menos un Administrador activo.'
+          );
+        }
+      }
+
+      const roleRemoved =
+        nextStaffRoles !== null &&
+        existingValidStaffRoles.some((role) => !nextStaffRoles.includes(role as StaffRoleEnum));
+      const suspendedNow = !nextActive;
+      const epochIncrement = suspendedNow || roleRemoved ? 1 : 0;
+
+      const updRes = await client.query(
+        `UPDATE app.accounts
+         SET active = $1,
+             session_epoch = session_epoch + $2,
+             version = version + 1,
+             updated_at = NOW()
+         WHERE id = $3
+         RETURNING id, email, given_names, family_names, active, version`,
+        [nextActive, epochIncrement, targetAccountId]
+      );
+      const updated = updRes.rows[0];
+
+      if (nextStaffRoles !== null) {
+        await client.query(
+          `DELETE FROM app.account_roles
+           WHERE account_id = $1 AND school_id = $2
+             AND role IN ('ADMIN', 'TEACHER', 'CONTROL_STAFF')`,
+          [targetAccountId, schoolId]
+        );
+        for (const role of nextStaffRoles) {
+          await client.query(
+            `INSERT INTO app.account_roles (account_id, school_id, role, valid_from)
+             VALUES ($1, $2, $3, $4)`,
+            [targetAccountId, schoolId, role, today]
+          );
+        }
+      }
+
+      await client.query(
+        `INSERT INTO app.audit_events (
+           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+         ) VALUES ($1, $2, 'AUTH_ACCOUNT_UPDATED', 'ACCOUNT', $3, $4, $5, $6)`,
+        [
+          schoolId,
+          adminAccountId,
+          targetAccountId,
+          corrId,
+          input.reason,
+          JSON.stringify({
+            active: nextActive,
+            staffRoles: nextStaffRoles ?? existingValidStaffRoles,
+            sessionRevoked: epochIncrement > 0,
+          }),
+        ]
+      );
+
+      const finalRolesRes = await client.query(
+        `SELECT DISTINCT role FROM app.account_roles
+         WHERE account_id = $1 AND school_id = $2
+           AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)`,
+        [targetAccountId, schoolId, today]
+      );
+      const mfaRes = await client.query(
+        `SELECT 1 FROM app.account_mfa WHERE account_id = $1`,
+        [targetAccountId]
+      );
+
+      await client.query('COMMIT');
+
+      return StaffAccountViewSchema.parse({
+        id: updated.id,
+        displayName: `${updated.given_names || ''} ${updated.family_names || ''}`.trim() || updated.email,
+        email: String(updated.email),
+        roles: finalRolesRes.rows.map((r: any) => r.role),
+        active: Boolean(updated.active),
+        mfaEnabled: mfaRes.rows.length > 0,
+        version: Number(updated.version),
+      });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 }

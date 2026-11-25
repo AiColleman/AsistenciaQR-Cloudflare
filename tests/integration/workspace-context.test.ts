@@ -41,11 +41,11 @@ afterEach(async () => { await client.query('ROLLBACK TO SAVEPOINT workspace_case
 afterAll(async () => { if (client) { await client.query('ROLLBACK'); client.release(); } });
 
 describe('ST00 real PostgreSQL self context', () => {
-  it('scopes roles by school and returns only assigned sections and personally linked students', async () => {
+  it('scopes roles by school and returns active school sections (DEC-22) and personally linked students', async () => {
     const result = await service.getWorkspace(session);
     const school = result.schools.find(item => item.id === ids.school)!;
     expect(school.roles).toEqual(['GUARDIAN','TEACHER']);
-    expect(school.contexts.filter(item => item.kind === 'SECTION').map(item => item.id)).toEqual([ids.section]);
+    expect(school.contexts.filter(item => item.kind === 'SECTION').map(item => item.id).sort()).toEqual([ids.section, ids.otherSection].sort());
     expect(school.contexts.filter(item => item.kind === 'STUDENT').map(item => item.id)).toEqual([ids.student]);
     expect(result.schools.find(item => item.id === ids.otherSchool)!.day).toBe('2026-10-28');
     expect(JSON.stringify(result)).not.toMatch(/document_number|password|@example/);
@@ -55,13 +55,14 @@ describe('ST00 real PostgreSQL self context', () => {
     const result = await service.getWorkspace(session);
     expect(result.schools.find(item => item.id === ids.school)!.contexts.filter(item => item.role === 'GUARDIAN').map(item => item.id)).toEqual([ids.student]);
   });
-  it('drops revoked assignments, grants and guardian links on the next read', async () => {
-    await client.query(`UPDATE app.section_staff_assignments SET status='REVOKED',revoked_at=now() WHERE account_id=$1`, [ids.account]);
+  it('drops revoked guardian links and expired roles on the next read while granting DEC-22 automatic access to active CONTROL_STAFF', async () => {
     await client.query(`UPDATE app.guardian_student_links SET status='REVOKED' WHERE guardian_id=$1`, [ids.guardian]);
     let result = await service.getWorkspace(session);
-    expect(result.schools.find(item => item.id === ids.school)!.contexts).toEqual([]);
-    await client.query(`UPDATE app.section_staff_assignments SET status='ACTIVE',revoked_at=NULL WHERE account_id=$1`, [ids.account]);
-    await client.query(`UPDATE app.scope_grants SET revoked_at=now() WHERE account_id=$1`, [ids.account]);
+    expect(result.schools.find(item => item.id === ids.school)!.contexts.filter(item => item.kind === 'STUDENT')).toEqual([]);
+    await client.query(`INSERT INTO app.account_roles(account_id,school_id,role,valid_from) VALUES($1,$2,'CONTROL_STAFF','2026-01-01')`, [ids.account, ids.school]);
+    result = await service.getWorkspace(session);
+    expect(result.schools.find(item => item.id === ids.school)!.contexts.some(item => item.kind === 'GATE_SHIFT' && item.role === 'CONTROL_STAFF')).toBe(true);
+    await client.query(`UPDATE app.account_roles SET valid_to='2026-10-26' WHERE account_id=$1 AND school_id=$2 AND role IN ('TEACHER','CONTROL_STAFF')`, [ids.account, ids.school]);
     result = await service.getWorkspace(session);
     expect(result.schools.find(item => item.id === ids.school)!.contexts).toEqual([]);
   });
@@ -75,12 +76,9 @@ describe('ST00 real PostgreSQL self context', () => {
     await client.query(`UPDATE app.accounts SET active=false WHERE id=$1`, [ids.account]);
     await expect(service.getWorkspace(session)).rejects.toMatchObject({ statusCode: 401 });
   });
-  it('independent: future and expired assignment/grant/link scopes cannot return context', async () => {
-    await client.query(`UPDATE app.section_staff_assignments SET valid_from='2027-01-01' WHERE account_id=$1`,[ids.account]);
+  it('independent: future and expired role/link scopes cannot return context', async () => {
+    await client.query(`UPDATE app.account_roles SET valid_from='2027-01-01' WHERE account_id=$1 AND school_id=$2 AND role='TEACHER'`,[ids.account, ids.school]);
     await client.query(`UPDATE app.guardian_student_links SET valid_to='2026-10-26' WHERE guardian_id=$1`,[ids.guardian]);
-    expect((await service.getWorkspace(session)).schools.find(s => s.id === ids.school)!.contexts).toEqual([]);
-    await client.query(`UPDATE app.section_staff_assignments SET valid_from='2026-01-01' WHERE account_id=$1`,[ids.account]);
-    await client.query(`UPDATE app.scope_grants SET valid_from='2027-01-01' WHERE account_id=$1`,[ids.account]);
     expect((await service.getWorkspace(session)).schools.find(s => s.id === ids.school)!.contexts).toEqual([]);
   });
   it('independent: rejected expired-session read changes no fixture data', async () => {

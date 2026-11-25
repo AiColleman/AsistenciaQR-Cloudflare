@@ -10,7 +10,7 @@ describe('ST-02 identity integrity in PostgreSQL', () => {
   const clock = new ControlledTestClock('2026-10-28T12:00:00Z');
   const auth = new AuthService(pool, clock, 'st02-test-secret-with-more-than-32-characters');
   const school = '00000000-0000-4000-8000-000000000042', admin = randomUUID(), account = randomUUID();
-  const email = `st02-${account}@example.test`, password = 'SyntheticPassword2026!';
+  const email = `st02-${account}@example.test`, invitedEmail = `st02-inv-${account}@example.test`, password = 'SyntheticPassword2026!';
   beforeAll(async () => {
     await pool.query(`INSERT INTO app.schools(id,name,timezone,status) VALUES($1,'Synthetic ST02','America/Lima','ACTIVE') ON CONFLICT(id) DO NOTHING`, [school]);
     for (const [id, address, role] of [[admin, `st02-${admin}@example.test`, 'ADMIN'], [account, email, 'TEACHER']]) {
@@ -20,8 +20,8 @@ describe('ST-02 identity integrity in PostgreSQL', () => {
     }
   });
   afterAll(async () => {
-    await pool.query('DELETE FROM app.invitations WHERE school_id=$1 AND email=$2', [school, email]);
-    await pool.query('DELETE FROM app.accounts WHERE id=ANY($1::uuid[])', [[admin, account]]);
+    await pool.query('DELETE FROM app.invitations WHERE school_id=$1 AND email=ANY($2::text[])', [school, [email, invitedEmail]]);
+    await pool.query('DELETE FROM app.accounts WHERE id=ANY($1::uuid[]) OR LOWER(email)=$2', [[admin, account], invitedEmail]);
   });
   async function epoch() { return Number((await pool.query('SELECT session_epoch FROM app.accounts WHERE id=$1', [account])).rows[0].session_epoch); }
   function concurrentAuth() {
@@ -45,14 +45,15 @@ describe('ST-02 identity integrity in PostgreSQL', () => {
     return new AuthService(racing, clock, 'st02-test-secret-with-more-than-32-characters');
   }
 
-  it('consumes one invitation once under concurrent acceptance of an existing account', async () => {
-    const invitation = await auth.invite(admin, school, { email, roles: ['TEACHER'] });
-    const before = await epoch();
+  it('consumes one invitation once under concurrent acceptance without overwriting existing active accounts', async () => {
+    await expect(auth.invite(admin, school, { email, roles: ['TEACHER'] })).rejects.toMatchObject({ statusCode: 409 });
+    const invitation = await auth.invite(admin, school, { email: invitedEmail, roles: ['TEACHER'] });
     const racing = concurrentAuth();
     const results = await Promise.allSettled(Array.from({ length: 2 }, () => racing.acceptInvite({ token: invitation.rawToken, password })));
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
-    expect(await epoch()).toBe(before + 1);
-    const events = await pool.query(`SELECT e.id FROM app.audit_events e JOIN app.invitations i ON e.object_id=i.id::text WHERE i.email=$1 AND e.action='AUTH_INVITATION_ACCEPTED'`, [email]);
+    const created = await pool.query(`SELECT id FROM app.accounts WHERE LOWER(email)=$1`, [invitedEmail]);
+    expect(created.rowCount).toBe(1);
+    const events = await pool.query(`SELECT e.id FROM app.audit_events e JOIN app.invitations i ON e.object_id=i.id::text WHERE i.email=$1 AND e.action='AUTH_INVITATION_ACCEPTED'`, [invitedEmail]);
     expect(events.rowCount).toBe(1);
   });
 
