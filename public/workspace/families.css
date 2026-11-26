@@ -826,6 +826,7 @@
 
 .st-fam-check-item {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 9px;
   padding: 6px 8px;
@@ -845,6 +846,7 @@
 
 .st-fam-inline-check {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
   font-size: 12.5px;

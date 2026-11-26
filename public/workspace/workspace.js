@@ -353,12 +353,13 @@ var SchoolWorkspace = (function () {
                   ? (state.role === 'ADMIN' ? 'Asistencia / Monitor de aulas' : 'Asistencia en aula')
                   : showSupervision ? 'Asistencia / Supervisión y reportes' : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
-      const hideContextForPortal = showPortal && data.schools.length < 2 && school.roles.length < 2;
-      element('workspace-context').hidden = hideContextForPortal;
-      element('context-heading').textContent = showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal ? 'Institución' : 'Tu jornada';
-      element('date-field').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal);
-      element('context-field').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal);
-      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal);
+      const hideJourneyFields = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showSupervision || showPortal);
+      const hasContextSwitcher = data.schools.length >= 2 || school.roles.length >= 2;
+      element('workspace-context').hidden = hideJourneyFields && !hasContextSwitcher;
+      element('context-heading').textContent = 'Institución';
+      element('date-field').hidden = hideJourneyFields;
+      element('context-field').hidden = hideJourneyFields;
+      element('workspace-notes').hidden = hideJourneyFields;
       if (showPortal) {
         const portalView = state.page === 'calendario' || state.page === 'historial' || state.page === 'perfil' ? state.page : 'hoy';
         const portalBreadcrumbs = { hoy: 'Portal familiar / Hoy', calendario: 'Portal familiar / Calendario', historial: 'Portal familiar / Historial', perfil: 'Portal familiar / Mis datos' };
@@ -381,6 +382,7 @@ var SchoolWorkspace = (function () {
                 const nextNav = navigation(school, state.role, schoolChannels[school.id]);
                 element('navigation').innerHTML = renderNavigation(nextNav);
                 element('breadcrumb').textContent = portalBreadcrumbs[nextView] || 'Portal familiar';
+                window.scrollTo(0, 0);
               },
               onPendingBadge(count) {
                 if (portalPendingCount !== count) {
@@ -542,7 +544,11 @@ var SchoolWorkspace = (function () {
           }
         }
       } else if (!school || !contexts.length) {
-        element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
+        if (school && state.role === 'ADMIN') {
+          element('view-content').innerHTML = `<section class="state-panel"><h2>Colegio listo para iniciar</h2><p>Todavía no hay secciones creadas en el año lectivo actual. Sube el archivo Excel del padrón de estudiantes para crear las secciones automáticamente o configúralas en Estructura escolar.</p><div class="state-panel-actions"><button class="button primary" type="button" data-quick-import="roster">Importar padrón de estudiantes</button><button class="button secondary" type="button" data-page="estructura">Ver estructura escolar</button></div></section>`;
+        } else {
+          element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
+        }
       } else if (state.page !== homes[state.role]) {
         element('view-content').innerHTML = `<section class="state-panel"><h2>${labels[state.page]}</h2><p>Este módulo todavía no está habilitado.</p><p>Tu contexto seleccionado: ${escape(current.label)}.</p><button class="button secondary" type="button" data-page="${homes[state.role]}">Volver al inicio</button></section>`;
       } else {
@@ -576,7 +582,10 @@ var SchoolWorkspace = (function () {
         const group = adminGroups.find(entry => entry.pages.includes(state.page));
         if (group) expandedGroups.add(group.id);
       }
-      render(); closeMenu(); element('main').focus();
+      render();
+      closeMenu();
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      element('main').focus({ preventScroll: true });
     }
     element('school').addEventListener('change',event => navigate({ schoolId:event.target.value }));
     element('role').addEventListener('change',event => navigate({ role:event.target.value }));
@@ -589,6 +598,12 @@ var SchoolWorkspace = (function () {
         toggle.setAttribute('aria-expanded',String(open));
         const submenu = toggle.parentElement.querySelector('.nav-submenu');
         if (submenu) submenu.hidden = !open;
+        return;
+      }
+      const quickImport = event.target.closest('[data-quick-import]');
+      if (quickImport && state.role === 'ADMIN') {
+        studentsSubView = 'import';
+        navigate({ page: 'estudiantes' });
         return;
       }
       const tab = event.target.closest('[data-students-tab]');
@@ -604,6 +619,7 @@ var SchoolWorkspace = (function () {
         if (nextView !== studentsSubView) {
           studentsSubView = nextView;
           render();
+          window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
         }
         return;
       }
@@ -615,6 +631,7 @@ var SchoolWorkspace = (function () {
           attendanceSubView = nextView;
           state.page = 'asistencia';
           render();
+          window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
         }
         return;
       }

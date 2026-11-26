@@ -135,6 +135,7 @@
 
 .st-staff-search {
   display: flex;
+  flex-direction: row;
   flex: 1 1 210px;
   min-width: 0;
   height: 40px;
@@ -145,6 +146,7 @@
   border-radius: 8px;
   color: var(--ink-secondary, #6b5b55);
   background: #fff;
+  font-weight: 400;
 }
 
 .st-staff-search:focus-within {
@@ -188,6 +190,7 @@
 
 .st-staff-status-select {
   display: inline-flex;
+  flex-direction: row;
   height: 40px;
   align-items: center;
   gap: 8px;
@@ -196,14 +199,22 @@
   border-radius: 8px;
   color: var(--ink-secondary, #6b5b55);
   font-size: 12px;
+  font-weight: 500;
   background: #fff;
 }
 
 .st-staff-status-select select {
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0 4px;
   border: 0;
+  border-radius: 0;
   outline: 0;
   background: transparent;
   color: var(--ink, #2c2320);
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -730,6 +741,7 @@
 
 .st-role-check {
   display: flex;
+  flex-direction: row;
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;

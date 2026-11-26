@@ -779,8 +779,9 @@ var SchoolFamilies = (function () {
                 <div class="st-fam-alert" id="stFamImportAlert" role="alert" hidden></div>
                 <div class="st-fam-subbar">
                   <input type="file" id="stFamImportFile" accept=".xlsx,.csv" aria-label="Seleccionar archivo Excel o CSV">
-                  <button class="st-fam-btn is-sm" type="button" data-fam-sample-csv>Descargar plantilla CSV</button>
+                  <button class="st-fam-btn is-sm" type="button" data-fam-sample-xlsx>Descargar plantilla Excel (.xlsx)</button>
                 </div>
+                <div id="stFamImportLoader" hidden></div>
                 <details class="st-fam-import-mapping" id="stFamImportMapping" hidden>
                   <summary>Asignar columnas</summary>
                   <p id="stFamMappingStatus" role="status">Asigna los encabezados del archivo a estos campos.</p>
@@ -793,6 +794,7 @@ var SchoolFamilies = (function () {
                           <select class="st-fam-select" id="stFamMap-${field}" name="${field}">
                             <option value="">Sin asignar</option>
                           </select>
+                          <span class="ik-sample-hint" data-fam-sample-for="${field}" hidden></span>
                         </div>
                       `).join('')}
                     </div>
@@ -1146,16 +1148,50 @@ var SchoolFamilies = (function () {
       await loadDirectory();
     }
 
+    let famActiveLoader = null;
+    let famImportSamples = {};
+    let famLastPreview = null;
+    const famMapStorageKey = `asistencia_v3_family_map_${schoolId}`;
+
+    function clearFamLoader() {
+      if (famActiveLoader) { famActiveLoader.stop(); famActiveLoader = null; }
+      const slot = root.querySelector('#stFamImportLoader');
+      if (slot) { slot.innerHTML = ''; slot.hidden = true; }
+    }
+
+    function showFamLoader(opts) {
+      clearFamLoader();
+      const slot = root.querySelector('#stFamImportLoader');
+      if (!slot || typeof ImportKit === 'undefined') return;
+      slot.hidden = false;
+      famActiveLoader = ImportKit.createLoader(slot, opts);
+    }
+
+    function updateFamSampleHints() {
+      const fields = root.querySelector('#stFamMappingFields');
+      if (!fields) return;
+      for (const select of fields.querySelectorAll('select')) {
+        const hintEl = fields.querySelector(`[data-fam-sample-for="${select.name}"]`);
+        if (!hintEl) continue;
+        const hint = typeof ImportKit !== 'undefined' ? ImportKit.formatSampleHint(famImportSamples, select.value) : '';
+        hintEl.textContent = hint;
+        hintEl.hidden = !hint;
+      }
+    }
+
     function clearImportPreview() {
       const seq = ++importPreviewSeq;
       state.importCommit = null;
       state.pendingCommitKey = null;
+      famLastPreview = null;
+      clearFamLoader();
       renderImportPreview(null);
       return seq;
     }
 
     function resetImportSelection(hasFile = false) {
       state.importFile = null;
+      famImportSamples = {};
       const alertEl = root.querySelector('#stFamImportAlert');
       if (alertEl) alertEl.hidden = true;
       const mapping = root.querySelector('#stFamImportMapping');
@@ -1172,21 +1208,32 @@ var SchoolFamilies = (function () {
       return !disposed && seq === importPreviewSeq && dialog?.isConnected && dialog.open;
     }
 
-    function showImportHeaders(headers, suggestedMapping) {
+    function showImportHeaders(headers, suggestedMapping, samples) {
+      famImportSamples = samples && typeof samples === 'object' ? samples : {};
+      const saved = typeof ImportKit !== 'undefined' ? ImportKit.loadSavedMapping(famMapStorageKey, headers) : {};
+      const merged = { ...suggestedMapping };
+      for (const [k, v] of Object.entries(saved)) {
+        if (!merged[k] && v) merged[k] = v;
+      }
       const mapping = root.querySelector('#stFamImportMapping');
       const fields = mapping.querySelector('fieldset');
+      let matchedTotal = 0;
       for (const select of fields.querySelectorAll('select')) {
         select.replaceChildren(new Option('Sin asignar', ''), ...headers.map((header) => new Option(header, header)));
-        select.value = suggestedMapping[select.name] || '';
+        select.value = merged[select.name] || '';
+        if (select.value) matchedTotal++;
       }
       fields.disabled = false;
-      mapping.querySelector('#stFamMappingStatus').textContent = 'Asigna los encabezados del archivo a estos campos.';
+      updateFamSampleHints();
       const automatic =
-        (suggestedMapping.studentCode || suggestedMapping.studentDocument) &&
-        (suggestedMapping.guardianFullName || (suggestedMapping.guardianGivenNames && suggestedMapping.guardianFamilyNames)) &&
-        (suggestedMapping.guardianPhone || suggestedMapping.guardianEmail || suggestedMapping.guardianDocument);
+        (merged.studentCode || merged.studentDocument) &&
+        (merged.guardianFullName || (merged.guardianGivenNames && merged.guardianFamilyNames)) &&
+        (merged.guardianPhone || merged.guardianEmail || merged.guardianDocument);
+      mapping.querySelector('#stFamMappingStatus').textContent = automatic
+        ? `Se detectaron ${matchedTotal} columnas automáticamente. Puedes abrir «Asignar columnas» solo si deseas ajustar alguna.`
+        : 'Asigna los encabezados del archivo a estos campos usando los ejemplos mostrados.';
       mapping.open = !automatic;
-      return automatic;
+      return { automatic, effectiveMapping: merged };
     }
 
     async function requestImportPreview(columnMapping) {
@@ -1197,8 +1244,20 @@ var SchoolFamilies = (function () {
       showFormError(form, '');
       const status = form.querySelector('#stFamMappingStatus');
       status.textContent = 'Revisando las coincidencias del archivo…';
+      showFamLoader({
+        title: 'Validando familias y detectando hermanos',
+        subtitle: 'Cotejando códigos de estudiantes, agrupando hermanos y verificando contactos.',
+        fileName: state.importFile.fileName,
+        steps: ['Verificando códigos de alumnos', 'Agrupando hermanos por apoderado', 'Preparando vista previa'],
+      });
       const body = columnMapping ? { ...state.importFile, columnMapping } : state.importFile;
+      if (columnMapping && typeof ImportKit !== 'undefined') {
+        const cleanToSave = {};
+        for (const [k, v] of Object.entries(columnMapping)) if (v) cleanToSave[k] = v;
+        if (Object.keys(cleanToSave).length) ImportKit.saveMapping(famMapStorageKey, cleanToSave);
+      }
       const res = await api(`/api/v1/families/imports/preview?schoolId=${encodeURIComponent(schoolId)}`, { method: 'POST', body });
+      clearFamLoader();
       if (!isCurrentImport(seq, dialog) || res.aborted) return;
       if (!res.ok || typeof res.data?.previewToken !== 'string') {
         status.textContent = 'Revisa la asignación de columnas.';
@@ -1211,6 +1270,7 @@ var SchoolFamilies = (function () {
         state.pendingCommitKey = newUuid();
       }
       status.textContent = 'Vista previa actualizada.';
+      famLastPreview = res.data;
       renderImportPreview(res.data);
     }
 
@@ -1244,6 +1304,10 @@ var SchoolFamilies = (function () {
         })
         .join('');
 
+      const downloadRejectedHtml = Number(s.rejectedRows || 0) > 0
+        ? `<div class="ik-review-tools" style="margin-top:10px;"><span class="ik-sample-hint" style="margin:0;">Las filas observadas no se guardarán; puedes descargarlas aparte para corregirlas luego.</span><button class="st-fam-btn is-sm" type="button" data-fam-download-rejected>Descargar observadas (.xlsx)</button></div>`
+        : '';
+
       box.hidden = false;
       box.innerHTML = `
         <div class="st-fam-import-kpis">
@@ -1252,6 +1316,7 @@ var SchoolFamilies = (function () {
           <div class="st-fam-import-kpi"><span>Familias con hermanos</span><strong>${Number(s.siblingsDetected)}</strong></div>
           <div class="st-fam-import-kpi"><span>Filas observadas</span><strong>${Number(s.rejectedRows)}</strong></div>
         </div>
+        ${downloadRejectedHtml}
         <div class="st-fam-import-scroll" style="margin-top:12px;">
           <table class="st-fam-import-table">
             <thead>
@@ -1355,6 +1420,7 @@ var SchoolFamilies = (function () {
       const mappingStatus = root.querySelector('#stFamMappingStatus');
       mappingFields?.addEventListener('change', () => {
         if (busy || !state.importFile) return;
+        updateFamSampleHints();
         clearImportPreview();
         showFormError(importForm, '');
         mappingStatus.textContent = 'Revisa las coincidencias con las columnas seleccionadas.';
@@ -1374,13 +1440,20 @@ var SchoolFamilies = (function () {
           if (!file) return;
 
           try {
+            showFamLoader({
+              title: 'Analizando archivo de familias',
+              subtitle: 'Verificando estructura segura y detectando columnas automáticamente.',
+              fileName: file.name,
+              steps: ['Leyendo archivo sin macros', 'Detectando columnas compatibles', 'Extrayendo muestras reales'],
+            });
             const fileBase64 = await readFileAsBase64(file);
-            if (!isCurrentImport(seq, dialog)) return;
+            if (!isCurrentImport(seq, dialog)) { clearFamLoader(); return; }
             const importFile = { fileName: file.name, fileBase64 };
             const res = await api(`/api/v1/families/imports/inspect?schoolId=${encodeURIComponent(schoolId)}`, {
               method: 'POST',
               body: importFile,
             });
+            clearFamLoader();
             if (!isCurrentImport(seq, dialog) || res.aborted) return;
             if (!res.ok || !Array.isArray(res.data?.headers)) {
               mappingStatus.textContent = 'Selecciona otro archivo para leer sus columnas.';
@@ -1388,10 +1461,12 @@ var SchoolFamilies = (function () {
               return;
             }
             state.importFile = importFile;
-            if (showImportHeaders(res.data.headers, res.data.suggestedMapping || {})) {
-              await requestImportPreview();
+            const { automatic, effectiveMapping } = showImportHeaders(res.data.headers, res.data.suggestedMapping || {}, res.data.samples || {});
+            if (automatic) {
+              await requestImportPreview(effectiveMapping);
             }
           } catch (err) {
+            clearFamLoader();
             if (isCurrentImport(seq, dialog)) {
               mappingStatus.textContent = 'Selecciona otro archivo para leer sus columnas.';
               showFormError(importForm, err?.message || 'Error al leer el archivo.');
@@ -1460,12 +1535,19 @@ var SchoolFamilies = (function () {
           mappingFields.disabled = true;
           if (btn) btn.disabled = true;
           showFormError(importForm, '');
+          showFamLoader({
+            title: 'Confirmando vínculos familiares',
+            subtitle: 'Agrupando hermanos, guardando contactos verificados y registrando auditoría.',
+            fileName: state.importFile ? state.importFile.fileName : '',
+            steps: ['Creando fichas de apoderados', 'Vinculando hermanos', 'Registrando auditoría'],
+          });
 
           const res = await api(`/api/v1/families/imports/commit?schoolId=${encodeURIComponent(schoolId)}`, {
             method: 'POST',
             idempotencyKey: state.pendingCommitKey || newUuid(),
             body: state.importCommit,
           });
+          clearFamLoader();
           busy = false;
           if (disposed || res.aborted) return;
           if (fileInput) fileInput.disabled = false;
@@ -1670,9 +1752,44 @@ var SchoolFamilies = (function () {
         return;
       }
 
-      const sampleBtn = event.target.closest('[data-fam-sample-csv]');
-      if (sampleBtn) {
-        downloadSampleCsv(doc);
+      const sampleXlsxBtn = event.target.closest('[data-fam-sample-xlsx]');
+      if (sampleXlsxBtn) {
+        if (typeof ImportKit !== 'undefined') {
+          ImportKit.downloadXlsx(
+            doc,
+            'plantilla_familias_apoderados_2026.xlsx',
+            'Familias2026',
+            ['codigo_estudiante', 'nombres_apoderado', 'apellidos_apoderado', 'celular', 'correo', 'dni_apoderado', 'parentesco', 'principal'],
+            [
+              ['EST-2026-001', 'Rosa Elena', 'Quispe Huamán', '+51 987654321', 'rosa.quispe@correo.pe', '40112233', 'Madre', 'Sí'],
+              ['EST-2026-002', 'Rosa Elena', 'Quispe Huamán', '+51 987654321', 'rosa.quispe@correo.pe', '40112233', 'Madre', 'Sí'],
+            ]
+          );
+        } else {
+          downloadSampleCsv(doc);
+        }
+        return;
+      }
+
+      const dlFamRejected = event.target.closest('[data-fam-download-rejected]');
+      if (dlFamRejected && famLastPreview && typeof ImportKit !== 'undefined') {
+        const badRows = (famLastPreview.rows || []).filter((r) => r.status === 'REJECTED');
+        if (badRows.length) {
+          ImportKit.downloadXlsx(
+            doc,
+            'filas_observadas_familias.xlsx',
+            'Observadas',
+            ['fila', 'codigo_estudiante', 'apoderado', 'parentesco', 'celular', 'motivo_observacion'],
+            badRows.map((r) => [
+              String(r.rowNumber || ''),
+              r.studentCode || '',
+              r.guardianDisplayName || '',
+              r.relationship || '',
+              r.phone || '',
+              r.message || 'Fila observada',
+            ])
+          );
+        }
         return;
       }
 

@@ -217,6 +217,7 @@
 
 .school-roster .search-field {
   display: flex;
+  flex-direction: row;
   min-width: 0;
   height: 42px;
   flex: 1;
@@ -227,6 +228,7 @@
   border-radius: 7px;
   background: #fff;
   color: var(--ink-secondary);
+  font-weight: 400;
 }
 
 .school-roster .search-field:focus-within {

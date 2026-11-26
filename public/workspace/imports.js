@@ -11,16 +11,16 @@ var SchoolImports = (function () {
   const MACRO_EXT = /\.(xlsm|xlsb|xltm|xlam|docm|dotm|pptm|vbs|js|exe|bat|cmd)$/i;
 
   const TARGET_FIELDS = [
-    { key: 'student_code', label: 'Código del estudiante', desc: 'Identificador único institucional tratado como texto', required: true, aliases: ['student_code', 'codigo', 'código', 'cod_estudiante', 'codigo_estudiante', 'id_estudiante', 'code'] },
-    { key: 'given_names', label: 'Nombres', desc: 'Conserva acentos y formato original', required: true, aliases: ['given_names', 'nombres', 'nombre', 'first_name'] },
-    { key: 'family_names', label: 'Apellidos', desc: 'Apellidos completos del estudiante', required: true, aliases: ['family_names', 'apellidos', 'apellido', 'last_name'] },
-    { key: 'level', label: 'Nivel', desc: 'Primaria o Secundaria según catálogo', required: true, aliases: ['level', 'nivel', 'nivel_educativo'] },
-    { key: 'grade', label: 'Grado', desc: 'Grado configurado para el nivel', required: true, aliases: ['grade', 'grado'] },
-    { key: 'section', label: 'Sección', desc: 'Sección anual; determina el turno automáticamente', required: true, aliases: ['section', 'seccion', 'sección'] },
-    { key: 'document_number', label: 'Documento (DNI)', desc: 'Dato opcional de identificación', required: false, aliases: ['document_number', 'dni', 'documento', 'nro_documento', 'num_documento'] },
-    { key: 'document_type', label: 'Tipo de documento', desc: 'Opcional; conserva el tipo actual si se omite', required: false, aliases: ['document_type', 'tipo_documento', 'tipo_doc'] },
-    { key: 'shift', label: 'Turno (verificación)', desc: 'Opcional; se valida contra la sección configurada', required: false, aliases: ['shift', 'turno'] },
-    { key: 'academic_year', label: 'Año lectivo (verificación)', desc: 'Opcional; verifica que coincida con el año elegido', required: false, aliases: ['academic_year', 'anio', 'año', 'ano', 'periodo'] },
+    { key: 'student_code', label: 'Código del estudiante', desc: 'Identificador único institucional tratado como texto', required: true, aliases: ['student_code', 'codigo', 'código', 'cod_estudiante', 'codigo_estudiante', 'id_estudiante', 'code', 'cod_matricula', 'codigo_matricula', 'cod_alumno'], smartMatch: (t) => /\b(cod|codigo|matricula|id)\b/.test(t) && !/\b(doc|dni|secc|grado|aula)\b/.test(t) },
+    { key: 'given_names', label: 'Nombres', desc: 'Conserva acentos y formato original', required: true, aliases: ['given_names', 'nombres', 'nombre', 'first_name', 'nombre_del_escolar', 'nombres_estudiante', 'nombres_alumno'], smartMatch: (t) => /\b(nombre|nombres)\b/.test(t) && !/\b(apellido|apoderado|familiar|seccion|grado)\b/.test(t) },
+    { key: 'family_names', label: 'Apellidos', desc: 'Apellidos completos del estudiante', required: true, aliases: ['family_names', 'apellidos', 'apellido', 'last_name', 'apellidos_completos', 'apellidos_estudiante', 'apellidos_alumno'], smartMatch: (t) => /\b(apellido|apellidos)\b/.test(t) && !/\b(apoderado|familiar)\b/.test(t) },
+    { key: 'level', label: 'Nivel', desc: 'Primaria o Secundaria según catálogo', required: true, aliases: ['level', 'nivel', 'nivel_educativo', 'nivel_educ'], smartMatch: (t) => /\b(nivel|educ|modalidad)\b/.test(t) },
+    { key: 'grade', label: 'Grado', desc: 'Grado escolar (acepta 1ro, 1°, Primero, etc.)', required: true, aliases: ['grade', 'grado', 'grado_escolar'], smartMatch: (t) => /\b(grado)\b/.test(t) },
+    { key: 'section', label: 'Sección', desc: 'Sección anual; se crea automáticamente si es nueva', required: true, aliases: ['section', 'seccion', 'sección', 'aula', 'aula_letra', 'letra', 'salon'], smartMatch: (t) => /\b(seccion|secc|aula|salon|letra)\b/.test(t) },
+    { key: 'document_number', label: 'Documento (DNI)', desc: 'Dato opcional de identificación', required: false, aliases: ['document_number', 'dni', 'documento', 'nro_documento', 'num_documento', 'nro_doc', 'num_doc', 'doc_identidad'], smartMatch: (t) => /\b(dni|doc|documento|identidad)\b/.test(t) && !/\b(tipo)\b/.test(t) },
+    { key: 'document_type', label: 'Tipo de documento', desc: 'Opcional; conserva el tipo actual si se omite', required: false, aliases: ['document_type', 'tipo_documento', 'tipo_doc'], smartMatch: (t) => /\b(tipo)\b/.test(t) && /\b(doc|documento)\b/.test(t) },
+    { key: 'shift', label: 'Turno (verificación)', desc: 'Opcional; se valida contra el nivel y turno del colegio', required: false, aliases: ['shift', 'turno', 'turno_escolar', 'jornada'], smartMatch: (t) => /\b(turno|jornada|horario)\b/.test(t) },
+    { key: 'academic_year', label: 'Año lectivo (verificación)', desc: 'Opcional; verifica que coincida con el año elegido', required: false, aliases: ['academic_year', 'anio', 'año', 'ano', 'periodo', 'anio_lectivo'], smartMatch: (t) => /\b(anio|ano|periodo|lectivo)\b/.test(t) },
   ];
 
   const icon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${{
@@ -158,6 +158,7 @@ var SchoolImports = (function () {
     let years = [];
     let selectedFile = null;
     let detectedHeaders = [];
+    let detectedSamples = {};
     let inspectedRowCount = 0;
     let currentStep = 1;
     let previewData = null;
@@ -166,6 +167,22 @@ var SchoolImports = (function () {
     let selectedKeys = new Set();
     let pendingCommitKey = null;
     let bannerActionHandler = null;
+    let activeLoader = null;
+    const mappingStorageKey = `asistencia_v3_roster_map_${schoolId}`;
+
+    function clearLoader() {
+      if (activeLoader) { activeLoader.stop(); activeLoader = null; }
+      const slot = node('impLoaderSlot');
+      if (slot) { slot.innerHTML = ''; slot.hidden = true; }
+    }
+
+    function showLoader(opts) {
+      clearLoader();
+      const slot = node('impLoaderSlot');
+      if (!slot || typeof ImportKit === 'undefined') return;
+      slot.hidden = false;
+      activeLoader = ImportKit.createLoader(slot, opts);
+    }
 
     root.innerHTML = `<div class="school-imports">
       <div class="import-topbar">
@@ -196,6 +213,7 @@ var SchoolImports = (function () {
         </ol>
         <div class="import-layout">
           <div class="import-main">
+            <div id="impLoaderSlot" hidden></div>
             <section id="impPanel1" class="step-panel" aria-labelledby="impUploadHeading">
               <header class="panel-heading">
                 <h2 id="impUploadHeading">Seleccionar año y archivo</h2>
@@ -218,7 +236,10 @@ var SchoolImports = (function () {
                   </label>
                 </div>
                 <div class="upload-section">
-                  <span class="upload-label">Archivo del padrón</span>
+                  <div class="ik-template-row">
+                    <span class="upload-label">Archivo del padrón</span>
+                    <button class="button button-secondary" type="button" id="impDownloadTemplateBtn">${icon('download')}Descargar plantilla Excel (.xlsx)</button>
+                  </div>
                   <div id="impDropZone" class="upload-zone" tabindex="0" role="region" aria-label="Área para cargar archivo del padrón">
                     <input id="impFileInput" class="sr-only" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
                     <span class="upload-icon">${icon('sheet')}</span>
@@ -248,8 +269,9 @@ var SchoolImports = (function () {
             <section id="impPanel2" class="step-panel" aria-labelledby="impMappingHeading" hidden>
               <header class="panel-heading">
                 <h2 id="impMappingHeading">Mapeo de columnas</h2>
-                <p>Relaciona los encabezados de tu archivo con los campos del padrón. Los códigos se conservan exactamente como texto.</p>
+                <p>El sistema detecta automáticamente las columnas compatibles y muestra ejemplos reales de tu archivo. Solo corrige si hace falta.</p>
               </header>
+              <div id="impAutoMatchBanner" class="ik-auto-banner" hidden></div>
               <form id="impMappingForm" novalidate>
                 <table class="mapping-table" aria-label="Correspondencia entre campos del padrón y columnas del archivo">
                   <thead>
@@ -275,12 +297,15 @@ var SchoolImports = (function () {
                 <h2 id="impReviewHeading">Revisión por fila antes de confirmar</h2>
                 <p>Todavía no se ha guardado ningún cambio. Revisa altas, coincidencias, diferencias de sección y rechazos.</p>
               </header>
-              <div class="classification-bar" role="tablist" aria-label="Filtrar diagnóstico por tipo de resultado">
-                <button class="class-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">Todas <span class="tab-count" id="impCountAll">0</span></button>
-                <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="CREATE">Altas <span class="tab-count" id="impCountCreate">0</span></button>
-                <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="MATCH">Coincidencias <span class="tab-count" id="impCountMatch">0</span></button>
-                <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="DIFF">Diferencias <span class="tab-count" id="impCountDiff">0</span></button>
-                <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="REJECT">Rechazadas <span class="tab-count" id="impCountReject">0</span></button>
+              <div class="ik-review-tools">
+                <div class="classification-bar" role="tablist" aria-label="Filtrar diagnóstico por tipo de resultado">
+                  <button class="class-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">Todas <span class="tab-count" id="impCountAll">0</span></button>
+                  <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="CREATE">Altas <span class="tab-count" id="impCountCreate">0</span></button>
+                  <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="MATCH">Coincidencias <span class="tab-count" id="impCountMatch">0</span></button>
+                  <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="DIFF">Diferencias <span class="tab-count" id="impCountDiff">0</span></button>
+                  <button class="class-tab" type="button" role="tab" aria-selected="false" data-filter="REJECT">Rechazadas <span class="tab-count" id="impCountReject">0</span></button>
+                </div>
+                <button class="button button-secondary" type="button" id="impDownloadRejectedBtn" hidden>${icon('download')}Descargar rechazadas (.xlsx)</button>
               </div>
               <details class="section-totals" id="impSectionTotals">
                 <summary>Totales por sección resuelta</summary>
@@ -486,22 +511,74 @@ var SchoolImports = (function () {
       });
     }
 
+    function updateMappingBannerAndHints() {
+      let missingReq = 0;
+      let matchedCount = 0;
+      for (const field of TARGET_FIELDS) {
+        const select = mappingBody.querySelector(`select[name="map_${field.key}"]`);
+        const val = select ? select.value.trim() : '';
+        if (val) matchedCount++;
+        else if (field.required) missingReq++;
+        const hintEl = mappingBody.querySelector(`[data-sample-for="${field.key}"]`);
+        if (hintEl) {
+          const hint = typeof ImportKit !== 'undefined' ? ImportKit.formatSampleHint(detectedSamples, val) : '';
+          hintEl.textContent = hint;
+          hintEl.hidden = !hint;
+        }
+      }
+      const bannerEl = node('impAutoMatchBanner');
+      if (!bannerEl) return;
+      if (missingReq === 0) {
+        bannerEl.className = 'ik-auto-banner';
+        bannerEl.textContent = `Listo: se asignaron ${matchedCount} columnas automáticamente (todos los campos obligatorios cubiertos). Revisa las muestras y pulsa «Validar y revisar filas».`;
+        bannerEl.hidden = false;
+      } else {
+        bannerEl.className = 'ik-auto-banner is-partial';
+        bannerEl.textContent = `Se detectaron ${matchedCount} columnas automáticamente. Faltan ${missingReq} ${missingReq === 1 ? 'campo obligatorio' : 'campos obligatorios'} por elegir.`;
+        bannerEl.hidden = false;
+      }
+    }
+
     function renderMappingTable() {
-      const normalizedHeaders = detectedHeaders.map(h => ({ raw: h, norm: normalizeHeader(h) }));
+      let matched = { mapping: {}, sources: {} };
+      if (typeof ImportKit !== 'undefined') {
+        const saved = ImportKit.loadSavedMapping(mappingStorageKey, detectedHeaders);
+        matched = ImportKit.autoMatchHeaders(detectedHeaders, TARGET_FIELDS, saved);
+      } else {
+        const normalizedHeaders = detectedHeaders.map(h => ({ raw: h, norm: normalizeHeader(h) }));
+        for (const field of TARGET_FIELDS) {
+          const auto = normalizedHeaders.find(h => field.aliases.includes(h.norm));
+          if (auto) { matched.mapping[field.key] = auto.raw; matched.sources[field.key] = 'auto'; }
+        }
+      }
+
       mappingBody.innerHTML = TARGET_FIELDS.map(field => {
-        const auto = normalizedHeaders.find(h => field.aliases.includes(h.norm));
+        const selectedCol = matched.mapping[field.key] || '';
+        const source = matched.sources[field.key] || '';
+        const pillHtml = source === 'saved'
+          ? '<span class="ik-match-pill is-saved">Recordado</span>'
+          : source === 'auto'
+            ? '<span class="ik-match-pill is-auto">Detectado</span>'
+            : field.required
+              ? '<span class="ik-match-pill is-missing">Elegir</span>'
+              : '';
         const optionsHtml = ['<option value="">No mapear / seleccionar columna</option>']
-          .concat(detectedHeaders.map(h => `<option value="${escape(h)}"${auto && auto.raw === h ? ' selected' : ''}>${escape(h)}</option>`))
+          .concat(detectedHeaders.map(h => `<option value="${escape(h)}"${selectedCol === h ? ' selected' : ''}>${escape(h)}</option>`))
           .join('');
+        const sampleText = typeof ImportKit !== 'undefined' ? ImportKit.formatSampleHint(detectedSamples, selectedCol) : '';
         return `<tr>
           <td>
-            <span class="mapping-field-name">${escape(field.label)}</span>
+            <span class="mapping-field-name">${escape(field.label)}${pillHtml}</span>
             <span class="mapping-field-desc">${escape(field.desc)}</span>
           </td>
           <td><span class="mapping-req ${field.required ? 'is-required' : 'is-optional'}">${field.required ? 'Obligatorio' : 'Opcional'}</span></td>
-          <td><select class="mapping-select" name="map_${escape(field.key)}" aria-label="Columna del archivo para ${escape(field.label)}">${optionsHtml}</select></td>
+          <td>
+            <select class="mapping-select" name="map_${escape(field.key)}" aria-label="Columna del archivo para ${escape(field.label)}">${optionsHtml}</select>
+            <span class="ik-sample-hint" data-sample-for="${escape(field.key)}"${sampleText ? '' : ' hidden'}>${escape(sampleText)}</span>
+          </td>
         </tr>`;
       }).join('');
+      updateMappingBannerAndHints();
     }
 
     function collectColumnMapping() {
@@ -626,6 +703,8 @@ var SchoolImports = (function () {
       node('impCountMatch').textContent = String(data.matchedRows ?? 0);
       node('impCountDiff').textContent = String(data.diffRows ?? 0);
       node('impCountReject').textContent = String(data.rejectedRows ?? 0);
+      const dlRejectBtn = node('impDownloadRejectedBtn');
+      if (dlRejectBtn) dlRejectBtn.hidden = !(Number(data.rejectedRows || 0) > 0);
 
       for (const tab of root.querySelectorAll('.class-tab')) {
         const active = tab.dataset.filter === 'all';
@@ -771,6 +850,12 @@ var SchoolImports = (function () {
       const version = ++generation;
       setBusy(true);
       setStatusText('Analizando encabezados');
+      showLoader({
+        title: 'Analizando tu archivo Excel',
+        subtitle: 'Verificando seguridad sin macros, leyendo encabezados y extrayendo muestras reales.',
+        fileName: selectedFile.name,
+        steps: ['Verificando archivo seguro', 'Detectando columnas compatibles', 'Preparando muestras reales'],
+      });
       if (controller) controller.abort();
       controller = new AbortController();
 
@@ -778,11 +863,14 @@ var SchoolImports = (function () {
         const inspected = await api.inspectFile(selectedFile, controller.signal);
         if (disposed || version !== generation) return;
         detectedHeaders = Array.isArray(inspected.headers) ? inspected.headers : [];
+        detectedSamples = inspected && typeof inspected.samples === 'object' && inspected.samples ? inspected.samples : {};
         inspectedRowCount = Number(inspected.rowCount || 0);
         fileInfoEl.textContent = `${formatBytes(selectedFile.size)} · ${inspectedRowCount} ${inspectedRowCount === 1 ? 'fila' : 'filas'}`;
+        clearLoader();
         renderMappingTable();
         setStep(2);
       } catch (err) {
+        clearLoader();
         if (disposed || version !== generation || err.state === 'cancelled') return;
         if (err.state === 'validation') {
           errorFile.textContent = err.message || 'El archivo contiene fórmulas, macros o un formato inválido.';
@@ -793,6 +881,7 @@ var SchoolImports = (function () {
           handleAccessOrNetworkError(err, 'No se pudo leer el archivo', runInspectAndGoMapping);
         }
       } finally {
+        clearLoader();
         if (!disposed && version === generation) setBusy(false);
       }
     }
@@ -808,16 +897,23 @@ var SchoolImports = (function () {
         errorMapping.hidden = false;
         return;
       }
+      if (typeof ImportKit !== 'undefined') {
+        ImportKit.saveMapping(mappingStorageKey, mapping);
+      }
 
       const version = ++generation;
       setBusy(true);
       toReviewBtn.disabled = true;
       setStep(3);
       setStatusText('Validando filas');
-      reviewBody.innerHTML = `<tr><td colspan="5"><div class="review-empty" role="status">
-        <h3>Validando archivo y secciones</h3>
-        <p>Comprobando códigos, duplicados y correspondencia con las secciones del año seleccionado.</p>
-      </div></td></tr>`;
+      showLoader({
+        title: 'Validando filas y secciones',
+        subtitle: 'Normalizando grados peruanos, detectando secciones nuevas y revisando documentos duplicados.',
+        fileName: selectedFile.name,
+        rowCount: inspectedRowCount,
+        steps: ['Validando códigos y DNI', 'Unificando grados y secciones', 'Generando resumen previo'],
+      });
+      reviewBody.innerHTML = '';
       totalsBody.innerHTML = '';
 
       if (controller) controller.abort();
@@ -834,8 +930,10 @@ var SchoolImports = (function () {
           controller.signal
         );
         if (disposed || version !== generation) return;
+        clearLoader();
         renderPreview(data);
       } catch (err) {
+        clearLoader();
         if (disposed || version !== generation || err.state === 'cancelled') return;
         setStep(2);
         if (err.state === 'validation' || err.state === 'conflict') {
@@ -845,6 +943,7 @@ var SchoolImports = (function () {
           handleAccessOrNetworkError(err, 'No se pudo validar el archivo', runPreview);
         }
       } finally {
+        clearLoader();
         if (!disposed && version === generation) {
           toReviewBtn.disabled = false;
           setBusy(false);
@@ -863,14 +962,23 @@ var SchoolImports = (function () {
       const version = ++generation;
       setBusy(true);
       setStatusText('Confirmando en servidor');
+      showLoader({
+        title: 'Confirmando importación en el colegio',
+        subtitle: 'Guardando estudiantes, creando secciones nuevas de forma atómica y registrando auditoría.',
+        fileName: selectedFile ? selectedFile.name : '',
+        rowCount: partial ? selectedKeys.size : validPreviewRows().length,
+        steps: ['Creando secciones nuevas', 'Registrando matrículas', 'Cerrando informe auditable'],
+      });
       if (controller) controller.abort();
       controller = new AbortController();
 
       try {
         const result = await api.commitImport(previewData.id, keysToSend, pendingCommitKey, controller.signal);
         if (disposed || version !== generation) return;
+        clearLoader();
         renderCommitResult(result);
       } catch (err) {
+        clearLoader();
         if (disposed || version !== generation || err.state === 'cancelled') return;
         if (err.state === 'conflict') {
           showBanner(
@@ -893,8 +1001,42 @@ var SchoolImports = (function () {
           handleAccessOrNetworkError(err, 'No se pudo confirmar el lote', runCommit);
         }
       } finally {
+        clearLoader();
         if (!disposed && version === generation) setBusy(false);
       }
+    }
+
+    function downloadRosterTemplateXlsx() {
+      if (typeof ImportKit === 'undefined') return;
+      const headers = ['codigo_estudiante', 'nombres', 'apellidos', 'dni', 'nivel', 'grado', 'seccion', 'turno'];
+      const rows = [
+        ['EST-2026-001', 'Lucía', 'Paredes Soto', '71223344', 'Primaria', '3.°', 'A', 'Mañana'],
+        ['EST-2026-002', 'Mateo', 'Quispe Huamán', '72334455', 'Secundaria', '1.°', 'B', 'Tarde'],
+      ];
+      ImportKit.downloadXlsx(document, 'plantilla_padron_estudiantes_2026.xlsx', 'Padron2026', headers, rows);
+    }
+
+    function downloadRejectedRowsXlsx() {
+      if (!previewData || typeof ImportKit === 'undefined') return;
+      const rejected = (previewData.rows || []).filter(r => r.action === 'REJECT');
+      if (!rejected.length) return;
+      const headers = ['fila', 'codigo_estudiante', 'nombres', 'apellidos', 'dni', 'nivel', 'grado', 'seccion', 'turno', 'motivo_rechazo'];
+      const rows = rejected.map(r => {
+        const raw = r.rawData || {};
+        return [
+          String(r.rowIndex),
+          raw.student_code || '',
+          raw.given_names || '',
+          raw.family_names || '',
+          raw.document_number || '',
+          raw.level || '',
+          raw.grade || '',
+          raw.section || '',
+          raw.shift || '',
+          r.validationError || 'Fila inválida',
+        ];
+      });
+      ImportKit.downloadXlsx(document, 'filas_rechazadas_padron.xlsx', 'Rechazadas', headers, rows);
     }
 
     function downloadConfirmedCsvReport() {
@@ -1086,6 +1228,13 @@ var SchoolImports = (function () {
     });
 
     node('impDownloadReportBtn').addEventListener('click', downloadConfirmedCsvReport);
+    node('impDownloadTemplateBtn')?.addEventListener('click', downloadRosterTemplateXlsx);
+    node('impDownloadRejectedBtn')?.addEventListener('click', downloadRejectedRowsXlsx);
+    mappingBody.addEventListener('change', (event) => {
+      if (event.target && event.target.matches('select.mapping-select')) {
+        updateMappingBannerAndHints();
+      }
+    });
 
     loadYears();
 
@@ -1094,6 +1243,7 @@ var SchoolImports = (function () {
       dispose() {
         disposed = true;
         ++generation;
+        clearLoader();
         if (controller) controller.abort();
         if (confirmDialog && confirmDialog.open) confirmDialog.close('cancel');
         root.innerHTML = '';

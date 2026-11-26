@@ -186,11 +186,24 @@ export function createImportHandlers(deps: ImportHttpDependencies) {
         if (parsed.headers.length === 0 || parsed.rows.length === 0) {
           throw new ValidationError('El archivo está vacío o no contiene encabezados y filas de datos.');
         }
+        const samples: Record<string, string[]> = {};
+        for (const header of parsed.headers) {
+          const vals: string[] = [];
+          for (const row of parsed.rows.slice(0, 20)) {
+            const v = String(row[header] ?? '').trim();
+            if (v && !vals.includes(v)) {
+              vals.push(v.slice(0, 48));
+              if (vals.length >= 2) break;
+            }
+          }
+          samples[header] = vals;
+        }
         return Response.json(
           {
             fileName,
             headers: parsed.headers,
             rowCount: parsed.rows.length,
+            samples,
           },
           { status: 200, headers }
         );

@@ -1570,7 +1570,24 @@ export class FamilyService {
   async inspectGuardianImport(actorId: string, schoolId: string, file: GuardianImportFileInput) {
     await this.assertAdminAccess(actorId, schoolId);
     const { sheet } = parseGuardianImport(file);
-    return { headers: sheet.headers, suggestedMapping: resolveGuardianImportColumns(sheet.headers) };
+    const samples: Record<string, string[]> = {};
+    for (const header of sheet.headers) {
+      const vals: string[] = [];
+      for (const row of sheet.rows.slice(0, 20)) {
+        const v = String(row[header] ?? '').trim();
+        if (v && !vals.includes(v)) {
+          vals.push(v.slice(0, 48));
+          if (vals.length >= 2) break;
+        }
+      }
+      samples[header] = vals;
+    }
+    return {
+      headers: sheet.headers,
+      rowCount: sheet.rows.length,
+      samples,
+      suggestedMapping: resolveGuardianImportColumns(sheet.headers),
+    };
   }
 
   /**

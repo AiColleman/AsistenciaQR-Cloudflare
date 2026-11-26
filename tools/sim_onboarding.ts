@@ -657,7 +657,7 @@ if (process.argv.includes('--init')) {
   }
 
   const schoolId = existingState?.schoolId || randomUUID();
-  const schoolName = 'I.E. Ejemplo San Martín · Simulación Local';
+  const schoolName = 'I.E.P. María Parado de Bellido';
   const password = `SimColegio!2026-${randomBytes(3).toString('hex')}`;
   const hash = authService.hashPassword(password);
 

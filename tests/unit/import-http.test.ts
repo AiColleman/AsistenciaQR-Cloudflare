@@ -85,6 +85,11 @@ describe('ST-07 authenticated import HTTP boundary', () => {
       fileName: 'padron.csv',
       headers: ['Codigo', 'Nombres', 'Apellidos'],
       rowCount: 1,
+      samples: {
+        Codigo: ['EST-001'],
+        Nombres: ['Ana'],
+        Apellidos: ['Prueba'],
+      },
     });
 
     const macroForm = new FormData();
