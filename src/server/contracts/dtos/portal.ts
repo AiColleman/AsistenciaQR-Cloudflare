@@ -426,5 +426,219 @@ export const DownloadExportResultSchema = z
   .strict();
 export type DownloadExportResult = z.infer<typeof DownloadExportResultSchema>;
 
+// ============================================================================
+// ST-26 Portal familiar consolidado (DEC-20 + DEC-23, solo lectura)
+// ============================================================================
+
+export const PortalPublicNoticeSchema = z
+  .object({
+    context: z.enum(['GATE', 'CLASS']),
+    kind: z.enum(['JUSTIFICATION', 'CORRECTION']),
+    title: z.string(),
+    appliedAt: z.string().nullable(),
+  })
+  .strict();
+export type PortalPublicNotice = z.infer<typeof PortalPublicNoticeSchema>;
+
+export const PortalGateStateSchema = z.enum([
+  'ENTRY',
+  'NO_ENTRY',
+  'EXEMPT',
+  'PENDING',
+  'REQUIRES_REVIEW',
+  'NOT_APPLICABLE',
+  'FUTURE',
+  'DISABLED',
+]);
+export type PortalGateState = z.infer<typeof PortalGateStateSchema>;
+
+export const PortalClassStateSchema = z.enum([
+  'PRESENT',
+  'ABSENT',
+  'EXEMPT',
+  'PENDING',
+  'REQUIRES_REVIEW',
+  'NOT_APPLICABLE',
+  'FUTURE',
+  'DISABLED',
+]);
+export type PortalClassState = z.infer<typeof PortalClassStateSchema>;
+
+export const PortalDayDetailSchema = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    dayOfWeek: z.number().int().min(1).max(7),
+    isSchoolDay: z.boolean(),
+    dayType: z.enum(['REGULAR', 'WEEKEND', 'HOLIDAY', 'RECESS', 'SUSPENSION', 'NOT_ENROLLED']),
+    dayTypeLabel: z.string(),
+    holidayName: z.string().nullable(),
+    isFuture: z.boolean(),
+    sectionLabel: z.string(),
+    isHistoricalSection: z.boolean(),
+    gate: z
+      .object({
+        state: PortalGateStateSchema,
+        label: z.string(),
+        punctuality: PunctualitySchema.nullable(),
+        recordedAt: z.string().nullable(),
+        localTime: z.string().nullable(),
+      })
+      .strict(),
+    classroom: z
+      .object({
+        state: PortalClassStateSchema,
+        label: z.string(),
+        punctuality: PunctualitySchema.nullable(),
+        justification: JustificationStateSchema,
+        recordedAt: z.string().nullable(),
+        localTime: z.string().nullable(),
+      })
+      .strict(),
+    publicNotices: z.array(PortalPublicNoticeSchema),
+  })
+  .strict();
+export type PortalDayDetail = z.infer<typeof PortalDayDetailSchema>;
+
+export const PortalMonthOptionSchema = z
+  .object({
+    ym: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    year: z.number().int(),
+    month: z.number().int().min(1).max(12),
+    label: z.string(),
+    shortLabel: z.string(),
+  })
+  .strict();
+export type PortalMonthOption = z.infer<typeof PortalMonthOptionSchema>;
+
+export const PortalMilestoneSchema = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    kind: z.enum(['SECTION_CHANGE', 'JUSTIFICATION', 'CORRECTION', 'PENDING', 'HOLIDAY']),
+    label: z.string(),
+  })
+  .strict();
+export type PortalMilestone = z.infer<typeof PortalMilestoneSchema>;
+
+export const PortalMonthSummarySchema = z
+  .object({
+    schoolDaysElapsed: z.number().int().nonnegative(),
+    holidaysCount: z.number().int().nonnegative(),
+    noticesCount: z.number().int().nonnegative(),
+    pendingCount: z.number().int().nonnegative(),
+    gate: z
+      .object({
+        entries: z.number().int().nonnegative(),
+        onTime: z.number().int().nonnegative(),
+        late: z.number().int().nonnegative(),
+        noEntry: z.number().int().nonnegative(),
+        pending: z.number().int().nonnegative(),
+        exempt: z.number().int().nonnegative(),
+      })
+      .strict()
+      .nullable(),
+    classroom: z
+      .object({
+        present: z.number().int().nonnegative(),
+        onTime: z.number().int().nonnegative(),
+        late: z.number().int().nonnegative(),
+        absent: z.number().int().nonnegative(),
+        absentJustified: z.number().int().nonnegative(),
+        absentUnjustified: z.number().int().nonnegative(),
+        pending: z.number().int().nonnegative(),
+        exempt: z.number().int().nonnegative(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type PortalMonthSummary = z.infer<typeof PortalMonthSummarySchema>;
+
+export const PortalLinkedStudentSchema = z
+  .object({
+    id: z.string().uuid(),
+    code: z.string(),
+    givenNames: z.string(),
+    familyNames: z.string(),
+    fullName: z.string(),
+    sectionLabel: z.string(),
+    shiftName: z.string().nullable(),
+    relationship: z.string(),
+    isPrimaryContact: z.boolean(),
+    linkValidFrom: z.string(),
+    linkValidTo: z.string().nullable(),
+    academicYearName: z.string().nullable(),
+    academicYearStart: z.string().nullable(),
+    academicYearEnd: z.string().nullable(),
+  })
+  .strict();
+export type PortalLinkedStudent = z.infer<typeof PortalLinkedStudentSchema>;
+
+export const PortalProfileSchema = z
+  .object({
+    school: z
+      .object({
+        id: z.string().uuid(),
+        name: z.string(),
+        timezone: z.string(),
+        today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        gateEnabled: z.boolean(),
+        classEnabled: z.boolean(),
+        supportContact: z.string().nullable(),
+      })
+      .strict(),
+    guardian: z
+      .object({
+        id: z.string().uuid(),
+        fullName: z.string(),
+        givenNames: z.string(),
+        familyNames: z.string(),
+        email: z.string().nullable(),
+        phone: z.string().nullable(),
+        isPrimaryContactAny: z.boolean(),
+      })
+      .strict(),
+    students: z.array(PortalLinkedStudentSchema),
+    computedAt: z.string(),
+  })
+  .strict();
+export type PortalProfile = z.infer<typeof PortalProfileSchema>;
+
+export const PortalOverviewSchema = z
+  .object({
+    school: z
+      .object({
+        id: z.string().uuid(),
+        name: z.string(),
+        timezone: z.string(),
+        today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        gateEnabled: z.boolean(),
+        classEnabled: z.boolean(),
+      })
+      .strict(),
+    student: z
+      .object({
+        id: z.string().uuid(),
+        code: z.string(),
+        givenNames: z.string(),
+        familyNames: z.string(),
+        fullName: z.string(),
+        sectionLabel: z.string(),
+        shiftName: z.string().nullable(),
+        academicYearName: z.string().nullable(),
+      })
+      .strict(),
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    availableMonths: z.array(PortalMonthOptionSchema),
+    todayRecord: PortalDayDetailSchema,
+    weekStrip: z.array(PortalDayDetailSchema),
+    recentRecords: z.array(PortalDayDetailSchema),
+    calendarDays: z.array(PortalDayDetailSchema),
+    monthSummary: PortalMonthSummarySchema,
+    milestones: z.array(PortalMilestoneSchema),
+    computedAt: z.string(),
+  })
+  .strict();
+export type PortalOverview = z.infer<typeof PortalOverviewSchema>;
+
 
 

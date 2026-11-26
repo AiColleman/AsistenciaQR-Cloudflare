@@ -2,6 +2,8 @@
 
 Generado desde el contrato; no sustituye reglas funcionales. Cada operación requiere pruebas positivas, negativas y autorización por objeto.
 
+**Transición DEC-16:** este catálogo y los contratos de máquina describen la API técnica existente, que todavía incluye exenciones individuales. Su adaptación y compatibilidad permanecen pendientes; no interpretar esas operaciones como autorización para nuevas exenciones. Ver [ADR-14](../docs/adr/ADR-14.md).
+
 | Operación | Método/ruta | Permiso | Requisitos | Entrada → salida |
 |---|---|---|---|---|
 | `login` | `POST /auth/login` | PUBLIC | RF-IAM-01 | LoginInput → SessionView |
@@ -50,6 +52,8 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `commitImport` | `POST /imports/{id}/commit` | ADMIN | RF-STU-05 | ImportCommit → Job |
 | `previewPromotion` | `POST /promotions/preview` | ADMIN | RF-STU-06 | PromotionPreviewInput → ImportPreview |
 | `commitPromotion` | `POST /promotions/{id}/commit` | ADMIN | RF-STU-06 | ImportCommit → Job |
+
+**Transición DEC-19:** ST-06 consulta las asignaciones de asistencia, ST-07 importa identidad y asignación de sección en cada fila y ST-05 ejecuta `deactivateStudent`. Las entradas históricas `createEnrollment`, `changeEnrollment`, `previewPromotion` y `commitPromotion` quedan fuera del flujo objetivo de fase 1. `closeYear` conserva el cierre del año de asistencia. La adaptación de rutas y OpenAPI se realizará con la implementación; este catálogo aún lista los identificadores del contrato anterior.
 | `listGuardians` | `GET /guardians` | ADMIN | RF-FAM-01 | — → GuardianPage |
 | `createGuardian` | `POST /guardians` | ADMIN | RF-FAM-01 | GuardianInput → Guardian |
 | `createGuardianLink` | `POST /guardian-links` | ADMIN | RF-FAM-01 | LinkInput → GuardianLink |
@@ -167,3 +171,12 @@ Las rutas de `/api/v1/families` reciben `schoolId` y requieren sesión de Admini
 | `POST /families/imports/commit` | El mismo archivo, asignación y `previewToken`. Confirma los vínculos revisados o devuelve `409 IMPORT_PREVIEW_STALE` si la vista previa expiró o cambió. |
 
 `POST /api/v1/access/family-code` usa el código de un solo uso y el contacto aportado por el apoderado. El código se envía en el cuerpo de la solicitud y la activación se limita al estudiante de ese volante. Las respuestas de ST-10 usan `Cache-Control: private, no-store`.
+
+## Frontera HTTP de Portal familiar (ST-26)
+
+Las rutas de `/api/v1/portal` reciben `schoolId` y requieren sesión vigente de cuenta con rol y perfil `GUARDIAN` activos en el colegio. Son estrictamente de solo lectura (`DEC-23`) y responden con `Cache-Control: private, no-store`, `Vary: Cookie`, `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer`.
+
+| Ruta | Contrato |
+|---|---|
+| `GET /portal/profile` | Devuelve datos de contacto propios del apoderado, configuración de controles activos del colegio (`gateEnabled`, `classEnabled`) y lista de estudiantes con vínculo vigente. |
+| `GET /portal/students/{id}/overview` | Recibe `schoolId` y `month` opcional (`YYYY-MM`). Revalida `CURRENT_GUARDIAN_LINK` antes de consultar al estudiante; devuelve `Hoy`, tira semanal, últimos registros, calendario del mes respetando sección histórica e interruptores Puerta/Aula, resumen mensual, hitos y notas públicas saneadas de justificaciones o correcciones aprobadas. |

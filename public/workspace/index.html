@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/workspace/staff.css?v=1">
   <link rel="stylesheet" href="/workspace/families.css?v=3">
   <link rel="stylesheet" href="/workspace/supervision.css?v=1">
+  <link rel="stylesheet" href="/workspace/portal.css?v=1">
   <script src="/workspace/structure.js?v=1" defer></script>
   <script src="/workspace/calendar.js?v=1" defer></script>
   <script src="/workspace/students.js?v=2" defer></script>
@@ -29,7 +30,8 @@
   <script src="/workspace/staff.js?v=1" defer></script>
   <script src="/workspace/families.js?v=3" defer></script>
   <script src="/workspace/supervision.js?v=1" defer></script>
-  <script src="/workspace/workspace.js?v=14" defer></script>
+  <script src="/workspace/portal.js?v=1" defer></script>
+  <script src="/workspace/workspace.js?v=15" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir al contenido</a>
@@ -41,6 +43,16 @@
         <small>Asistencia escolar</small>
       </a>
       <nav id="navigation" aria-label="Navegación principal"></nav>
+      <div id="sidebar-family-session" class="sidebar-family-session" hidden>
+        <div class="sidebar-family-identity">
+          <strong id="sidebar-family-name"></strong>
+          <small>Portal familiar · Apoderado</small>
+        </div>
+        <button id="sidebar-logout" class="sidebar-logout-btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Cerrar sesión
+        </button>
+      </div>
     </aside>
     <div class="work-area">
       <header class="topbar">

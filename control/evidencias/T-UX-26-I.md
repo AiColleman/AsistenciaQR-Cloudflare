@@ -1,0 +1,44 @@
+# T-UX-26-I · Integración de Portal familiar (ST-26)
+
+- **Fecha:** 2026-11-26
+- **Estado:** DONE
+- **Alcance:** Pantalla 6 de 6 de Fase 1 consolidada (`DEC-20` / `ADR-17`) bajo modalidad de solo lectura (`DEC-23` / `ADR-20`).
+- **Dependencias:** `T-UX-26-D` aprobada y cerrada (`e82ac2f`), `T-UX-23-I` (`38d769a`), `T-POR-01..04`.
+- **Aprobación usada:** Aprobación explícita de la Revisión 04 y los 3 ajustes prácticos de integración el 2026-11-26 («entonces adelnte»). Cierre directo en `DONE` según instrucción del propietario del 2026-11-24 tras superar pruebas enfocadas de backend, `typecheck` y verificación independiente de seguridad (`PASS`).
+
+## Comportamiento entregado
+
+1. **Contratos y servicio de dominio (`src/server/contracts/dtos/portal.ts`, `src/server/families/family_portal_service.ts`):**
+   - `getFamilyProfile`: revalida escuela activa, cuenta activa, rol `GUARDIAN` vigente en la fecha local del colegio y perfil de apoderado activo; devuelve datos de contacto reales (correo, celular, indicador de contacto principal), configuración de canales (`gateEnabled`, `classEnabled`) y estudiantes vinculados vigentes.
+   - `getFamilyOverview`: valida `CURRENT_GUARDIAN_LINK` antes de consultar al estudiante (cero oráculo de existencia IDOR), preserva secciones históricas (`ACTIVE` + `TRANSFERRED`), aplica `calendar_overrides` estrictamente por alcance (`SCHOOL` / `LEVEL` / `SHIFT` / `SECTION`) y `academic_year_id`, clasifica `MAKEUP_DAY` como lectivo `REGULAR`, respeta los interruptores independientes de Puerta y Aula, nunca infiere faltas en sesiones abiertas/no iniciadas, entrega notas públicas saneadas de correcciones/justificaciones aprobadas sin filtrar notas internas ni personal, calcula resumen numérico dinámico por mes, lista meses reales del año escolar y genera hitos reales.
+2. **Frontera HTTP de solo lectura (`src/server/families/family_portal_http.ts`, `src/app/api/v1/portal/profile/route.ts`, `src/app/api/v1/portal/students/[id]/overview/route.ts`):**
+   - `GET /api/v1/portal/profile` y `GET /api/v1/portal/students/[id]/overview` usando `sessionToken` + `AuthService.getMe` con `configuredSecret()` (fail-closed en producción), validación MFA, rechazo de parámetros duplicados (`422`), encabezados defensivos (`Cache-Control: private, no-store`, `Vary: Cookie`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `x-correlation-id`) y saneamiento de errores 500.
+3. **Interfaz integrada en `/workspace` (`public/workspace/portal.css`, `public/workspace/portal.js`, `public/workspace/workspace.js`, `public/workspace/index.html`):**
+   - Barra lateral institucional con 4 vistas (`Hoy`, `Calendario` con insignia de listas pendientes, `Historial`, `Mis datos`) y bloque de sesión + botón **Cerrar sesión** al pie de la barra para `GUARDIAN`.
+   - Selector de hijos en un toque, tablero de la jornada con tira semanal interactiva y últimos registros, resumen numérico dinámico del mes, calendario 56/44 con marcas `P`/`A`, feriados reales y ficha del día conectada, explorador temporal por meses reales del año escolar con filtros e hitos, y vista `Mis datos` en solo lectura fiel al backend.
+   - Todo contenido dinámico escapado vía `escapeHtml()`, sin `localStorage`/`sessionStorage`/`document.cookie`, y protección anti-carrera (`loadSeq` + `AbortController`).
+
+## Verificaciones ejecutadas
+
+### Pruebas nuevas (casos distintos: 8)
+- `tests/unit/portal-http.test.ts`: **4/4 PASS** (sesión/MFA, validación UUID/mes/duplicados `422`, delegación y encabezados defensivos, `403` y saneamiento `500`).
+- `tests/integration/portal-st26.test.ts` (PostgreSQL real): **4/4 PASS** (perfil real y rechazo de roles no apoderados, defensa IDOR/revocación sin oráculo, sección histórica + feriados + aislamiento de `calendar_overrides` por sección + `MAKEUP_DAY` + notas públicas saneadas sin fuga de motivos internos + no inferencia en lista abierta + resumen mensual + meses dinámicos, interruptores independientes Solo Puerta y Solo Aula).
+
+### Regresiones de backend
+- `tests/integration/portal-por-02.test.ts`, `portal-por-03.test.ts`, `portal-por-04.test.ts`: **28/28 PASS** (sin cambios en métodos previos `T-POR-01..04`).
+- Nota observada en `tests/integration/portal-por-01.test.ts`: falló en su `beforeEach` por restricción `uq_academic_years_school_name` sobre un residuo previo en `schoolId ...0101` ajeno a los cambios de `T-UX-26-I` (el diff en `family_portal_service.ts` son únicamente adiciones).
+
+### Reejecuciones justificadas
+1. Tras corregir el nombre de cookie (`school_session`), código `422` de `ValidationError`, esquema de fixture en `portal-st26.test.ts` y `getAuth().getMe(token)` en `family_portal_http.ts`: `portal-http.test.ts` 4/4 PASS, `portal-st26.test.ts` 4/4 PASS, `npm run typecheck` (0 errores).
+2. Tras remediar los hallazgos de la verificación independiente Pass 1 (`configuredSecret()`, alcance de `calendar_overrides` + `MAKEUP_DAY`, pistas `REQUIRES_REVIEW`/`EXEMPT`, mensaje genérico `403`): `portal-http.test.ts` 4/4 PASS, `portal-st26.test.ts` 4/4 PASS, `npm run typecheck` (0 errores), `node --check public/workspace/portal.js` y `public/workspace/workspace.js` (exit 0).
+
+### Verificación independiente de seguridad (`verify`, subagente `research`)
+- **Pass 1:** `FAIL` — detectó 1 hallazgo `HIGH` (`configuredSecret()` omitido en `family_portal_http.ts`), 1 `MEDIUM` (`calendar_overrides` sin filtro `scope_type`/`scope_id`/`academic_year_id` y `MAKEUP_DAY` clasificado como `RECESS`) y 2 `LOW` (pistas de `REQUIRES_REVIEW`/`EXEMPT` en ficha del día y doble `.parse()` + distinción mínima de mensaje en escuela inactiva).
+- **Pass 2:** **`PASS`** — los 4 hallazgos confirmados como resueltos sin regresiones; veredicto **`PASS`** en `S1`–`S9`.
+
+### Alcance excluido por instrucción del propietario
+- Sin pruebas de frontend, sin pruebas manuales de teclado y sin inspección visual automática (instrucciones del propietario del 2026-11-23 y 2026-11-24).
+
+## Pendientes y cierre de bloque Fase 1
+- Con `T-UX-26-I` quedan integradas las **6 de 6 pantallas operativas consolidadas de Fase 1 (`DEC-20`)**: `ST-12`, `ST-15`, `ST-08`, `ST-10`, `ST-23` y `ST-26`.
+- Siguiente hito acordado con el propietario (2026-11-24): revisión visual integral y mejoras UX de Fase 1 mediante simulación completa con dataset sintético realista.

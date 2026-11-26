@@ -125,6 +125,8 @@ var SchoolWorkspace = (function () {
     let supervision;
     let staff;
     let families;
+    let portal;
+    let portalPendingCount = 0;
     let studentsSubView = 'directory';
     let attendanceSubView = 'gate';
     let requestedSupervision = new URLSearchParams(window.location.search).get('tab') === 'supervision';
@@ -139,6 +141,19 @@ var SchoolWorkspace = (function () {
       return `<button class="nav-item${className}" type="button" data-page="${item.id}" ${item.id === state.page ? 'aria-current="page"' : ''}>${navSymbol(item.id)}<span>${label}</span></button>`;
     }
     function renderNavigation(nav) {
+      if (state.role === 'GUARDIAN') {
+        const activeView = state.page === 'calendario' || state.page === 'historial' || state.page === 'perfil' ? state.page : 'hoy';
+        const familyItems = [
+          { id: 'hoy', label: 'Hoy' },
+          { id: 'calendario', label: 'Calendario', badge: portalPendingCount > 0 ? portalPendingCount : 0 },
+          { id: 'historial', label: 'Historial' },
+          { id: 'perfil', label: 'Mis datos' },
+        ];
+        return familyItems.map(item => {
+          const badgeHtml = item.badge ? `<span class="nav-badge" style="margin-left:auto;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(254,244,222,0.22);color:#FDE68A;">${item.badge}</span>` : '';
+          return `<button class="nav-item" type="button" data-page="${item.id}" ${item.id === activeView ? 'aria-current="page"' : ''}>${navSymbol(item.id)}<span>${item.label}</span>${badgeHtml}</button>`;
+        }).join('');
+      }
       if (state.role !== 'ADMIN') return nav.map(item => pageButton(item)).join('');
       const item = id => nav.find(entry => entry.id === id);
       const group = id => {
@@ -195,6 +210,11 @@ var SchoolWorkspace = (function () {
       if (families) families.controller.dispose();
       families = undefined;
     }
+    function disposePortal() {
+      if (portal) portal.controller.dispose();
+      portal = undefined;
+      portalPendingCount = 0;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
@@ -212,6 +232,9 @@ var SchoolWorkspace = (function () {
       disposeSupervision();
       disposeStaff();
       disposeFamilies();
+      disposePortal();
+      if (element('sidebar-family-session')) element('sidebar-family-session').hidden = true;
+      if (element('sidebar-family-name')) element('sidebar-family-name').textContent = '';
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -264,6 +287,7 @@ var SchoolWorkspace = (function () {
       const showGate = school && ((showAttendanceSection && attendanceSubView === 'gate') || (state.role !== 'ADMIN' && state.page === 'puerta'));
       const showClassroom = school && ((showAttendanceSection && attendanceSubView === 'classroom') || (state.role !== 'ADMIN' && state.page === 'aula'));
       const showSupervision = showAttendanceSection && attendanceSubView === 'supervision';
+      const showPortal = Boolean(school && state.role === 'GUARDIAN' && typeof SchoolPortal !== 'undefined');
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
@@ -275,6 +299,11 @@ var SchoolWorkspace = (function () {
       if (!showClassroom || classroom && (classroom.schoolId !== school.id || classroom.role !== state.role)) disposeClassroom();
       if (!showSupervision || supervision && supervision.schoolId !== school.id) disposeSupervision();
       if (!showStaff || staff && staff.schoolId !== school.id) disposeStaff();
+      if (!showPortal || portal && portal.schoolId !== school.id) disposePortal();
+      if (element('sidebar-family-session')) {
+        element('sidebar-family-session').hidden = !showPortal;
+        if (element('sidebar-family-name')) element('sidebar-family-name').textContent = showPortal ? data.displayName : '';
+      }
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
       element('account').hidden = false;
@@ -324,12 +353,48 @@ var SchoolWorkspace = (function () {
                   ? (state.role === 'ADMIN' ? 'Asistencia / Monitor de aulas' : 'Asistencia en aula')
                   : showSupervision ? 'Asistencia / Supervisión y reportes' : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
-      element('workspace-context').hidden = false;
-      element('context-heading').textContent = showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom ? 'Institución' : 'Tu jornada';
-      element('date-field').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom);
-      element('context-field').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom);
-      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom);
-      if (showStudentsSection) {
+      const hideContextForPortal = showPortal && data.schools.length < 2 && school.roles.length < 2;
+      element('workspace-context').hidden = hideContextForPortal;
+      element('context-heading').textContent = showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal ? 'Institución' : 'Tu jornada';
+      element('date-field').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal);
+      element('context-field').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal);
+      element('workspace-notes').hidden = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showPortal);
+      if (showPortal) {
+        const portalView = state.page === 'calendario' || state.page === 'historial' || state.page === 'perfil' ? state.page : 'hoy';
+        const portalBreadcrumbs = { hoy: 'Portal familiar / Hoy', calendario: 'Portal familiar / Calendario', historial: 'Portal familiar / Historial', perfil: 'Portal familiar / Mis datos' };
+        element('page-title').textContent = 'Portal familiar';
+        element('breadcrumb').textContent = portalBreadcrumbs[portalView];
+        element('page-description').textContent = 'Consulta en solo lectura de Puerta, Aula, calendario, historial y datos vinculados.';
+        if (!portal) {
+          portal = {
+            schoolId: school.id,
+            controller: SchoolPortal.mount({
+              root: element('view-content'),
+              doc,
+              schoolId: school.id,
+              initialView: portalView,
+              initialStudentId: state.contextId,
+              fetcher: window.fetch.bind(window),
+              onAccessFailure(status) { ++generation; clearContext(status); },
+              onNavigatePage(nextView) {
+                state = select(data, state, { page: nextView }, schoolChannels);
+                const nextNav = navigation(school, state.role, schoolChannels[school.id]);
+                element('navigation').innerHTML = renderNavigation(nextNav);
+                element('breadcrumb').textContent = portalBreadcrumbs[nextView] || 'Portal familiar';
+              },
+              onPendingBadge(count) {
+                if (portalPendingCount !== count) {
+                  portalPendingCount = count;
+                  const nextNav = navigation(school, state.role, schoolChannels[school.id]);
+                  element('navigation').innerHTML = renderNavigation(nextNav);
+                }
+              },
+            }),
+          };
+        } else {
+          portal.controller.setView(portalView);
+        }
+      } else if (showStudentsSection) {
         element('page-description').textContent = showImports
           ? 'Carga el archivo anual del colegio, verifica las columnas y revisa cada fila antes de confirmar.'
           : showCredentials
@@ -572,6 +637,7 @@ var SchoolWorkspace = (function () {
       if (supervision) await supervision.controller.reload();
       if (staff && staff.controller.reload) await staff.controller.reload();
       if (families && families.controller.reload) await families.controller.reload();
+      if (portal && portal.controller.reload) await portal.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');
@@ -580,14 +646,16 @@ var SchoolWorkspace = (function () {
     });
     doc.addEventListener('keydown',event => { if (event.key === 'Escape' && !(event.target && event.target.closest && event.target.closest('dialog[open]'))) { closeMenu(); element('menu-toggle').focus(); } });
     doc.addEventListener('visibilitychange',() => { if (doc.visibilityState === 'visible') refresh(); });
-    element('logout').addEventListener('click',async () => {
+    async function performLogout() {
       if (signingOut) return;
       signingOut = true; ++generation; clearContext('loading');
       const result = await api.logout();
       signingOut = false;
       if (result.state === 'expired') window.location.replace('/login');
       else { clearContext(result.state); element('state-description').textContent = 'No pudimos confirmar el cierre de sesión. Vuelve a intentar antes de dejar este equipo.'; element('account').hidden = false; element('account-name').textContent = ''; }
-    });
+    }
+    element('logout').addEventListener('click', performLogout);
+    if (element('sidebar-logout')) element('sidebar-logout').addEventListener('click', performLogout);
     refresh();
     return { refresh };
   }

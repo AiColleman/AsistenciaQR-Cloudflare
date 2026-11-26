@@ -35,7 +35,94 @@ import {
   CreateExportInputSchema,
   ExportReceipt,
   DownloadExportResult,
+  PortalProfile,
+  PortalProfileSchema,
+  PortalOverview,
+  PortalOverviewSchema,
+  PortalDayDetail,
+  PortalMonthOption,
+  PortalMilestone,
+  PortalPublicNotice,
+  PortalGateState,
+  PortalClassState,
 } from '../contracts/dtos/portal.js';
+
+const PORTAL_MONTH_NAMES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+const PORTAL_MONTH_SHORT = [
+  'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
+  'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
+];
+
+function toIsoDate(val: unknown): string {
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  return String(val).slice(0, 10);
+}
+
+function addUtcDays(iso: string, delta: number): string {
+  const dt = new Date(`${iso}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+function monthRange(ym: string): { start: string; end: string } {
+  const y = parseInt(ym.slice(0, 4), 10);
+  const m = parseInt(ym.slice(5, 7), 10);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    start: `${ym}-01`,
+    end: `${ym}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
+function formatSchoolLocalTime(isoTimestamp: string | null, timezone: string): string | null {
+  if (!isoTimestamp) return null;
+  const dt = new Date(isoTimestamp);
+  if (Number.isNaN(dt.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('es-PE', {
+      timeZone: timezone || 'America/Lima',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(dt);
+  } catch {
+    return new Intl.DateTimeFormat('es-PE', {
+      timeZone: 'America/Lima',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(dt);
+  }
+}
+
+function buildMonthOptions(startIso: string, endIso: string): PortalMonthOption[] {
+  const out: PortalMonthOption[] = [];
+  let y = parseInt(startIso.slice(0, 4), 10);
+  let m = parseInt(startIso.slice(5, 7), 10);
+  const endY = parseInt(endIso.slice(0, 4), 10);
+  const endM = parseInt(endIso.slice(5, 7), 10);
+  let guard = 0;
+  while ((y < endY || (y === endY && m <= endM)) && guard < 24) {
+    const ym = `${y}-${String(m).padStart(2, '0')}`;
+    out.push({
+      ym,
+      year: y,
+      month: m,
+      label: `${PORTAL_MONTH_NAMES[m - 1]} de ${y}`,
+      shortLabel: PORTAL_MONTH_SHORT[m - 1],
+    });
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+    guard++;
+  }
+  return out;
+}
 
 export class FamilyPortalService {
   private readonly pool: Pool;
@@ -1579,6 +1666,888 @@ export class FamilyPortalService {
       mimeType: exp.mime_type,
       fileContent: exp.file_content,
     };
+  }
+
+  /**
+   * Resuelve institución activa, fecha local del colegio, cuenta activa, rol GUARDIAN vigente
+   * y perfil de apoderado activo en la escuela.
+   */
+  private async resolveActiveSchoolAndGuardian(actorId: string, schoolId: string) {
+    const nowIso = this.clock.now().toISOString();
+    const schoolRes = await this.pool.query(
+      `SELECT id, name, timezone, gate_enabled, class_enabled, support_contact,
+              (timezone(timezone, $2::timestamptz))::date::text AS today
+       FROM app.schools
+       WHERE id = $1 AND status = 'ACTIVE'`,
+      [schoolId, nowIso]
+    );
+    if (schoolRes.rows.length === 0) {
+      throw new ForbiddenError('Acceso restringido: requiere perfil y rol de apoderado vigentes');
+    }
+    const sc = schoolRes.rows[0];
+    const today = String(sc.today).slice(0, 10);
+
+    const guardRes = await this.pool.query(
+      `SELECT g.id AS guardian_id, g.given_names, g.family_names,
+              g.email AS guardian_email, g.phone,
+              a.email AS account_email, a.given_names AS acc_given_names, a.family_names AS acc_family_names
+       FROM app.accounts a
+       JOIN app.account_roles r
+         ON r.account_id = a.id
+        AND r.school_id = $2
+        AND r.role = 'GUARDIAN'
+        AND r.valid_from <= $3::date
+        AND (r.valid_to IS NULL OR r.valid_to >= $3::date)
+       JOIN app.guardians g
+         ON g.account_id = a.id
+        AND g.school_id = $2
+        AND g.status = 'ACTIVE'
+       WHERE a.id = $1 AND a.active = TRUE
+       ORDER BY g.created_at ASC, g.id ASC
+       LIMIT 1`,
+      [actorId, schoolId, today]
+    );
+    if (guardRes.rows.length === 0) {
+      throw new ForbiddenError('Acceso restringido: requiere perfil y rol de apoderado vigentes');
+    }
+    const g = guardRes.rows[0];
+    const givenNames = String(g.given_names || g.acc_given_names || '').trim();
+    const familyNames = String(g.family_names || g.acc_family_names || '').trim();
+
+    return {
+      school: {
+        id: String(sc.id),
+        name: String(sc.name),
+        timezone: String(sc.timezone || 'America/Lima'),
+        today,
+        gateEnabled: sc.gate_enabled !== false,
+        classEnabled: sc.class_enabled !== false,
+        supportContact: sc.support_contact ? String(sc.support_contact) : null,
+      },
+      guardian: {
+        id: String(g.guardian_id),
+        givenNames,
+        familyNames,
+        fullName: `${givenNames} ${familyNames}`.trim() || 'Apoderado',
+        email: g.guardian_email ? String(g.guardian_email) : (g.account_email ? String(g.account_email) : null),
+        phone: g.phone ? String(g.phone) : null,
+      },
+    };
+  }
+
+  /**
+   * ST-26 · Perfil propio del apoderado y lista de estudiantes vinculados vigentes (solo lectura).
+   */
+  async getFamilyProfile(actorId: string, schoolId: string): Promise<PortalProfile> {
+    const { school, guardian } = await this.resolveActiveSchoolAndGuardian(actorId, schoolId);
+
+    const linksRes = await this.pool.query(
+      `SELECT s.id, s.code, s.given_names, s.family_names,
+              l.relationship, l.is_primary_contact, l.valid_from AS link_valid_from, l.valid_to AS link_valid_to,
+              en.section_label, en.shift_name, en.ay_name, en.ay_start, en.ay_end
+       FROM app.guardian_student_links l
+       JOIN app.students s
+         ON s.id = l.student_id
+        AND s.school_id = $2
+        AND s.status = 'ACTIVE'
+       LEFT JOIN LATERAL (
+         SELECT gr.name || ' ' || sec.name || ' · ' || lv.name AS section_label,
+                sh.name AS shift_name,
+                yr.name AS ay_name,
+                yr.start_date AS ay_start,
+                yr.end_date AS ay_end
+         FROM app.enrollments e
+         JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = $2
+         JOIN app.grades gr ON gr.id = sec.grade_id AND gr.school_id = $2
+         JOIN app.levels lv ON lv.id = gr.level_id AND lv.school_id = $2
+         JOIN app.shifts sh ON sh.id = sec.shift_id AND sh.school_id = $2
+         JOIN app.academic_years yr ON yr.id = e.academic_year_id AND yr.school_id = $2
+         WHERE e.school_id = $2
+           AND e.student_id = s.id
+           AND e.status = 'ACTIVE'
+         ORDER BY (CASE WHEN e.valid_from <= $3::date AND (e.valid_to IS NULL OR e.valid_to >= $3::date) THEN 0 ELSE 1 END),
+                  e.valid_from DESC, e.id ASC
+         LIMIT 1
+       ) en ON TRUE
+       WHERE l.guardian_id = $1
+         AND l.school_id = $2
+         AND l.status = 'ACTIVE'
+         AND l.valid_from <= $3::date
+         AND (l.valid_to IS NULL OR l.valid_to >= $3::date)
+       ORDER BY s.family_names ASC, s.given_names ASC, s.id ASC`,
+      [guardian.id, schoolId, school.today]
+    );
+
+    const students = linksRes.rows.map((r: any) => ({
+      id: String(r.id),
+      code: String(r.code),
+      givenNames: String(r.given_names),
+      familyNames: String(r.family_names),
+      fullName: `${r.given_names} ${r.family_names}`.trim(),
+      sectionLabel: r.section_label ? String(r.section_label) : 'Sin matrícula vigente',
+      shiftName: r.shift_name ? String(r.shift_name) : null,
+      relationship: String(r.relationship || 'LEGAL_GUARDIAN'),
+      isPrimaryContact: Boolean(r.is_primary_contact),
+      linkValidFrom: toIsoDate(r.link_valid_from),
+      linkValidTo: r.link_valid_to ? toIsoDate(r.link_valid_to) : null,
+      academicYearName: r.ay_name ? String(r.ay_name) : null,
+      academicYearStart: r.ay_start ? toIsoDate(r.ay_start) : null,
+      academicYearEnd: r.ay_end ? toIsoDate(r.ay_end) : null,
+    }));
+
+    return PortalProfileSchema.parse({
+      school,
+      guardian: {
+        ...guardian,
+        isPrimaryContactAny: students.some((st) => st.isPrimaryContact),
+      },
+      students,
+      computedAt: this.clock.now().toISOString(),
+    });
+  }
+
+  /**
+   * ST-26 · Vista consolidada de un hijo vinculado: Hoy, franja semanal, últimos registros,
+   * calendario mensual con controles independientes Puerta/Aula, totales del mes e hitos reales.
+   */
+  async getFamilyOverview(
+    actorId: string,
+    schoolId: string,
+    studentId: string,
+    requestedMonth?: string
+  ): Promise<PortalOverview> {
+    const { school, guardian } = await this.resolveActiveSchoolAndGuardian(actorId, schoolId);
+    const today = school.today;
+
+    // 1. Autorización por objeto (CURRENT_GUARDIAN_LINK) ANTES de revelar existencia del estudiante
+    const linkRes = await this.pool.query(
+      `SELECT s.id, s.code, s.given_names, s.family_names
+       FROM app.guardian_student_links l
+       JOIN app.students s
+         ON s.id = l.student_id
+        AND s.school_id = $2
+        AND s.status = 'ACTIVE'
+       WHERE l.guardian_id = $1
+         AND l.school_id = $2
+         AND l.student_id = $3
+         AND l.status = 'ACTIVE'
+         AND l.valid_from <= $4::date
+         AND (l.valid_to IS NULL OR l.valid_to >= $4::date)
+       LIMIT 1`,
+      [guardian.id, schoolId, studentId, today]
+    );
+    if (linkRes.rows.length === 0) {
+      throw new ForbiddenError(
+        'Acceso denegado: no cuenta con un vínculo familiar activo y vigente con el estudiante solicitado'
+      );
+    }
+    const st = linkRes.rows[0];
+    const studentFullName = `${st.given_names} ${st.family_names}`.trim();
+
+    // 2. Validar mes solicitado (default: mes actual del colegio)
+    const month = requestedMonth ?? today.slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new ValidationError('Formato de mes debe ser YYYY-MM');
+    }
+
+    // 3. Matrículas históricas y vigente del estudiante (incluye TRANSFERRED para preservar cambio de sección)
+    const enrollmentsRes = await this.pool.query(
+      `SELECT e.id, e.section_id, e.academic_year_id, e.status, e.valid_from, e.valid_to,
+              gr.level_id,
+              gr.name || ' ' || sec.name || ' · ' || lv.name AS section_label,
+              sec.shift_id, sh.name AS shift_name,
+              yr.name AS ay_name, yr.start_date AS ay_start, yr.end_date AS ay_end, yr.status AS ay_status
+       FROM app.enrollments e
+       JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = $1
+       JOIN app.grades gr ON gr.id = sec.grade_id AND gr.school_id = $1
+       JOIN app.levels lv ON lv.id = gr.level_id AND lv.school_id = $1
+       JOIN app.shifts sh ON sh.id = sec.shift_id AND sh.school_id = $1
+       JOIN app.academic_years yr ON yr.id = e.academic_year_id AND yr.school_id = $1
+       WHERE e.school_id = $1
+         AND e.student_id = $2
+         AND e.status IN ('ACTIVE', 'TRANSFERRED')
+       ORDER BY e.valid_from ASC, e.id ASC`,
+      [schoolId, studentId]
+    );
+
+    type EnrRow = {
+      id: string;
+      sectionId: string;
+      levelId: string;
+      academicYearId: string;
+      status: string;
+      validFrom: string;
+      validTo: string | null;
+      sectionLabel: string;
+      shiftId: string;
+      shiftName: string;
+      ayName: string;
+      ayStart: string;
+      ayEnd: string;
+      ayStatus: string;
+    };
+
+    const enrollments: EnrRow[] = enrollmentsRes.rows.map((r: any) => ({
+      id: String(r.id),
+      sectionId: String(r.section_id),
+      levelId: String(r.level_id),
+      academicYearId: String(r.academic_year_id),
+      status: String(r.status),
+      validFrom: toIsoDate(r.valid_from),
+      validTo: r.valid_to ? toIsoDate(r.valid_to) : null,
+      sectionLabel: String(r.section_label),
+      shiftId: String(r.shift_id),
+      shiftName: String(r.shift_name),
+      ayName: String(r.ay_name),
+      ayStart: toIsoDate(r.ay_start),
+      ayEnd: toIsoDate(r.ay_end),
+      ayStatus: String(r.ay_status),
+    }));
+
+    const currentEnrollment =
+      enrollments.find((e) => e.status === 'ACTIVE' && e.validFrom <= today && (!e.validTo || e.validTo >= today)) ??
+      [...enrollments].reverse().find((e) => e.status === 'ACTIVE') ??
+      enrollments[enrollments.length - 1] ??
+      null;
+
+    // 4. Meses disponibles dinámicos del año escolar activo (o del año actual si no hay año escolar)
+    let ayStart = currentEnrollment?.ayStart ?? `${today.slice(0, 4)}-01-01`;
+    let ayEnd = currentEnrollment?.ayEnd ?? `${today.slice(0, 4)}-12-31`;
+    let academicYearId = currentEnrollment?.academicYearId ?? null;
+    let academicYearName = currentEnrollment?.ayName ?? null;
+
+    if (!academicYearId) {
+      const ayRes = await this.pool.query(
+        `SELECT id, name, start_date, end_date
+         FROM app.academic_years
+         WHERE school_id = $1 AND status IN ('ACTIVE', 'OPEN')
+         ORDER BY (CASE WHEN start_date <= $2::date AND end_date >= $2::date THEN 0 ELSE 1 END), start_date DESC
+         LIMIT 1`,
+        [schoolId, today]
+      );
+      if (ayRes.rows.length > 0) {
+        academicYearId = String(ayRes.rows[0].id);
+        academicYearName = String(ayRes.rows[0].name);
+        ayStart = toIsoDate(ayRes.rows[0].start_date);
+        ayEnd = toIsoDate(ayRes.rows[0].end_date);
+      }
+    }
+
+    const availableMonths = buildMonthOptions(ayStart, ayEnd);
+    const todayYm = today.slice(0, 7);
+    if (!availableMonths.some((m) => m.ym === todayYm)) {
+      const ty = parseInt(todayYm.slice(0, 4), 10);
+      const tm = parseInt(todayYm.slice(5, 7), 10);
+      availableMonths.push({
+        ym: todayYm,
+        year: ty,
+        month: tm,
+        label: `${PORTAL_MONTH_NAMES[tm - 1]} de ${ty}`,
+        shortLabel: PORTAL_MONTH_SHORT[tm - 1],
+      });
+      availableMonths.sort((a, b) => a.ym.localeCompare(b.ym));
+    }
+
+    // 5. Ventanas de fechas: mes solicitado + semana de hoy + últimos 20 días para «Últimos registros»
+    const { start: monthStart, end: monthEnd } = monthRange(month);
+    const todayDt = new Date(`${today}T00:00:00Z`);
+    const todayDow = todayDt.getUTCDay() === 0 ? 7 : todayDt.getUTCDay(); // 1=Lun .. 7=Dom
+    const weekStart = addUtcDays(today, -(todayDow - 1));
+    const weekEnd = addUtcDays(weekStart, 6);
+    const recentStart = addUtcDays(today, -20);
+    const ctxStart = recentStart < weekStart ? recentStart : weekStart;
+    const ctxEnd = weekEnd > today ? weekEnd : today;
+
+    // 6. Consultar días del calendario y overrides en ambas ventanas
+    const calDaysMap = new Map<string, { isSchoolDay: boolean; dayType: string; description: string | null }>();
+    const ayIds = [...new Set([...enrollments.map((e) => e.academicYearId), ...(academicYearId ? [academicYearId] : [])])];
+    if (ayIds.length > 0) {
+      const calRes = await this.pool.query(
+        `SELECT date, is_school_day, day_type, description
+         FROM app.calendar_days
+         WHERE school_id = $1
+           AND academic_year_id = ANY($2::uuid[])
+           AND ((date >= $3::date AND date <= $4::date) OR (date >= $5::date AND date <= $6::date))`,
+        [schoolId, ayIds, monthStart, monthEnd, ctxStart, ctxEnd]
+      );
+      for (const r of calRes.rows) {
+        const dStr = toIsoDate(r.date);
+        calDaysMap.set(dStr, {
+          isSchoolDay: Boolean(r.is_school_day),
+          dayType: String(r.day_type),
+          description: r.description ? String(r.description) : null,
+        });
+      }
+    }
+
+    type ScopedOverride = {
+      academicYearId: string;
+      startDate: string;
+      endDate: string;
+      scopeType: 'SCHOOL' | 'LEVEL' | 'SHIFT' | 'SECTION';
+      scopeId: string | null;
+      isSchoolDay: boolean;
+      kind: string;
+      reason: string;
+    };
+    const scopedOverrides: ScopedOverride[] = [];
+    if (ayIds.length > 0) {
+      const ovRes = await this.pool.query(
+        `SELECT academic_year_id, start_date, end_date, scope_type, scope_id,
+                is_school_day, kind, reason, precedence
+         FROM app.calendar_overrides
+         WHERE school_id = $1
+           AND academic_year_id = ANY($2::uuid[])
+           AND status = 'ACTIVE'
+           AND ((start_date <= $4::date AND end_date >= $3::date)
+             OR (start_date <= $6::date AND end_date >= $5::date))
+         ORDER BY precedence DESC, created_at DESC`,
+        [schoolId, ayIds, monthStart, monthEnd, ctxStart, ctxEnd]
+      );
+      for (const ov of ovRes.rows) {
+        scopedOverrides.push({
+          academicYearId: String(ov.academic_year_id),
+          startDate: toIsoDate(ov.start_date),
+          endDate: toIsoDate(ov.end_date),
+          scopeType: String(ov.scope_type) as ScopedOverride['scopeType'],
+          scopeId: ov.scope_id ? String(ov.scope_id) : null,
+          isSchoolDay: Boolean(ov.is_school_day),
+          kind: String(ov.kind),
+          reason: ov.reason ? String(ov.reason) : 'Día especial de calendario',
+        });
+      }
+    }
+
+    // 7. Exenciones aprobadas (solo lectura histórica si existen)
+    const exRes = await this.pool.query(
+      `SELECT start_date, end_date, context
+       FROM app.exemptions
+       WHERE school_id = $1
+         AND student_id = $2
+         AND status = 'APPROVED'
+         AND ((start_date <= $4::date AND end_date >= $3::date)
+           OR (start_date <= $6::date AND end_date >= $5::date))`,
+      [schoolId, studentId, monthStart, monthEnd, ctxStart, ctxEnd]
+    );
+    const exemptions = exRes.rows.map((r: any) => ({
+      start: toIsoDate(r.start_date),
+      end: toIsoDate(r.end_date),
+      context: String(r.context),
+    }));
+
+    // 8. Puerta (solo si gateEnabled)
+    type GateInfo = {
+      shiftId: string;
+      state: string;
+      qualityStatus: string;
+      punctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null;
+      observedAt: string | null;
+      hasEntry: boolean;
+    };
+    const gateByDateShift = new Map<string, GateInfo>();
+    const gateEntryByDate = new Map<string, GateInfo>();
+    const shiftIds = [...new Set(enrollments.map((e) => e.shiftId))];
+
+    if (school.gateEnabled) {
+      const gateRes = await this.pool.query(
+        `SELECT gd.school_day, gd.shift_id, gd.state, gd.quality_status,
+                ge.id AS entry_id, ge.punctuality, COALESCE(ge.observed_at, ge.recorded_at) AS entry_time
+         FROM app.gate_days gd
+         LEFT JOIN LATERAL (
+           SELECT id, punctuality, observed_at, recorded_at
+           FROM app.gate_entries
+           WHERE gate_day_id = gd.id AND student_id = $2 AND status = 'ACTIVE'
+           ORDER BY COALESCE(observed_at, recorded_at) ASC
+           LIMIT 1
+         ) ge ON TRUE
+         WHERE gd.school_id = $1
+           AND ((gd.school_day >= $3::date AND gd.school_day <= $4::date)
+             OR (gd.school_day >= $5::date AND gd.school_day <= $6::date))
+           AND (ge.id IS NOT NULL OR gd.shift_id = ANY($7::uuid[]))`,
+        [schoolId, studentId, monthStart, monthEnd, ctxStart, ctxEnd, shiftIds]
+      );
+      for (const r of gateRes.rows) {
+        const dStr = toIsoDate(r.school_day);
+        const info: GateInfo = {
+          shiftId: String(r.shift_id),
+          state: String(r.state),
+          qualityStatus: String(r.quality_status || 'NORMAL'),
+          punctuality: (r.punctuality ?? null) as 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null,
+          observedAt: r.entry_time ? new Date(r.entry_time).toISOString() : null,
+          hasEntry: Boolean(r.entry_id),
+        };
+        gateByDateShift.set(`${dStr}|${info.shiftId}`, info);
+        if (info.hasEntry && !gateEntryByDate.has(dStr)) {
+          gateEntryByDate.set(dStr, info);
+        }
+      }
+    }
+
+    // 9. Aula (solo si classEnabled)
+    type ClassInfo = {
+      sectionId: string;
+      sectionLabel: string;
+      sessionState: string;
+      qualityStatus: string;
+      presence: string | null;
+      punctuality: 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null;
+      justification: 'NONE' | 'PENDING' | 'JUSTIFIED' | 'REJECTED';
+      method: string | null;
+      recordedAt: string | null;
+      hasResult: boolean;
+    };
+    const classByDateSection = new Map<string, ClassInfo>();
+    const classResultByDate = new Map<string, ClassInfo>();
+    const sectionIds = [...new Set(enrollments.map((e) => e.sectionId))];
+
+    if (school.classEnabled) {
+      const classRes = await this.pool.query(
+        `SELECT cs.school_day, cs.section_id, cs.state AS session_state, cs.quality_status,
+                gr.name || ' ' || sec.name || ' · ' || lv.name AS section_label,
+                cr.id AS result_id, cr.presence, cr.punctuality, cr.justification, cr.method, cr.recorded_at
+         FROM app.class_sessions cs
+         JOIN app.sections sec ON sec.id = cs.section_id AND sec.school_id = $1
+         JOIN app.grades gr ON gr.id = sec.grade_id AND gr.school_id = $1
+         JOIN app.levels lv ON lv.id = gr.level_id AND lv.school_id = $1
+         LEFT JOIN app.class_results cr
+           ON cr.session_id = cs.id
+          AND cr.student_id = $2
+          AND cr.status = 'ACTIVE'
+         WHERE cs.school_id = $1
+           AND ((cs.school_day >= $3::date AND cs.school_day <= $4::date)
+             OR (cs.school_day >= $5::date AND cs.school_day <= $6::date))
+           AND (cr.id IS NOT NULL OR cs.section_id = ANY($7::uuid[]))
+         ORDER BY cs.created_at DESC`,
+        [schoolId, studentId, monthStart, monthEnd, ctxStart, ctxEnd, sectionIds]
+      );
+      for (const r of classRes.rows) {
+        const dStr = toIsoDate(r.school_day);
+        const info: ClassInfo = {
+          sectionId: String(r.section_id),
+          sectionLabel: String(r.section_label),
+          sessionState: String(r.session_state),
+          qualityStatus: String(r.quality_status || 'NORMAL'),
+          presence: r.presence ? String(r.presence) : null,
+          punctuality: (r.punctuality ?? null) as 'ON_TIME' | 'LATE' | 'UNDETERMINED' | null,
+          justification: (r.justification || 'NONE') as 'NONE' | 'PENDING' | 'JUSTIFIED' | 'REJECTED',
+          method: r.method ? String(r.method) : null,
+          recordedAt: r.recorded_at ? new Date(r.recorded_at).toISOString() : null,
+          hasResult: Boolean(r.result_id),
+        };
+        const key = `${dStr}|${info.sectionId}`;
+        if (!classByDateSection.has(key)) classByDateSection.set(key, info);
+        if (info.hasResult && !classResultByDate.has(dStr)) {
+          classResultByDate.set(dStr, info);
+        }
+      }
+    }
+
+    // 10. Correcciones / justificaciones APROBADAS (solo resúmenes públicos saneados)
+    const allowedContexts: string[] = [];
+    if (school.gateEnabled) allowedContexts.push('GATE');
+    if (school.classEnabled) allowedContexts.push('CLASS');
+    const noticesByDate = new Map<string, PortalPublicNotice[]>();
+
+    if (allowedContexts.length > 0) {
+      const corRes = await this.pool.query(
+        `SELECT school_day, context, type, decided_at
+         FROM app.corrections
+         WHERE school_id = $1
+           AND student_id = $2
+           AND status = 'APPROVED'
+           AND context = ANY($3::varchar[])
+           AND ((school_day >= $4::date AND school_day <= $5::date)
+             OR (school_day >= $6::date AND school_day <= $7::date))
+         ORDER BY decided_at DESC NULLS LAST, created_at DESC`,
+        [schoolId, studentId, allowedContexts, monthStart, monthEnd, ctxStart, ctxEnd]
+      );
+      for (const r of corRes.rows) {
+        const dStr = toIsoDate(r.school_day);
+        const ctx = (r.context === 'GATE' ? 'GATE' : 'CLASS') as 'GATE' | 'CLASS';
+        const isJustif = r.type === 'JUSTIFICATION';
+        const title = isJustif
+          ? 'Justificación aprobada por el colegio'
+          : ctx === 'GATE'
+            ? 'Corrección registrada en Puerta por el colegio'
+            : 'Corrección registrada en Aula por el colegio';
+        const list = noticesByDate.get(dStr) ?? [];
+        list.push({
+          context: ctx,
+          kind: isJustif ? 'JUSTIFICATION' : 'CORRECTION',
+          title,
+          appliedAt: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+        });
+        noticesByDate.set(dStr, list);
+      }
+    }
+
+    // 11. Constructor determinista de PortalDayDetail
+    const buildDay = (dateStr: string): PortalDayDetail => {
+      const dt = new Date(`${dateStr}T00:00:00Z`);
+      const jsDay = dt.getUTCDay();
+      const dayOfWeek = jsDay === 0 ? 7 : jsDay;
+      const isFuture = dateStr > today;
+
+      const enrMatch =
+        enrollments.find((e) => dateStr >= e.validFrom && (!e.validTo || dateStr <= e.validTo)) ?? null;
+      const directClass = classResultByDate.get(dateStr) ?? null;
+      const dateSectionId = directClass?.sectionId ?? enrMatch?.sectionId ?? currentEnrollment?.sectionId ?? null;
+      const sectionLabel =
+        directClass?.sectionLabel ?? enrMatch?.sectionLabel ?? currentEnrollment?.sectionLabel ?? 'Sin sección';
+      const isHistoricalSection = Boolean(
+        currentEnrollment && dateSectionId && dateSectionId !== currentEnrollment.sectionId
+      );
+      const isEnrolled = Boolean(enrMatch || directClass);
+
+      let isSchoolDay = dayOfWeek >= 1 && dayOfWeek <= 5;
+      let dayType: PortalDayDetail['dayType'] = dayOfWeek >= 6 ? 'WEEKEND' : 'REGULAR';
+      let dayTypeLabel = dayOfWeek >= 6 ? 'Fin de semana' : 'Día lectivo';
+      let holidayName: string | null = null;
+
+      const dateAyId = enrMatch?.academicYearId ?? currentEnrollment?.academicYearId ?? academicYearId;
+      const dateLevelId = enrMatch?.levelId ?? currentEnrollment?.levelId ?? null;
+      const dateShiftId = enrMatch?.shiftId ?? currentEnrollment?.shiftId ?? null;
+      const matchingOverride = isEnrolled
+        ? scopedOverrides.find((ov) => {
+            if (dateStr < ov.startDate || dateStr > ov.endDate) return false;
+            if (dateAyId && ov.academicYearId !== dateAyId) return false;
+            if (ov.scopeType === 'SCHOOL') return true;
+            if (ov.scopeType === 'LEVEL') return Boolean(dateLevelId && ov.scopeId === dateLevelId);
+            if (ov.scopeType === 'SHIFT') return Boolean(dateShiftId && ov.scopeId === dateShiftId);
+            if (ov.scopeType === 'SECTION') return Boolean(dateSectionId && ov.scopeId === dateSectionId);
+            return false;
+          }) ?? null
+        : null;
+
+      if (!isEnrolled) {
+        isSchoolDay = false;
+        dayType = 'NOT_ENROLLED';
+        dayTypeLabel = 'Antes de matrícula escolar';
+      } else if (matchingOverride) {
+        isSchoolDay = matchingOverride.isSchoolDay;
+        if (matchingOverride.kind === 'MAKEUP_DAY' || matchingOverride.isSchoolDay) {
+          dayType = 'REGULAR';
+        } else if (matchingOverride.kind === 'SUSPENSION') {
+          dayType = 'SUSPENSION';
+        } else if (matchingOverride.kind === 'HOLIDAY') {
+          dayType = 'HOLIDAY';
+        } else {
+          dayType = 'RECESS';
+        }
+        dayTypeLabel = matchingOverride.reason;
+        if (!matchingOverride.isSchoolDay) holidayName = matchingOverride.reason;
+      } else if (calDaysMap.has(dateStr)) {
+        const cd = calDaysMap.get(dateStr)!;
+        isSchoolDay = cd.isSchoolDay;
+        const normalizedType = ['REGULAR', 'WEEKEND', 'HOLIDAY', 'RECESS', 'SUSPENSION'].includes(cd.dayType)
+          ? (cd.dayType as PortalDayDetail['dayType'])
+          : (cd.isSchoolDay ? 'REGULAR' : 'HOLIDAY');
+        dayType = normalizedType;
+        dayTypeLabel = cd.description || (cd.isSchoolDay ? 'Día lectivo' : 'Día sin clases');
+        if (!cd.isSchoolDay && normalizedType !== 'WEEKEND') {
+          holidayName = cd.description || (normalizedType === 'HOLIDAY' ? 'Feriado institucional' : 'Día sin clases');
+        }
+      }
+
+      const dayEx = exemptions.filter((ex) => dateStr >= ex.start && dateStr <= ex.end);
+      const hasGateEx = dayEx.some((ex) => ex.context === 'GATE' || ex.context === 'ALL');
+      const hasClassEx = dayEx.some((ex) => ex.context === 'CLASS' || ex.context === 'ALL');
+
+      // Puerta
+      let gate: PortalDayDetail['gate'];
+      if (!school.gateEnabled) {
+        gate = { state: 'DISABLED', label: 'Control desactivado', punctuality: null, recordedAt: null, localTime: null };
+      } else if (!isEnrolled) {
+        gate = { state: 'NOT_APPLICABLE', label: 'Sin matrícula vigente', punctuality: null, recordedAt: null, localTime: null };
+      } else if (isFuture) {
+        gate = { state: 'FUTURE', label: 'Sin datos', punctuality: null, recordedAt: null, localTime: null };
+      } else if (!isSchoolDay) {
+        gate = { state: 'NOT_APPLICABLE', label: 'Día sin clases', punctuality: null, recordedAt: null, localTime: null };
+      } else if (hasGateEx) {
+        gate = { state: 'EXEMPT', label: 'Exonerado de ingreso', punctuality: null, recordedAt: null, localTime: null };
+      } else {
+        const shiftId = enrMatch?.shiftId ?? currentEnrollment?.shiftId ?? '';
+        const gd = gateEntryByDate.get(dateStr) ?? (shiftId ? gateByDateShift.get(`${dateStr}|${shiftId}`) : undefined);
+        if (gd && gd.hasEntry) {
+          const punct = gd.punctuality ?? 'UNDETERMINED';
+          const label = punct === 'LATE' ? 'Ingreso con tardanza' : 'Ingreso registrado';
+          gate = {
+            state: 'ENTRY',
+            label,
+            punctuality: punct,
+            recordedAt: gd.observedAt,
+            localTime: formatSchoolLocalTime(gd.observedAt, school.timezone),
+          };
+        } else if (gd && gd.qualityStatus === 'REQUIRES_REVIEW') {
+          gate = { state: 'REQUIRES_REVIEW', label: 'En revisión', punctuality: null, recordedAt: null, localTime: null };
+        } else if (gd && gd.state === 'CLOSED') {
+          gate = { state: 'NO_ENTRY', label: 'No registrado', punctuality: null, recordedAt: null, localTime: null };
+        } else {
+          gate = { state: 'PENDING', label: 'Jornada en curso', punctuality: null, recordedAt: null, localTime: null };
+        }
+      }
+
+      // Aula
+      let classroom: PortalDayDetail['classroom'];
+      if (!school.classEnabled) {
+        classroom = { state: 'DISABLED', label: 'Control desactivado', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+      } else if (!isEnrolled) {
+        classroom = { state: 'NOT_APPLICABLE', label: 'Sin matrícula vigente', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+      } else if (isFuture) {
+        classroom = { state: 'FUTURE', label: 'Sin datos', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+      } else if (!isSchoolDay) {
+        classroom = { state: 'NOT_APPLICABLE', label: 'Día sin clases', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+      } else if (hasClassEx) {
+        classroom = { state: 'EXEMPT', label: 'Exonerado de aula', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+      } else {
+        const cs = directClass ?? (dateSectionId ? classByDateSection.get(`${dateStr}|${dateSectionId}`) : undefined);
+        if (cs) {
+          if (cs.sessionState === 'CLOSED') {
+            if (cs.qualityStatus === 'REQUIRES_REVIEW') {
+              classroom = { state: 'REQUIRES_REVIEW', label: 'En revisión', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+            } else if (cs.presence === 'PRESENT') {
+              const punct = cs.punctuality ?? 'UNDETERMINED';
+              classroom = {
+                state: 'PRESENT',
+                label: punct === 'LATE' ? 'Presente (tardanza)' : 'Presente',
+                punctuality: punct,
+                justification: cs.justification,
+                recordedAt: cs.recordedAt,
+                localTime: formatSchoolLocalTime(cs.recordedAt, school.timezone),
+              };
+            } else if (cs.presence === 'EXEMPT') {
+              classroom = { state: 'EXEMPT', label: 'Exonerado de aula', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+            } else {
+              const just = cs.justification ?? 'NONE';
+              classroom = {
+                state: 'ABSENT',
+                label: just === 'JUSTIFIED' ? 'Falta justificada' : 'No registrado',
+                punctuality: null,
+                justification: just,
+                recordedAt: cs.recordedAt,
+                localTime: null,
+              };
+            }
+          } else if (cs.qualityStatus === 'REQUIRES_REVIEW') {
+            classroom = { state: 'REQUIRES_REVIEW', label: 'En revisión', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+          } else {
+            // Invariante: sesión abierta/planificada nunca muestra ausencia
+            classroom = { state: 'PENDING', label: 'Lista en curso', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+          }
+        } else {
+          // Invariante: sesión no iniciada permanece pendiente
+          classroom = { state: 'PENDING', label: 'Lista pendiente', punctuality: null, justification: 'NONE', recordedAt: null, localTime: null };
+        }
+      }
+
+      const publicNotices: PortalPublicNotice[] = [...(noticesByDate.get(dateStr) ?? [])];
+      if (
+        school.classEnabled &&
+        classroom.state === 'ABSENT' &&
+        classroom.justification === 'JUSTIFIED' &&
+        !publicNotices.some((n) => n.kind === 'JUSTIFICATION')
+      ) {
+        publicNotices.push({
+          context: 'CLASS',
+          kind: 'JUSTIFICATION',
+          title: 'Justificación aprobada por el colegio',
+          appliedAt: null,
+        });
+      }
+
+      return {
+        date: dateStr,
+        dayOfWeek,
+        isSchoolDay,
+        dayType,
+        dayTypeLabel,
+        holidayName,
+        isFuture,
+        sectionLabel,
+        isHistoricalSection,
+        gate,
+        classroom,
+        publicNotices,
+      };
+    };
+
+    // 12. Construir calendario del mes, semana actual y últimos registros
+    const calendarDays: PortalDayDetail[] = [];
+    let cur = monthStart;
+    while (cur <= monthEnd) {
+      calendarDays.push(buildDay(cur));
+      cur = addUtcDays(cur, 1);
+    }
+
+    const weekStrip: PortalDayDetail[] = [];
+    for (let i = 0; i < 7; i++) {
+      weekStrip.push(buildDay(addUtcDays(weekStart, i)));
+    }
+
+    const todayRecord = weekStrip.find((d) => d.date === today) ?? buildDay(today);
+
+    const recentRecords: PortalDayDetail[] = [];
+    for (let i = 0; i <= 20 && recentRecords.length < 6; i++) {
+      const dStr = addUtcDays(today, -i);
+      const day = buildDay(dStr);
+      if (day.isSchoolDay && day.dayType === 'REGULAR') {
+        recentRecords.push(day);
+      }
+    }
+
+    // 13. Totales dinámicos del mes (solo días lectivos ya transcurridos <= hoy)
+    let schoolDaysElapsed = 0;
+    let holidaysCount = 0;
+    let noticesCount = 0;
+    let pendingCount = 0;
+
+    const gateTotals = school.gateEnabled
+      ? { entries: 0, onTime: 0, late: 0, noEntry: 0, pending: 0, exempt: 0 }
+      : null;
+    const classTotals = school.classEnabled
+      ? { present: 0, onTime: 0, late: 0, absent: 0, absentJustified: 0, absentUnjustified: 0, pending: 0, exempt: 0 }
+      : null;
+
+    for (const day of calendarDays) {
+      if (day.holidayName) holidaysCount++;
+      if (day.publicNotices.length > 0) noticesCount++;
+      if (day.isFuture || !day.isSchoolDay || day.dayType === 'NOT_ENROLLED') continue;
+      schoolDaysElapsed++;
+
+      if (gateTotals) {
+        if (day.gate.state === 'ENTRY') {
+          gateTotals.entries++;
+          if (day.gate.punctuality === 'LATE') gateTotals.late++;
+          else if (day.gate.punctuality === 'ON_TIME') gateTotals.onTime++;
+        } else if (day.gate.state === 'NO_ENTRY') {
+          gateTotals.noEntry++;
+        } else if (day.gate.state === 'EXEMPT') {
+          gateTotals.exempt++;
+        } else if (day.gate.state === 'PENDING' || day.gate.state === 'REQUIRES_REVIEW') {
+          gateTotals.pending++;
+        }
+      }
+
+      if (classTotals) {
+        if (day.classroom.state === 'PRESENT') {
+          classTotals.present++;
+          if (day.classroom.punctuality === 'LATE') classTotals.late++;
+          else if (day.classroom.punctuality === 'ON_TIME') classTotals.onTime++;
+        } else if (day.classroom.state === 'ABSENT') {
+          classTotals.absent++;
+          if (day.classroom.justification === 'JUSTIFIED') classTotals.absentJustified++;
+          else classTotals.absentUnjustified++;
+        } else if (day.classroom.state === 'EXEMPT') {
+          classTotals.exempt++;
+        } else if (day.classroom.state === 'PENDING' || day.classroom.state === 'REQUIRES_REVIEW') {
+          classTotals.pending++;
+          pendingCount++;
+        }
+      }
+    }
+
+    // 14. Hitos reales (cambios de sección, justificaciones/correcciones, pendientes, feriados)
+    const milestones: PortalMilestone[] = [];
+    const seenMilestone = new Set<string>();
+    const pushMilestone = (m: PortalMilestone) => {
+      const k = `${m.date}|${m.kind}`;
+      if (seenMilestone.has(k) || milestones.length >= 6) return;
+      seenMilestone.add(k);
+      milestones.push(m);
+    };
+
+    const sameYearEnrollments = enrollments.filter((e) => !academicYearId || e.academicYearId === academicYearId);
+    for (let i = 1; i < sameYearEnrollments.length; i++) {
+      const prev = sameYearEnrollments[i - 1];
+      const next = sameYearEnrollments[i];
+      if (prev.sectionId !== next.sectionId) {
+        const changeDate = prev.validTo || next.validFrom;
+        const dm = parseInt(changeDate.slice(5, 7), 10);
+        const dd = parseInt(changeDate.slice(8, 10), 10);
+        pushMilestone({
+          date: changeDate,
+          kind: 'SECTION_CHANGE',
+          label: `${dd} ${PORTAL_MONTH_SHORT[dm - 1].toLowerCase()} · Cambio de sección (${prev.sectionLabel.split(' · ')[0]} → ${next.sectionLabel.split(' · ')[0]})`,
+        });
+      }
+    }
+
+    for (const day of [...calendarDays].reverse()) {
+      if (day.publicNotices.length > 0) {
+        const notice = day.publicNotices[0];
+        const dm = parseInt(day.date.slice(5, 7), 10);
+        const dd = parseInt(day.date.slice(8, 10), 10);
+        pushMilestone({
+          date: day.date,
+          kind: notice.kind === 'JUSTIFICATION' ? 'JUSTIFICATION' : 'CORRECTION',
+          label: `${dd} ${PORTAL_MONTH_SHORT[dm - 1].toLowerCase()} · ${notice.title}`,
+        });
+      }
+    }
+
+    if (school.classEnabled) {
+      for (const day of [...calendarDays].reverse()) {
+        if (!day.isFuture && day.isSchoolDay && day.classroom.state === 'PENDING') {
+          const dm = parseInt(day.date.slice(5, 7), 10);
+          const dd = parseInt(day.date.slice(8, 10), 10);
+          pushMilestone({
+            date: day.date,
+            kind: 'PENDING',
+            label: `${dd} ${PORTAL_MONTH_SHORT[dm - 1].toLowerCase()} · ${day.classroom.label}`,
+          });
+          if (milestones.length >= 5) break;
+        }
+      }
+    }
+
+    for (const day of calendarDays) {
+      if (day.holidayName) {
+        const dm = parseInt(day.date.slice(5, 7), 10);
+        const dd = parseInt(day.date.slice(8, 10), 10);
+        pushMilestone({
+          date: day.date,
+          kind: 'HOLIDAY',
+          label: `${dd} ${PORTAL_MONTH_SHORT[dm - 1].toLowerCase()} · ${day.holidayName}`,
+        });
+      }
+    }
+
+    return PortalOverviewSchema.parse({
+      school: {
+        id: school.id,
+        name: school.name,
+        timezone: school.timezone,
+        today,
+        gateEnabled: school.gateEnabled,
+        classEnabled: school.classEnabled,
+      },
+      student: {
+        id: String(st.id),
+        code: String(st.code),
+        givenNames: String(st.given_names),
+        familyNames: String(st.family_names),
+        fullName: studentFullName,
+        sectionLabel: currentEnrollment?.sectionLabel ?? 'Sin matrícula vigente',
+        shiftName: currentEnrollment?.shiftName ?? null,
+        academicYearName,
+      },
+      month,
+      availableMonths,
+      todayRecord,
+      weekStrip,
+      recentRecords,
+      calendarDays,
+      monthSummary: {
+        schoolDaysElapsed,
+        holidaysCount,
+        noticesCount,
+        pendingCount,
+        gate: gateTotals,
+        classroom: classTotals,
+      },
+      milestones,
+      computedAt: this.clock.now().toISOString(),
+    });
   }
 }
 
