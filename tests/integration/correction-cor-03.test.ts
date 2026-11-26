@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { CorrectionService } from '../../src/server/corrections/correction_service.js';
@@ -78,6 +79,7 @@ describe('T-COR-03: Exenciones y justificaciones (RF-COR-03, TC-COR-03-P/N)', ()
     );
 
     // 2. Limpieza
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.exemptions WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.idempotency_records WHERE actor_id IN (SELECT id FROM app.accounts WHERE email LIKE '%cor03%')`).catch(() => {});
     await pool.query(`DELETE FROM app.class_results WHERE session_id IN (SELECT id FROM app.class_sessions WHERE school_id = $1)`, [schoolId]).catch(() => {});

@@ -13,7 +13,7 @@ Los controles de revisión pertenecen al prototipo; no se proponen como controle
 ## Referencia y prompt
 
 - Base aprobada: `public/landing/index.html`; se conserva sin cambios en esta entrega.
-- Prompt completo: [ST-00](../../prompts/stitch/ST-00.md), complementado con esta instrucción de ejecución: «Generar una propuesta local aislada ST-00 desde la landing aprobada. Conservar identidad y proponer estructura interna, componentes y variantes por los cuatro roles canónicos. No integrar APIs ni almacenar datos. No abrir navegador ni generar capturas. Presentar la revisión al propietario antes de T-UX-00-I».
+- Prompt original (`prompts/stitch/ST-00.md`, retirado por `DEC-20`), complementado con esta instrucción de ejecución: «Generar una propuesta local aislada ST-00 desde la landing aprobada. Conservar identidad y proponer estructura interna, componentes y variantes por los cuatro roles canónicos. No integrar APIs ni almacenar datos. No abrir navegador ni generar capturas. Presentar la revisión al propietario antes de T-UX-00-I».
 - Alcance y autorización: [S1–S5](../../odd/tasks/sistema-visual-v3.md). La propuesta no acredita aprobación de los diseños históricos de Stitch.
 
 ## Sistema visual propuesto

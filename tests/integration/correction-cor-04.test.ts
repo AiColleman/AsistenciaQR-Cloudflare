@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { CorrectionService } from '../../src/server/corrections/correction_service.js';
@@ -82,6 +83,7 @@ describe('T-COR-04: Enmienda de padrón (RF-COR-04, TC-COR-04-P/N)', () => {
     );
 
     // 2. Limpieza
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.audit_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.outbox_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.roster_amendment_previews WHERE school_id = $1`, [schoolId]).catch(() => {});

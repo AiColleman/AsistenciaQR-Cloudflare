@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { AuditService } from '../../../../server/audit/audit_service.js';
 import { AuthService } from '../../../../server/auth/auth_service.js';
+import { configuredSecret } from '../../../../server/auth/auth_http.js';
 import { getAppPool } from '../../../../server/db/pool.js';
 import { SystemClock } from '../../../../server/utils/clock.js';
 import { resolveCorrelationId } from '../../../../server/contracts/correlation.js';
@@ -18,8 +19,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   try {
     const token = request.cookies.get('school_session')?.value;
     if (!token) throw new AuthenticationError();
-    const secret = process.env.SESSION_SECRET;
-    if (!secret || secret.length < 32) throw new DependencyUnavailableError('La configuración de sesión no está disponible');
+    const secret = configuredSecret();
     const query: Record<string, unknown> = {};
     const allowed = new Set(['from', 'to', 'objectId', 'cursor', 'limit']);
     for (const [key, value] of request.nextUrl.searchParams) {

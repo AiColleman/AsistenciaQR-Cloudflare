@@ -711,19 +711,15 @@ export function createClassroomHandlers(deps: ClassroomHttpDependencies) {
   };
 }
 
-let cachedService: ClassroomService | null = null;
-let cachedAuth: AuthService | null = null;
-
 function getRuntimeServices() {
-  if (!cachedAuth || !cachedService) {
-    const pool = getAppPool();
-    const clock = new SystemClock();
-    cachedAuth = new AuthService(pool, clock, configuredSecret());
-    const structureService = new StructureService(pool, clock, cachedAuth);
-    const studentService = new StudentService(pool, clock, cachedAuth);
-    cachedService = new ClassroomService(pool, clock, cachedAuth, structureService, studentService);
-  }
-  return { auth: cachedAuth, classroom: cachedService };
+  const secret = configuredSecret();
+  const pool = getAppPool();
+  const clock = new SystemClock();
+  const auth = new AuthService(pool, clock, secret);
+  const structureService = new StructureService(pool, clock, auth);
+  const studentService = new StudentService(pool, clock, auth, secret);
+  const classroom = new ClassroomService(pool, clock, auth, structureService, studentService);
+  return { auth, classroom };
 }
 
 export const classroomHttp = createClassroomHandlers({

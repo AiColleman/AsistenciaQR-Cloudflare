@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
@@ -44,6 +45,7 @@ describe('T-SCH-03: Horarios versionados independientes de puerta y aula (RF-SCH
     );
 
     // 2. Limpiar datos de este colegio
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.schedules WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.room_assignments WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.sections WHERE school_id = $1`, [schoolId]);

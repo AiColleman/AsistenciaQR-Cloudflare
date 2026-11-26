@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
@@ -122,6 +123,7 @@ describe('T-NF-01: Integridad y concurrencia transaccional en PostgreSQL real (R
     );
 
     // 2. Limpieza de datos previa
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.outbox_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.audit_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.gate_entries WHERE school_id = $1`, [schoolId]).catch(() => {});
@@ -480,21 +482,27 @@ describe('T-NF-01: Integridad y concurrencia transaccional en PostgreSQL real (R
         })
       ).rejects.toThrow(ConflictError);
 
-      // Invariante DB: Resultados finales coherentes
+      // Invariante DB (DEC-18 / ADR-15): solo persiste el PRESENT confirmado; los pendientes quedan
+      // como NOT_REGISTERED al cerrar, sin fabricar filas ABSENT de cierre automático.
       const allResults = await pool.query(
         `SELECT student_id, presence, method FROM app.class_results WHERE session_id = $1 AND status = 'ACTIVE'`,
         [sessionAId]
       );
-      expect(allResults.rows.length).toBe(3);
+      expect(allResults.rows.length).toBe(1);
       const student1Res = allResults.rows.find((r) => r.student_id === student1Id);
       expect(student1Res?.presence).toBe('PRESENT');
       expect(student1Res?.method).toBe('MANUAL');
 
       const absentStudents = allResults.rows.filter((r) => r.presence === 'ABSENT');
-      expect(absentStudents.length).toBe(2);
-      for (const a of absentStudents) {
-        expect(a.method).toBe('SYSTEM_CLOSURE');
-      }
+      expect(absentStudents.length).toBe(0);
+
+      const rosterAfterClose = await classroomService.getClassRoster(
+        teacher1AccountId,
+        schoolId,
+        sessionAId
+      );
+      const notRegistered = rosterAfterClose.items.filter((i) => i.attendanceState === 'NOT_REGISTERED');
+      expect(notRegistered.length).toBe(2);
     });
   });
 

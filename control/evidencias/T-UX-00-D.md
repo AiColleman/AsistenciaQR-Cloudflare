@@ -6,7 +6,7 @@ Estado: **REVIEW**. Propuesta preparada; aprobación del propietario pendiente. 
 
 - [Revisión 01 y criterios de aprobación](../../design/ST-00/revision-01.md).
 - [Prototipo](../../public/design/st-00/index.html), `styles.css` y `prototype.js` en la misma carpeta. Ruta local: `/design/st-00/index.html`.
-- [Especificación y autorización S1–S5](../../odd/tasks/sistema-visual-v3.md); [prompt ST-00](../../prompts/stitch/ST-00.md).
+- [Especificación y autorización S1–S5](../../odd/tasks/sistema-visual-v3.md); brief histórico `prompts/stitch/ST-00.md` (retirado por `DEC-20`).
 - Referencia: landing aprobada `public/landing/index.html`, sin modificar. Paleta/familias/fallbacks conservados sin dependencias ni fuentes remotas nuevas.
 - Cuatro roles canónicos, tutor como asignación, navegación propuesta por ámbitos y controles de estado exclusivamente demostrativos. Sin API, credenciales, almacenamiento ni asistencia real.
 

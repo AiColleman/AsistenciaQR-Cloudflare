@@ -30,7 +30,7 @@ Recuperación y activación son referencias de navegación a ST-02; no se implem
 ## Referencia y autorización
 
 - Petición: «hazlo, despues se implementa con mi provación».
-- Preferencia: «el frontend debe de ser brutal profesional nada generico»; se conserva el brief completo [ST-01](../../prompts/stitch/ST-01.md).
+- Preferencia: «el frontend debe de ser brutal profesional nada generico» (brief original `prompts/stitch/ST-01.md`, retirado por `DEC-20`).
 - Referencia de partida: HTML aportado `inisiode sesion.html`, previamente observado por petición explícita del propietario; no se modificó.
 - Prompt de esta revisión: «Rehacer la composición de ST-01 manteniendo la identidad de la landing. Proponer fotografía institucional asimétrica, formulario abierto, acceso único y movimiento discreto. Usar solo datos ficticios; no conectar autenticación ni iniciar ST-02. Presentar antes de integrar y no hacer inspección visual automática».
 - [Especificación S1–S5 y log](../../odd/tasks/inicio-sesion-v3.md). La prioridad posterior autoriza preparar ST-01-D sin inventar aprobación de ST-00.

@@ -93,6 +93,9 @@ export class OperationService {
       throw new DependencyUnavailableError('AuthService no está configurado');
     }
     const session = await this.auth.getMe(sessionToken);
+    if (session.mfaRequired && !session.mfaVerified) {
+      throw new ForbiddenError('Requiere verificación de segundo factor (MFA) activa');
+    }
     return this.getOperation(session.accountId, operationKey, operationName);
   }
 

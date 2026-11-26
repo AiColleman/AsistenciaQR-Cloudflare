@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { CorrectionService } from '../../src/server/corrections/correction_service.js';
@@ -82,6 +83,7 @@ describe('T-COR-02: Decisión de corrección (RF-COR-02, TC-COR-02-P/N)', () => 
     );
 
     // 2. Limpieza de datos relacionados
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.corrections WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.gate_entries WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.gate_expected WHERE gate_day_id IN (SELECT id FROM app.gate_days WHERE school_id = $1)`, [schoolId]).catch(() => {});

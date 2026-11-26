@@ -748,13 +748,15 @@ export class SupervisionService {
 
         let discType: 'ENTRY_ABSENT' | 'NO_ENTRY_PRESENT' | null = null;
         let gateState = hasGateEntry ? 'ENTRY' : 'NO_ENTRY';
-        let classroomState = presence || 'ABSENT';
+        let classroomState = presence || 'NOT_REGISTERED';
         let reason = '';
 
-        if (hasGateEntry && presence === 'ABSENT') {
+        if (hasGateEntry && (presence === 'ABSENT' || !presence)) {
           discType = 'ENTRY_ABSENT';
           reason =
-            'Revisión interna de diferencia: ingreso registrado en puerta y ausencia en aula cerrada; no constituye acusación de conducta.';
+            presence === 'ABSENT'
+              ? 'Revisión interna de diferencia: ingreso registrado en puerta y ausencia en aula cerrada; no constituye acusación de conducta.'
+              : 'Revisión interna de diferencia: ingreso registrado en puerta y sin registro en aula cerrada; no constituye acusación de conducta.';
         } else if (!hasGateEntry && presence === 'PRESENT') {
           discType = 'NO_ENTRY_PRESENT';
           reason =

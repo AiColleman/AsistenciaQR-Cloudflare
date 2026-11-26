@@ -4,7 +4,7 @@
 
 ## Alcance revisado
 
-Propuesta de escritorio lista para producción en `public/design/st-07/` (`index.html`, `styles.css`, `prototype.js`) alineada a [DEC-19](../../docs/adr/ADR-16.md), [ST-07.md](../../prompts/stitch/ST-07.md) y [plantillas_importacion.md](../../contracts/plantillas_importacion.md):
+Propuesta de escritorio lista para producción en `public/design/st-07/` (`index.html`, `styles.css`, `prototype.js`) alineada a [DEC-19](../../docs/adr/ADR-16.md), [ADR-17](../../docs/adr/ADR-17.md) y [plantillas_importacion.md](../../contracts/plantillas_importacion.md):
 - Flujo en tres pasos (Archivo y año → Mapeo de columnas → Revisión por fila y confirmación) más resultado confirmado por servidor y columna lateral de resumen y reglas del padrón.
 - Marco institucional aprobado de cinco secciones, sin nombres de ejemplo ni controles visibles de demostración.
 - Estados críticos accesibles por parámetro de URL (`formato-invalido`, `mapeo`, `validando`, `revision`, `conflicto-preview`, `reintento`, `detenido`, `confirmado`, `ano-cerrado`, `sin-conexion`, `sesion-vencida`, `sin-permiso`).

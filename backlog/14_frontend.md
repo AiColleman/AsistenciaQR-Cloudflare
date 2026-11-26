@@ -252,7 +252,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Decisión posterior 2026-11-05:** DEC-16 retira las exenciones individuales de nuevas jornadas y de ST-04. La siguiente propuesta priorizará calendario y horarios, con mensajes claros para incompatibilidades, mediante Figma Make. La referencia de Figma valorada por el propietario sigue sin aprobación de integración; adaptar código y contratos existentes es trabajo pendiente. Ver [ADR-14](../docs/adr/ADR-14.md).
 
-**Propuesta posterior en Stitch:** ante el agotamiento de créditos de Figma, el propietario propuso usar Stitch. Se generó una propuesta de escritorio en un [proyecto privado](https://stitch.withgoogle.com/projects/353974042581631478) con [prompt adaptado](../prompts/stitch/ST-04-stitch-2026.md); pendiente de valoración. La referencia de Figma se describió en texto, sin adjuntar imagen ni código. Esta propuesta no autoriza integración ni modifica el estado REVIEW.
+**Propuesta posterior en Stitch:** ante el agotamiento de créditos de Figma, el propietario propuso usar Stitch. Se generó una propuesta de escritorio en un [proyecto privado](https://stitch.withgoogle.com/projects/353974042581631478) con prompt adaptado (`prompts/stitch/ST-04-stitch-2026.md`, retirado posteriormente por `DEC-20`); pendiente de valoración. La referencia de Figma se describió en texto, sin adjuntar imagen ni código. Esta propuesta no autoriza integración ni modifica el estado REVIEW.
 
 **Requisitos:** RF-SCH-03, RF-SCH-04
 

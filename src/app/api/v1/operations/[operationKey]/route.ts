@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { AuthService } from '../../../../../server/auth/auth_service.js';
+import { configuredSecret } from '../../../../../server/auth/auth_http.js';
 import { OperationService } from '../../../../../server/operations/operation_service.js';
 import { getAppPool } from '../../../../../server/db/pool.js';
 import { SystemClock } from '../../../../../server/utils/clock.js';
@@ -35,10 +36,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
       throw new AuthenticationError('Sesión no encontrada o cookie ausente');
     }
 
-    const secret = process.env.SESSION_SECRET;
-    if (!secret || secret.length < 32) {
-      throw new DependencyUnavailableError('La configuración de sesión no está disponible');
-    }
+    const secret = configuredSecret();
 
     const allowed = new Set(['operationName']);
     let operationName: string | undefined;

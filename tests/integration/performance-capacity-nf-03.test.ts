@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { PerformanceService } from '../../src/server/operations/performance_service.js';
 import { ValidationError } from '../../src/server/contracts/errors.js';
@@ -27,6 +28,7 @@ describe('T-NF-03: Rendimiento y capacidad, perfil de 800 alumnos y concurrencia
     await pool.query('DELETE FROM app.corrections WHERE school_id = $1', [schoolId]).catch(() => {});
     await pool.query('DELETE FROM app.discrepancies WHERE school_id = $1', [schoolId]).catch(() => {});
     await pool.query('DELETE FROM app.exemptions WHERE school_id = $1', [schoolId]).catch(() => {});
+    await cleanSchoolData(pool, schoolId);
     await pool.query('DELETE FROM app.card_batch_items WHERE school_id = $1', [schoolId]).catch(() => {});
     await pool.query('DELETE FROM app.student_photos WHERE school_id = $1', [schoolId]).catch(() => {});
     await pool.query('DELETE FROM app.gate_entries WHERE school_id = $1', [schoolId]).catch(() => {});

@@ -1,21 +1,21 @@
 {
   "scope": "DOCUMENTATION_AND_CONTRACTS_ONLY",
   "application_tested": false,
-  "baseline_mode": true,
-  "generated_at": "2026-10-13T22:23:02.310527+00:00",
-  "checks": 11245,
+  "baseline_mode": false,
+  "generated_at": "2026-11-26T20:20:23.879197+00:00",
+  "checks": 12954,
   "errors": [],
   "counts": {
-    "markdown_files": 106,
-    "local_links": 1751,
+    "markdown_files": 256,
+    "local_links": 2339,
     "requirements": 82,
     "phase1_requirements": 77,
     "tasks": 161,
     "phase1_tasks": 156,
     "screens": 35,
     "planned_acceptance_cases": 200,
-    "openapi_operations": 128,
-    "component_schemas": 129,
+    "openapi_operations": 126,
+    "component_schemas": 133,
     "contract_fixtures": 15
   },
   "validators": {

@@ -55,7 +55,14 @@ def main() -> int:
     parser.add_argument('--baseline', action='store_true', help='Exigir estado inicial pendiente/sin diseños.')
     args = parser.parse_args()
     md = MarkdownIt('commonmark').enable('table')
-    files = sorted(ROOT.rglob('*.md'))
+    excluded_dirs = {
+        '.git', '.venv', 'venv', 'node_modules', '.next', 'dist', 'build', 'out',
+        '.agents', '.codex', '.impeccable', 'coverage', '.private-storage', 'scratch',
+    }
+    files = sorted(
+        p for p in ROOT.rglob('*.md')
+        if not any(part in excluded_dirs for part in p.relative_to(ROOT).parts)
+    )
     texts = {p: p.read_text(encoding='utf-8') for p in files}
     tokens = {p: md.parse(text) for p, text in texts.items()}
     anchors = {}
@@ -147,12 +154,20 @@ def main() -> int:
         check(target.exists() and f'## {tid} ' in target.read_text(), f'{tid}: archivo incorrecto.')
         if args.baseline:
             check(task['status'] == 'PENDING', f'{tid}: progreso inventado en baseline.')
+    dec20_consolidated_or_retired = {
+        'ST-09', 'ST-13', 'ST-14', 'ST-16', 'ST-17', 'ST-18', 'ST-19',
+        'ST-20', 'ST-21', 'ST-22', 'ST-24', 'ST-25', 'ST-27', 'ST-28',
+        'ST-29', 'ST-30', 'ST-31', 'ST-32', 'ST-33', 'ST-34',
+    }
     for sid, screen in screens.items():
         number = sid[3:]
         design, integrate = f'T-UX-{number}-D', f'T-UX-{number}-I'
         check(design in tasks and integrate in tasks, sid + ': falta tarea visual.')
         check(design in tasks.get(integrate, {}).get('dependencies', []), sid + ': implementación sin diseño previo.')
-        check((ROOT / f'prompts/stitch/{sid}.md').exists(), sid + ': falta brief.')
+        if sid in dec20_consolidated_or_retired:
+            check((ROOT / 'docs/adr/ADR-17.md').exists(), sid + ': falta ADR-17.')
+        else:
+            check(any((ROOT / 'design' / sid).glob('*.md')), sid + ': falta brief en design/.')
         for rid in screen['requirements']:
             check(rid in reqs and reqs[rid]['phase'] == 1, sid + ': requisito visual incorrecto.')
     # Catch typos in ID references throughout all Markdown.

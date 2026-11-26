@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
@@ -41,6 +42,7 @@ describe('T-SCH-01: Estructura Escolar Anual (RF-SCH-01, TC-SCH-01-P/N)', () => 
     );
 
     // Limpiar estructura previa de pruebas
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.sections WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.shifts WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.grades WHERE school_id = $1`, [schoolId]);

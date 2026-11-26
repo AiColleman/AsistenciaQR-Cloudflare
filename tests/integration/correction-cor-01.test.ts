@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { CorrectionService } from '../../src/server/corrections/correction_service.js';
@@ -80,6 +81,7 @@ describe('T-COR-01: Solicitudes posteriores al cierre (RF-COR-01, TC-COR-01-P/N)
     );
 
     // 2. Limpieza en orden de claves foráneas
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.corrections WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.idempotency_records WHERE actor_id IN (SELECT id FROM app.accounts WHERE email LIKE '%cor01%')`).catch(() => {});
     await pool.query(`DELETE FROM app.class_results WHERE session_id IN (SELECT id FROM app.class_sessions WHERE school_id = $1)`, [schoolId]).catch(() => {});

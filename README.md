@@ -15,6 +15,8 @@ Un sistema independiente para aproximadamente 800 estudiantes: primaria por la m
 
 Ambos controles son independientes. Entrar al colegio no marca presente en aula; registrar aula no crea ingreso en puerta. Una sesión de aula no iniciada o inconclusa queda pendiente, sin faltas automáticas. Un aula finalizada sigue disponible para consulta.
 
+La asistencia en aula se toma en una sola lista por sección y día, no una vez por profesor. El administrador no configura horas de aula para pasar lista (DEC-17); la adaptación del sistema está pendiente. Ver [ADR-15](docs/adr/ADR-15.md).
+
 Los roles son administrador, docente, personal de control y apoderado. El tutor es una asignación de un docente para una sección. El apoderado consulta hoy, resumen, calendario e historial de sus estudiantes. Los avisos automáticos de asistencia pertenecen a la fase 2; en fase 1 se preparan eventos internos y se ofrece el portal.
 
 ## Para ti: empieza por estas lecturas
@@ -31,7 +33,7 @@ No necesitas aprobar cada archivo ni leer todos antes de revisar el flujo princi
 
 1. Descomprime y copia **el contenido de esta carpeta** en la raíz del repositorio del proyecto. Si ya existe código o un AGENTS.md, conserva su historial y concilia instrucciones; no sobrescribas cambios sin revisión.
 2. Mantén [AGENTS.md](AGENTS.md) en la raíz efectiva. Si tu editor no lo carga automáticamente, inclúyelo explícitamente en el contexto inicial.
-3. Entrega al agente el texto completo de [prompts/00_inicio_agente.md](prompts/00_inicio_agente.md).
+3. Revisa [AGENTS.md](AGENTS.md) y [docs/adr/ADR-17.md](docs/adr/ADR-17.md) (la carpeta legada `prompts/` fue retirada por `DEC-20`).
 4. Comienza por **T-FND-01** y sigue el [backlog por dependencias](backlog/00_indice.md). Usa la lectura específica de cada tarea, sus criterios positivos/negativos y sus contratos.
 5. Registra trabajo y evidencia en [control/estado_implementacion.md](control/estado_implementacion.md). Una tarea escrita no es una tarea terminada.
 6. Para frontend, Codex genera las pantallas desde la landing aprobada, con briefs individuales, aprobación concreta del diseño y validación posterior de la interfaz funcionando. Stitch MCP ya no es obligatorio.
@@ -46,7 +48,7 @@ La documentación no ordena iniciar gastos, cargar datos reales ni publicar un s
 | `docs/adr/` | 13 decisiones técnicas razonadas, con alternativas y consecuencias. |
 | `backlog/` | 161 tareas: 156 de fase 1 y 5 de fase 2, con dependencias y aceptación. |
 | `contracts/` | OpenAPI 3.1.1 con 129 operaciones, esquema de eventos, catálogo legible y plantillas de importación. |
-| `prompts/stitch/` | 35 briefs de superficies y estados; todavía sin diseños ni aprobaciones. |
+| `design/` | Briefs y revisiones de pantallas generadas directamente (`prompts/stitch/` retirado por `DEC-20`). |
 | `qa/` | 200 escenarios de aceptación planificados: 189 de fase 1 y 11 de fase 2. |
 | `control/` | Trazabilidad de estado, evidencia, decisiones, aprobaciones y auditoría documental. |
 | `tools/` | Validador reproducible de coherencia y contratos del paquete. |

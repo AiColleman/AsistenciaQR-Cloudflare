@@ -39,4 +39,4 @@ Pruebas adicionales independientes:3/3 recorridos DOM→cliente→HTTP→Postgre
 
 Parser YAML opcional no disponible sin instalar paquetes: no ejecutado; revisión estructural de contratos realizada. Sin build/suite global ni revisión móvil, conforme al alcance. No se abrió navegador ni se generaron capturas durante la integración. Sin push/despliegue o SMTP externo.
 
-T-UX-03-I queda REVIEW por revisión visual del propietario sobre la implementación real; no se inventa aceptación completa ni se inicia T-UX-04. Risk: items1–4 (persistencia, autorización, contrato compartido y concurrencia). La serialización por colegio reduce concurrencia de configuración para conservar integridad; no afecta al registro operativo independiente de asistencia.
+T-UX-03-I queda REVIEW por revisión visual del propietario sobre la implementación real; no se inventa aceptación completa ni se inicia T-UX-04-D. Risk: items1–4 (persistencia, autorización, contrato compartido y concurrencia). La serialización por colegio reduce concurrencia de configuración para conservar integridad; no afecta al registro operativo independiente de asistencia.

@@ -6,7 +6,7 @@ Estado **histórico**. Primera propuesta, reemplazada por la [revisión 02](revi
 
 Diseñar para administración una pantalla que permita buscar un estudiante por nombre o código, consultar su historial por año, sección, turno, fechas y estado, y revisar los formularios de matrícula y traslado. Ubicar la promoción anual en una vista del mismo módulo. La promoción vincula secciones de origen y destino, presenta un paso explícito de revisión y solicita confirmación por separado. Un traslado conserva el historial y no modifica el padrón de una jornada abierta. La promoción crea matrículas para el nuevo año y conserva el año de origen y sus asistencias. El cierre anual se mantiene como operación independiente.
 
-Usar el marco institucional aprobado de ST-04 y ST-05, con el menú de cinco opciones, borgoña y marfil, Fraunces para títulos e Inter para controles. Respetar la preferencia de una pantalla lista para revisión sin nombres de ejemplo, controles de demostración ni datos personales. Mantener la composición adaptable, los controles con etiquetas y el foco nativo de los diálogos. Ver el [brief de origen](../../prompts/stitch/ST-06.md).
+Usar el marco institucional aprobado de ST-04 y ST-05, con el menú de cinco opciones, borgoña y marfil, Fraunces para títulos e Inter para controles. Respetar la preferencia de una pantalla lista para revisión sin nombres de ejemplo, controles de demostración ni datos personales. Mantener la composición adaptable, los controles con etiquetas y el foco nativo de los diálogos (brief original `prompts/stitch/ST-06.md`, retirado por [DEC-20](../../docs/adr/ADR-17.md)).
 
 ## Recorridos disponibles
 

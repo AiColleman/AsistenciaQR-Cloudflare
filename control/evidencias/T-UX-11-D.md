@@ -8,7 +8,7 @@
 - Brief de revisión 02: [`design/ST-11/revision-02.md`](../../design/ST-11/revision-02.md).
 - Brief de revisión 01: [`design/ST-11/revision-01.md`](../../design/ST-11/revision-01.md).
 - Seguimiento ODD: [`odd/tasks/st-11-carnets.md`](../../odd/tasks/st-11-carnets.md).
-- Brief histórico conservado: [`prompts/stitch/ST-11.md`](../../prompts/stitch/ST-11.md).
+- Brief histórico retirado por `DEC-20`: `prompts/stitch/ST-11.md` ([ADR-17](../../docs/adr/ADR-17.md)).
 
 ## Comprobaciones realizadas
 - **Mejora interactiva y visual (Revisión 02):** Implementación de tarjeta física PVC horizontal en estándar CR-80 con perspectiva 3D, inclinación dinámica al cursor (`tilt`), reflejo especular holográfico/perlado, patrón Guilloché en SVG, escudo escolar MPB en esmalte y oro, mira de escaneo óptico en verde esmeralda con haz láser animado, indicadores de doble validez (Puerta y Aula), sello `REVOCADO` diagonal en carnet anulado, y modal de inspección ampliada a gran tamaño.

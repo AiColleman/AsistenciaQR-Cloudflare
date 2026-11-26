@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
@@ -101,6 +102,7 @@ describe('T-SUP-03: Detección de discrepancias (RF-SUP-03, TC-SUP-03-P/N)', () 
     );
 
     // Limpieza
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.discrepancies WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.gate_entries WHERE school_id = $1`, [schoolId]).catch(() => {});
@@ -307,7 +309,7 @@ describe('T-SUP-03: Detección de discrepancias (RF-SUP-03, TC-SUP-03-P/N)', () 
       [schoolId, gateDayId, gatePointId, student1Id, adminAccountId, student3Id]
     );
 
-    // 4. Cerrar sesión de aula (student1 quedará ABSENT por cierre automático)
+    // 4. Cerrar sesión de aula (por DEC-18, student1 queda sin registro — NOT_REGISTERED — sin crear falta automática)
     const preview = await classroomService.previewClassClose(
       teacher2AccountId,
       schoolId,
@@ -323,7 +325,7 @@ describe('T-SUP-03: Detección de discrepancias (RF-SUP-03, TC-SUP-03-P/N)', () 
   }
 
   describe('TC-SUP-03-P: Escenarios positivos de detección de discrepancias', () => {
-    it('Aceptación positiva: ENTRY + ABSENT en sesión cerrada genera revisión sin acusar conducta', async () => {
+    it('Aceptación positiva: ENTRY + sin registro/ABSENT en sesión cerrada genera revisión sin acusar conducta', async () => {
       await setupDiscrepantSession();
 
       // 5. Ejecutar detección de discrepancias
@@ -333,7 +335,7 @@ describe('T-SUP-03: Detección de discrepancias (RF-SUP-03, TC-SUP-03-P/N)', () 
       });
 
       // Debe detectar 2 discrepancias:
-      // a) student1: ENTRY_ABSENT (ingresó por puerta pero está ausente en aula cerrada)
+      // a) student1: ENTRY_ABSENT (ingresó por puerta pero quedó sin registro en aula cerrada, DEC-18)
       // b) student2: NO_ENTRY_PRESENT (presente en aula pero no marcó ingreso por puerta)
       expect(detected.length).toBe(2);
 
@@ -341,7 +343,7 @@ describe('T-SUP-03: Detección de discrepancias (RF-SUP-03, TC-SUP-03-P/N)', () 
       expect(dEntryAbsent).toBeDefined();
       expect(dEntryAbsent!.discrepancyType).toBe('ENTRY_ABSENT');
       expect(dEntryAbsent!.gateState).toBe('ENTRY');
-      expect(dEntryAbsent!.classroomState).toBe('ABSENT');
+      expect(dEntryAbsent!.classroomState).toBe('NOT_REGISTERED');
       expect(dEntryAbsent!.status).toBe('OPEN');
       // Invariante normativo: motivo no acusa conducta ("fuga"), es neutral
       expect(dEntryAbsent!.reason).not.toMatch(/fuga|escap|evasi/i);

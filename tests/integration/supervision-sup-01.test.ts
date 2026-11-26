@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { ClassroomService } from '../../src/server/classroom/classroom_service.js';
@@ -85,6 +86,7 @@ describe('T-SUP-01: Panel general por contexto (RF-SUP-01, TC-SUP-01-P/N)', () =
     );
 
     // Limpieza de datos previos para aislamiento estricto
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.gate_entries WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.session_transfers WHERE school_id = $1`, [schoolId]).catch(() => {});

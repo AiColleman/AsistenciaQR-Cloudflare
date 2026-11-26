@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
@@ -137,6 +138,7 @@ describe('T-NF-02: Seguridad por objeto, matriz rol×acción×ámbito×vigencia 
     await pool.query(`DELETE FROM app.outbox_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.audit_events WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.gate_entries WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.close_previews WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.scan_previews WHERE school_id = $1`, [schoolId]).catch(() => {});
@@ -350,7 +352,8 @@ describe('T-NF-02: Seguridad por objeto, matriz rol×acción×ámbito×vigencia 
       expect(startedA.state).toBe('OPEN');
       expect(startedA.ownerId).toBe(teacherAAccountId);
 
-      // 2. Docente A intenta consultar o acceder a la Sección B: DENEGADO con ForbiddenError
+      // 2. Docente A intenta consultar la Sección B ajena (DENEGADO con ForbiddenError)
+      //    y al intentar abrir una segunda sesión simultánea es rechazado por DEC-21 (ConflictError).
       await expect(
         classroomService.getClassSession(teacherAAccountId, schoolId, sessionBId)
       ).rejects.toThrow(ForbiddenError);
@@ -362,6 +365,16 @@ describe('T-NF-02: Seguridad por objeto, matriz rol×acción×ámbito×vigencia 
       await expect(
         classroomService.startClassSession(teacherAAccountId, schoolId, sessionBId, {
           expectedVersion: 1,
+        })
+      ).rejects.toThrow(ConflictError);
+
+      // Si Docente B abre la Sección B, Docente A tampoco puede operar su contexto de escaneo (ForbiddenError)
+      await classroomService.startClassSession(teacherBAccountId, schoolId, sessionBId, {
+        expectedVersion: 1,
+      });
+      await expect(
+        classroomService.createScanContext(teacherAAccountId, schoolId, {
+          classSessionId: sessionBId,
         })
       ).rejects.toThrow(ForbiddenError);
     });
@@ -476,9 +489,15 @@ describe('T-NF-02: Seguridad por objeto, matriz rol×acción×ámbito×vigencia 
 
   describe('TC-RNF-02-N: Negativo Obligatorio — Vigencias temporales, revocación y no filtrado de secretos', () => {
     it('TC-RNF-02-N-01: Vigencia temporal expirada o revocada deniega acceso de inmediato en escrituras y lecturas', async () => {
-      // 1. Docente cuya asignación expiró ayer (valid_to = '2026-03-01', hoy es '2026-03-02')
+      // 1. Docente cuyo rol institucional (DEC-22) y asignación expiraron ayer (valid_to = '2026-03-01', hoy es '2026-03-02')
       const expiredTeacherEmail = 'docente.vencido@colegio-test.edu.pe';
       const expTeacherAcc = await createAccount(expiredTeacherEmail, 'ExpPass2026!', 'TEACHER', 'Docente', 'Vencido');
+      await pool.query(
+        `UPDATE app.account_roles
+         SET valid_to = '2026-03-01'
+         WHERE account_id = $1 AND school_id = $2 AND role = 'TEACHER'`,
+        [expTeacherAcc.id, schoolId]
+      );
       await pool.query(
         `INSERT INTO app.section_staff_assignments (school_id, account_id, section_id, role_type, valid_from, valid_to, assigned_by, status, version)
          VALUES ($1, $2, $3, 'TUTOR', '2026-01-01', '2026-03-01', $4, 'ACTIVE', 1)`,

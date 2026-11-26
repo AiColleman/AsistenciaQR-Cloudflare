@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { cleanSchoolData } from '../helpers/clean_school.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
@@ -107,6 +108,7 @@ describe('T-SUP-04: Gestión de discrepancias (RF-SUP-04, TC-SUP-04-P/N)', () =>
     );
 
     // Limpieza
+    await cleanSchoolData(pool, schoolId);
     await pool.query(`DELETE FROM app.discrepancies WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.corrections WHERE school_id = $1`, [schoolId]).catch(() => {});
     await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]).catch(() => {});

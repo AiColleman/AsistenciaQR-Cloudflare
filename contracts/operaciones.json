@@ -371,6 +371,28 @@
     "description": ""
   },
   {
+    "method": "get",
+    "path": "/room-assignments",
+    "id": "listRoomAssignments",
+    "requirements": [
+      "RF-SCH-02"
+    ],
+    "permission": "ADMIN",
+    "body": null,
+    "result": "RoomAssignmentPage",
+    "status": 200,
+    "query": [
+      "academicYearId",
+      "sectionId",
+      "cursor",
+      "limit"
+    ],
+    "public": false,
+    "service": false,
+    "business": false,
+    "description": ""
+  },
+  {
     "method": "post",
     "path": "/room-assignments",
     "id": "assignRoom",
