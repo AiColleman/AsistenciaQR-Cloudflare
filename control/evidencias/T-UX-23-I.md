@@ -1,6 +1,6 @@
 # T-UX-23-I · Supervisión y reportes
 
-**Estado** · DONE · **Diseño aprobado** · `35aaf7d`
+**Estado** · DONE · **Diseño aprobado** · `35aaf7d` · **Integración** · `38d769a`
 
 El propietario aprobó la revisión 02 para integración el 2026-11-25 con «mas adelante lo mejoramos , implementalo o integralo». [Diseño](../../design/ST-23/revision-02.md)
 

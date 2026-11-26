@@ -16,7 +16,7 @@ Rama: `feature/fundacion-v3`. Entrega local por unidad. Verificación de backend
 ## Tasks
 
 - [x] `T-UX-23-D` · S1–S6 · Inline · `DONE`. Revisión 02 aprobada por el propietario y registrada en `35aaf7d`.
-- [x] `T-UX-23-I` · S1–S7 · Inline · `DONE`. Integración de la revisión 02 en la aplicación y verificación independiente PASS. Mapa de contratos y verificación delegados.
+- [x] `T-UX-23-I` · S1–S7 · Inline · `DONE`. Integración `38d769a` de la revisión 02 en la aplicación y verificación independiente PASS. Mapa de contratos y verificación delegados.
 
 ## Log
 
@@ -29,4 +29,4 @@ Rama: `feature/fundacion-v3`. Entrega local por unidad. Verificación de backend
 - L7 — 2026-11-25. El propietario autoriza la integración con «mas adelante lo mejoramos , implementalo o integralo». Se cierra la revisión 02 de diseño y queda elegible `T-UX-23-I`.
 - L8 — 2026-11-25. `T-UX-23-D` cerrado en `35aaf7d`. Se inicia `T-UX-23-I` al verificar sus dependencias. La configuración global de revisión por recibo está desactivada. La tarea conserva la verificación independiente de seguridad.
 - L9 — 2026-11-25. Se conectaron la aplicación, las consultas independientes de Puerta y Aula, las decisiones versionadas y los archivos CSV/PDF. Las pruebas enfocadas de API y PostgreSQL local, tipos y sintaxis pasaron. [Evidencia de integración](../../control/evidencias/T-UX-23-I.md). A continuación, verificación independiente y commit de la tarea.
-- L10 — 2026-11-25. La verificación independiente se cerró en PASS al confirmar la sesión determinista y el detalle de sustitución de estudiante. En PostgreSQL local, 2/2 verificaciones de ST-23. Integración cerrada y `T-UX-26-D` elegible.
+- L10 — 2026-11-25. La verificación independiente se cerró en PASS al confirmar la sesión determinista y el detalle de sustitución de estudiante. En PostgreSQL local, 2/2 verificaciones de ST-23. Integración cerrada en `38d769a` y `T-UX-26-D` elegible.
