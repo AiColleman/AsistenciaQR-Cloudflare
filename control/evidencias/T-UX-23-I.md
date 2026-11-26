@@ -1,0 +1,33 @@
+# T-UX-23-I · Supervisión y reportes
+
+**Estado** · DONE · **Diseño aprobado** · `35aaf7d`
+
+El propietario aprobó la revisión 02 para integración el 2026-11-25 con «mas adelante lo mejoramos , implementalo o integralo». [Diseño](../../design/ST-23/revision-02.md)
+
+## Entrega
+
+- Administración accede desde **Asistencia → Supervisión y reportes**. La fecha y el nivel determinan las secciones, y el turno proviene de la estructura del colegio.
+- Puerta consulta padrón, ingresos confirmados, pendientes, últimas llegadas e incidencias. Actualiza la jornada de hoy cada 15 segundos mientras se consulta el tablero y el turno admite registros. La consulta conserva el estado de revisión y usa una instantánea de lectura.
+- Aula muestra estados separados, detalle de sesión, sesiones abiertas de fechas anteriores y solicitudes. La decisión confirma la versión revisada y el motivo en la misma transacción que su registro idempotente.
+- CSV y PDF se restringen al nivel, sección, rango y control solicitados. La descarga se revalida para la cuenta titular con rol y MFA vigentes.
+
+[Abrir Supervisión y reportes en la aplicación local](http://127.0.0.1:3000/workspace?tab=supervision).
+
+## Comprobaciones
+
+- `node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/unit/supervision-http.test.ts` · 7/7, incluidas validación de entrada, decisiones, descargas privadas y columnas por control.
+- `tests/integration/supervision-dashboard-st23.test.ts` · 2/2 en PostgreSQL local. Confirma padrón e ingreso real, sección por nivel, pendientes de calidad desconocida y reporte Puerta con Aula desactivada. El segundo caso comprueba la sesión y el resultado de una solicitud sin sesión explícita y el reemplazo dentro del padrón. El ensayo inicial se trasladó a un colegio sintético aislado tras detectar una restricción de clave foránea en los datos de prueba antiguos.
+- `tests/integration/report-rep-03.test.ts` · 11/11 y `tests/integration/report-rep-04.test.ts` · 9/9 en PostgreSQL local. Regresiones de archivos y autorización.
+- `npm run typecheck` · PASS. Sintaxis de `supervision.js` y `workspace.js`, y escaneo Impeccable de los archivos propios de ST-23 · PASS.
+- **Verificación independiente `verify` · PASS.** La primera revisión detectó una sustitución sin identidad en la comparación y solicitudes sin sesión explícita que mostraban un estado incorrecto. Se corrigieron juntas. La verificación acotada confirmó la sesión determinista y la comparación de ambos estudiantes.
+- Aplicación local `127.0.0.1:3000` · HTTP 200 para el espacio de Supervisión y reportes y su JavaScript. La consulta de datos sin sesión devolvió HTTP 401.
+- La revisión visual integral está reservada para la simulación de Fase 1 acordada.
+
+## Límites conocidos
+
+- Los reportes históricos de Aula utilizan las matrículas activas del generador anterior. Las transferencias históricas pueden quedar fuera de ese reporte.
+- Las solicitudes muestran si hay un respaldo registrado. Abrir un respaldo requiere un servicio de almacenamiento y lectura privada de evidencias.
+
+`Risk: items 1, 2, 4` · archivos privados persistidos, autorización ADMIN y MFA, idempotencia y concurrencia de decisiones.
+
+Próximo ID elegible · `T-UX-26-D`, Portal familiar.

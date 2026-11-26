@@ -1,0 +1,131 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createSupervisionHandlers } from '../../src/server/supervision/supervision_http.js';
+import { ForbiddenError } from '../../src/server/contracts/errors.js';
+import { generateAttendancePdf } from '../../src/server/reports/pdf_export.js';
+import { generateAttendanceCsv } from '../../src/server/reports/csv_export.js';
+
+const schoolId = 'd91a3080-9d26-42a0-ad04-4369cecc0045';
+const sectionId = '9a651ca2-3a70-467b-b0dd-59dbe6fd1924';
+const caseId = '3c8e598d-0c1a-4279-b68e-6cb8818d6000';
+const actorId = '8cb518a9-a152-4cd6-9c33-d7665e409c08';
+const day = '2026-11-25';
+const origin = 'http://localhost:3000';
+
+function setup(flags = { gateEnabled: true, classEnabled: true }) {
+  const scope = { schoolId, actorId, schoolDay: day, timezone: 'America/Lima', token: 'synthetic', ...flags };
+  const dependencies = {
+    authorize: vi.fn(async () => scope),
+    board: vi.fn(async () => ({ sections: [], levels: [], requests: [], previous: [] })),
+    pending: vi.fn(async () => ({ students: [] })),
+    incident: vi.fn(async () => ({ incidents: [] })),
+    decide: vi.fn(async () => ({ id: caseId, status: 'APPROVED', version: 2 })),
+    exportReport: vi.fn(async () => ({ exportId: caseId, fileName: 'attendance.csv', format: 'CSV' })),
+    download: vi.fn(async () => ({ fileName: 'attendance.csv', mimeType: 'text/csv; charset=utf-8', fileContent: 'Nivel,Sección' })),
+  };
+  return { ...dependencies, handlers: createSupervisionHandlers(dependencies) };
+}
+
+describe('ST-23 HTTP boundary', () => {
+  it('reads the authorized Gate scope with Aula disabled and keeps an empty result private', async () => {
+    const { board, handlers } = setup({ gateEnabled: true, classEnabled: false });
+    const response = await handlers.dashboard(new Request(`${origin}/api/v1/supervision/dashboard?schoolId=${schoolId}&channel=GATE`));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(board).toHaveBeenCalledWith(expect.objectContaining({ schoolId, actorId }), {
+      channel: 'GATE', schoolDay: day,
+    });
+    expect(await response.json()).toMatchObject({ sections: [] });
+  });
+
+  it('rejects requests for an inactive control and preserves authorization failures', async () => {
+    const { authorize, board, handlers } = setup({ gateEnabled: false, classEnabled: true });
+    const gate = new Request(`${origin}/api/v1/supervision/dashboard?schoolId=${schoolId}&channel=GATE`);
+    expect((await handlers.dashboard(gate)).status).toBe(403);
+    expect(board).not.toHaveBeenCalled();
+    authorize.mockRejectedValueOnce(new ForbiddenError());
+    expect((await handlers.dashboard(new Request(gate.url.replace('GATE', 'CLASS')))).status).toBe(403);
+    expect(board).not.toHaveBeenCalled();
+  });
+
+  it('validates the date and requires a specific section for pending student details', async () => {
+    const { board, pending, handlers } = setup();
+    const base = `${origin}/api/v1/supervision/dashboard?schoolId=${schoolId}&channel=GATE`;
+    expect((await handlers.dashboard(new Request(`${base}&schoolDay=2026-11-99`))).status).toBe(422);
+    expect((await handlers.dashboard(new Request(`${base}&detail=pending`))).status).toBe(422);
+    expect(board).not.toHaveBeenCalled();
+    expect(pending).not.toHaveBeenCalled();
+    expect((await handlers.dashboard(new Request(`${base}&detail=pending&sectionId=${sectionId}`))).status).toBe(200);
+    expect(pending).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), day, sectionId);
+  });
+
+  it('requires same-origin idempotent decisions and forwards the reviewed version', async () => {
+    const { decide, handlers } = setup();
+    const url = `${origin}/api/v1/corrections/${caseId}/decision?schoolId=${schoolId}`;
+    const review = { decision: 'APPROVED', expectedVersion: 1, reason: 'Revisión del registro de aula' };
+    const request = (requestOrigin: string, key?: string) => new Request(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: requestOrigin, ...(key ? { 'Idempotency-Key': key } : {}) },
+      body: JSON.stringify(review),
+    });
+    expect((await handlers.decide(request('https://other.invalid', 'review-01'), caseId)).status).toBeGreaterThanOrEqual(400);
+    expect((await handlers.decide(request(origin), caseId)).status).toBe(422);
+    expect(decide).not.toHaveBeenCalled();
+    const response = await handlers.decide(request(origin, 'review-01'), caseId);
+    expect(response.status).toBe(200);
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), caseId, review, 'review-01');
+  });
+
+  it('returns export files as private attachments after school authorization', async () => {
+    const { authorize, handlers, download } = setup();
+    const request = new Request(`${origin}/api/v1/exports/${caseId}/file?schoolId=${schoolId}`);
+    authorize.mockRejectedValueOnce(new ForbiddenError());
+    expect((await handlers.file(request, caseId)).status).toBe(403);
+    expect(download).not.toHaveBeenCalled();
+    const response = await handlers.file(request, caseId);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="attendance.csv"');
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+  });
+
+  it('builds a readable PDF with byte-accurate page references and only the selected control', () => {
+    const file = generateAttendancePdf({
+      schoolName: 'Colegio Sintético', period: { from: day, to: day }, generatedAt: day,
+      scope: { context: 'GATE' },
+      records: [{
+        studentId: actorId, studentCode: 'ST-1', studentLabel: 'Estudiante (prueba)',
+        schoolDay: day, sectionId, sectionName: '2.º B', isSchoolDay: true,
+        gate: { state: 'ENTRY', punctuality: 'ON_TIME' }, gateMissingState: null,
+        classroom: { presence: 'SECRET_CLASS_CONTEXT', punctuality: 'UNDETERMINED', justification: 'NONE' },
+        classSessionState: 'OPEN',
+      }],
+    });
+    const start = Number(/startxref\n(\d+)/.exec(file)?.[1]);
+    expect(file.slice(start)).toMatch(/^xref\n/);
+    const offsets = file.slice(start).split('\n').slice(3).filter((line) => /^\d{10} 00000 n /.test(line));
+    expect(offsets.length).toBeGreaterThan(4);
+    for (const [index, line] of offsets.entries()) {
+      expect(file.slice(Number(line.slice(0, 10)))).toMatch(new RegExp(`^${index + 1} 0 obj\\n`));
+    }
+    expect(file).toContain('Colegio Sintético');
+    expect(file).toContain('/BaseFont /Helvetica');
+    expect(file).toContain('Puerta: ENTRY');
+    expect(file).not.toContain('SECRET_CLASS_CONTEXT');
+  });
+
+  it('writes only the selected control columns in a CSV', () => {
+    const file = generateAttendanceCsv({
+      schoolName: 'Colegio Sintético', period: { from: day, to: day }, generatedAt: day,
+      scope: { context: 'CLASSROOM' },
+      records: [{
+        studentId: actorId, studentCode: 'ST-1', studentLabel: 'Estudiante de prueba',
+        schoolDay: day, sectionId, sectionName: '2.º B', isSchoolDay: true,
+        gate: { state: 'OTHER_GATE_CONTEXT', punctuality: 'ON_TIME' }, gateMissingState: null,
+        classroom: null, classSessionState: 'CLOSED',
+      }],
+    });
+    expect(file).toContain('Aula Presencia');
+    expect(file).toContain('No registrado');
+    expect(file).not.toContain('Puerta Estado');
+    expect(file).not.toContain('OTHER_GATE_CONTEXT');
+  });
+});

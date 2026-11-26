@@ -139,7 +139,7 @@ Versión documental 3.0. No se ha implementado ni probado aquí una aplicación.
 | T-UX-22-D | 1 | PENDING | — |
 | T-UX-22-I | 1 | PENDING | — |
 | T-UX-23-D | 1 | DONE | [evidencias/T-UX-23-D.md](evidencias/T-UX-23-D.md): revisión 02 aprobada para integrar el 2026-11-25 |
-| T-UX-23-I | 1 | PENDING | — |
+| T-UX-23-I | 1 | DONE | [evidencias/T-UX-23-I.md](evidencias/T-UX-23-I.md): datos y reportes reales, pruebas enfocadas, tipos y `verify` PASS |
 | T-UX-24-D | 1 | PENDING | — |
 | T-UX-24-I | 1 | PENDING | — |
 | T-UX-25-D | 1 | PENDING | — |
@@ -336,3 +336,5 @@ T-UX-03-I REVIEW solo por validación visual del propietario sobre la integraci�
 2026-11-25 — `T-UX-10-I` queda `DONE`. La pantalla 4 de 6 de Fase 1 tiene operativos el contacto verificado, la revocación del volante pendiente y la asignación de columnas con confirmación de la vista previa. Se verificaron 30 casos distintos de backend, tipos y seguridad independiente PASS. [Evidencia de cierre](evidencias/T-UX-10-I.md). Próximo ID elegible: `T-UX-23-D`, Supervisión y reportes.
 
 2026-11-25 — `T-UX-23-D` queda `DONE`. El propietario aprobó la revisión 02 con «mas adelante lo mejoramos , implementalo o integralo». [Evidencia](evidencias/T-UX-23-D.md). Próxima tarea elegible: `T-UX-23-I`.
+
+2026-11-25 — `T-UX-23-I` queda `DONE`. Supervisión y reportes está integrada en Asistencia para Administración, con consultas separadas según el control habilitado, revisión de solicitudes y exportación privada CSV/PDF. Pruebas enfocadas, tipos y `verify` PASS. [Evidencia](evidencias/T-UX-23-I.md). Próxima tarea elegible: `T-UX-26-D`, Portal familiar.

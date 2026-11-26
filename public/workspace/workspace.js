@@ -122,10 +122,12 @@ var SchoolWorkspace = (function () {
     let credentials;
     let gate;
     let classroom;
+    let supervision;
     let staff;
     let families;
     let studentsSubView = 'directory';
     let attendanceSubView = 'gate';
+    let requestedSupervision = new URLSearchParams(window.location.search).get('tab') === 'supervision';
     let pendingStudentSearch = '';
     let pendingImportYearId = '';
     const schoolChannels = {};
@@ -181,6 +183,10 @@ var SchoolWorkspace = (function () {
       if (classroom) classroom.controller.dispose();
       classroom = undefined;
     }
+    function disposeSupervision() {
+      if (supervision) supervision.controller.dispose();
+      supervision = undefined;
+    }
     function disposeStaff() {
       if (staff) staff.controller.dispose();
       staff = undefined;
@@ -203,6 +209,7 @@ var SchoolWorkspace = (function () {
       disposeCredentials();
       disposeGate();
       disposeClassroom();
+      disposeSupervision();
       disposeStaff();
       disposeFamilies();
       data = null;
@@ -242,13 +249,21 @@ var SchoolWorkspace = (function () {
       const showImports = showStudentsSection && studentsSubView === 'import';
       const showCredentials = showStudentsSection && studentsSubView === 'credentials';
       const showFamilies = showStudentsSection && studentsSubView === 'guardians';
-      const showAttendanceSection = school && state.role === 'ADMIN' && (state.page === 'asistencia' || state.page === 'puerta' || state.page === 'aula');
+      const attendanceFlags = school && (schoolChannels[school.id] || school);
+      const gateEnabled = attendanceFlags?.gateEnabled !== false;
+      const classEnabled = attendanceFlags?.classEnabled !== false;
+      const showAttendanceSection = school && state.role === 'ADMIN' &&
+        ['asistencia', 'puerta', 'aula', 'supervision', 'reportes'].includes(state.page);
       if (showAttendanceSection) {
         if (state.page === 'aula') attendanceSubView = 'classroom';
         else if (state.page === 'puerta') attendanceSubView = 'gate';
+        else if (state.page === 'supervision' || state.page === 'reportes') attendanceSubView = 'supervision';
+        if (attendanceSubView === 'gate' && !gateEnabled) attendanceSubView = classEnabled ? 'classroom' : 'supervision';
+        if (attendanceSubView === 'classroom' && !classEnabled) attendanceSubView = gateEnabled ? 'gate' : 'supervision';
       }
       const showGate = school && ((showAttendanceSection && attendanceSubView === 'gate') || (state.role !== 'ADMIN' && state.page === 'puerta'));
       const showClassroom = school && ((showAttendanceSection && attendanceSubView === 'classroom') || (state.role !== 'ADMIN' && state.page === 'aula'));
+      const showSupervision = showAttendanceSection && attendanceSubView === 'supervision';
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
@@ -258,6 +273,7 @@ var SchoolWorkspace = (function () {
       if (!showFamilies || families && families.schoolId !== school.id) disposeFamilies();
       if (!showGate || gate && (gate.schoolId !== school.id || gate.role !== state.role)) disposeGate();
       if (!showClassroom || classroom && (classroom.schoolId !== school.id || classroom.role !== state.role)) disposeClassroom();
+      if (!showSupervision || supervision && supervision.schoolId !== school.id) disposeSupervision();
       if (!showStaff || staff && staff.schoolId !== school.id) disposeStaff();
       element('workspace-state').hidden = true;
       element('workspace-content').hidden = false;
@@ -291,7 +307,8 @@ var SchoolWorkspace = (function () {
                 ? 'Control de puerta'
                 : showClassroom
                   ? (state.role === 'ADMIN' ? 'Monitor de aulas' : 'Asistencia en aula')
-                  : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
+                  : showSupervision ? 'Supervisión y reportes'
+                    : (state.role === 'ADMIN' && state.page === 'estudiantes' ? 'Estudiantes' : labels[state.page]);
       element('page-title').textContent = pageLabel || 'Mi espacio';
       element('breadcrumb').textContent = showImports
         ? 'Estudiantes / Padrón / Importar padrón'
@@ -305,7 +322,7 @@ var SchoolWorkspace = (function () {
                 ? (state.role === 'ADMIN' ? 'Asistencia / Control de puerta' : 'Control de puerta')
                 : showClassroom
                   ? (state.role === 'ADMIN' ? 'Asistencia / Monitor de aulas' : 'Asistencia en aula')
-                  : (pageLabel || 'Inicio');
+                  : showSupervision ? 'Asistencia / Supervisión y reportes' : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
       element('workspace-context').hidden = false;
       element('context-heading').textContent = showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom ? 'Institución' : 'Tu jornada';
@@ -374,7 +391,7 @@ var SchoolWorkspace = (function () {
             structure = {schoolId:school.id,controller:SchoolStructure.mount({root:element('view-content'),doc,schoolId:school.id,day:school.day,fetcher:window.fetch.bind(window),onAccessFailure(status) {++generation;clearContext(status);}})};
           }
         } else if (structure.controller.updateContext) structure.controller.updateContext(school.day);
-      } else if (showGate || showClassroom) {
+      } else if (showGate || showClassroom || showSupervision) {
         const updateChannels = ch => {
           schoolChannels[school.id] = ch;
           if (data) {
@@ -389,24 +406,38 @@ var SchoolWorkspace = (function () {
         };
         element('page-description').textContent = showGate
           ? 'Registra la llegada al colegio por turno con verificación fotográfica y confirmación del servidor, independiente del aula.'
-          : (state.role === 'ADMIN'
+          : showSupervision ? 'Consulta Puerta y Aula según los controles activos del colegio.'
+            : (state.role === 'ADMIN'
               ? 'Supervisa en tiempo real qué secciones están tomando lista, su avance, alertas abiertas y acciones administrativas auditadas.'
               : 'Una sola lista diaria por sección anual, independiente de puerta. Solo puedes mantener una lista abierta a la vez; sin tardanzas ni faltas automáticas.');
         let targetRoot = element('view-content');
         if (showAttendanceSection) {
           let container = element('view-content').querySelector('#attendance-subview-root');
           if (!container) {
-            element('view-content').innerHTML = `<div class="students-view-tabs" role="tablist" aria-label="Canales de asistencia"><button class="students-view-tab" type="button" role="tab" data-attendance-tab="gate">Control de puerta</button><button class="students-view-tab" type="button" role="tab" data-attendance-tab="classroom">Monitor de aulas</button></div><div id="attendance-subview-root"></div>`;
+            element('view-content').innerHTML = `<div class="students-view-tabs" role="tablist" aria-label="Vistas de asistencia"><button class="students-view-tab" type="button" role="tab" data-attendance-tab="gate">Control de puerta</button><button class="students-view-tab" type="button" role="tab" data-attendance-tab="classroom">Monitor de aulas</button><button class="students-view-tab" type="button" role="tab" data-attendance-tab="supervision">Supervisión y reportes</button></div><div id="attendance-subview-root"></div>`;
             container = element('view-content').querySelector('#attendance-subview-root');
           }
           for (const tab of element('view-content').querySelectorAll('[data-attendance-tab]')) {
             const active = tab.dataset.attendanceTab === attendanceSubView;
+            tab.hidden = tab.dataset.attendanceTab === 'gate' && !gateEnabled ||
+              tab.dataset.attendanceTab === 'classroom' && !classEnabled;
             tab.classList.toggle('is-active', active);
             tab.setAttribute('aria-selected', String(active));
           }
           targetRoot = container;
         }
-        if (showGate && !gate) {
+        if (showSupervision) {
+          const selectedSchool = { ...school, gateEnabled, classEnabled };
+          if (supervision) supervision.controller.updateSchool(selectedSchool);
+          else if (typeof SchoolSupervision !== 'undefined') {
+            supervision = { schoolId: school.id, controller: SchoolSupervision.mount({
+              root: targetRoot, doc, school: selectedSchool, fetcher: window.fetch.bind(window),
+              onAccessFailure(status) { ++generation; clearContext(status); },
+            }) };
+          } else {
+            targetRoot.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar Supervisión y reportes</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
+          }
+        } else if (showGate && !gate) {
           targetRoot.replaceChildren();
           if (typeof SchoolGate === 'undefined') {
             targetRoot.innerHTML = '<section class="state-panel" role="alert"><h2>No pudimos cargar el módulo</h2><p>Vuelve a cargar la página para intentar nuevamente.</p></section>';
@@ -465,6 +496,11 @@ var SchoolWorkspace = (function () {
       if (result.state !== 'ready') { clearContext(result.state); return; }
       data = result.data;
       state = select(data, state, {}, schoolChannels);
+      if (requestedSupervision && state.role === 'ADMIN') {
+        state = select(data, state, { page: 'asistencia' }, schoolChannels);
+        attendanceSubView = 'supervision';
+      }
+      requestedSupervision = false;
       render();
       timer = window.setTimeout(refresh,Math.max(0,Math.min(60000,Date.parse(data.expiresAt) - Date.now())));
     }
@@ -507,8 +543,9 @@ var SchoolWorkspace = (function () {
         return;
       }
       const attendanceTab = event.target.closest('[data-attendance-tab]');
-      if (attendanceTab && state.role === 'ADMIN' && (state.page === 'asistencia' || state.page === 'puerta' || state.page === 'aula')) {
-        const nextView = attendanceTab.dataset.attendanceTab === 'classroom' ? 'classroom' : 'gate';
+      if (attendanceTab && state.role === 'ADMIN' && ['asistencia', 'puerta', 'aula', 'supervision', 'reportes'].includes(state.page)) {
+        const nextView = attendanceTab.dataset.attendanceTab;
+        if (!['gate', 'classroom', 'supervision'].includes(nextView)) return;
         if (nextView !== attendanceSubView) {
           attendanceSubView = nextView;
           state.page = 'asistencia';
@@ -532,6 +569,7 @@ var SchoolWorkspace = (function () {
       if (credentials && credentials.controller.reload) await credentials.controller.reload();
       if (gate && gate.controller.reload) await gate.controller.reload();
       if (classroom && classroom.controller.reload) await classroom.controller.reload();
+      if (supervision) await supervision.controller.reload();
       if (staff && staff.controller.reload) await staff.controller.reload();
       if (families && families.controller.reload) await families.controller.reload();
     });

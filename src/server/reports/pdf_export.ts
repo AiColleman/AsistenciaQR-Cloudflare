@@ -1,9 +1,4 @@
-/**
- * Generador de reportes de asistencia en formato PDF (RF-REP-04, S8, S9, docs/07, docs/15).
- * Opera de forma 100% independiente del formato CSV.
- */
-
-import { AttendanceDetailItem } from '../contracts/dtos/report.js';
+import type { AttendanceDetailItem } from '../contracts/dtos/report.js';
 
 export interface AttendancePdfOptions {
   schoolName: string;
@@ -18,125 +13,79 @@ export interface AttendancePdfOptions {
   records: AttendanceDetailItem[];
 }
 
-/**
- * Genera un documento PDF canónico, estructurado y legible con metadatos, filtros y datos detallados.
- * Conforme a S8: "PDF legible declara filtros/fecha y funciona independientemente del CSV".
- */
-export function generateAttendancePdf(options: AttendancePdfOptions): string {
-  const lines: string[] = [];
+// The persisted text represents PDF bytes as Latin-1. The download uses that encoding.
+function pdfText(value: string): string {
+  const punctuation: Record<string, number> = {
+    '€': 128, '‘': 145, '’': 146, '“': 147, '”': 148, '–': 150, '—': 151,
+  };
+  const latin = [...value.normalize('NFC').replace(/\s/g, ' ')].map((character) => {
+    if (character in punctuation) return String.fromCharCode(punctuation[character]);
+    const point = character.codePointAt(0) ?? 0;
+    return point >= 32 && point <= 255 ? character : '?';
+  }).join('');
+  return latin.replace(/[\\()]/g, (character) => '\\' + character);
+}
 
-  // 1. Cabecera PDF estándar
-  lines.push('%PDF-1.4');
-  lines.push('%âãÏÓ'); // Binary marker
-
-  // 2. Metadatos del documento
-  lines.push('1 0 obj');
-  lines.push('<<');
-  lines.push('  /Title (REPORTE INSTITUCIONAL DE ASISTENCIA ESCOLAR)');
-  lines.push(`  /Author (${options.generatedByName || 'Sistema'})`);
-  lines.push(`  /Subject (Asistencia Escolar - ${options.schoolName})`);
-  lines.push(`  /CreationDate (D:${options.generatedAt.replace(/[-:TZ]/g, '')})`);
-  lines.push('>>');
-  lines.push('endobj');
-
-  // 3. Catálogo y árbol de páginas
-  lines.push('2 0 obj');
-  lines.push('<<');
-  lines.push('  /Type /Catalog');
-  lines.push('  /Pages 3 0 R');
-  lines.push('>>');
-  lines.push('endobj');
-
-  lines.push('3 0 obj');
-  lines.push('<<');
-  lines.push('  /Type /Pages');
-  lines.push('  /Kids [4 0 R]');
-  lines.push('  /Count 1');
-  lines.push('>>');
-  lines.push('endobj');
-
-  // 4. Contenido textual legible
-  const contentLines: string[] = [];
-  contentLines.push('================================================================================');
-  contentLines.push('                  REPORTE INSTITUCIONAL DE ASISTENCIA ESCOLAR                   ');
-  contentLines.push('================================================================================');
-  contentLines.push('');
-  contentLines.push(`Institución Educativa: ${options.schoolName}`);
-  contentLines.push(`Período: ${options.period.from} a ${options.period.to}`);
-  contentLines.push(
-    `Filtros de Ámbito: Sección=${options.scope.sectionLabel || 'TODAS'} | Alumno=${options.scope.studentLabel || 'TODOS'} | Contexto=${options.scope.context}`
-  );
-  contentLines.push(`Fecha de Emisión: ${options.generatedAt}`);
-  contentLines.push(`Responsable: ${options.generatedByName || 'Personal Institucional Autorizado'}`);
-  contentLines.push(`Total registros: ${options.records.length}`);
-  contentLines.push('');
-  contentLines.push('--------------------------------------------------------------------------------');
-  contentLines.push('DETALLE DE ASISTENCIA Y PUNTUALIDAD:');
-  contentLines.push('--------------------------------------------------------------------------------');
-
-  if (options.records.length === 0) {
-    contentLines.push('No se encontraron registros de asistencia para el período y filtros seleccionados.');
-  } else {
-    for (let i = 0; i < options.records.length; i++) {
-      const r = options.records[i];
-      const gateState = r.gate?.state ?? r.gateMissingState ?? 'N/A';
-      const gatePunct = r.gate?.punctuality ? ` (${r.gate.punctuality})` : '';
-      const classPresence = r.classroom?.presence ?? 'PENDIENTE';
-      const classPunct = r.classroom?.punctuality ? ` (${r.classroom.punctuality})` : '';
-      const classJust = r.classroom?.justification && r.classroom.justification !== 'NONE' ? ` [Just: ${r.classroom.justification}]` : '';
-
-      contentLines.push(
-        `${i + 1}. [${r.schoolDay}] ${r.studentCode} - ${r.studentLabel} (${r.sectionName})`
-      );
-      contentLines.push(
-        `   Puerta: ${gateState}${gatePunct} | Aula: ${classPresence}${classPunct}${classJust}`
-      );
+function attendanceLines(options: AttendancePdfOptions): string[] {
+  const lines = [
+    'REPORTE INSTITUCIONAL DE ASISTENCIA ESCOLAR',
+    `Institución Educativa: ${options.schoolName}`,
+    `Período: ${options.period.from} a ${options.period.to}`,
+    `Sección o nivel: ${options.scope.sectionLabel || 'Todas'}`,
+    `Alumno: ${options.scope.studentLabel || 'Todos'} · Control: ${options.scope.context}`,
+    `Fecha de Emisión: ${options.generatedAt}`,
+    `Responsable: ${options.generatedByName || 'Personal Institucional Autorizado'}`,
+    `Total registros: ${options.records.length}`,
+    '',
+  ];
+  if (!options.records.length) lines.push('No se encontraron registros para el período y los filtros seleccionados.');
+  for (const [index, row] of options.records.entries()) {
+    lines.push(`${index + 1}. [${row.schoolDay}] ${row.studentCode} - ${row.studentLabel} (${row.sectionName})`);
+    if (options.scope.context !== 'CLASSROOM') {
+      const state = row.gate?.state || row.gateMissingState || 'N/A';
+      const punctuality = row.gate?.punctuality ? ` · ${row.gate.punctuality}` : '';
+      lines.push(`   Puerta: ${state}${punctuality}`);
+    }
+    if (options.scope.context !== 'GATE') {
+      const status = row.classroom?.presence ||
+        (row.classSessionState === 'CLOSED' ? 'No registrado' : 'Pendiente');
+      const punctuality = row.classroom?.punctuality ? ` · ${row.classroom.punctuality}` : '';
+      const justification = row.classroom?.justification && row.classroom.justification !== 'NONE'
+        ? ` · ${row.classroom.justification}` : '';
+      lines.push(`   Aula: ${status}${punctuality}${justification}`);
     }
   }
+  return lines.flatMap((line) => line.match(/.{1,88}/gu) ?? ['']);
+}
 
-  contentLines.push('');
-  contentLines.push('================================================================================');
-  contentLines.push('Fin del Reporte Institucional — Documento Oficial Generado por el Sistema v3');
-  contentLines.push('================================================================================');
+export function generateAttendancePdf(options: AttendancePdfOptions): string {
+  const lines = attendanceLines(options);
+  const perPage = 52;
+  const pageCount = Math.ceil(lines.length / perPage);
+  const pageIds = Array.from({ length: pageCount }, (_, index) => 5 + index * 2);
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Count ${pageCount} /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    `<< /Title (Reporte institucional de asistencia escolar) /Author (${pdfText(options.generatedByName || 'Sistema')}) >>`,
+  ];
+  for (const [index, id] of pageIds.entries()) {
+    const text = lines.slice(index * perPage, (index + 1) * perPage)
+      .map((line) => `(${pdfText(line)}) Tj\nT*`).join('\n');
+    const stream = `BT\n/F1 10 Tf\n13 TL\n44 748 Td\n${text}\nET\n`;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${id + 1} 0 R >>`);
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
+  }
 
-  const textStream = contentLines.join('\n');
-  const streamLength = Buffer.byteLength(textStream, 'utf-8');
-
-  // 5. Página y Stream de contenido
-  lines.push('4 0 obj');
-  lines.push('<<');
-  lines.push('  /Type /Page');
-  lines.push('  /Parent 3 0 R');
-  lines.push('  /MediaBox [0 0 612 792]'); // Carta estándar
-  lines.push('  /Contents 5 0 R');
-  lines.push('>>');
-  lines.push('endobj');
-
-  lines.push('5 0 obj');
-  lines.push(`<< /Length ${streamLength} >>`);
-  lines.push('stream');
-  lines.push(textStream);
-  lines.push('endstream');
-  lines.push('endobj');
-
-  // 6. Trailer y cierre del archivo PDF
-  lines.push('xref');
-  lines.push('0 6');
-  lines.push('0000000000 65535 f ');
-  lines.push('0000000010 00000 n ');
-  lines.push('0000000180 00000 n ');
-  lines.push('0000000240 00000 n ');
-  lines.push('0000000320 00000 n ');
-  lines.push('0000000420 00000 n ');
-  lines.push('trailer');
-  lines.push('<<');
-  lines.push('  /Size 6');
-  lines.push('  /Root 2 0 R');
-  lines.push('  /Info 1 0 R');
-  lines.push('>>');
-  lines.push('startxref');
-  lines.push('500');
-  lines.push('%%EOF');
-
-  return lines.join('\n');
+  let pdf = '%PDF-1.4\n%âãÏÓ\n';
+  const offsets = [0];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const startXref = pdf.length;
+  const entries = offsets.slice(1).map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `xref\n0 ${offsets.length}\n0000000000 65535 f \n${entries}`;
+  pdf += `trailer\n<< /Size ${offsets.length} /Root 1 0 R /Info 4 0 R >>\nstartxref\n${startXref}\n%%EOF\n`;
+  return pdf;
 }

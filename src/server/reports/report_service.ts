@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import {
@@ -26,6 +26,13 @@ import {
 import { generateAttendanceCsv } from './csv_export.js';
 import { generateAttendancePdf } from './pdf_export.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
+
+interface ScopedExport {
+  transaction: PoolClient;
+  sectionIds: string[];
+  levelLabel: string;
+  records?: AttendanceDetailItem[];
+}
 
 export class ReportService {
   constructor(
@@ -559,7 +566,8 @@ export class ReportService {
     targetSectionIds: string[] | null,
     targetStudentId: string | null,
     limit?: number,
-    offset?: number
+    offset?: number,
+    database: Pick<Pool, 'query'> = this.pool,
   ): Promise<AttendanceDetailItem[]> {
     let querySql = `
       SELECT 
@@ -632,7 +640,7 @@ export class ReportService {
       params.push(limit, offset);
     }
 
-    const rowsRes = await this.pool.query(querySql, params);
+    const rowsRes = await database.query(querySql, params);
 
     return rowsRes.rows.map((row) => {
       const studentLabel = `${row.given_names} ${row.family_names}`;
@@ -724,9 +732,11 @@ export class ReportService {
   async createExport(
     schoolId: string,
     actorId: string,
-    input: CreateReportExportInput
+    input: CreateReportExportInput,
+    scope?: ScopedExport,
   ): Promise<ReportExportReceipt> {
     const clean = CreateReportExportInputSchema.parse(input);
+    const database = scope?.transaction ?? this.pool;
 
     if (clean.from && clean.to && clean.from > clean.to) {
       throw new ValidationError(
@@ -735,7 +745,7 @@ export class ReportService {
     }
 
     // 1. Verificar cuenta activa
-    const accountRes = await this.pool.query(
+    const accountRes = await database.query(
       `SELECT id, active, given_names, family_names FROM app.accounts WHERE id = $1`,
       [actorId]
     );
@@ -745,7 +755,7 @@ export class ReportService {
     const actor = accountRes.rows[0];
 
     // 2. Verificar rol institucional (ADMIN_OR_TUTOR_SCOPE)
-    const adminCheck = await this.pool.query(
+    const adminCheck = await database.query(
       `SELECT 1 FROM app.account_roles
        WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'`,
       [actorId, schoolId]
@@ -756,7 +766,7 @@ export class ReportService {
     const todayStr = this.clock.now().toISOString().substring(0, 10);
 
     if (!isAdmin) {
-      const tutorAssignments = await this.pool.query(
+      const tutorAssignments = await database.query(
         `SELECT section_id
          FROM app.section_staff_assignments
          WHERE school_id = $1
@@ -783,7 +793,7 @@ export class ReportService {
       }
 
       if (clean.studentId) {
-        const studentEnrollmentCheck = await this.pool.query(
+        const studentEnrollmentCheck = await database.query(
           `SELECT 1 FROM app.enrollments
            WHERE school_id = $1 AND student_id = $2 AND section_id = ANY($3::UUID[]) AND status = 'ACTIVE'`,
           [schoolId, clean.studentId, allowedSectionIds]
@@ -801,7 +811,7 @@ export class ReportService {
     let toDate = clean.to;
 
     if (!fromDate) {
-      const yearRes = await this.pool.query(
+      const yearRes = await database.query(
         `SELECT start_date FROM app.academic_years WHERE school_id = $1 AND status = 'ACTIVE' ORDER BY start_date DESC LIMIT 1`,
         [schoolId]
       );
@@ -817,37 +827,45 @@ export class ReportService {
     }
 
     const targetSectionId = clean.sectionId || null;
-    const targetSectionIds = !clean.sectionId && allowedSectionIds ? allowedSectionIds : null;
+    const scopeIds = scope?.sectionIds.filter((id) => !allowedSectionIds || allowedSectionIds.includes(id));
+    if (scopeIds && (!scopeIds.length || (targetSectionId && !scopeIds.includes(targetSectionId)))) {
+      throw new ForbiddenError('La sección no pertenece al alcance del reporte.');
+    }
+    const targetSectionIds = scopeIds ?? (!clean.sectionId && allowedSectionIds ? allowedSectionIds : null);
     const targetStudentId = clean.studentId || null;
 
     // 4. Consultar registros detallados
-    const records = await this.queryAttendanceDetailRecords(
+    const records = scope?.records ?? await this.queryAttendanceDetailRecords(
       schoolId,
       fromDate,
       toDate,
       targetSectionId,
       targetSectionIds,
-      targetStudentId
+      targetStudentId,
+      undefined,
+      undefined,
+      database,
     );
+    if (scope && !records.length) throw new ValidationError('No hay registros para el reporte seleccionado.');
 
     // 5. Metadatos de contexto
-    const schoolRes = await this.pool.query(`SELECT name FROM app.schools WHERE id = $1`, [
+    const schoolRes = await database.query(`SELECT name FROM app.schools WHERE id = $1`, [
       schoolId,
     ]);
     const schoolName = schoolRes.rows[0]?.name || 'Colegio';
 
-    let sectionLabel: string | null = null;
+    let sectionLabel: string | null = scope?.levelLabel ?? null;
     if (clean.sectionId) {
-      const secRes = await this.pool.query(
-        `SELECT name FROM app.sections WHERE id = $1`,
-        [clean.sectionId]
+      const secRes = await database.query(
+        `SELECT name FROM app.sections WHERE id = $1 AND school_id = $2`,
+        [clean.sectionId, schoolId]
       );
-      sectionLabel = secRes.rows[0]?.name || null;
+      sectionLabel = [scope?.levelLabel, secRes.rows[0]?.name].filter(Boolean).join(' · ') || null;
     }
 
     let studentLabel: string | null = null;
     if (clean.studentId) {
-      const stuRes = await this.pool.query(
+      const stuRes = await database.query(
         `SELECT given_names, family_names FROM app.students WHERE id = $1`,
         [clean.studentId]
       );
@@ -897,7 +915,7 @@ export class ReportService {
     const expiresAt = new Date(this.clock.now().getTime() + 24 * 60 * 60 * 1000); // 24 horas
 
     // 7. Persistir en app.exports
-    await this.pool.query(
+    await database.query(
       `INSERT INTO app.exports (
          id, school_id, actor_id, student_id, export_type, format, status,
          file_name, mime_type, file_content, download_token, expires_at, created_at, updated_at
@@ -998,9 +1016,10 @@ export class ReportService {
     schoolId: string,
     actorId: string,
     downloadToken: string,
-    exportId?: string
+    exportId?: string,
+    database: Pick<Pool, 'query'> = this.pool,
   ): Promise<DownloadReportExportResult> {
-    const accountRes = await this.pool.query(
+    const accountRes = await database.query(
       `SELECT id, active FROM app.accounts WHERE id = $1`,
       [actorId]
     );
@@ -1021,7 +1040,7 @@ export class ReportService {
       params.push(exportId);
     }
 
-    const exportRes = await this.pool.query(querySql, params);
+    const exportRes = await database.query(querySql, params);
 
     if (exportRes.rows.length === 0) {
       throw new NotFoundError('Exportación no encontrada o token de descarga inválido');
@@ -1043,7 +1062,7 @@ export class ReportService {
     }
 
     // Autorización por objeto y rol
-    const adminCheck = await this.pool.query(
+    const adminCheck = await database.query(
       `SELECT 1 FROM app.account_roles
        WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'`,
       [actorId, schoolId]
@@ -1059,7 +1078,7 @@ export class ReportService {
     // Revalidación estricta de asignación vigente si el actor no es admin
     if (!isAdmin) {
       const todayStr = this.clock.now().toISOString().substring(0, 10);
-      const tutorCheck = await this.pool.query(
+      const tutorCheck = await database.query(
         `SELECT 1 FROM app.section_staff_assignments
          WHERE school_id = $1
            AND account_id = $2

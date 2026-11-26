@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
@@ -469,13 +469,14 @@ export class CorrectionService {
     actorId: string,
     schoolId: string,
     correctionId: string,
-    input: DecisionInput
+    input: DecisionInput,
+    options?: { transaction: PoolClient; schoolDay: string },
   ): Promise<CorrectionView> {
     const validated = DecisionInputSchema.parse(input);
 
-    const client = await this.pool.connect();
+    const client = options?.transaction ?? await this.pool.connect();
     try {
-      await client.query('BEGIN');
+      if (!options) await client.query('BEGIN');
 
       // 1. Obtener y bloquear la corrección
       const corrRes = await client.query(
@@ -502,7 +503,7 @@ export class CorrectionService {
       }
 
       // 4. Verificación de permisos según el contexto (antes de reglas de dominio particulares)
-      const today = this.clock.todaySchoolDay();
+      const today = options?.schoolDay ?? this.clock.todaySchoolDay();
       const adminRes = await client.query(
         `SELECT role FROM app.account_roles
          WHERE account_id = $1
@@ -765,9 +766,9 @@ export class CorrectionService {
         if (!sessionId) {
           const sessRes = await client.query(
             `SELECT cs.id FROM app.class_sessions cs
-             JOIN app.enrollments e ON e.section_id = cs.section_id
+             JOIN app.enrollments e ON e.section_id = cs.section_id AND e.school_id = cs.school_id
              WHERE cs.school_id = $1 AND cs.school_day = $2 AND e.student_id = $3
-             ORDER BY cs.created_at DESC LIMIT 1`,
+             ORDER BY cs.created_at DESC, cs.id DESC LIMIT 1`,
             [schoolId, correction.school_day, correction.student_id]
           );
           if (sessRes.rows.length > 0) {
@@ -976,7 +977,7 @@ export class CorrectionService {
         ]
       );
 
-      await client.query('COMMIT');
+      if (!options) await client.query('COMMIT');
 
       return {
         ...this.mapCorrectionRow(correction),
@@ -987,10 +988,10 @@ export class CorrectionService {
         version: newVersion,
       };
     } catch (err) {
-      await client.query('ROLLBACK');
+      if (!options) await client.query('ROLLBACK');
       throw err;
     } finally {
-      client.release();
+      if (!options) client.release();
     }
   }
 

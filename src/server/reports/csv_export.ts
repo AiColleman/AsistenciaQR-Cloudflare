@@ -68,38 +68,24 @@ export interface AttendanceCsvOptions {
  * (tildes, eñes, símbolos) en Excel y otras herramientas.
  */
 export function generateAttendanceCsv(options: AttendanceCsvOptions): string {
-  const lines: string[] = [];
-
-  // Metadatos de contexto
-  lines.push(`# REPORTE DE ASISTENCIA ESCOLAR`);
-  lines.push(`# Institución: ${options.schoolName}`);
-  lines.push(`# Período: ${options.period.from} a ${options.period.to}`);
-  lines.push(
-    `# Filtros: Sección=${options.scope.sectionLabel || 'TODAS'}, Alumno=${options.scope.studentLabel || 'TODOS'}, Contexto=${options.scope.context}`
-  );
-  lines.push(`# Generado: ${options.generatedAt} por ${options.generatedByName || 'Sistema'}`);
-  lines.push(`# Total registros: ${options.records.length}`);
+  const lines = [
+    '# REPORTE DE ASISTENCIA ESCOLAR',
+    `# Institución: ${options.schoolName}`,
+    `# Período: ${options.period.from} a ${options.period.to}`,
+    `# Filtros: Sección=${options.scope.sectionLabel || 'TODAS'}, Alumno=${options.scope.studentLabel || 'TODOS'}, Contexto=${options.scope.context}`,
+    `# Generado: ${options.generatedAt} por ${options.generatedByName || 'Sistema'}`,
+    `# Total registros: ${options.records.length}`,
+  ].map((line) => sanitizeCsvCell(line.replace(/[\r\n]+/g, ' ')));
   lines.push(''); // Separador
 
-  // Encabezados de columnas
-  const headers = [
-    'Fecha',
-    'Código Alumno',
-    'Apellidos',
-    'Nombres',
-    'Estudiante',
-    'Sección',
-    'Puerta Estado',
-    'Puerta Puntualidad',
-    'Puerta Registro',
-    'Aula Presencia',
-    'Aula Puntualidad',
-    'Aula Justificación',
-    'Aula Registro',
-    'Modalidad Aula',
-    'Apertura Sesión Por',
-    'Cierre Sesión Por',
-  ];
+  const includeGate = options.scope.context !== 'CLASSROOM';
+  const includeClassroom = options.scope.context !== 'GATE';
+  const headers = ['Fecha', 'Código Alumno', 'Apellidos', 'Nombres', 'Estudiante', 'Sección'];
+  if (includeGate) headers.push('Puerta Estado', 'Puerta Puntualidad', 'Puerta Registro');
+  if (includeClassroom) headers.push(
+    'Aula Presencia', 'Aula Puntualidad', 'Aula Justificación', 'Aula Registro',
+    'Modalidad Aula', 'Apertura Sesión Por', 'Cierre Sesión Por',
+  );
   lines.push(headers.map(sanitizeCsvCell).join(','));
 
   // Registros
@@ -111,17 +97,21 @@ export function generateAttendanceCsv(options: AttendanceCsvOptions): string {
       item.givenNames ?? '',
       item.studentLabel,
       item.sectionName,
+    ];
+    if (includeGate) row.push(
       item.gate?.state ?? item.gateMissingState ?? 'N/A',
       item.gate?.punctuality ?? 'N/A',
       item.gate?.recordedAt ?? 'N/A',
-      item.classroom?.presence ?? 'PENDIENTE',
+    );
+    if (includeClassroom) row.push(
+      item.classroom?.presence ?? (item.classSessionState === 'CLOSED' ? 'No registrado' : 'PENDIENTE'),
       item.classroom?.punctuality ?? 'N/A',
       item.classroom?.justification ?? 'NINGUNA',
       item.classroom?.recordedAt ?? 'N/A',
       item.classroom?.method ?? 'N/A',
       item.staffSnapshot?.openedByName ?? 'N/A',
       item.staffSnapshot?.closedByName ?? 'N/A',
-    ];
+    );
     lines.push(row.map(sanitizeCsvCell).join(','));
   }
 
