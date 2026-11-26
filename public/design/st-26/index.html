@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es-PE">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal familiar · I.E.P. María Parado de Bellido</title>
+
+  <!-- Tipografías editoriales: Fraunces (títulos y cifras) e Inter (interfaz) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="./styles.css?v=4" />
+</head>
+<body>
+  <a href="#contenido" class="skip-link">Ir al contenido</a>
+  <!-- Cabecera móvil (< 900px) -->
+  <header class="mobile-header">
+    <div class="mobile-brand">
+      <small>I.E.P. · Portal familiar</small>
+      <strong>María Parado de Bellido</strong>
+    </div>
+    <button class="menu-toggle" id="mobileMenuBtn" aria-expanded="false" aria-controls="sidebar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6" />
+        <line x1="3" y1="12" x2="21" y2="12" />
+        <line x1="3" y1="18" x2="21" y2="18" />
+      </svg>
+      Menú
+    </button>
+  </header>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="app-shell">
+    <!-- ======================================================================
+         1. BARRA LATERAL DE ADMINISTRACIÓN (232px, #571A2B)
+         ====================================================================== -->
+    <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+      <div class="brand">
+        <div class="brand-iep">I.E.P.</div>
+        <div class="brand-name">
+          <span>María Parado</span>
+          <span>de Bellido</span>
+        </div>
+        <div class="brand-sub">Portal familiar</div>
+      </div>
+      <hr class="brand-divider" />
+
+      <nav class="nav-list" aria-label="Portal familiar">
+        <button class="nav-item active" data-view="hoy">
+          <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+          Hoy
+        </button>
+        <button class="nav-item" data-view="calendario">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Calendario
+          <span class="nav-badge" id="navPendingBadge">2</span>
+        </button>
+        <button class="nav-item" data-view="historial">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          Historial
+        </button>
+        <button class="nav-item" data-view="datos">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+          Mis datos
+        </button>
+      </nav>
+
+    </aside>
+
+    <!-- ======================================================================
+         ÁREA PRINCIPAL
+         ====================================================================== -->
+    <main class="main" id="contenido" tabindex="-1">
+      <section class="card review-state" id="reviewState" hidden></section>
+      <!-- 2. CABECERA SUPERIOR Y CAMBIO DE HIJO EN UN TOQUE -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="pageTitle">Hoy de Lucía</h1>
+          <div class="topbar-meta">
+            <span class="section-pill" id="studentSectionPill">2.º B · Primaria</span>
+            <span class="date-sub-pill" id="headerDatePill">Miércoles 25 de noviembre de 2026</span>
+            <span class="mode-pill" id="modeStatusPill">Puerta y Aula activos</span>
+          </div>
+        </div>
+
+        <div class="student-switcher" role="group" aria-label="Alternar entre hijos">
+          <button class="student-btn active" data-student="lucia">
+            <span class="avatar">L</span>
+            <span class="st-info">
+              <strong>Lucía</strong>
+              <small>2.º B · Primaria</small>
+            </span>
+          </button>
+          <button class="student-btn" data-student="mateo">
+            <span class="avatar">M</span>
+            <span class="st-info">
+              <strong>Mateo</strong>
+              <small>5.º A · Primaria</small>
+            </span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ====================================================================
+           3. VISTA «HOY» — TABLERO VIVO DE LA JORNADA
+           ==================================================================== -->
+      <section class="view-panel active" id="view-hoy">
+        <!-- Panel principal cálido de la jornada -->
+        <div class="hoy-board" id="hoyJourneyBoard"></div>
+
+        <!-- Tira táctil de la semana (Lun 23 a Dom 29 nov) -->
+        <div class="week-strip-card">
+          <div class="week-strip-head">
+            <h2>Esta semana · 23 al 29 de noviembre</h2>
+            <div class="week-strip-actions">
+              <button class="btn-solid" data-goto-view="calendario">Ver mes completo</button>
+              <button class="btn-outline" data-goto-view="historial">Consultar meses anteriores</button>
+            </div>
+          </div>
+          <div class="week-pills" id="weekStripPills"></div>
+        </div>
+
+        <!-- Últimos registros -->
+        <div>
+          <div class="section-head">
+            <h2>Últimos registros</h2>
+            <button class="btn-outline" data-goto-view="calendario">Abrir en Calendario →</button>
+          </div>
+          <div class="card">
+            <div class="records-list" id="recentRecordsList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           4. VISTA «CALENDARIO» — PIEZA PROTAGONISTA CON FERIADOS PERÚ 2026
+           ==================================================================== -->
+      <section class="view-panel" id="view-calendario">
+        <div class="split-grid">
+          <div class="calendar-card" id="calMainHost"></div>
+          <div class="day-card" id="calDayCardHost"></div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           5. VISTA «HISTORIAL» — EXPLORADOR TEMPORAL BASADO EN CALENDARIO
+           ==================================================================== -->
+      <section class="view-panel" id="view-historial">
+        <div class="history-explorer">
+          <div class="history-top-bar">
+            <div class="year-box"><span>Año escolar 2026</span></div>
+            <div class="month-strip" id="histMonthStrip"></div>
+          </div>
+
+          <div class="history-filter-bar" id="histFilterBar">
+            <span class="filter-label">Filtrar días:</span>
+            <button class="filter-pill active" data-hfilter="todos">Todos</button>
+            <button class="filter-pill" data-hfilter="pendientes" id="histPendingFilterBtn">Listas pendientes</button>
+            <button class="filter-pill" data-hfilter="justificados">Justificaciones / correcciones</button>
+            <button class="filter-pill" data-hfilter="feriados">Feriados</button>
+            <button class="filter-pill" data-hfilter="no_registrado">No registrado</button>
+          </div>
+
+          <div class="milestones-bar" id="histMilestonesBar"></div>
+        </div>
+
+        <div class="split-grid">
+          <div class="calendar-card" id="histCalHost"></div>
+          <div class="day-card" id="histDayCardHost"></div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           6. VISTA «MIS DATOS» — RADAR DE VERIFICACIÓN DE CONTACTO
+           ==================================================================== -->
+      <section class="view-panel" id="view-datos">
+        <div class="profile-intro">
+          <div class="profile-monogram" aria-hidden="true">E</div>
+          <div>
+            <h2>Elena de Ejemplo</h2>
+            <p>Apoderada</p>
+          </div>
+        </div>
+        <div class="profile-grid">
+          <section class="card profile-card" aria-labelledby="profileContact">
+            <h3 id="profileContact">Datos de contacto</h3>
+            <dl class="profile-contact-list">
+              <div class="profile-contact">
+                <dt>Correo registrado</dt>
+                <dd>familia@example.org</dd>
+                <dd><span class="verify-badge verify-ok">Correo verificado</span></dd>
+              </div>
+              <div class="profile-contact">
+                <dt>Celular registrado</dt>
+                <dd>+51 900 000 000</dd>
+                <dd><span class="verify-badge verify-warn">Pendiente de verificar</span></dd>
+              </div>
+            </dl>
+          </section>
+          <section class="card profile-card" aria-labelledby="profileChildren">
+            <h3 id="profileChildren">Estudiantes vinculados</h3>
+            <div class="linked-student">
+              <div class="linked-left">
+                <span class="linked-avatar" aria-hidden="true">L</span>
+                <div class="linked-text">
+                  <strong>Lucía</strong>
+                  <span>2.º B · Primaria</span>
+                  <span class="vigente-tag">Vínculo vigente</span>
+                </div>
+              </div>
+              <button class="btn-outline" type="button" data-jump-student="lucia">Ver su jornada</button>
+            </div>
+            <div class="linked-student">
+              <div class="linked-left">
+                <span class="linked-avatar" aria-hidden="true">M</span>
+                <div class="linked-text">
+                  <strong>Mateo</strong>
+                  <span>5.º A · Primaria</span>
+                  <span class="vigente-tag">Vínculo vigente</span>
+                </div>
+              </div>
+              <button class="btn-outline" type="button" data-jump-student="mateo">Ver su jornada</button>
+            </div>
+          </section>
+        </div>
+        <section class="profile-help">
+          <h3>Actualiza tus datos con Administración</h3>
+          <p>Si cambió tu teléfono o correo, o falta un estudiante en tu cuenta, contacta a Administración del colegio.</p>
+        </section>
+      </section>
+      <footer class="review-footer">
+        <details>
+          <summary>Revisión 04 · Datos de ejemplo</summary>
+          <div class="review-controls" role="group" aria-label="Controles de asistencia en la demostración">
+            <button type="button" class="control-btn active" data-mode="ambos" aria-pressed="true">Puerta y Aula</button>
+            <button type="button" class="control-btn" data-mode="puerta" aria-pressed="false">Solo Puerta</button>
+            <button type="button" class="control-btn" data-mode="aula" aria-pressed="false">Solo Aula</button>
+          </div>
+          <nav class="review-links" id="reviewLinks" aria-label="Enlaces de revisión"></nav>
+        </details>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Tooltip flotante (escritorio) y Toast -->
+  <div class="cal-tooltip" id="calTooltip" role="tooltip"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./prototype.js?v=4" defer></script>
+</body>
+</html>
