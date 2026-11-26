@@ -587,7 +587,7 @@ var SchoolImports = (function () {
         const fullName = [raw.family_names, raw.given_names].filter(Boolean).join(', ') || 'Sin nombre';
         const codeMeta = [raw.student_code || row.rowKey, raw.document_number ? `${raw.document_type || 'DNI'} ${raw.document_number}` : ''].filter(Boolean).join(' · ');
         const secMain = d.sectionName ? `${d.gradeName || ''} · ${d.sectionName}` : [raw.level, raw.grade, raw.section].filter(Boolean).join(' / ') || '—';
-        const secSub = d.shiftName ? `${d.levelName || ''} · Turno ${d.shiftName}` : '';
+        const secSub = [d.shiftName ? `${d.levelName || ''} · Turno ${d.shiftName}` : '', d.willCreateSection ? 'Sección nueva' : ''].filter(Boolean).join(' · ');
         const diag = describeRowDiagnosis(row);
 
         return `<tr>
@@ -634,10 +634,21 @@ var SchoolImports = (function () {
       }
 
       const totals = Array.isArray(data.sectionTotals) ? data.sectionTotals : [];
+      const newSectionsCount = totals.filter(t => t.willCreate).length;
+      const totalsEl = node('impSectionTotals');
+      if (totalsEl) {
+        const summaryEl = totalsEl.querySelector('summary');
+        if (summaryEl) {
+          summaryEl.textContent = newSectionsCount > 0
+            ? `Totales por sección resuelta (${newSectionsCount} ${newSectionsCount === 1 ? 'sección nueva se creará' : 'secciones nuevas se crearán'} al confirmar)`
+            : 'Totales por sección resuelta';
+        }
+        totalsEl.open = newSectionsCount > 0;
+      }
       if (!totals.length) {
         totalsBody.innerHTML = '<p class="mapping-note">No hay filas válidas asignables a secciones en este archivo.</p>';
       } else {
-        totalsBody.innerHTML = `<table class="totals-table">
+        totalsBody.innerHTML = `${newSectionsCount > 0 ? `<p class="mapping-note">Las secciones marcadas como <strong>Sección nueva</strong> no existen todavía en el colegio y se crearán automáticamente de forma ordenada al confirmar.</p>` : ''}<table class="totals-table">
           <thead>
             <tr>
               <th scope="col">Sección</th>
@@ -650,7 +661,7 @@ var SchoolImports = (function () {
           </thead>
           <tbody>
             ${totals.map(t => `<tr>
-              <td>${escape(`${t.levelName} · ${t.gradeName} · ${t.sectionName}`)}</td>
+              <td>${escape(`${t.levelName} · ${t.gradeName} · ${t.sectionName}`)}${t.willCreate ? ' <span class="diag-badge is-create">Sección nueva</span>' : ''}</td>
               <td>${escape(t.shiftName)}</td>
               <td>${escape(t.createCount)}</td>
               <td>${escape(t.matchCount)}</td>
@@ -678,6 +689,13 @@ var SchoolImports = (function () {
       node('impResMatched').textContent = String(result.matchedCount ?? 0);
       node('impResSkipped').textContent = String(result.skippedCount ?? 0);
       node('impResRejected').textContent = String(result.rejectedCount ?? 0);
+      const copyEl = node('impResultCopy');
+      if (copyEl) {
+        const extra = Number(result.createdSectionsCount || 0) > 0
+          ? ` Se crearon automáticamente ${result.createdSectionsCount} ${result.createdSectionsCount === 1 ? 'sección nueva' : 'secciones nuevas'} en Estructura escolar.`
+          : '';
+        copyEl.textContent = `El servidor confirmó el lote y registró el informe auditable.${extra} Los estudiantes no incluidos en el archivo conservan su estado actual.`;
+      }
       hideBanner();
       setStep(4);
     }

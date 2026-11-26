@@ -9,6 +9,14 @@ import {
   ConflictError,
 } from '../contracts/errors.js';
 import { assertAllowedImportFileName, parseSpreadsheet } from './spreadsheet_parser.js';
+import {
+  compactLookupToken,
+  matchCatalogLevel,
+  matchCatalogShift,
+  parseCanonicalGrade,
+  parseCanonicalLevel,
+  parseCanonicalSection,
+} from './roster_structure_normalizer.js';
 
 export type ImportKind = 'ROSTER' | 'STUDENTS' | 'ENROLLMENTS' | 'GUARDIANS' | 'ASSIGNMENTS' | 'CALENDAR' | 'PHOTOS';
 export type ImportRowAction = 'CREATE' | 'MATCH' | 'DIFF' | 'UPDATE' | 'REJECT';
@@ -37,6 +45,7 @@ export interface RosterSectionTotal {
   createCount: number;
   matchCount: number;
   diffCount: number;
+  willCreate?: boolean;
 }
 
 export interface ImportRow {
@@ -104,6 +113,7 @@ export interface CommitImportResult {
   updatedCount: number;
   skippedCount: number;
   rejectedCount: number;
+  createdSectionsCount?: number;
   rows: CommitImportRowResult[];
 }
 
@@ -504,24 +514,98 @@ export class ImportService {
       throw new ValidationError(`Encabezados incompatibles en el padrón: faltan mapear [${missingFields.join(', ')}]`);
     }
 
-    // Precargar catálogo de secciones del colegio para el año lectivo
-    const secRes = await this.pool.query(
-      `SELECT sec.id AS section_id, sec.code AS section_code, sec.name AS section_name,
-              g.id AS grade_id, g.code AS grade_code, g.name AS grade_name,
-              l.id AS level_id, l.code AS level_code, l.name AS level_name,
-              sh.id AS shift_id, sh.code AS shift_code, sh.name AS shift_name
-       FROM app.sections sec
-       JOIN app.grades g ON g.id = sec.grade_id AND g.school_id = sec.school_id
-       JOIN app.levels l ON l.id = g.level_id AND l.school_id = sec.school_id
-       JOIN app.shifts sh ON sh.id = sec.shift_id AND sh.school_id = sec.school_id
-       WHERE sec.school_id = $1 AND sec.academic_year_id = $2
-       ORDER BY l.name ASC, g.name ASC, sec.name ASC, sh.name ASC`,
-      [schoolId, params.academicYearId]
-    );
+    // Precargar catálogo estructural activo del colegio (niveles, turnos, grados y secciones del año lectivo)
+    const [levelsRes, shiftsRes, gradesRes, secRes] = await Promise.all([
+      this.pool.query(
+        `SELECT id AS level_id, code AS level_code, name AS level_name
+         FROM app.levels
+         WHERE school_id = $1 AND active = TRUE
+         ORDER BY name ASC`,
+        [schoolId]
+      ),
+      this.pool.query(
+        `SELECT id AS shift_id, level_id, code AS shift_code, name AS shift_name
+         FROM app.shifts
+         WHERE school_id = $1 AND active = TRUE
+         ORDER BY name ASC`,
+        [schoolId]
+      ),
+      this.pool.query(
+        `SELECT id AS grade_id, level_id, code AS grade_code, name AS grade_name, active
+         FROM app.grades
+         WHERE school_id = $1
+         ORDER BY name ASC`,
+        [schoolId]
+      ),
+      this.pool.query(
+        `SELECT sec.id AS section_id, sec.code AS section_code, sec.name AS section_name,
+                g.id AS grade_id, g.code AS grade_code, g.name AS grade_name,
+                l.id AS level_id, l.code AS level_code, l.name AS level_name,
+                sh.id AS shift_id, sh.code AS shift_code, sh.name AS shift_name
+         FROM app.sections sec
+         JOIN app.grades g ON g.id = sec.grade_id AND g.school_id = sec.school_id AND g.active = TRUE
+         JOIN app.levels l ON l.id = g.level_id AND l.school_id = sec.school_id AND l.active = TRUE
+         JOIN app.shifts sh ON sh.id = sec.shift_id AND sh.school_id = sec.school_id AND sh.active = TRUE
+         WHERE sec.school_id = $1 AND sec.academic_year_id = $2 AND sec.active = TRUE
+         ORDER BY l.name ASC, g.name ASC, sec.name ASC, sh.name ASC`,
+        [schoolId, params.academicYearId]
+      ),
+    ]);
 
-    const sections = secRes.rows.map((r) => ({
+    const catalogLevels = levelsRes.rows.map((r) => ({
+      levelId: String(r.level_id),
+      levelCode: String(r.level_code),
+      levelName: String(r.level_name),
+    }));
+
+    const catalogShifts = shiftsRes.rows.map((r) => ({
+      shiftId: String(r.shift_id),
+      levelId: String(r.level_id),
+      shiftCode: String(r.shift_code),
+      shiftName: String(r.shift_name),
+    }));
+
+    const catalogGrades = gradesRes.rows.map((r) => ({
+      gradeId: String(r.grade_id),
+      levelId: String(r.level_id),
+      gradeCode: String(r.grade_code),
+      gradeName: String(r.grade_name),
+      active: Boolean(r.active),
+    }));
+
+    // Rastrea secciones nuevas planeadas por (nivel + grado + nombre de sección) para impedir choques de turno en el mismo archivo
+    const plannedShiftBySectionName = new Map<string, { shiftId: string; shiftName: string }>();
+
+    type PendingStructureSpec = {
+      levelId: string;
+      gradeId: string | null;
+      gradeCode: string;
+      gradeName: string;
+      shiftId: string;
+      sectionCode: string;
+      sectionName: string;
+    };
+
+    type ResolvedSectionEntry = {
+      sectionId: string;
+      sectionCode: string;
+      sectionName: string;
+      gradeId: string;
+      gradeCode: string;
+      gradeName: string;
+      levelId: string;
+      levelCode: string;
+      levelName: string;
+      shiftId: string;
+      shiftCode: string;
+      shiftName: string;
+      willCreate?: boolean;
+      pendingStructure?: PendingStructureSpec;
+    };
+
+    const sections: ResolvedSectionEntry[] = secRes.rows.map((r) => ({
       sectionId: String(r.section_id),
-      sectionCode: String(r.section_code),
+      sectionCode: String(r.section_code ?? ''),
       sectionName: String(r.section_name),
       gradeId: String(r.grade_id),
       gradeCode: String(r.grade_code),
@@ -532,43 +616,172 @@ export class ImportService {
       shiftId: String(r.shift_id),
       shiftCode: String(r.shift_code),
       shiftName: String(r.shift_name),
+      willCreate: false,
     }));
 
-    const matchesShift = (sec: typeof sections[number], shiftVal: string): boolean => {
-      const ns = this.normalizeLookup(shiftVal);
-      return (
-        this.normalizeLookup(sec.shiftCode) === ns ||
-        this.normalizeLookup(sec.shiftName) === ns ||
-        (ns === 'MANANA' && this.normalizeLookup(sec.shiftCode) === 'MANANA') ||
-        (ns === 'TARDE' && this.normalizeLookup(sec.shiftCode) === 'TARDE')
-      );
+    const matchesShift = (sec: { shiftCode: string; shiftName: string }, shiftVal: string): boolean => {
+      return matchCatalogShift(shiftVal, [sec]) !== null;
     };
 
     const resolveSection = (levelVal: string, gradeVal: string, sectionVal: string, shiftVal: string) => {
       const nl = this.normalizeLookup(levelVal);
       const ng = this.normalizeLookup(gradeVal);
       const ns = this.normalizeLookup(sectionVal);
+
+      // 1. Coincidencia directa o canónica contra secciones ya existentes en el año lectivo
+      const matchedLevel = matchCatalogLevel(levelVal, catalogLevels);
+      const levelSpec = matchedLevel
+        ? parseCanonicalLevel(matchedLevel.levelName) || parseCanonicalLevel(matchedLevel.levelCode)
+        : parseCanonicalLevel(levelVal);
+      const maxGrade = levelSpec?.maxGrade ?? 6;
+      const parsedGrade = parseCanonicalGrade(gradeVal, maxGrade);
+      const parsedSection = parsedGrade ? parseCanonicalSection(sectionVal, parsedGrade.gradeNumber) : null;
+
       const candidates = sections.filter((s) => {
-        const levelOk = this.normalizeLookup(s.levelCode) === nl || this.normalizeLookup(s.levelName) === nl;
-        const gradeOk = this.normalizeLookup(s.gradeCode) === ng || this.normalizeLookup(s.gradeName) === ng;
-        const secOk = this.normalizeLookup(s.sectionCode) === ns || this.normalizeLookup(s.sectionName) === ns;
-        return levelOk && gradeOk && secOk;
+        const levelOk =
+          this.normalizeLookup(s.levelCode) === nl ||
+          this.normalizeLookup(s.levelName) === nl ||
+          (matchedLevel !== null && s.levelId === matchedLevel.levelId);
+
+        if (!levelOk) return false;
+
+        const gradeDirectOk = this.normalizeLookup(s.gradeCode) === ng || this.normalizeLookup(s.gradeName) === ng;
+        const existingGradeParsed =
+          parseCanonicalGrade(s.gradeCode, maxGrade) || parseCanonicalGrade(s.gradeName, maxGrade);
+        const gradeCanonicalOk =
+          parsedGrade !== null && existingGradeParsed !== null && existingGradeParsed.gradeNumber === parsedGrade.gradeNumber;
+
+        if (!gradeDirectOk && !gradeCanonicalOk) return false;
+
+        const secDirectOk = this.normalizeLookup(s.sectionCode) === ns || this.normalizeLookup(s.sectionName) === ns;
+        const gradeNumForSec = parsedGrade?.gradeNumber ?? existingGradeParsed?.gradeNumber ?? 0;
+        const existingSecParsed =
+          gradeNumForSec > 0
+            ? parseCanonicalSection(s.sectionCode, gradeNumForSec) || parseCanonicalSection(s.sectionName, gradeNumForSec)
+            : null;
+        const secCanonicalOk =
+          parsedSection !== null && existingSecParsed !== null && existingSecParsed.letter === parsedSection.letter;
+
+        return secDirectOk || secCanonicalOk;
       });
-      if (candidates.length === 0) return { kind: 'NOT_FOUND' as const };
-      if (shiftVal) {
-        const byShift = candidates.filter((c) => matchesShift(c, shiftVal));
-        if (byShift.length === 0) {
-          return { kind: 'SHIFT_MISMATCH' as const, candidate: candidates[0] };
+
+      if (candidates.length > 0) {
+        if (shiftVal) {
+          const byShift = candidates.filter((c) => matchesShift(c, shiftVal));
+          if (byShift.length === 0) {
+            return { kind: 'SHIFT_MISMATCH' as const, candidate: candidates[0] };
+          }
+          if (byShift.length > 1) {
+            return { kind: 'AMBIGUOUS' as const };
+          }
+          return { kind: 'FOUND' as const, section: byShift[0] };
         }
-        if (byShift.length > 1) {
+        if (candidates.length > 1) {
           return { kind: 'AMBIGUOUS' as const };
         }
-        return { kind: 'FOUND' as const, section: byShift[0] };
+        return { kind: 'FOUND' as const, section: candidates[0] };
       }
-      if (candidates.length > 1) {
+
+      // 2. Si no existe aún la sección, validar normalización estricta peruana para creación segura al confirmar
+      if (!matchedLevel) {
+        return { kind: 'LEVEL_NOT_FOUND' as const };
+      }
+      if (!parsedGrade) {
+        return {
+          kind: 'INVALID_GRADE' as const,
+          levelName: matchedLevel.levelName,
+          maxGrade,
+        };
+      }
+      if (!parsedSection) {
+        return {
+          kind: 'INVALID_SECTION' as const,
+          gradeName: parsedGrade.gradeName,
+        };
+      }
+
+      const levelShifts = catalogShifts.filter((sh) => sh.levelId === matchedLevel.levelId);
+      if (levelShifts.length === 0) {
+        return { kind: 'NO_SHIFT_FOR_LEVEL' as const, levelName: matchedLevel.levelName };
+      }
+
+      let resolvedShift: typeof levelShifts[number] | null = null;
+      if (shiftVal) {
+        resolvedShift = matchCatalogShift(shiftVal, levelShifts);
+        if (!resolvedShift) {
+          return {
+            kind: 'SHIFT_NOT_FOUND' as const,
+            levelName: matchedLevel.levelName,
+            availableShifts: levelShifts.map((s) => s.shiftName).join(', '),
+          };
+        }
+      } else if (levelShifts.length === 1) {
+        resolvedShift = levelShifts[0];
+      } else {
         return { kind: 'AMBIGUOUS' as const };
       }
-      return { kind: 'FOUND' as const, section: candidates[0] };
+
+      const existingGrade = catalogGrades.find((g) => {
+        if (g.levelId !== matchedLevel.levelId) return false;
+        if (compactLookupToken(g.gradeCode) === parsedGrade.gradeCode) return true;
+        const gp = parseCanonicalGrade(g.gradeCode, maxGrade) || parseCanonicalGrade(g.gradeName, maxGrade);
+        return gp?.gradeNumber === parsedGrade.gradeNumber;
+      });
+      if (existingGrade && !existingGrade.active) {
+        return {
+          kind: 'GRADE_INACTIVE' as const,
+          gradeName: existingGrade.gradeName,
+          levelName: matchedLevel.levelName,
+        };
+      }
+
+      const finalGradeCode = existingGrade?.gradeCode ?? parsedGrade.gradeCode;
+      const finalGradeName = existingGrade?.gradeName ?? parsedGrade.gradeName;
+
+      // Impedir planificar la misma sección (nivel + grado + letra) en dos turnos distintos en el mismo archivo
+      const nameCollisionKey = `${matchedLevel.levelId}:${finalGradeCode}:${parsedSection.sectionName}`;
+      const priorPlannedShift = plannedShiftBySectionName.get(nameCollisionKey);
+      if (priorPlannedShift && priorPlannedShift.shiftId !== resolvedShift.shiftId) {
+        return {
+          kind: 'PLANNED_SHIFT_CONFLICT' as const,
+          sectionName: parsedSection.sectionName,
+          priorShiftName: priorPlannedShift.shiftName,
+          requestedShiftName: resolvedShift.shiftName,
+        };
+      }
+      plannedShiftBySectionName.set(nameCollisionKey, {
+        shiftId: resolvedShift.shiftId,
+        shiftName: resolvedShift.shiftName,
+      });
+
+      const syntheticSectionId = `NEW:${matchedLevel.levelId}:${finalGradeCode}:${parsedSection.letter}:${resolvedShift.shiftId}`;
+
+      const plannedSection: ResolvedSectionEntry = {
+        sectionId: syntheticSectionId,
+        sectionCode: parsedSection.sectionCode,
+        sectionName: parsedSection.sectionName,
+        gradeId: existingGrade?.gradeId ?? `NEW_GRADE:${matchedLevel.levelId}:${finalGradeCode}`,
+        gradeCode: finalGradeCode,
+        gradeName: finalGradeName,
+        levelId: matchedLevel.levelId,
+        levelCode: matchedLevel.levelCode,
+        levelName: matchedLevel.levelName,
+        shiftId: resolvedShift.shiftId,
+        shiftCode: resolvedShift.shiftCode,
+        shiftName: resolvedShift.shiftName,
+        willCreate: true,
+        pendingStructure: {
+          levelId: matchedLevel.levelId,
+          gradeId: existingGrade?.gradeId ?? null,
+          gradeCode: finalGradeCode,
+          gradeName: finalGradeName,
+          shiftId: resolvedShift.shiftId,
+          sectionCode: parsedSection.sectionCode,
+          sectionName: parsedSection.sectionName,
+        },
+      };
+
+      return { kind: 'FOUND' as const, section: plannedSection };
     };
 
     const readCell = (rawRow: Record<string, string>, field: RosterCanonicalField): string => {
@@ -586,7 +799,7 @@ export class ImportService {
     let diffCount = 0;
     let rejectedCount = 0;
 
-    const addSectionTotal = (sec: typeof sections[number], action: 'CREATE' | 'MATCH' | 'DIFF') => {
+    const addSectionTotal = (sec: ResolvedSectionEntry, action: 'CREATE' | 'MATCH' | 'DIFF') => {
       let bucket = totalsBySection.get(sec.sectionId);
       if (!bucket) {
         bucket = {
@@ -599,6 +812,7 @@ export class ImportService {
           createCount: 0,
           matchCount: 0,
           diffCount: 0,
+          ...(sec.willCreate ? { willCreate: true } : {}),
         };
         totalsBySection.set(sec.sectionId, bucket);
       }
@@ -698,8 +912,32 @@ export class ImportService {
       }
 
       const secMatch = resolveSection(levelVal, gradeVal, sectionVal, shiftVal);
-      if (secMatch.kind === 'NOT_FOUND') {
-        reject(`Sección desconocida en el año '${yearRow.name}': ${levelVal} / ${gradeVal} / ${sectionVal}`);
+      if (secMatch.kind === 'LEVEL_NOT_FOUND') {
+        reject(`Nivel educativo no configurado en el colegio: '${levelVal}'. Crea primero el nivel y su turno en Estructura escolar.`);
+        continue;
+      }
+      if (secMatch.kind === 'INVALID_GRADE') {
+        reject(`Grado no reconocido para ${secMatch.levelName} ('${gradeVal}'). Usa un grado válido del 1.° al ${secMatch.maxGrade}.°`);
+        continue;
+      }
+      if (secMatch.kind === 'INVALID_SECTION') {
+        reject(`Sección inválida para ${secMatch.gradeName} ('${sectionVal}'). Usa una letra única (A–Z) o código coherente con el grado`);
+        continue;
+      }
+      if (secMatch.kind === 'NO_SHIFT_FOR_LEVEL') {
+        reject(`El nivel ${secMatch.levelName} no tiene turnos configurados en Estructura escolar`);
+        continue;
+      }
+      if (secMatch.kind === 'SHIFT_NOT_FOUND') {
+        reject(`El turno '${shiftVal}' no existe para ${secMatch.levelName} (turnos configurados: ${secMatch.availableShifts})`);
+        continue;
+      }
+      if (secMatch.kind === 'GRADE_INACTIVE') {
+        reject(`El grado ${secMatch.gradeName} en ${secMatch.levelName} está desactivado en Estructura escolar`);
+        continue;
+      }
+      if (secMatch.kind === 'PLANNED_SHIFT_CONFLICT') {
+        reject(`Conflicto de turno en el archivo: la sección nueva ${secMatch.sectionName} ya fue asignada al turno ${secMatch.priorShiftName} y no puede duplicarse en ${secMatch.requestedShiftName}`);
         continue;
       }
       if (secMatch.kind === 'AMBIGUOUS') {
@@ -711,6 +949,9 @@ export class ImportService {
         continue;
       }
       const resolvedSec = secMatch.section;
+      const newSectionDetails = resolvedSec.willCreate
+        ? { willCreateSection: true, pendingStructure: resolvedSec.pendingStructure }
+        : {};
 
       if (docNumber) {
         const docConflict = await this.pool.query(
@@ -747,6 +988,7 @@ export class ImportService {
             levelName: resolvedSec.levelName,
             shiftName: resolvedSec.shiftName,
             effectiveDate,
+            ...newSectionDetails,
           },
         });
         createdCount++;
@@ -799,6 +1041,7 @@ export class ImportService {
             levelName: resolvedSec.levelName,
             shiftName: resolvedSec.shiftName,
             effectiveDate,
+            ...newSectionDetails,
           },
         });
         createdCount++;
@@ -922,6 +1165,7 @@ export class ImportService {
           levelName: resolvedSec.levelName,
           shiftName: resolvedSec.shiftName,
           effectiveDate,
+          ...newSectionDetails,
         },
       });
       diffCount++;
@@ -1217,11 +1461,23 @@ export class ImportService {
       let rosterYearEnd: string | null = null;
       let rosterDefaultEffectiveDate: string | null = null;
       const validSectionIds = new Set<string>();
+      const plannedSectionResolution = new Map<string, string>();
+      let createdSectionsCount = 0;
 
       if (job.kind === 'ROSTER') {
         if (!job.academic_year_id) {
           throw new ValidationError('El trabajo de importación de padrón carece de año lectivo asociado');
         }
+        const hasPlannedSections = rows.some(
+          (r) =>
+            r.action !== 'REJECT' &&
+            (!selectedSet || selectedSet.has(r.row_key)) &&
+            Boolean(r.details?.willCreateSection && r.details?.pendingStructure)
+        );
+        if (hasPlannedSections) {
+          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`structure:${schoolId}`]);
+        }
+
         const yearRes = await client.query(
           `SELECT id, start_date, end_date, status
            FROM app.academic_years
@@ -1246,6 +1502,160 @@ export class ImportService {
           validSectionIds.add(String(s.id));
         }
       }
+
+      const ensurePlannedSection = async (
+        syntheticKey: string,
+        pending: {
+          levelId: string;
+          gradeId?: string | null;
+          gradeCode: string;
+          gradeName: string;
+          shiftId: string;
+          sectionCode: string;
+          sectionName: string;
+        }
+      ): Promise<string> => {
+        const cached = plannedSectionResolution.get(syntheticKey);
+        if (cached) return cached;
+
+        // Revalidar nivel y turno activos dentro de la institución (defensa contra desactivación o mutación entre preview y commit)
+        const shiftCheck = await client.query(
+          `SELECT sh.id, l.id AS level_id
+           FROM app.shifts sh
+           JOIN app.levels l ON l.id = sh.level_id AND l.school_id = sh.school_id
+           WHERE sh.school_id = $1 AND sh.id = $2 AND l.id = $3 AND sh.active = TRUE AND l.active = TRUE
+           FOR SHARE`,
+          [schoolId, pending.shiftId, pending.levelId]
+        );
+        if (shiftCheck.rows.length === 0) {
+          throw new ConflictError(
+            'El nivel o turno asociado a una sección nueva está desactivado o cambió desde la vista previa; genere una nueva vista previa'
+          );
+        }
+
+        // 1. Resolver o crear el grado de forma idempotente (verificando active = TRUE)
+        let gradeId: string | null = null;
+        if (pending.gradeId) {
+          const gCheck = await client.query(
+            `SELECT id, active FROM app.grades WHERE school_id = $1 AND id = $2 AND level_id = $3`,
+            [schoolId, pending.gradeId, pending.levelId]
+          );
+          if (gCheck.rows.length > 0) {
+            if (!gCheck.rows[0].active) {
+              throw new ConflictError(
+                `El grado '${pending.gradeName}' fue desactivado desde la vista previa; genere una nueva vista previa`
+              );
+            }
+            gradeId = String(gCheck.rows[0].id);
+          }
+        }
+        if (!gradeId) {
+          const existingGrades = await client.query(
+            `SELECT id, code, name, active FROM app.grades WHERE school_id = $1 AND level_id = $2`,
+            [schoolId, pending.levelId]
+          );
+          const targetGradeNum = parseCanonicalGrade(pending.gradeCode, 6)?.gradeNumber ?? null;
+          const foundGrade = existingGrades.rows.find((g) => {
+            if (compactLookupToken(String(g.code)) === compactLookupToken(pending.gradeCode)) return true;
+            if (compactLookupToken(String(g.name)) === compactLookupToken(pending.gradeName)) return true;
+            if (targetGradeNum !== null) {
+              const gp = parseCanonicalGrade(String(g.code), 6) || parseCanonicalGrade(String(g.name), 6);
+              if (gp?.gradeNumber === targetGradeNum) return true;
+            }
+            return false;
+          });
+          if (foundGrade) {
+            if (!foundGrade.active) {
+              throw new ConflictError(
+                `El grado '${pending.gradeName}' está desactivado en Estructura escolar; reactívelo antes de confirmar`
+              );
+            }
+            gradeId = String(foundGrade.id);
+          } else {
+            const insGrade = await client.query(
+              `INSERT INTO app.grades (school_id, level_id, code, name, version)
+               VALUES ($1, $2, $3, $4, 1)
+               ON CONFLICT (level_id, code) DO NOTHING
+               RETURNING id`,
+              [schoolId, pending.levelId, pending.gradeCode, pending.gradeName]
+            );
+            if (insGrade.rows.length > 0) {
+              gradeId = String(insGrade.rows[0].id);
+            } else {
+              const reselectGrade = await client.query(
+                `SELECT id, active FROM app.grades WHERE school_id = $1 AND level_id = $2 AND code = $3`,
+                [schoolId, pending.levelId, pending.gradeCode]
+              );
+              if (!reselectGrade.rows[0]?.active) {
+                throw new ConflictError(
+                  `El grado '${pending.gradeName}' está desactivado en Estructura escolar`
+                );
+              }
+              gradeId = String(reselectGrade.rows[0].id);
+            }
+          }
+        }
+
+        // 2. Resolver o crear la sección anual de forma idempotente (verificando shift_id y active = TRUE)
+        const existingSecs = await client.query(
+          `SELECT id, name, code, shift_id, active FROM app.sections
+           WHERE school_id = $1 AND academic_year_id = $2 AND grade_id = $3`,
+          [schoolId, job.academic_year_id, gradeId]
+        );
+        const foundSec = existingSecs.rows.find(
+          (s) =>
+            compactLookupToken(String(s.name)) === compactLookupToken(pending.sectionName) ||
+            (s.code && compactLookupToken(String(s.code)) === compactLookupToken(pending.sectionCode))
+        );
+        let sectionId: string;
+        if (foundSec) {
+          if (!foundSec.active) {
+            throw new ConflictError(
+              `La sección '${pending.sectionName}' está desactivada en el año lectivo; genere una nueva vista previa`
+            );
+          }
+          if (String(foundSec.shift_id) !== pending.shiftId) {
+            throw new ConflictError(
+              `Conflicto de turno: la sección '${pending.sectionName}' ya existe asignada a otro turno en este año lectivo`
+            );
+          }
+          sectionId = String(foundSec.id);
+        } else {
+          const insSec = await client.query(
+            `INSERT INTO app.sections (school_id, academic_year_id, grade_id, shift_id, name, code, active, version)
+             VALUES ($1, $2, $3, $4, $5, $6, TRUE, 1)
+             ON CONFLICT (academic_year_id, grade_id, name) DO NOTHING
+             RETURNING id`,
+            [schoolId, job.academic_year_id, gradeId, pending.shiftId, pending.sectionName, pending.sectionCode]
+          );
+          if (insSec.rows.length > 0) {
+            sectionId = String(insSec.rows[0].id);
+            createdSectionsCount++;
+          } else {
+            const reselectSec = await client.query(
+              `SELECT id, shift_id, active FROM app.sections
+               WHERE school_id = $1 AND academic_year_id = $2 AND grade_id = $3 AND name = $4`,
+              [schoolId, job.academic_year_id, gradeId, pending.sectionName]
+            );
+            const rSec = reselectSec.rows[0];
+            if (!rSec || !rSec.active) {
+              throw new ConflictError(
+                `La sección '${pending.sectionName}' está desactivada o no disponible`
+              );
+            }
+            if (String(rSec.shift_id) !== pending.shiftId) {
+              throw new ConflictError(
+                `Conflicto de turno: la sección '${pending.sectionName}' ya fue creada en otro turno`
+              );
+            }
+            sectionId = String(rSec.id);
+          }
+        }
+
+        plannedSectionResolution.set(syntheticKey, sectionId);
+        validSectionIds.add(sectionId);
+        return sectionId;
+      };
 
       const assertUniqueDoc = async (docType: string, docNumber: string | null, code: string) => {
         if (!docNumber) return;
@@ -1408,8 +1818,12 @@ export class ImportService {
         const familyNames = String(rawData.family_names || '').trim();
         const rawDocType = String(rawData.document_type ?? '').trim() || null;
         const docNumber = String(rawData.document_number ?? '').trim() || null;
-        const targetSectionId = String(details.sectionId || '');
+        let targetSectionId = String(details.sectionId || '');
         const rowEffectiveDate = String(details.effectiveDate || rosterDefaultEffectiveDate);
+
+        if (details.willCreateSection && details.pendingStructure) {
+          targetSectionId = await ensurePlannedSection(targetSectionId, details.pendingStructure);
+        }
 
         if (!targetSectionId || !validSectionIds.has(targetSectionId)) {
           throw new ConflictError(
@@ -1661,6 +2075,7 @@ export class ImportService {
         updatedCount,
         skippedCount,
         rejectedCount,
+        ...(createdSectionsCount > 0 ? { createdSectionsCount } : {}),
         rows: processedRows,
       };
 
@@ -1690,6 +2105,7 @@ export class ImportService {
             updatedCount,
             skippedCount,
             rejectedCount,
+            createdSectionsCount,
             totalRows: rows.length,
           }),
         ]

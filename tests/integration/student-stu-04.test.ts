@@ -692,5 +692,96 @@ describe('T-STU-04: Preview de importación masiva (RF-STU-04, DEC-19, TC-STU-04
       expect(edgePreview.rows[0].rowKey).toBe('ROW-1');
       expect(edgePreview.rows[1].validationError).toContain('ya está asignado');
     });
+
+    it('unifica variantes peruanas (3ro, 3°, Tercero) en una sola sección nueva sin mutar BD y rechaza errores tipográficos', async () => {
+      const csv = [
+        'student_code,given_names,family_names,level,grade,section,shift',
+        'EST-UNI-01,Lucia,Paredes,Primaria,3ro,A,Mañana',
+        'EST-UNI-02,Mateo,Quispe,Prim.,3°,Sección A,AM',
+        'EST-UNI-03,Sofia,Rojas,Educación Primaria,Tercero,3A,',
+        'EST-TYPO-01,Error,Grado,Primaria,Tercro,A,Mañana',
+        'EST-TYPO-02,Error,Rango,Primaria,7°,A,Mañana',
+        'EST-TYPO-03,Error,DobleLetra,Primaria,3ro,AA,Mañana',
+      ].join('\n');
+
+      const preview = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'variantes_peruanas.csv',
+        content: csv,
+        academicYearId,
+      });
+
+      expect(preview.createdRows).toBe(3);
+      expect(preview.rejectedRows).toBe(3);
+      expect(preview.sectionTotals).toHaveLength(1);
+      expect(preview.sectionTotals?.[0]).toEqual(
+        expect.objectContaining({
+          levelName: 'Primaria',
+          gradeName: '3.° Grado',
+          sectionName: '3.° A',
+          shiftName: 'Mañana',
+          total: 3,
+          createCount: 3,
+          willCreate: true,
+        })
+      );
+
+      // Todas las 3 filas válidas apuntan a la misma sección planeada
+      const plannedIds = new Set(preview.rows.slice(0, 3).map((r) => r.details?.sectionId));
+      expect(plannedIds.size).toBe(1);
+
+      // Rechazos claros por error tipográfico / rango / doble letra
+      expect(preview.rows[3].action).toBe('REJECT');
+      expect(preview.rows[3].validationError).toContain('Grado no reconocido');
+      expect(preview.rows[4].action).toBe('REJECT');
+      expect(preview.rows[4].validationError).toContain('Grado no reconocido');
+      expect(preview.rows[5].action).toBe('REJECT');
+      expect(preview.rows[5].validationError).toContain('Sección inválida');
+
+      // Cero mutación en grados ni secciones durante el preview
+      const gradesAfter = await pool.query(`SELECT COUNT(*)::int AS cnt FROM app.grades WHERE school_id = $1`, [schoolId]);
+      const secsAfter = await pool.query(`SELECT COUNT(*)::int AS cnt FROM app.sections WHERE school_id = $1`, [schoolId]);
+      expect(gradesAfter.rows[0].cnt).toBe(1); // Solo 1G inicial
+      expect(secsAfter.rows[0].cnt).toBe(2);   // Solo 1A y 1B iniciales
+    });
+
+    it('rechaza choque de turnos sobre una misma sección nueva en el mismo archivo y catálogos desactivados', async () => {
+      const levelRes = await pool.query(`SELECT id FROM app.levels WHERE school_id = $1 AND code = 'PRIMARIA'`, [schoolId]);
+      const levelId = levelRes.rows[0].id;
+      await structureService.createStructure(adminAccountId, schoolId, {
+        kind: 'SHIFT',
+        name: 'Tarde',
+        code: 'TARDE',
+        levelId,
+      });
+
+      const csvConflict = [
+        'student_code,given_names,family_names,level,grade,section,shift',
+        'EST-SHF-01,Uno,Mañana,Primaria,4to,A,Mañana',
+        'EST-SHF-02,Dos,Tarde,Primaria,4to,A,Tarde',
+      ].join('\n');
+
+      const conflictPrev = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'choque_turnos.csv',
+        content: csvConflict,
+        academicYearId,
+      });
+      expect(conflictPrev.createdRows).toBe(1);
+      expect(conflictPrev.rejectedRows).toBe(1);
+      expect(conflictPrev.rows[1].action).toBe('REJECT');
+      expect(conflictPrev.rows[1].validationError).toContain('Conflicto de turno');
+
+      // Desactivar turno Tarde -> no puede planificar secciones nuevas en ese turno
+      await pool.query(`UPDATE app.shifts SET active = FALSE WHERE school_id = $1 AND code = 'TARDE'`, [schoolId]);
+      const inactivePrev = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'turno_inactivo.csv',
+        content: 'student_code,given_names,family_names,level,grade,section,shift\nEST-INACT-SH,Uno,Test,Primaria,4to,B,Tarde',
+        academicYearId,
+      });
+      expect(inactivePrev.rejectedRows).toBe(1);
+      expect(inactivePrev.createdRows).toBe(0);
+    });
   });
 });

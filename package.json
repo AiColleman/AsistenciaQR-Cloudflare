@@ -17,6 +17,9 @@
     "db:status": "tsx db/cli.ts status",
     "demo:seed": "tsx tools/seed_local_demos.ts",
     "demo:code": "tsx tools/seed_local_demos.ts --code",
+    "sim:init": "tsx tools/sim_onboarding.ts --init",
+    "sim:code": "tsx tools/sim_onboarding.ts --code",
+    "sim:history": "tsx tools/sim_onboarding.ts --history",
     "identity:mail:worker": "tsx tools/identity_mail_worker.ts"
   },
   "dependencies": {

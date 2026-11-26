@@ -684,5 +684,118 @@ describe('T-STU-05: Commit de importación masiva (RF-STU-05, TC-STU-05-P/N)', (
         })
       ).rejects.toThrow(ConflictError);
     });
+
+    it('crea automáticamente grados y secciones nuevas normalizadas al confirmar y omite secciones de filas no seleccionadas', async () => {
+      const csv = [
+        'student_code,given_names,family_names,level,grade,section,shift',
+        'EST-AUTO-01,Camila,Torres,Primaria,3ro,A,Mañana',
+        'EST-AUTO-02,Diego,Vargas,Prim.,3°,Sección A,AM',
+        'EST-AUTO-03,Valeria,Flores,Educ. Primaria,Tercero,3A,',
+        'EST-SKIP-01,Omitido,OtroSalon,Primaria,5to,B,Mañana',
+      ].join('\n');
+
+      const preview = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'autocreacion_secciones.csv',
+        content: csv,
+        academicYearId,
+      });
+
+      expect(preview.createdRows).toBe(4);
+      expect(preview.sectionTotals).toHaveLength(2);
+      expect(preview.sectionTotals?.every((s) => s.willCreate)).toBe(true);
+
+      // Confirmar solo las 3 filas de 3.° A (omitir 5.° B)
+      const committed = await importService.commitImport(adminAccountId, schoolId, {
+        jobId: preview.id,
+        selectedRowKeys: ['EST-AUTO-01', 'EST-AUTO-02', 'EST-AUTO-03'],
+      });
+
+      expect(committed.status).toBe('COMMITTED');
+      expect(committed.createdCount).toBe(3);
+      expect(committed.skippedCount).toBe(1);
+      expect(committed.createdSectionsCount).toBe(1);
+
+      // Debe existir exactamente 1 sección nueva (3.° A) y NO debe haberse creado 5.° B
+      const newSecs = await pool.query(
+        `SELECT s.id, s.name, s.code, g.name AS grade_name
+         FROM app.sections s
+         JOIN app.grades g ON g.id = s.grade_id
+         WHERE s.school_id = $1 AND s.academic_year_id = $2
+         ORDER BY s.code ASC`,
+        [schoolId, academicYearId]
+      );
+      expect(newSecs.rows.map((r) => r.code)).toEqual(['1A', '1B', '3A']);
+      const sec3A = newSecs.rows.find((r) => r.code === '3A')!;
+      expect(sec3A.name).toBe('3.° A');
+      expect(sec3A.grade_name).toBe('3.° Grado');
+
+      // Los 3 alumnos deben quedar matriculados en la misma sección 3.° A
+      const enrRes = await pool.query(
+        `SELECT s.code, e.section_id
+         FROM app.enrollments e
+         JOIN app.students s ON s.id = e.student_id
+         WHERE e.school_id = $1 AND s.code LIKE 'EST-AUTO-%'
+         ORDER BY s.code ASC`,
+        [schoolId]
+      );
+      expect(enrRes.rows).toHaveLength(3);
+      expect(enrRes.rows.every((r) => r.section_id === sec3A.id)).toBe(true);
+    });
+
+    it('bloquea con ConflictError y revierte grados/secciones si el turno se desactiva o la sección se crea en otro turno antes de confirmar', async () => {
+      const levelRes = await pool.query(`SELECT id FROM app.levels WHERE school_id = $1 AND code = 'PRIMARIA'`, [schoolId]);
+      const levelId = levelRes.rows[0].id;
+      const tardeShift = await structureService.createStructure(adminAccountId, schoolId, {
+        kind: 'SHIFT',
+        name: 'Tarde',
+        code: 'TARDE',
+        levelId,
+      });
+
+      // Caso 1: preview planea 4.° A en Mañana, pero antes de commit alguien crea 4.° A en Tarde
+      const prevShiftRace = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'race_turno.csv',
+        content: 'student_code,given_names,family_names,level,grade,section,shift\nEST-RACE-SH,Uno,Race,Primaria,4to,A,Mañana',
+        academicYearId,
+      });
+      expect(prevShiftRace.createdRows).toBe(1);
+
+      const g4 = await structureService.createStructure(adminAccountId, schoolId, {
+        kind: 'GRADE',
+        name: '4.° Grado',
+        code: '4G',
+        levelId,
+      });
+      await structureService.createStructure(adminAccountId, schoolId, {
+        kind: 'SECTION',
+        name: '4.° A',
+        code: '4A',
+        academicYearId,
+        gradeId: g4.id,
+        shiftId: tardeShift.id,
+      });
+
+      await expect(
+        importService.commitImport(adminAccountId, schoolId, { jobId: prevShiftRace.id })
+      ).rejects.toThrow(ConflictError);
+
+      // Caso 2: preview planea 5.° A en Tarde, pero Tarde se desactiva antes de commit -> bloquea y revierte sin crear 5G ni 5A
+      const prevDeact = await importService.previewImport(adminAccountId, schoolId, {
+        kind: 'ROSTER',
+        fileName: 'deact_turno.csv',
+        content: 'student_code,given_names,family_names,level,grade,section,shift\nEST-DEACT-SH,Dos,Deact,Primaria,5to,A,Tarde',
+        academicYearId,
+      });
+      await pool.query(`UPDATE app.shifts SET active = FALSE WHERE id = $1`, [tardeShift.id]);
+
+      await expect(
+        importService.commitImport(adminAccountId, schoolId, { jobId: prevDeact.id })
+      ).rejects.toThrow(ConflictError);
+
+      const g5Check = await pool.query(`SELECT id FROM app.grades WHERE school_id = $1 AND code = '5G'`, [schoolId]);
+      expect(g5Check.rows).toHaveLength(0);
+    });
   });
 });
