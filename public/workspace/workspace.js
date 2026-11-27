@@ -235,6 +235,8 @@ var SchoolWorkspace = (function () {
       disposePortal();
       if (element('sidebar-family-session')) element('sidebar-family-session').hidden = true;
       if (element('sidebar-family-name')) element('sidebar-family-name').textContent = '';
+      if (element('sidebar-role-badge')) element('sidebar-role-badge').hidden = true;
+      if (element('topbar-day-pill')) element('topbar-day-pill').hidden = true;
       data = null;
       window.clearTimeout(timer);
       element('workspace-content').hidden = true;
@@ -261,6 +263,32 @@ var SchoolWorkspace = (function () {
     }
     function render() {
       const school = data.schools.find(item => item.id === state.schoolId);
+      const workspaceEl = doc.querySelector('.workspace');
+      if (workspaceEl) {
+        workspaceEl.dataset.role = state.role || '';
+        workspaceEl.dataset.page = state.page || '';
+      }
+      const roleBadge = element('sidebar-role-badge');
+      const roleBadgeLabel = element('sidebar-role-label');
+      if (roleBadge && roleBadgeLabel) {
+        const showRoleBadge = Boolean(state.role && state.role !== 'GUARDIAN');
+        roleBadge.hidden = !showRoleBadge;
+        roleBadgeLabel.textContent = roles[state.role] || '';
+      }
+      const dayPill = element('topbar-day-pill');
+      const dayText = element('topbar-day-text');
+      if (dayPill && dayText) {
+        if (school && school.day) {
+          dayPill.hidden = false;
+          const parsed = new Date(`${school.day}T12:00:00`);
+          dayText.textContent = Number.isNaN(parsed.getTime())
+            ? school.day
+            : new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(parsed);
+          dayText.setAttribute('datetime', school.day);
+        } else {
+          dayPill.hidden = true;
+        }
+      }
       const contexts = school ? school.contexts.filter(item => item.role === state.role && (state.page === 'puerta' ? item.kind === 'GATE_SHIFT' : item.kind !== 'GATE_SHIFT')) : [];
       const current = contexts.find(item => item.id === state.contextId);
       const showStructure = school && state.role === 'ADMIN' && state.page === 'administracion';
@@ -545,7 +573,7 @@ var SchoolWorkspace = (function () {
         }
       } else if (!school || !contexts.length) {
         if (school && state.role === 'ADMIN') {
-          element('view-content').innerHTML = `<section class="state-panel"><h2>Colegio listo para iniciar</h2><p>Todavía no hay secciones creadas en el año lectivo actual. Sube el archivo Excel del padrón de estudiantes para crear las secciones automáticamente o configúralas en Estructura escolar.</p><div class="state-panel-actions"><button class="button primary" type="button" data-quick-import="roster">Importar padrón de estudiantes</button><button class="button secondary" type="button" data-page="estructura">Ver estructura escolar</button></div></section>`;
+          element('view-content').innerHTML = `<section class="state-panel"><h2>Colegio listo para iniciar</h2><p>Todavía no hay secciones creadas en el año lectivo actual. Sube el archivo Excel del padrón de estudiantes para crear las secciones automáticamente o configúralas en Estructura escolar.</p><div class="state-panel-actions"><button class="button primary" type="button" data-quick-import="roster">Importar padrón de estudiantes</button><button class="button secondary" type="button" data-page="administracion">Ver estructura escolar</button></div></section>`;
         } else {
           element('view-content').innerHTML = '<section class="state-panel"><h2>Sin contexto asignado</h2><p>No tienes asignaciones o vínculos vigentes para este perfil. Consulta con la institución.</p></section>';
         }
@@ -561,9 +589,11 @@ var SchoolWorkspace = (function () {
       window.clearTimeout(timer);
       if (!data) clearContext('loading');
       element('refresh').disabled = true;
+      element('refresh').classList.add('is-spinning');
       const result = await api.load();
       if (version !== generation) return;
       element('refresh').disabled = false;
+      element('refresh').classList.remove('is-spinning');
       if (result.state !== 'ready') { clearContext(result.state); return; }
       data = result.data;
       state = select(data, state, {}, schoolChannels);
