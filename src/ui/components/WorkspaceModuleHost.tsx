@@ -1,0 +1,269 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import type { WorkspaceRole, WorkspaceSchool } from '@/ui/lib/workspace-api';
+
+export type EmbeddedModuleKey =
+  | 'structure'
+  | 'calendar'
+  | 'staff'
+  | 'supervision'
+  | 'gate'
+  | 'classroom'
+  | 'roster'
+  | 'imports'
+  | 'credentials'
+  | 'families'
+  | 'portal';
+
+interface ModuleAssetSpec {
+  styles: string[];
+  scripts: string[];
+  globalName: string;
+}
+
+const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
+  structure: {
+    styles: ['/workspace/structure.css?v=1', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/structure.js?v=1'],
+    globalName: 'SchoolStructure',
+  },
+  calendar: {
+    styles: ['/workspace/calendar.css?v=1', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/calendar.js?v=1'],
+    globalName: 'SchoolCalendar',
+  },
+  staff: {
+    styles: ['/workspace/staff.css?v=2', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/staff.js?v=1'],
+    globalName: 'SchoolStaff',
+  },
+  supervision: {
+    styles: ['/workspace/supervision.css?v=2', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/supervision.js?v=1'],
+    globalName: 'SchoolSupervision',
+  },
+  gate: {
+    styles: ['/workspace/gate.css?v=1', '/workspace/gate_polish.css?v=1'],
+    scripts: ['/workspace/gate.js?v=1'],
+    globalName: 'SchoolGate',
+  },
+  classroom: {
+    styles: ['/workspace/classroom.css?v=2', '/workspace/classroom_polish.css?v=1'],
+    scripts: ['/workspace/classroom.js?v=1'],
+    globalName: 'SchoolClassroom',
+  },
+  roster: {
+    styles: ['/workspace/roster.css?v=3', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/roster.js?v=2'],
+    globalName: 'SchoolRoster',
+  },
+  imports: {
+    styles: ['/workspace/import_kit.css?v=1', '/workspace/imports.css?v=2', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/import_kit.js?v=1', '/workspace/imports.js?v=2'],
+    globalName: 'SchoolImports',
+  },
+  credentials: {
+    styles: ['/workspace/credentials.css?v=3', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/credentials.js?v=1'],
+    globalName: 'SchoolCredentials',
+  },
+  families: {
+    styles: ['/workspace/import_kit.css?v=1', '/workspace/families.css?v=4', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/import_kit.js?v=1', '/workspace/families.js?v=4'],
+    globalName: 'SchoolFamilies',
+  },
+  portal: {
+    styles: ['/workspace/portal.css?v=1', '/workspace/portal_polish.css?v=1'],
+    scripts: ['/workspace/portal.js?v=1'],
+    globalName: 'SchoolPortal',
+  },
+};
+
+const loadedStyles = new Set<string>();
+const loadedScripts = new Map<string, Promise<void>>();
+
+function ensureStylesheet(href: string): void {
+  if (loadedStyles.has(href)) return;
+  if (document.querySelector(`link[data-ws-asset="${href}"]`)) {
+    loadedStyles.add(href);
+    return;
+  }
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = href;
+  link.dataset.wsAsset = href;
+  document.head.appendChild(link);
+  loadedStyles.add(href);
+}
+
+function ensureScript(src: string): Promise<void> {
+  const existing = loadedScripts.get(src);
+  if (existing) return existing;
+  const promise = new Promise<void>((resolve, reject) => {
+    const found = document.querySelector(`script[data-ws-asset="${src}"]`) as HTMLScriptElement | null;
+    if (found && found.dataset.loaded === '1') {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = false;
+    script.dataset.wsAsset = src;
+    script.onload = () => {
+      script.dataset.loaded = '1';
+      resolve();
+    };
+    script.onerror = () => reject(new Error(`No se pudo cargar ${src}`));
+    document.head.appendChild(script);
+  });
+  loadedScripts.set(src, promise);
+  return promise;
+}
+
+interface WorkspaceModuleHostProps {
+  moduleKey: EmbeddedModuleKey;
+  school: WorkspaceSchool;
+  role: WorkspaceRole;
+  refreshToken: number;
+  portalView?: 'hoy' | 'calendario' | 'historial' | 'perfil';
+  initialYearId?: string;
+  onAccessFailure: (status: 'expired' | 'forbidden') => void;
+  onOpenStudent?: (code: string) => void;
+  onOpenImport?: (yearId?: string) => void;
+  onBackToRoster?: () => void;
+  onNavigatePortal?: (view: 'hoy' | 'calendario' | 'historial' | 'perfil') => void;
+  onPortalPendingBadge?: (count: number) => void;
+  onChannelsUpdated?: (ch: { gateEnabled?: boolean; classEnabled?: boolean }) => void;
+}
+
+export function WorkspaceModuleHost({
+  moduleKey,
+  school,
+  role,
+  refreshToken,
+  portalView = 'hoy',
+  initialYearId,
+  onAccessFailure,
+  onOpenStudent,
+  onOpenImport,
+  onBackToRoster,
+  onNavigatePortal,
+  onPortalPendingBadge,
+  onChannelsUpdated,
+}: WorkspaceModuleHostProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const controllerRef = useRef<{ dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const spec = MODULE_ASSETS[moduleKey];
+    setLoading(true);
+    setLoadError(null);
+
+    for (const href of spec.styles) ensureStylesheet(href);
+
+    (async () => {
+      try {
+        for (const src of spec.scripts) {
+          await ensureScript(src);
+        }
+        if (cancelled || !hostRef.current) return;
+        const win = window as unknown as Record<string, { mount?: (opts: Record<string, unknown>) => { dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } }>;
+        const mod = win[spec.globalName];
+        if (!mod || typeof mod.mount !== 'function') {
+          throw new Error(`El módulo ${spec.globalName} no está disponible.`);
+        }
+
+        hostRef.current.replaceChildren();
+        const fetcher = window.fetch.bind(window);
+        const common = {
+          root: hostRef.current,
+          doc: document,
+          schoolId: school.id,
+          day: school.day,
+          role,
+          fetcher,
+          onAccessFailure,
+        };
+
+        let ctrl: { dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } | null = null;
+        if (moduleKey === 'supervision') {
+          ctrl = mod.mount({ ...common, school });
+        } else if (moduleKey === 'gate' || moduleKey === 'classroom') {
+          ctrl = mod.mount({ ...common, onChannelsUpdated });
+        } else if (moduleKey === 'roster') {
+          ctrl = mod.mount({ ...common, onOpenStudent, onOpenImport });
+        } else if (moduleKey === 'imports') {
+          ctrl = mod.mount({ ...common, initialYearId: initialYearId || '', onBackToRoster });
+        } else if (moduleKey === 'portal') {
+          const initialStudentId = school.contexts.find((c) => c.role === 'GUARDIAN')?.id || '';
+          ctrl = mod.mount({
+            ...common,
+            initialView: portalView,
+            initialStudentId,
+            onNavigatePage: onNavigatePortal,
+            onPendingBadge: onPortalPendingBadge,
+          });
+        } else {
+          ctrl = mod.mount(common);
+        }
+
+        controllerRef.current = ctrl;
+        setLoading(false);
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : 'No se pudo iniciar la pantalla.');
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      try {
+        controllerRef.current?.dispose?.();
+      } catch {
+        // ignore dispose errors
+      }
+      controllerRef.current = null;
+    };
+  }, [moduleKey, school.id, role]);
+
+  // Sync portal subview without remounting
+  useEffect(() => {
+    if (moduleKey === 'portal' && controllerRef.current?.setView) {
+      controllerRef.current.setView(portalView);
+    }
+  }, [moduleKey, portalView]);
+
+  // Trigger reload when user clicks topbar refresh
+  useEffect(() => {
+    if (refreshToken > 0 && controllerRef.current?.reload) {
+      void controllerRef.current.reload();
+    }
+  }, [refreshToken]);
+
+  return (
+    <div className="relative min-h-[320px]">
+      {loading && (
+        <div className="glass-sheet flex items-center justify-center gap-3 rounded-[24px] p-12 text-sm text-ink-muted">
+          <RefreshCw className="h-4 w-4 animate-spin text-wine" />
+          <span>Cargando módulo…</span>
+        </div>
+      )}
+      {loadError && (
+        <div role="alert" className="glass-sheet rounded-[24px] p-8 text-sm text-rose-800">
+          {loadError}
+        </div>
+      )}
+      <div
+        ref={hostRef}
+        className={`glass-module-host ${loading ? 'hidden' : 'block'}`}
+      />
+    </div>
+  );
+}

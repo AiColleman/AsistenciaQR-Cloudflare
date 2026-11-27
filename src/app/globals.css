@@ -149,3 +149,167 @@
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Scoped Frosted-Glass Harmonization for Mounted Workspace Modules
+   Provides clean base tokens inside .glass-module-host without leaking
+   any global label/select/button rules into React Tailwind components.
+   ========================================================================== */
+.glass-module-host {
+  --wine: #7a243a;
+  --wine-hover: #611b2d;
+  --wine-deep: #481222;
+  --wine-soft: #f7ebee;
+  --wine-border: #e3c2ca;
+  --ivory: #faf6f1;
+  --peach: #e8b49a;
+  --ink: #1e1614;
+  --ink-secondary: #564742;
+  --ink-muted: #786760;
+  --muted: #786760;
+  --line: rgba(122, 36, 58, 0.11);
+  --border-subtle: rgba(122, 36, 58, 0.1);
+  --border-default: rgba(122, 36, 58, 0.16);
+  --border-strong: rgba(122, 36, 58, 0.28);
+  --bg-canvas: #faf6f1;
+  --bg-subtle: rgba(242, 234, 226, 0.72);
+  --bg-surface: rgba(255, 255, 255, 0.8);
+  --bg-tint: rgba(252, 249, 245, 0.75);
+  --paper: #ffffff;
+  --work: #ffffff;
+  --serif: 'Fraunces', Georgia, serif;
+  --sans: 'Inter', system-ui, sans-serif;
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+  --ok-bg: #ebf6ef;
+  --ok-border: #c1dec8;
+  --ok-ink: #1f5432;
+  --warn-bg: #fdf3e3;
+  --warn-border: #eccda1;
+  --warn-ink: #784a0f;
+  --err-bg: #fcecef;
+  --err-border: #eac0c7;
+  --err-ink: #8c1d35;
+  --info-bg: #f3ece6;
+  --info-border: #ddd1c7;
+  --info-ink: #574842;
+  --shadow-active-tab: 0 2px 10px -2px rgba(72, 18, 34, 0.14);
+  --shadow-control: 0 1px 2px rgba(30, 22, 20, 0.05);
+  --focus-ring: 0 0 0 3px rgba(122, 36, 58, 0.16);
+  --dur-fast: 150ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.glass-module-host [hidden] { display: none !important; }
+.glass-module-host svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.glass-module-host .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 15px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms, color 150ms;
+}
+.glass-module-host .button.primary { background: #7a243a; color: #ffffff; }
+.glass-module-host .button.primary:hover:not(:disabled) { background: #611b2d; }
+.glass-module-host .button.secondary { background: rgba(255, 255, 255, 0.85); border-color: rgba(122, 36, 58, 0.16); color: #1e1614; }
+.glass-module-host .button.secondary:hover:not(:disabled) { border-color: rgba(122, 36, 58, 0.35); color: #7a243a; }
+.glass-module-host .button.quiet { background: transparent; color: #564742; }
+.glass-module-host .button.quiet:hover:not(:disabled) { color: #7a243a; background: #f7ebee; }
+.glass-module-host .button:disabled { opacity: 0.52; cursor: default; }
+
+/* Elevate outer module boards into matching frosted luminous glass */
+.glass-module-host .calendar-schedules,
+.glass-module-host .calendar-body,
+.glass-module-host .calendar-context,
+.glass-module-host .structure-year,
+.glass-module-host .structure-table-wrap,
+.glass-module-host .st-staff-directory,
+.glass-module-host .st-fam-directory,
+.glass-module-host .st-fam-board,
+.glass-module-host .school-roster .roster-board,
+.glass-module-host .school-imports .import-board,
+.glass-module-host .school-credentials .cred-board,
+.glass-module-host .school-credentials .cred-studio,
+.glass-module-host .supervision-filters,
+.glass-module-host .supervision-overview,
+.glass-module-host .supervision-table-wrap,
+.glass-module-host .gate-station-bar,
+.glass-module-host .verification-desk,
+.glass-module-host .class-board-group,
+.glass-module-host .class-focus-bar,
+.glass-module-host .class-panel,
+.glass-module-host .class-kpi-grid,
+.glass-module-host .class-table-wrap,
+.glass-module-host .st-por-hoy-board,
+.glass-module-host .st-por-week-card,
+.glass-module-host .st-por-card,
+.glass-module-host .st-por-month-summary {
+  background: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  border-radius: 22px !important;
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.95) inset,
+    0 1px 2px rgba(30, 22, 20, 0.04),
+    0 16px 40px -26px rgba(72, 18, 34, 0.14) !important;
+}
+
+.glass-module-host select,
+.glass-module-host input[type='date'] {
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid rgba(122, 36, 58, 0.16);
+  border-radius: 11px;
+  background-color: rgba(255, 255, 255, 0.9);
+  color: #1e1614;
+  font-size: 13px;
+}
+
+.glass-module-host label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #564742;
+}
+
+.glass-module-host .gate-channel-switch,
+.glass-module-host .class-channel-switch,
+.glass-module-host .supervision-check,
+.glass-module-host .st-staff-search,
+.glass-module-host .st-staff-select,
+.glass-module-host .st-fam-search,
+.glass-module-host .st-fam-select {
+  flex-direction: row !important;
+}
+
+.glass-module-host dialog {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 22px;
+  background: rgba(255, 253, 251, 0.96);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 28px 70px -20px rgba(52, 11, 23, 0.28);
+}
+
+.glass-module-host dialog::backdrop {
+  background: rgba(30, 18, 22, 0.36);
+  backdrop-filter: blur(4px);
+}
+

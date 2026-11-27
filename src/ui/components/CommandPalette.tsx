@@ -240,7 +240,7 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
                           key={st.id}
                           type="button"
                           onClick={() => {
-                            onNavigate('estudiantes', { search: st.studentCode });
+                            onNavigate('estudiantes', { search: st.code });
                             onClose();
                           }}
                           className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-wine-soft/75"
@@ -253,8 +253,8 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
                               {st.familyNames}, {st.givenNames}
                             </span>
                             <span className="block font-mono text-[11.5px] text-ink-muted">
-                              {st.studentCode}
-                              {st.currentSectionLabel ? ` · ${st.currentSectionLabel}` : ''}
+                              {st.code}
+                              {st.active ? '' : ' · Inactivo'}
                             </span>
                           </span>
                           <ArrowRight className="h-4 w-4 text-ink-muted opacity-0 transition-all group-hover:translate-x-0.5 group-hover:text-wine group-hover:opacity-100" />

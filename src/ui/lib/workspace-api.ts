@@ -122,13 +122,44 @@ export interface AdminSnapshot {
   reviewClasses: number;
 }
 
+export interface StudentRecord {
+  id: string;
+  schoolId?: string;
+  code: string;
+  givenNames: string;
+  familyNames: string;
+  documentType: string | null;
+  documentNumber: string | null;
+  active: boolean;
+  version: number;
+  photoAvailable: boolean;
+}
+
 export interface StudentSearchHit {
   id: string;
-  studentCode: string;
+  code: string;
   givenNames: string;
   familyNames: string;
   active: boolean;
-  currentSectionLabel?: string | null;
+}
+
+function cleanSectionLabel(rawLabel?: string, gradeName?: string, sectionName?: string): string {
+  const g = (gradeName || '').trim();
+  const s = (sectionName || '').trim();
+  if (g && s) {
+    // Avoid "1.° Grado 1.° A" duplication when sectionName already starts with the grade prefix
+    const numMatch = g.match(/^(\d+)/);
+    if (numMatch && new RegExp(`^${numMatch[1]}\\s*[.°ºo]*\\s+`, 'i').test(s)) {
+      const letter = s.replace(new RegExp(`^${numMatch[1]}\\s*[.°ºo]*\\s*`, 'i'), '').trim();
+      return letter ? `${g} · ${letter}` : g;
+    }
+    return `${g} · ${s}`;
+  }
+  const raw = (rawLabel || '').trim();
+  if (raw) {
+    return raw.replace(/^(\d+\.\s*°\s*Grado)\s+\1?\s*(\d+\.\s*°\s*)?/i, (_, grade) => `${grade} · `);
+  }
+  return 'Sección';
 }
 
 export async function fetchWorkspace(): Promise<
@@ -276,7 +307,7 @@ export async function fetchAdminSnapshot(
   for (const g of gate?.sections || []) {
     map.set(g.sectionId, {
       sectionId: g.sectionId,
-      label: g.label || `${g.gradeName || ''} ${g.sectionName || ''}`.trim(),
+      label: cleanSectionLabel(g.label, g.gradeName, g.sectionName),
       levelName: g.levelName,
       shiftName: g.shiftName || (g.levelName.toLowerCase().includes('sec') ? 'Tarde' : 'Mañana'),
       expected: Number(g.expected) || 0,
@@ -295,7 +326,7 @@ export async function fetchAdminSnapshot(
   for (const c of classroom?.sections || []) {
     const existing = map.get(c.sectionId) || {
       sectionId: c.sectionId,
-      label: c.label || `${c.gradeName || ''} ${c.sectionName || ''}`.trim(),
+      label: cleanSectionLabel(c.label, c.gradeName, c.sectionName),
       levelName: c.levelName,
       shiftName: c.shiftName || (c.levelName.toLowerCase().includes('sec') ? 'Tarde' : 'Mañana'),
       expected: Number(c.expectedCount) || 0,
@@ -384,13 +415,152 @@ export async function searchStudentsQuick(
 ): Promise<StudentSearchHit[]> {
   const q = query.trim();
   if (q.length < 2) return [];
-  const params = new URLSearchParams({ search: q, limit: '6' });
-  const res = await fetch(`/api/v1/schools/${encodeURIComponent(schoolId)}/students?${params}`, {
+  const params = new URLSearchParams({ schoolId, q, limit: '6' });
+  const res = await fetch(`/api/v1/students?${params}`, {
     credentials: 'same-origin',
     cache: 'no-store',
     signal,
   });
   if (!res.ok) return [];
-  const body = (await res.json().catch(() => null)) as { items?: StudentSearchHit[]; students?: StudentSearchHit[] } | null;
-  return body?.items || body?.students || [];
+  const body = (await res.json().catch(() => null)) as { items?: StudentSearchHit[] } | null;
+  return body?.items || [];
+}
+
+export async function fetchStudentsList(
+  schoolId: string,
+  filters: { q?: string; dni?: string; shift?: string; status?: string; cursor?: string } = {},
+  signal?: AbortSignal
+): Promise<{ items: StudentRecord[]; nextCursor: string | null }> {
+  const params = new URLSearchParams({ schoolId, limit: '50' });
+  if (filters.q) params.set('q', filters.q);
+  if (filters.dni) params.set('dni', filters.dni);
+  if (filters.shift) params.set('shift', filters.shift);
+  if (filters.status) params.set('status', filters.status);
+  if (filters.cursor) params.set('cursor', filters.cursor);
+  const res = await fetch(`/api/v1/students?${params}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) throw new Error('No se pudo cargar el listado de estudiantes.');
+  return (await res.json()) as { items: StudentRecord[]; nextCursor: string | null };
+}
+
+export async function fetchStudentPhoto(
+  schoolId: string,
+  studentId: string,
+  signal?: AbortSignal
+): Promise<{ photoId: string; url: string; expiresAt: string } | null> {
+  const params = new URLSearchParams({ schoolId });
+  const res = await fetch(`/api/v1/students/${encodeURIComponent(studentId)}/photo?${params}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as { photoId: string; url: string; expiresAt: string };
+}
+
+export async function createStudentRecord(
+  schoolId: string,
+  input: {
+    code: string;
+    givenNames: string;
+    familyNames: string;
+    documentType?: string | null;
+    documentNumber?: string | null;
+  }
+): Promise<StudentRecord> {
+  const params = new URLSearchParams({ schoolId });
+  const res = await fetch(`/api/v1/students?${params}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'Idempotency-Key': crypto.randomUUID(),
+    },
+    body: JSON.stringify(input),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(body?.error?.message || 'No se pudo registrar al estudiante.');
+  }
+  return body as StudentRecord;
+}
+
+export async function updateStudentRecord(
+  schoolId: string,
+  studentId: string,
+  input: {
+    givenNames: string;
+    familyNames: string;
+    documentType?: string | null;
+    documentNumber?: string | null;
+    expectedVersion: number;
+  }
+): Promise<StudentRecord> {
+  const params = new URLSearchParams({ schoolId });
+  const res = await fetch(`/api/v1/students/${encodeURIComponent(studentId)}?${params}`, {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'Idempotency-Key': crypto.randomUUID(),
+    },
+    body: JSON.stringify(input),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(body?.error?.message || 'No se pudieron actualizar los datos.');
+  }
+  return body as StudentRecord;
+}
+
+export async function uploadStudentPhoto(
+  schoolId: string,
+  studentId: string,
+  file: File
+): Promise<{ photoId: string; url: string; expiresAt: string }> {
+  const params = new URLSearchParams({ schoolId });
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`/api/v1/students/${encodeURIComponent(studentId)}/photos?${params}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Idempotency-Key': crypto.randomUUID(),
+    },
+    body: form,
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(body?.error?.message || 'La fotografía fue rechazada (JPG/PNG/WebP máx. 2 MB).');
+  }
+  return body as { photoId: string; url: string; expiresAt: string };
+}
+
+export async function deactivateStudentRecord(
+  schoolId: string,
+  studentId: string,
+  reason: string,
+  expectedVersion: number
+): Promise<void> {
+  const params = new URLSearchParams({ schoolId });
+  const res = await fetch(`/api/v1/students/${encodeURIComponent(studentId)}/deactivate?${params}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'Idempotency-Key': crypto.randomUUID(),
+    },
+    body: JSON.stringify({ reason, expectedVersion }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(body?.error?.message || 'No se pudo desactivar al estudiante.');
+  }
 }

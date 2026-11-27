@@ -4,16 +4,19 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Building2,
+  Calendar,
   CalendarClock,
   ClipboardCheck,
+  Clock,
   DoorOpen,
-  ExternalLink,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
   RefreshCw,
   Search,
   ShieldCheck,
+  User,
   UserCog,
   Users,
   X,
@@ -26,7 +29,9 @@ import {
   type WorkspaceSchool,
 } from '@/ui/lib/workspace-api';
 import { CommandPalette } from '@/ui/components/CommandPalette';
+import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
+import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 
 type ActiveSection =
   | 'inicio'
@@ -34,12 +39,13 @@ type ActiveSection =
   | 'aula'
   | 'supervision'
   | 'estudiantes'
-  | 'importar'
-  | 'carnets'
-  | 'familias'
   | 'estructura'
   | 'horarios'
-  | 'personal';
+  | 'personal'
+  | 'hoy'
+  | 'calendario'
+  | 'historial'
+  | 'perfil';
 
 const ROLE_LABELS: Record<WorkspaceRole, string> = {
   ADMIN: 'Administrador',
@@ -51,21 +57,33 @@ const ROLE_LABELS: Record<WorkspaceRole, string> = {
 const SECTION_LABELS: Record<ActiveSection, string> = {
   inicio: 'Inicio',
   puerta: 'Control de puerta',
-  aula: 'Monitor de aulas',
+  aula: 'Asistencia en aula',
   supervision: 'Supervisión y reportes',
   estudiantes: 'Estudiantes',
-  importar: 'Importar padrón',
-  carnets: 'Carnets QR',
-  familias: 'Apoderados y vínculos',
   estructura: 'Estructura escolar',
   horarios: 'Horarios y calendario',
   personal: 'Personal del colegio',
+  hoy: 'Hoy',
+  calendario: 'Calendario',
+  historial: 'Historial',
+  perfil: 'Mis datos',
 };
+
+function defaultSectionForRole(role: WorkspaceRole, school: WorkspaceSchool): ActiveSection {
+  if (role === 'ADMIN') return 'inicio';
+  if (role === 'CONTROL_STAFF') return school.gateEnabled !== false ? 'puerta' : 'aula';
+  if (role === 'TEACHER') return school.classEnabled !== false ? 'aula' : 'inicio';
+  return 'hoy';
+}
 
 export function WorkspaceShell() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'expired' | 'forbidden' | 'unavailable' | 'offline'>('loading');
   const [payload, setPayload] = useState<WorkspacePayload | null>(null);
+  const [activeRole, setActiveRole] = useState<WorkspaceRole | null>(null);
   const [activeSection, setActiveSection] = useState<ActiveSection>('inicio');
+  const [studentsTab, setStudentsTab] = useState<StudentsTab>('directory');
+  const [pendingStudentSearch, setPendingStudentSearch] = useState('');
+  const [portalBadge, setPortalBadge] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -81,6 +99,17 @@ export function WorkspaceShell() {
       return;
     }
     setPayload(res.data);
+    const firstSchool = res.data.schools[0];
+    if (firstSchool) {
+      setActiveRole((prevRole) => {
+        const nextRole =
+          prevRole && firstSchool.roles.includes(prevRole) ? prevRole : firstSchool.roles[0] || null;
+        if (nextRole && nextRole !== prevRole) {
+          setActiveSection(defaultSectionForRole(nextRole, firstSchool));
+        }
+        return nextRole;
+      });
+    }
     setStatus('ready');
     setRefreshToken((n) => n + 1);
   }, []);
@@ -101,27 +130,51 @@ export function WorkspaceShell() {
   }, []);
 
   const school: WorkspaceSchool | null = payload?.schools?.[0] ?? null;
-  const primaryRole: WorkspaceRole | null = school?.roles?.[0] ?? null;
+  const role: WorkspaceRole = activeRole || school?.roles?.[0] || 'ADMIN';
 
-  useEffect(() => {
-    if (status === 'ready' && primaryRole && primaryRole !== 'ADMIN') {
-      window.location.replace('/workspace-legacy');
+  const navItems = useMemo(() => {
+    if (!school) return [];
+    const gateEnabled = school.gateEnabled !== false;
+    const classEnabled = school.classEnabled !== false;
+
+    if (role === 'ADMIN') {
+      const items = [{ id: 'inicio' as ActiveSection, label: 'Inicio', icon: LayoutDashboard, badge: 0 }];
+      if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
+      if (classEnabled) items.push({ id: 'aula', label: 'Monitor de aulas', icon: ClipboardCheck, badge: 0 });
+      items.push(
+        { id: 'supervision', label: 'Supervisión y reportes', icon: ShieldCheck, badge: 0 },
+        { id: 'estudiantes', label: 'Estudiantes', icon: Users, badge: 0 },
+        { id: 'estructura', label: 'Estructura escolar', icon: Building2, badge: 0 },
+        { id: 'horarios', label: 'Horarios y calendario', icon: CalendarClock, badge: 0 },
+        { id: 'personal', label: 'Personal del colegio', icon: UserCog, badge: 0 }
+      );
+      return items;
     }
-  }, [status, primaryRole]);
 
-  const navItems = useMemo(
-    () => [
-      { id: 'inicio' as const, label: 'Inicio', icon: LayoutDashboard },
-      { id: 'puerta' as const, label: 'Control de puerta', icon: DoorOpen },
-      { id: 'aula' as const, label: 'Monitor de aulas', icon: ClipboardCheck },
-      { id: 'supervision' as const, label: 'Supervisión y reportes', icon: ShieldCheck },
-      { id: 'estudiantes' as const, label: 'Estudiantes', icon: Users },
-      { id: 'estructura' as const, label: 'Estructura escolar', icon: Building2 },
-      { id: 'horarios' as const, label: 'Horarios y calendario', icon: CalendarClock },
-      { id: 'personal' as const, label: 'Personal del colegio', icon: UserCog },
-    ],
-    []
-  );
+    if (role === 'GUARDIAN') {
+      return [
+        { id: 'hoy' as ActiveSection, label: 'Hoy', icon: Clock, badge: 0 },
+        { id: 'calendario' as ActiveSection, label: 'Calendario', icon: Calendar, badge: portalBadge },
+        { id: 'historial' as ActiveSection, label: 'Historial', icon: History, badge: 0 },
+        { id: 'perfil' as ActiveSection, label: 'Mis datos', icon: User, badge: 0 },
+      ];
+    }
+
+    if (role === 'TEACHER') {
+      const items: Array<{ id: ActiveSection; label: string; icon: typeof DoorOpen; badge: number }> = [];
+      if (classEnabled) items.push({ id: 'aula', label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 });
+      const hasGate = school.contexts.some((c) => c.role === 'TEACHER' && c.capabilities.includes('gate'));
+      if (hasGate && gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
+      return items;
+    }
+
+    // CONTROL_STAFF
+    const items: Array<{ id: ActiveSection; label: string; icon: typeof DoorOpen; badge: number }> = [];
+    if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
+    const hasClass = school.contexts.some((c) => c.role === 'CONTROL_STAFF' && c.capabilities.includes('classroom'));
+    if (hasClass && classEnabled) items.push({ id: 'aula', label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 });
+    return items;
+  }, [school, role, portalBadge]);
 
   const initials = useMemo(() => {
     const name = payload?.displayName || '';
@@ -134,10 +187,44 @@ export function WorkspaceShell() {
       .toUpperCase();
   }, [payload?.displayName]);
 
-  const handleSelectNav = (next: string) => {
+  const handleNavigate = (target: string, extra?: { search?: string }) => {
     setMobileMenuOpen(false);
-    setActiveSection(next as ActiveSection);
+    if (extra?.search) setPendingStudentSearch(extra.search);
+
+    if (target === 'importar') {
+      setStudentsTab('import');
+      setActiveSection('estudiantes');
+    } else if (target === 'carnets') {
+      setStudentsTab('credentials');
+      setActiveSection('estudiantes');
+    } else if (target === 'familias') {
+      setStudentsTab('guardians');
+      setActiveSection('estudiantes');
+    } else if (target === 'estudiantes') {
+      setStudentsTab('directory');
+      setActiveSection('estudiantes');
+    } else {
+      setActiveSection(target as ActiveSection);
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleChannelsUpdated = (ch: { gateEnabled?: boolean; classEnabled?: boolean }) => {
+    setPayload((prev) => {
+      if (!prev || !school) return prev;
+      return {
+        ...prev,
+        schools: prev.schools.map((s) =>
+          s.id === school.id
+            ? {
+                ...s,
+                gateEnabled: ch.gateEnabled !== false,
+                classEnabled: ch.classEnabled !== false,
+              }
+            : s
+        ),
+      };
+    });
   };
 
   const handleLogout = async () => {
@@ -158,12 +245,8 @@ export function WorkspaceShell() {
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-wine-soft text-wine">
             <RefreshCw className="h-5 w-5 animate-spin" />
           </div>
-          <h1 className="mt-4 font-serif text-2xl font-medium text-ink">
-            Preparando tu espacio
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-muted">
-            Verificando sesión institucional…
-          </p>
+          <h1 className="mt-4 font-serif text-2xl font-medium text-ink">Preparando tu espacio</h1>
+          <p className="mt-1.5 text-sm text-ink-muted">Verificando sesión institucional…</p>
         </div>
       </div>
     );
@@ -204,18 +287,13 @@ export function WorkspaceShell() {
     );
   }
 
-  if (primaryRole !== 'ADMIN') {
-    return (
-      <div className="workspace-ambient-bg flex min-h-screen items-center justify-center p-6">
-        <p className="text-sm text-ink-secondary">
-          Abriendo espacio de {ROLE_LABELS[primaryRole || 'GUARDIAN']}…
-        </p>
-      </div>
-    );
-  }
+  const pageHeadingTitle =
+    role === 'ADMIN' && activeSection === 'aula'
+      ? 'Monitor de aulas'
+      : SECTION_LABELS[activeSection] || 'Inicio';
 
   return (
-    <div className="workspace-ambient-bg flex min-h-screen">
+    <div className="workspace-ambient-bg flex min-h-screen" data-role={role}>
       {/* Refined Burgundy Institutional Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-white/10 bg-gradient-to-b from-[#5d182d] via-[#481222] to-[#340b17] px-4 py-7 text-[#fff8f3] shadow-[4px_0_32px_-16px_rgba(52,11,23,0.45)] lg:flex">
         <a
@@ -230,20 +308,20 @@ export function WorkspaceShell() {
             <br />
             de Bellido
           </span>
-          <span className="mt-2.5 block text-xs text-[#f0d9cf]/70">Asistencia escolar</span>
+          <span className="mt-2.5 block text-xs text-[#f0d9cf]/70">
+            {role === 'GUARDIAN' ? 'Portal familiar' : 'Asistencia escolar'}
+          </span>
         </a>
 
         <nav aria-label="Navegación principal" className="flex-1 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active =
-              activeSection === item.id ||
-              (item.id === 'estudiantes' && ['importar', 'carnets', 'familias'].includes(activeSection));
+            const active = activeSection === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleSelectNav(item.id)}
+                onClick={() => handleNavigate(item.id)}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-medium transition-colors ${
                   active
@@ -263,26 +341,53 @@ export function WorkspaceShell() {
                     active ? 'text-wine' : 'text-peach/80'
                   }`}
                 />
-                <span className="relative z-10 truncate">{item.label}</span>
+                <span className="relative z-10 flex-1 truncate">{item.label}</span>
+                {item.badge > 0 && (
+                  <span
+                    className={`relative z-10 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      active ? 'bg-wine-soft text-wine' : 'bg-peach/25 text-peach'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
 
-        <div className="mt-5 border-t border-white/12 pt-4">
+        <div className="mt-5 space-y-2 border-t border-white/12 pt-4">
+          {school.roles.length > 1 && (
+            <select
+              value={role}
+              onChange={(e) => {
+                const next = e.target.value as WorkspaceRole;
+                setActiveRole(next);
+                setActiveSection(defaultSectionForRole(next, school));
+              }}
+              aria-label="Cambiar perfil"
+              className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white focus:outline-none"
+            >
+              {school.roles.map((r) => (
+                <option key={r} value={r} className="text-ink">
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="flex items-center gap-2.5 rounded-2xl bg-white/[0.06] px-3 py-2.5 backdrop-blur-sm">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-peach/20 text-xs font-bold text-peach">
               {initials}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-white">{payload.displayName}</p>
-              <p className="text-[11px] text-peach/80">{ROLE_LABELS[primaryRole]}</p>
+              <p className="text-[11px] text-peach/80">{ROLE_LABELS[role]}</p>
             </div>
           </div>
         </div>
       </aside>
 
-      {/* Mobile Slide-Over Drawer */}
+      {/* Mobile Drawer */}
       <AnimatePresence>
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -324,7 +429,7 @@ export function WorkspaceShell() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => handleSelectNav(item.id)}
+                      onClick={() => handleNavigate(item.id)}
                       className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium ${
                         active ? 'bg-white/95 text-[#3c0e1c]' : 'text-[#faece5]/85 hover:bg-white/10'
                       }`}
@@ -342,9 +447,8 @@ export function WorkspaceShell() {
 
       {/* Main Luminous Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Minimal Glass Topbar (NO sound button, NO clutter) */}
         <header className="glass-topbar sticky top-0 z-30">
-          <div className="mx-auto flex h-[62px] max-w-[1224px] items-center justify-between gap-4 px-5 sm:px-8">
+          <div className="mx-auto flex h-[62px] max-w-[1280px] items-center justify-between gap-4 px-5 sm:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
@@ -354,26 +458,27 @@ export function WorkspaceShell() {
               >
                 <Menu className="h-4.5 w-4.5" />
               </button>
-
               <div className="hidden items-center gap-2 text-xs text-ink-muted sm:flex">
                 <span className="truncate">{school.name}</span>
                 <span className="text-wine/25">/</span>
-                <strong className="font-semibold text-ink">{SECTION_LABELS[activeSection]}</strong>
+                <strong className="font-semibold text-ink">{pageHeadingTitle}</strong>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                className="glass-control flex h-9 items-center gap-2.5 rounded-xl px-3 text-xs text-ink-muted transition-all hover:border-wine/25 hover:bg-white/95 hover:text-ink"
-              >
-                <Search className="h-3.5 w-3.5 text-wine" />
-                <span className="hidden md:inline">Buscar estudiante o módulo…</span>
-                <kbd className="rounded-md bg-wine-soft/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-wine">
-                  Ctrl K
-                </kbd>
-              </button>
+              {role === 'ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="glass-control flex h-9 items-center gap-2.5 rounded-xl px-3 text-xs text-ink-muted transition-all hover:border-wine/25 hover:bg-white/95 hover:text-ink"
+                >
+                  <Search className="h-3.5 w-3.5 text-wine" />
+                  <span className="hidden md:inline">Buscar estudiante o módulo…</span>
+                  <kbd className="rounded-md bg-wine-soft/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-wine">
+                    Ctrl K
+                  </kbd>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -401,9 +506,9 @@ export function WorkspaceShell() {
 
         <main className="w-full flex-1 px-5 pt-6 sm:px-8">
           <AnimatePresence mode="wait">
-            {activeSection === 'inicio' ? (
+            {role === 'ADMIN' && activeSection === 'inicio' ? (
               <motion.div
-                key="admin-home-glass"
+                key="admin-home"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
@@ -413,56 +518,140 @@ export function WorkspaceShell() {
                   school={school}
                   displayName={payload.displayName}
                   refreshToken={refreshToken}
-                  onNavigateModule={handleSelectNav}
+                  onNavigateModule={handleNavigate}
                 />
               </motion.div>
-            ) : (
+            ) : role === 'ADMIN' && activeSection === 'estudiantes' ? (
               <motion.div
-                key={`bridge-${activeSection}`}
+                key="admin-students"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <StudentsScreen
+                  school={school}
+                  activeTab={studentsTab}
+                  initialSearch={pendingStudentSearch}
+                  refreshToken={refreshToken}
+                  onChangeTab={(nextTab) => {
+                    setPendingStudentSearch('');
+                    setStudentsTab(nextTab);
+                  }}
+                  onAccessFailure={(st) => setStatus(st)}
+                />
+              </motion.div>
+            ) : role === 'GUARDIAN' ? (
+              <motion.div
+                key="guardian-portal"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2 }}
-                className="mx-auto max-w-[1160px] pb-10"
+                className="mx-auto max-w-[1220px] pb-12"
               >
-                <div className="glass-sheet flex flex-wrap items-center justify-between gap-4 rounded-[24px] px-7 py-6">
-                  <div>
-                    <h1 className="font-serif text-2xl font-medium text-ink">
-                      {SECTION_LABELS[activeSection]}
-                    </h1>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Esta pantalla pasará al nuevo diseño React en la siguiente entrega. Puedes usarla completa mientras tanto.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectNav('inicio')}
-                      className="glass-control rounded-xl px-3.5 py-2 text-xs font-semibold text-ink hover:text-wine"
-                    >
-                      Volver a Inicio
-                    </button>
-                    <a
-                      href="/workspace-legacy"
-                      className="btn-shine-pro inline-flex items-center gap-1.5 rounded-xl bg-wine px-4 py-2 text-xs font-semibold text-white hover:bg-wine-hover"
-                    >
-                      <span>Abrir módulo operativo</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  </div>
+                <WorkspaceModuleHost
+                  moduleKey="portal"
+                  school={school}
+                  role="GUARDIAN"
+                  refreshToken={refreshToken}
+                  portalView={
+                    activeSection === 'calendario' ||
+                    activeSection === 'historial' ||
+                    activeSection === 'perfil'
+                      ? activeSection
+                      : 'hoy'
+                  }
+                  onAccessFailure={(st) => setStatus(st)}
+                  onNavigatePortal={(v) => setActiveSection(v)}
+                  onPortalPendingBadge={(count) => setPortalBadge(count)}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`module-${activeSection}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="mx-auto max-w-[1220px] space-y-5 pb-12"
+              >
+                <div className="pt-1">
+                  <h1 className="font-serif text-[30px] font-medium leading-tight tracking-[-0.03em] text-ink">
+                    {pageHeadingTitle}
+                  </h1>
                 </div>
+
+                {activeSection === 'puerta' && (
+                  <WorkspaceModuleHost
+                    moduleKey="gate"
+                    school={school}
+                    role={role}
+                    refreshToken={refreshToken}
+                    onAccessFailure={(st) => setStatus(st)}
+                    onChannelsUpdated={handleChannelsUpdated}
+                  />
+                )}
+                {activeSection === 'aula' && (
+                  <WorkspaceModuleHost
+                    moduleKey="classroom"
+                    school={school}
+                    role={role}
+                    refreshToken={refreshToken}
+                    onAccessFailure={(st) => setStatus(st)}
+                    onChannelsUpdated={handleChannelsUpdated}
+                  />
+                )}
+                {activeSection === 'supervision' && (
+                  <WorkspaceModuleHost
+                    moduleKey="supervision"
+                    school={school}
+                    role={role}
+                    refreshToken={refreshToken}
+                    onAccessFailure={(st) => setStatus(st)}
+                  />
+                )}
+                {activeSection === 'estructura' && (
+                  <WorkspaceModuleHost
+                    moduleKey="structure"
+                    school={school}
+                    role={role}
+                    refreshToken={refreshToken}
+                    onAccessFailure={(st) => setStatus(st)}
+                  />
+                )}
+                {activeSection === 'horarios' && (
+                  <WorkspaceModuleHost
+                    moduleKey="calendar"
+                    school={school}
+                    role={role}
+                    refreshToken={refreshToken}
+                    onAccessFailure={(st) => setStatus(st)}
+                  />
+                )}
+                {activeSection === 'personal' && (
+                  <WorkspaceModuleHost
+                    moduleKey="staff"
+                    school={school}
+                    role={role}
+                    refreshToken={refreshToken}
+                    onAccessFailure={(st) => setStatus(st)}
+                  />
+                )}
               </motion.div>
             )}
           </AnimatePresence>
         </main>
       </div>
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        schoolId={school.id}
-        onNavigate={(target) => handleSelectNav(target)}
-      />
+      {role === 'ADMIN' && (
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          schoolId={school.id}
+          onNavigate={handleNavigate}
+        />
+      )}
     </div>
   );
 }
