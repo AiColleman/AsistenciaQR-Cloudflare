@@ -1,38 +1,4 @@
-/* Scoped from the owner-approved ST-06 revision 02 design; the existing workspace owns its shell. */
-.students-view-tabs {
-  display: inline-flex;
-  gap: 6px;
-  padding: 4px;
-  margin-bottom: 22px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fdf8f5;
-}
-
-.students-view-tab {
-  min-height: 36px;
-  padding: 6px 14px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: #6b5b55;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color .16s ease, color .16s ease, border-color .16s ease;
-}
-
-.students-view-tab:hover {
-  color: #7a243a;
-}
-
-.students-view-tab.is-active {
-  border-color: var(--line);
-  background: #fff;
-  color: #7a243a;
-  box-shadow: 0 1px 2px rgba(44, 35, 32, .05);
-}
+/* Scoped from the owner-approved ST-06 revision 02 design; segmented tabs live in design_system.css. */
 
 .school-roster {
   --burgundy: #7a243a;

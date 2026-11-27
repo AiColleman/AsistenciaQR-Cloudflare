@@ -126,6 +126,7 @@ var SchoolWorkspace = (function () {
     let staff;
     let families;
     let portal;
+    let adminHome;
     let portalPendingCount = 0;
     let studentsSubView = 'directory';
     let attendanceSubView = 'gate';
@@ -215,6 +216,10 @@ var SchoolWorkspace = (function () {
       portal = undefined;
       portalPendingCount = 0;
     }
+    function disposeAdminHome() {
+      if (adminHome) adminHome.controller.dispose();
+      adminHome = undefined;
+    }
     function closeMenu() {
       doc.querySelector('.workspace').classList.remove('menu-open');
       element('menu-toggle').setAttribute('aria-expanded','false');
@@ -233,6 +238,7 @@ var SchoolWorkspace = (function () {
       disposeStaff();
       disposeFamilies();
       disposePortal();
+      disposeAdminHome();
       if (element('sidebar-family-session')) element('sidebar-family-session').hidden = true;
       if (element('sidebar-family-name')) element('sidebar-family-name').textContent = '';
       if (element('sidebar-role-badge')) element('sidebar-role-badge').hidden = true;
@@ -316,6 +322,7 @@ var SchoolWorkspace = (function () {
       const showClassroom = school && ((showAttendanceSection && attendanceSubView === 'classroom') || (state.role !== 'ADMIN' && state.page === 'aula'));
       const showSupervision = showAttendanceSection && attendanceSubView === 'supervision';
       const showPortal = Boolean(school && state.role === 'GUARDIAN' && typeof SchoolPortal !== 'undefined');
+      const showAdminHome = Boolean(school && state.role === 'ADMIN' && state.page === 'inicio' && typeof SchoolAdminHome !== 'undefined');
       if (!showStructure || structure && structure.schoolId !== school.id) disposeStructure();
       if (!showCalendar || calendar && calendar.schoolId !== school.id) disposeCalendar();
       if (!showStudents || students && (students.schoolId !== school.id || students.contextId !== state.contextId)) disposeStudents();
@@ -328,6 +335,7 @@ var SchoolWorkspace = (function () {
       if (!showSupervision || supervision && supervision.schoolId !== school.id) disposeSupervision();
       if (!showStaff || staff && staff.schoolId !== school.id) disposeStaff();
       if (!showPortal || portal && portal.schoolId !== school.id) disposePortal();
+      if (!showAdminHome || adminHome && adminHome.schoolId !== school.id) disposeAdminHome();
       if (element('sidebar-family-session')) {
         element('sidebar-family-session').hidden = !showPortal;
         if (element('sidebar-family-name')) element('sidebar-family-name').textContent = showPortal ? data.displayName : '';
@@ -381,7 +389,7 @@ var SchoolWorkspace = (function () {
                   ? (state.role === 'ADMIN' ? 'Asistencia / Monitor de aulas' : 'Asistencia en aula')
                   : showSupervision ? 'Asistencia / Supervisión y reportes' : (pageLabel || 'Inicio');
       element('page-description').textContent = 'Tu contexto autorizado, antes de cada acción.';
-      const hideJourneyFields = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showSupervision || showPortal);
+      const hideJourneyFields = !!(showStructure || showCalendar || showStaff || showStudentsSection || showGate || showClassroom || showSupervision || showPortal || showAdminHome);
       const hasContextSwitcher = data.schools.length >= 2 || school.roles.length >= 2;
       element('workspace-context').hidden = hideJourneyFields && !hasContextSwitcher;
       element('context-heading').textContent = 'Institución';
@@ -571,6 +579,31 @@ var SchoolWorkspace = (function () {
             };
           }
         }
+      } else if (showAdminHome) {
+        element('page-title').textContent = 'Panel institucional';
+        element('breadcrumb').textContent = 'Panel institucional';
+        element('page-description').textContent = `Estado en vivo de Puerta y Aula en ${school.name}.`;
+        if (!adminHome) {
+          adminHome = {
+            schoolId: school.id,
+            controller: SchoolAdminHome.mount({
+              root: element('view-content'),
+              school: { ...school, gateEnabled, classEnabled },
+              contexts,
+              fetcher: window.fetch.bind(window),
+              onAccessFailure(status) { ++generation; clearContext(status); },
+              onNavigate(target) {
+                if (target === 'gate') { attendanceSubView = 'gate'; navigate({ page: 'asistencia' }); }
+                else if (target === 'classroom') { attendanceSubView = 'classroom'; navigate({ page: 'asistencia' }); }
+                else if (target === 'supervision') { attendanceSubView = 'supervision'; navigate({ page: 'asistencia' }); }
+                else if (target === 'students') { studentsSubView = 'directory'; navigate({ page: 'estudiantes' }); }
+                else if (target === 'import') { studentsSubView = 'import'; navigate({ page: 'estudiantes' }); }
+                else if (target === 'families') { studentsSubView = 'guardians'; navigate({ page: 'estudiantes' }); }
+                else if (target === 'administracion' || target === 'personal' || target === 'horarios') { navigate({ page: target }); }
+              },
+            }),
+          };
+        }
       } else if (!school || !contexts.length) {
         if (school && state.role === 'ADMIN') {
           element('view-content').innerHTML = `<section class="state-panel"><h2>Colegio listo para iniciar</h2><p>Todavía no hay secciones creadas en el año lectivo actual. Sube el archivo Excel del padrón de estudiantes para crear las secciones automáticamente o configúralas en Estructura escolar.</p><div class="state-panel-actions"><button class="button primary" type="button" data-quick-import="roster">Importar padrón de estudiantes</button><button class="button secondary" type="button" data-page="administracion">Ver estructura escolar</button></div></section>`;
@@ -685,6 +718,7 @@ var SchoolWorkspace = (function () {
       if (staff && staff.controller.reload) await staff.controller.reload();
       if (families && families.controller.reload) await families.controller.reload();
       if (portal && portal.controller.reload) await portal.controller.reload();
+      if (adminHome && adminHome.controller.reload) await adminHome.controller.reload();
     });
     element('menu-toggle').addEventListener('click',() => {
       const open = doc.querySelector('.workspace').classList.toggle('menu-open');
