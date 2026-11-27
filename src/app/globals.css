@@ -5,25 +5,24 @@
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-canvas: #faf5ef;
-  --color-subtle: #f3eae1;
+  --color-canvas: #faf6f1;
+  --color-subtle: #f2eae2;
   --color-surface: #ffffff;
-  --color-tint: #fdf8f3;
+  --color-tint: #fcf9f5;
 
   --color-wine: #7a243a;
   --color-wine-hover: #611b2d;
-  --color-wine-deep: #461220;
-  --color-wine-obsidian: #240a11;
-  --color-wine-soft: #f8ecef;
+  --color-wine-deep: #481222;
+  --color-wine-soft: #f7ebee;
 
   --color-peach: #e8b49a;
-  --color-peach-soft: #f7e6dc;
+  --color-peach-soft: #f8e9e0;
   --color-terracotta: #b85332;
 
-  --color-ink: #1e1512;
-  --color-ink-secondary: #54443e;
-  --color-ink-muted: #75625b;
-  --color-hairline: #e9ded4;
+  --color-ink: #1e1614;
+  --color-ink-secondary: #564742;
+  --color-ink-muted: #786760;
+  --color-hairline: #e9dfd6;
 }
 
 @layer base {
@@ -33,14 +32,14 @@
     scrollbar-gutter: stable;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background-color: #faf5ef;
-    color: #1e1512;
+    background-color: #faf6f1;
+    color: #1e1614;
   }
 
   body {
     margin: 0;
-    background-color: #faf5ef;
-    color: #1e1512;
+    background-color: #faf6f1;
+    color: #1e1614;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
@@ -55,7 +54,50 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Signature interactive spotlight & shine utilities inherited from approved landing */
+/* Luminous Apple / Arc Soft-Glass Atmospheric Canvas */
+.workspace-ambient-bg {
+  background-color: #faf6f1;
+  background-image:
+    radial-gradient(ellipse 68% 52% at 86% -6%, rgba(232, 180, 154, 0.34), transparent 64%),
+    radial-gradient(ellipse 52% 48% at 14% 18%, rgba(255, 255, 255, 0.82), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 72% 100%, rgba(122, 36, 58, 0.065), transparent 62%);
+  background-attachment: fixed;
+}
+
+/* Soft Frosted Luminous Glass Surface */
+.glass-sheet {
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.95) inset,
+    0 1px 2px rgba(30, 22, 20, 0.04),
+    0 18px 44px -26px rgba(72, 18, 34, 0.14);
+}
+
+.glass-topbar {
+  background: rgba(250, 246, 241, 0.72);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-bottom: 1px solid rgba(122, 36, 58, 0.08);
+}
+
+.glass-control {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(122, 36, 58, 0.1);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.85) inset;
+}
+
+.glass-drawer {
+  background: rgba(255, 253, 251, 0.92);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+}
+
+/* Subtle cursor light reflection on glass sheets */
 .spotlight-surface {
   position: relative;
   overflow: hidden;
@@ -70,24 +112,15 @@
   opacity: 0;
   transition: opacity 320ms cubic-bezier(0.16, 1, 0.3, 1);
   background: radial-gradient(
-    460px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(122, 36, 58, 0.085),
-    rgba(232, 180, 154, 0.06) 35%,
-    transparent 65%
+    520px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(232, 180, 154, 0.16),
+    rgba(122, 36, 58, 0.04) 42%,
+    transparent 68%
   );
 }
 
 .spotlight-surface:hover::before {
   opacity: 1;
-}
-
-.spotlight-dark::before {
-  background: radial-gradient(
-    420px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(232, 180, 154, 0.18),
-    rgba(122, 36, 58, 0.12) 40%,
-    transparent 70%
-  );
 }
 
 .btn-shine-pro {
@@ -109,14 +142,6 @@
 
 .btn-shine-pro:hover::after {
   transform: translateX(130%) skewX(-20deg);
-}
-
-/* Subtle institutional ambient mesh background */
-.workspace-ambient-bg {
-  background-color: #faf5ef;
-  background-image:
-    radial-gradient(ellipse 75% 48% at 88% -8%, rgba(232, 180, 154, 0.22), transparent 62%),
-    radial-gradient(ellipse 55% 40% at 8% 100%, rgba(122, 36, 58, 0.055), transparent 60%);
 }
 
 @media (prefers-reduced-motion: reduce) {

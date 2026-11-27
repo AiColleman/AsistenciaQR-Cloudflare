@@ -4,7 +4,6 @@ import React, { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, ClipboardCheck, DoorOpen, ShieldAlert, X } from 'lucide-react';
 import type { UnifiedSectionRow } from '@/ui/lib/workspace-api';
-import { soundFX } from '@/ui/lib/sound';
 
 interface SectionDrawerProps {
   section: UnifiedSectionRow | null;
@@ -33,7 +32,6 @@ export function SectionDrawer({ section, dayLabel, onClose, onOpenModule }: Sect
     if (!section) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        soundFX.close();
         onClose();
       }
     };
@@ -60,7 +58,6 @@ export function SectionDrawer({ section, dayLabel, onClose, onOpenModule }: Sect
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={() => {
-              soundFX.close();
               onClose();
             }}
             className="fixed inset-0 bg-[#1e1216]/35 backdrop-blur-[3px]"
@@ -74,7 +71,7 @@ export function SectionDrawer({ section, dayLabel, onClose, onOpenModule }: Sect
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-            className="relative z-10 flex h-full w-full max-w-[440px] flex-col border-l border-hairline bg-surface shadow-[-20px_0_60px_-15px_rgba(30,18,22,0.22)]"
+            className="glass-drawer relative z-10 flex h-full w-full max-w-[440px] flex-col border-l border-white/80 shadow-[-20px_0_60px_-15px_rgba(52,11,23,0.18)]"
           >
             <div className="flex items-start justify-between gap-4 border-b border-hairline px-6 py-5">
               <div>
@@ -89,7 +86,6 @@ export function SectionDrawer({ section, dayLabel, onClose, onOpenModule }: Sect
               <button
                 type="button"
                 onClick={() => {
-                  soundFX.close();
                   onClose();
                 }}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-hairline text-ink-secondary transition-colors hover:border-wine/30 hover:bg-wine-soft hover:text-wine"
@@ -182,7 +178,6 @@ export function SectionDrawer({ section, dayLabel, onClose, onOpenModule }: Sect
               <button
                 type="button"
                 onClick={() => {
-                  soundFX.tick();
                   onOpenModule('supervision');
                 }}
                 className="btn-shine-pro flex w-full items-center justify-between rounded-xl bg-wine px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-wine-hover"
@@ -194,7 +189,6 @@ export function SectionDrawer({ section, dayLabel, onClose, onOpenModule }: Sect
                 <button
                   type="button"
                   onClick={() => {
-                    soundFX.tick();
                     onOpenModule('puerta');
                   }}
                   className="flex items-center justify-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-wine/30 hover:text-wine"
@@ -205,7 +199,6 @@ export function SectionDrawer({ section, dayLabel, onClose, onOpenModule }: Sect
                 <button
                   type="button"
                   onClick={() => {
-                    soundFX.tick();
                     onOpenModule('aula');
                   }}
                   className="flex items-center justify-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-wine/30 hover:text-wine"

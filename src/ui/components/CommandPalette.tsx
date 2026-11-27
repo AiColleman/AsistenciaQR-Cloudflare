@@ -18,7 +18,6 @@ import {
   X,
 } from 'lucide-react';
 import { searchStudentsQuick, type StudentSearchHit } from '@/ui/lib/workspace-api';
-import { soundFX } from '@/ui/lib/sound';
 
 export interface CommandTarget {
   id: string;
@@ -139,7 +138,6 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        soundFX.close();
         onClose();
       }
     };
@@ -193,7 +191,6 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             onClick={() => {
-              soundFX.close();
               onClose();
             }}
             className="fixed inset-0 bg-[#1e1216]/45 backdrop-blur-sm"
@@ -207,7 +204,7 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
             animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -10, scale: 0.98, filter: 'blur(4px)' }}
             transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-            className="relative z-10 w-full max-w-[580px] overflow-hidden rounded-2xl border border-hairline bg-surface shadow-[0_30px_80px_-20px_rgba(30,18,22,0.38)]"
+            className="glass-drawer relative z-10 w-full max-w-[580px] overflow-hidden rounded-3xl border border-white/85 shadow-[0_30px_80px_-20px_rgba(52,11,23,0.26)]"
           >
             <div className="flex items-center gap-3 border-b border-hairline px-4 py-3.5">
               <Search className="h-4.5 w-4.5 text-wine" />
@@ -221,7 +218,6 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
               <button
                 type="button"
                 onClick={() => {
-                  soundFX.close();
                   onClose();
                 }}
                 className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
@@ -244,7 +240,6 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
                           key={st.id}
                           type="button"
                           onClick={() => {
-                            soundFX.tick();
                             onNavigate('estudiantes', { search: st.studentCode });
                             onClose();
                           }}
@@ -286,7 +281,6 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
                       key={cmd.id}
                       type="button"
                       onClick={() => {
-                        soundFX.tick();
                         cmd.action();
                         onClose();
                       }}
