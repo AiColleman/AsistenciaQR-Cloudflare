@@ -13,11 +13,11 @@ Base normativa: `public/landing/index.html`, `design/frontend-decisions.md`, `PR
 - **S8 — Integridad sin regresiones:** Preservar contratos HTTP, IDs/atributos funcionales, permisos gobernados por servidor, cero PII real de menores, cero pruebas de frontend ni apertura automática del navegador.
 
 ## Tasks
-- [ ] **T1** · `S1, S2, S3, S8` · Direct inline · Poblar dataset sintético (`sim:history`), crear `DESIGN.md` + `public/workspace/design_system.css`, y rediseñar cascarón global (`index.html`, `workspace.css`, `workspace.js`). · Commit: pending
-- [ ] **T2** · `S1, S2, S4, S8` · Direct inline · Rediseñar Rol Administrador: Tablero Institucional real en `Mi espacio` + unificación visual de módulos Admin (`students`, `roster`, `imports`, `credentials`, `families`, `structure`, `calendar`, `staff`, `supervision`). · Commit: pending
-- [ ] **T3** · `S1, S2, S5, S8` · Direct inline · Rediseñar Rol Control de Puerta (`gate.css`, `gate.js`) como cabina de escaneo y verificación fotográfica. · Commit: pending
-- [ ] **T4** · `S1, S2, S6, S8` · Direct inline · Rediseñar Rol Docente (`classroom.css`, `classroom.js`) como cuaderno de aula táctil y escaneable. · Commit: pending
-- [ ] **T5** · `S1, S2, S7, S8` · Direct inline · Rediseñar Rol Apoderado (`portal.css`, `portal.js`) como portal familiar editorial sereno y claro. · Commit: pending
+- [x] **T1** · `S1, S2, S3, S8` · Direct inline · Poblar dataset sintético (`sim:history`), crear `DESIGN.md` + `public/workspace/design_system.css`, y rediseñar cascarón global (`index.html`, `workspace.css`, `workspace.js`). · Commit: `f1aa2dc`
+- [x] **T2** · `S1, S2, S4, S8` · Direct inline · Rediseñar Rol Administrador: Tablero Institucional real en `Mi espacio` + unificación visual de módulos Admin (`students`, `roster`, `imports`, `credentials`, `families`, `structure`, `calendar`, `staff`, `supervision`). · Commit: `da5b6e6`
+- [x] **T3** · `S1, S2, S5, S8` · Direct inline · Rediseñar Rol Control de Puerta (`gate_polish.css`) como cabina de escaneo y verificación fotográfica. · Commit: `952af2d`
+- [x] **T4** · `S1, S2, S6, S8` · Direct inline · Rediseñar Rol Docente (`classroom_polish.css`) como cuaderno de aula táctil y escaneable. · Commit: `4f7c7ff`
+- [x] **T5** · `S1, S2, S7, S8` · Direct inline · Rediseñar Rol Apoderado (`portal_polish.css`) como portal familiar editorial sereno y claro. · Commit: `5b007dc`
 
 ## Log
 - **L1:** «vamos amejorar el frontend, de todos los roles ya que no me gustan son muy gneericos estas de acuerdo»
