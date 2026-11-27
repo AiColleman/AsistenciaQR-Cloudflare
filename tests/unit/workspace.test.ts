@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { createWorkspaceHandler } from '../../src/server/workspace/workspace_http.js';
-import { GET } from '../../src/app/workspace/route.js';
+import { GET } from '../../src/app/workspace-legacy/route.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const session = { accountId: id, roles: ['TEACHER'], mfaRequired: false, mfaVerified: false, expiresAt: '2099-01-01T00:00:00Z' };

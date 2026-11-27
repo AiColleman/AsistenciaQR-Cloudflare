@@ -1,0 +1,396 @@
+'use client';
+
+export type WorkspaceRole = 'ADMIN' | 'TEACHER' | 'CONTROL_STAFF' | 'GUARDIAN';
+
+export interface WorkspaceContextItem {
+  id: string;
+  role: WorkspaceRole;
+  kind: 'SECTION' | 'GATE_SHIFT' | 'STUDENT';
+  label: string;
+  detail: string;
+  tutor: boolean;
+  capabilities: Array<'classroom' | 'gate' | 'tutoring' | 'reports' | 'corrections'>;
+}
+
+export interface WorkspaceSchool {
+  id: string;
+  name: string;
+  day: string;
+  gateEnabled?: boolean;
+  classEnabled?: boolean;
+  roles: WorkspaceRole[];
+  contexts: WorkspaceContextItem[];
+}
+
+export interface WorkspacePayload {
+  accountId: string;
+  displayName: string;
+  expiresAt: string;
+  schools: WorkspaceSchool[];
+}
+
+export interface GateSectionSummary {
+  sectionId: string;
+  label?: string;
+  gradeName?: string;
+  sectionName?: string;
+  shiftName?: string;
+  state: string;
+  quality?: string;
+  expected: number;
+  entries: number;
+  pending: number | null;
+  enrolledExempt?: number;
+  incidents?: number;
+  lastEntry?: string | null;
+  closeTime?: string | null;
+}
+
+export interface ClassSectionSummary {
+  sectionId: string;
+  sessionId?: string;
+  label?: string;
+  gradeName?: string;
+  sectionName?: string;
+  shiftName?: string;
+  state: string;
+  qualityStatus?: string;
+  expectedCount: number;
+  presentCount: number;
+  notRegisteredCount: number;
+}
+
+export interface GateRecentArrival {
+  arrivalAt: string;
+  studentName: string;
+  section: string;
+}
+
+export interface SupervisionDashboardResponse {
+  today: string;
+  timezone: string;
+  updatedAt?: string;
+  levelId?: string;
+  levels: Array<{ id: string; name: string }>;
+  sectionOptions: Array<{ sectionId: string; label: string }>;
+  sections: Array<GateSectionSummary & ClassSectionSummary>;
+  recent: GateRecentArrival[];
+  previous: Array<{ id: string; schoolDay: string }>;
+  requests: Array<{ id: string; type: string; studentName: string }>;
+}
+
+export interface UnifiedSectionRow {
+  sectionId: string;
+  label: string;
+  levelName: string;
+  shiftName: string;
+  expected: number;
+  gateEntries: number;
+  gatePending: number;
+  gateState: string;
+  gateIncidents: number;
+  lastEntry: string | null;
+  classState: string;
+  classPresent: number;
+  classNotReg: number;
+  classReview: boolean;
+}
+
+export interface DayTrendPoint {
+  day: string;
+  shortLabel: string;
+  gateRate: number;
+  classRate: number;
+  gateEntries: number;
+  expected: number;
+  classPresent: number;
+}
+
+export interface AdminSnapshot {
+  dayIso: string;
+  timezone: string;
+  sections: UnifiedSectionRow[];
+  recent: GateRecentArrival[];
+  openPreviousCount: number;
+  pendingRequestsCount: number;
+  totalExpected: number;
+  totalEntries: number;
+  totalIncidents: number;
+  closedClasses: number;
+  openClasses: number;
+  pendingClasses: number;
+  reviewClasses: number;
+}
+
+export interface StudentSearchHit {
+  id: string;
+  studentCode: string;
+  givenNames: string;
+  familyNames: string;
+  active: boolean;
+  currentSectionLabel?: string | null;
+}
+
+export async function fetchWorkspace(): Promise<
+  | { status: 'ready'; data: WorkspacePayload }
+  | { status: 'expired' | 'forbidden' | 'unavailable' | 'offline' }
+> {
+  let res: Response;
+  try {
+    res = await fetch('/api/v1/workspace', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    return { status: 'offline' };
+  }
+  if (res.status === 401) return { status: 'expired' };
+  if (res.status === 403) return { status: 'forbidden' };
+  if (!res.ok) return { status: 'unavailable' };
+  const data = (await res.json().catch(() => null)) as WorkspacePayload | null;
+  if (!data || !Array.isArray(data.schools)) return { status: 'unavailable' };
+  return { status: 'ready', data };
+}
+
+export async function logoutWorkspace(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/v1/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    return res.ok || res.status === 401;
+  } catch {
+    return false;
+  }
+}
+
+export function getPreviousWeekdays(fromIso: string, count: number): string[] {
+  const days: string[] = [];
+  const cursor = new Date(`${fromIso}T12:00:00Z`);
+  if (Number.isNaN(cursor.getTime())) return days;
+  while (days.length < count) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+    const dow = cursor.getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    days.push(cursor.toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+async function fetchSupervisionAllLevels(
+  schoolId: string,
+  channel: 'GATE' | 'CLASS',
+  schoolDay: string,
+  signal?: AbortSignal
+): Promise<{
+  timezone: string;
+  sections: Array<(GateSectionSummary & ClassSectionSummary) & { levelName: string }>;
+  recent: GateRecentArrival[];
+  previous: Array<{ id: string; schoolDay: string }>;
+  requests: Array<{ id: string; type: string; studentName: string }>;
+} | null> {
+  const buildUrl = (levelId?: string) => {
+    const params = new URLSearchParams({ schoolId, channel, schoolDay });
+    if (levelId) params.set('levelId', levelId);
+    return `/api/v1/supervision/dashboard?${params}`;
+  };
+
+  const firstRes = await fetch(buildUrl(), { credentials: 'same-origin', cache: 'no-store', signal });
+  if (firstRes.status === 401 || firstRes.status === 403) return null;
+  if (!firstRes.ok) throw new Error('No se pudo consultar la supervisión escolar.');
+  const first = (await firstRes.json()) as SupervisionDashboardResponse;
+
+  const levelMap = new Map<string, string>();
+  for (const lvl of first.levels || []) levelMap.set(lvl.id, lvl.name);
+
+  const firstLevelName = (first.levelId && levelMap.get(first.levelId)) || first.levels?.[0]?.name || 'General';
+  const sections: Array<(GateSectionSummary & ClassSectionSummary) & { levelName: string }> =
+    (first.sections || []).map((s) => ({ ...s, levelName: firstLevelName }));
+  const recent: GateRecentArrival[] = [...(first.recent || [])];
+  const previous = [...(first.previous || [])];
+  const requests = [...(first.requests || [])];
+
+  const remainingLevels = (first.levels || []).filter((l) => l.id !== first.levelId);
+  if (remainingLevels.length > 0) {
+    const chunks = await Promise.all(
+      remainingLevels.map(async (lvl) => {
+        const res = await fetch(buildUrl(lvl.id), { credentials: 'same-origin', cache: 'no-store', signal });
+        if (!res.ok) return null;
+        const body = (await res.json()) as SupervisionDashboardResponse;
+        return { levelName: lvl.name, body };
+      })
+    );
+    for (const chunk of chunks) {
+      if (!chunk) continue;
+      for (const s of chunk.body.sections || []) {
+        sections.push({ ...s, levelName: chunk.levelName });
+      }
+      if (chunk.body.recent) recent.push(...chunk.body.recent);
+      if (chunk.body.previous) previous.push(...chunk.body.previous);
+      if (chunk.body.requests) requests.push(...chunk.body.requests);
+    }
+  }
+
+  const dedupe = <T,>(arr: T[], keyFn: (x: T) => string) => {
+    const seen = new Set<string>();
+    return arr.filter((item) => {
+      const key = keyFn(item);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+
+  return {
+    timezone: first.timezone || 'America/Lima',
+    sections: dedupe(sections, (s) => `${s.sectionId || s.label}`),
+    recent: recent
+      .sort((a, b) => Date.parse(b.arrivalAt || '0') - Date.parse(a.arrivalAt || '0'))
+      .slice(0, 8),
+    previous: dedupe(previous, (p) => p.id),
+    requests: dedupe(requests, (r) => r.id),
+  };
+}
+
+export async function fetchAdminSnapshot(
+  school: WorkspaceSchool,
+  dayIso: string,
+  signal?: AbortSignal
+): Promise<AdminSnapshot | null> {
+  const [gate, classroom] = await Promise.all([
+    school.gateEnabled !== false
+      ? fetchSupervisionAllLevels(school.id, 'GATE', dayIso, signal)
+      : Promise.resolve(null),
+    school.classEnabled !== false
+      ? fetchSupervisionAllLevels(school.id, 'CLASS', dayIso, signal)
+      : Promise.resolve(null),
+  ]);
+  if (gate === null && classroom === null && school.gateEnabled !== false && school.classEnabled !== false) {
+    return null;
+  }
+
+  const map = new Map<string, UnifiedSectionRow>();
+  for (const g of gate?.sections || []) {
+    map.set(g.sectionId, {
+      sectionId: g.sectionId,
+      label: g.label || `${g.gradeName || ''} ${g.sectionName || ''}`.trim(),
+      levelName: g.levelName,
+      shiftName: g.shiftName || (g.levelName.toLowerCase().includes('sec') ? 'Tarde' : 'Mañana'),
+      expected: Number(g.expected) || 0,
+      gateEntries: Number(g.entries) || 0,
+      gatePending: Number(g.pending ?? Math.max(0, (Number(g.expected) || 0) - (Number(g.entries) || 0))),
+      gateState: g.state || 'NOT_STARTED',
+      gateIncidents: Number(g.incidents) || 0,
+      lastEntry: g.lastEntry ?? null,
+      classState: 'PLANNED',
+      classPresent: 0,
+      classNotReg: 0,
+      classReview: false,
+    });
+  }
+
+  for (const c of classroom?.sections || []) {
+    const existing = map.get(c.sectionId) || {
+      sectionId: c.sectionId,
+      label: c.label || `${c.gradeName || ''} ${c.sectionName || ''}`.trim(),
+      levelName: c.levelName,
+      shiftName: c.shiftName || (c.levelName.toLowerCase().includes('sec') ? 'Tarde' : 'Mañana'),
+      expected: Number(c.expectedCount) || 0,
+      gateEntries: 0,
+      gatePending: Number(c.expectedCount) || 0,
+      gateState: 'NOT_STARTED',
+      gateIncidents: 0,
+      lastEntry: null,
+      classState: 'PLANNED',
+      classPresent: 0,
+      classNotReg: 0,
+      classReview: false,
+    };
+    existing.classState = c.state || 'PLANNED';
+    existing.classPresent = Number(c.presentCount) || 0;
+    existing.classNotReg = Number(c.notRegisteredCount) || 0;
+    existing.classReview = c.qualityStatus === 'REQUIRES_REVIEW';
+    if (!existing.expected && c.expectedCount) existing.expected = Number(c.expectedCount);
+    map.set(c.sectionId, existing);
+  }
+
+  const sections = Array.from(map.values());
+  const totalExpected = sections.reduce((s, r) => s + r.expected, 0);
+  const totalEntries = sections.reduce((s, r) => s + r.gateEntries, 0);
+  const totalIncidents = sections.reduce((s, r) => s + r.gateIncidents, 0);
+  const closedClasses = sections.filter((r) => r.classState === 'CLOSED').length;
+  const openClasses = sections.filter((r) => r.classState === 'OPEN' || r.classState === 'CLOSING').length;
+  const reviewClasses = sections.filter((r) => r.classReview).length;
+  const pendingClasses = Math.max(0, sections.length - closedClasses - openClasses);
+
+  return {
+    dayIso,
+    timezone: gate?.timezone || classroom?.timezone || 'America/Lima',
+    sections,
+    recent: gate?.recent || [],
+    openPreviousCount: classroom?.previous?.length || 0,
+    pendingRequestsCount: classroom?.requests?.length || 0,
+    totalExpected,
+    totalEntries,
+    totalIncidents,
+    closedClasses,
+    openClasses,
+    pendingClasses,
+    reviewClasses,
+  };
+}
+
+export async function fetchRecentTrend(
+  school: WorkspaceSchool,
+  days: string[],
+  signal?: AbortSignal
+): Promise<DayTrendPoint[]> {
+  const ordered = [...days].reverse();
+  const fmt = new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+
+  const results = await Promise.all(
+    ordered.map(async (day) => {
+      try {
+        const snap = await fetchAdminSnapshot(school, day, signal);
+        if (!snap || snap.totalExpected === 0) return null;
+        const classPresent = snap.sections.reduce((acc, s) => acc + s.classPresent, 0);
+        const d = new Date(`${day}T12:00:00Z`);
+        const shortLabel = Number.isNaN(d.getTime()) ? day.slice(5) : fmt.format(d);
+        return {
+          day,
+          shortLabel: shortLabel.charAt(0).toUpperCase() + shortLabel.slice(1),
+          gateRate: Math.round((snap.totalEntries / snap.totalExpected) * 100),
+          classRate: Math.round((classPresent / snap.totalExpected) * 100),
+          gateEntries: snap.totalEntries,
+          expected: snap.totalExpected,
+          classPresent,
+        } satisfies DayTrendPoint;
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return results.filter((item): item is DayTrendPoint => item !== null);
+}
+
+export async function searchStudentsQuick(
+  schoolId: string,
+  query: string,
+  signal?: AbortSignal
+): Promise<StudentSearchHit[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const params = new URLSearchParams({ search: q, limit: '6' });
+  const res = await fetch(`/api/v1/schools/${encodeURIComponent(schoolId)}/students?${params}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) return [];
+  const body = (await res.json().catch(() => null)) as { items?: StudentSearchHit[]; students?: StudentSearchHit[] } | null;
+  return body?.items || body?.students || [];
+}
