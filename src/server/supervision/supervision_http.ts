@@ -23,6 +23,10 @@ const reportInput = z.object({
   from: day,
   to: day,
 }).strict();
+const gateSeriesQuery = schoolQuery.extend({
+  from: day,
+  to: day,
+});
 
 export interface SupervisionAccess {
   actorId: string;
@@ -51,6 +55,7 @@ export interface SupervisionDependencies {
   decide(scope: SupervisionAccess, id: string, input: DecisionInput, key: string): Promise<unknown>;
   exportReport(scope: SupervisionAccess, input: ReportInput, key: string): Promise<unknown>;
   download(scope: SupervisionAccess, id: string): Promise<{ fileName: string; mimeType: string; fileContent: string }>;
+  gateSeries?(scope: SupervisionAccess, input: { from: string; to: string }): Promise<unknown>;
 }
 
 function query(request: Request) {
@@ -142,6 +147,16 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
       const body = file.mimeType === 'application/pdf'
         ? new Uint8Array(Buffer.from(file.fileContent, 'latin1')) : file.fileContent;
       return new Response(body, { headers });
+    }),
+    gateSeries: (request: Request) => respond(request, async (headers) => {
+      const { schoolId, from, to } = gateSeriesQuery.parse(query(request));
+      const scope = await deps.authorize(request, schoolId);
+      assertEnabled(scope, 'GATE');
+      if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 95 * 86400000) {
+        throw new ValidationError('Selecciona un rango válido de hasta 95 días hasta hoy.');
+      }
+      if (!deps.gateSeries) throw new ValidationError('Serie diaria de puerta no disponible.');
+      return Response.json(await deps.gateSeries(scope, { from, to }), { headers });
     }),
   };
 }

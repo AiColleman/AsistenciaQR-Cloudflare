@@ -39,6 +39,8 @@ export interface GateSectionSummary {
   quality?: string;
   expected: number;
   entries: number;
+  onTime?: number;
+  late?: number;
   pending: number | null;
   enrolledExempt?: number;
   incidents?: number;
@@ -86,6 +88,8 @@ export interface UnifiedSectionRow {
   shiftName: string;
   expected: number;
   gateEntries: number;
+  gateOnTime: number;
+  gateLate: number;
   gatePending: number;
   gateState: string;
   gateIncidents: number;
@@ -94,6 +98,26 @@ export interface UnifiedSectionRow {
   classPresent: number;
   classNotReg: number;
   classReview: boolean;
+}
+
+export interface GateSeriesDay {
+  day: string;
+  expected: number;
+  entries: number;
+  onTime: number;
+  late: number;
+  morningExpected: number;
+  morningEntries: number;
+  morningLate: number;
+  afternoonExpected: number;
+  afternoonEntries: number;
+  afternoonLate: number;
+}
+
+export interface GatePendingPerson {
+  studentId?: string;
+  studentCode: string;
+  studentName: string;
 }
 
 export interface DayTrendPoint {
@@ -115,6 +139,8 @@ export interface AdminSnapshot {
   pendingRequestsCount: number;
   totalExpected: number;
   totalEntries: number;
+  totalOnTime: number;
+  totalLate: number;
   totalIncidents: number;
   closedClasses: number;
   openClasses: number;
@@ -305,14 +331,19 @@ export async function fetchAdminSnapshot(
 
   const map = new Map<string, UnifiedSectionRow>();
   for (const g of gate?.sections || []) {
+    const entriesNum = Number(g.entries) || 0;
+    const lateNum = Number(g.late) || 0;
+    const onTimeNum = g.onTime !== undefined ? Number(g.onTime) || 0 : Math.max(0, entriesNum - lateNum);
     map.set(g.sectionId, {
       sectionId: g.sectionId,
       label: cleanSectionLabel(g.label, g.gradeName, g.sectionName),
       levelName: g.levelName,
       shiftName: g.shiftName || (g.levelName.toLowerCase().includes('sec') ? 'Tarde' : 'Mañana'),
       expected: Number(g.expected) || 0,
-      gateEntries: Number(g.entries) || 0,
-      gatePending: Number(g.pending ?? Math.max(0, (Number(g.expected) || 0) - (Number(g.entries) || 0))),
+      gateEntries: entriesNum,
+      gateOnTime: onTimeNum,
+      gateLate: lateNum,
+      gatePending: Number(g.pending ?? Math.max(0, (Number(g.expected) || 0) - entriesNum)),
       gateState: g.state || 'NOT_STARTED',
       gateIncidents: Number(g.incidents) || 0,
       lastEntry: g.lastEntry ?? null,
@@ -331,6 +362,8 @@ export async function fetchAdminSnapshot(
       shiftName: c.shiftName || (c.levelName.toLowerCase().includes('sec') ? 'Tarde' : 'Mañana'),
       expected: Number(c.expectedCount) || 0,
       gateEntries: 0,
+      gateOnTime: 0,
+      gateLate: 0,
       gatePending: Number(c.expectedCount) || 0,
       gateState: 'NOT_STARTED',
       gateIncidents: 0,
@@ -351,6 +384,8 @@ export async function fetchAdminSnapshot(
   const sections = Array.from(map.values());
   const totalExpected = sections.reduce((s, r) => s + r.expected, 0);
   const totalEntries = sections.reduce((s, r) => s + r.gateEntries, 0);
+  const totalOnTime = sections.reduce((s, r) => s + r.gateOnTime, 0);
+  const totalLate = sections.reduce((s, r) => s + r.gateLate, 0);
   const totalIncidents = sections.reduce((s, r) => s + r.gateIncidents, 0);
   const closedClasses = sections.filter((r) => r.classState === 'CLOSED').length;
   const openClasses = sections.filter((r) => r.classState === 'OPEN' || r.classState === 'CLOSING').length;
@@ -366,12 +401,62 @@ export async function fetchAdminSnapshot(
     pendingRequestsCount: classroom?.requests?.length || 0,
     totalExpected,
     totalEntries,
+    totalOnTime,
+    totalLate,
     totalIncidents,
     closedClasses,
     openClasses,
     pendingClasses,
     reviewClasses,
   };
+}
+
+export async function fetchGateSeries(
+  schoolId: string,
+  from: string,
+  to: string,
+  signal?: AbortSignal
+): Promise<GateSeriesDay[]> {
+  const params = new URLSearchParams({ schoolId, from, to });
+  const res = await fetch(`/api/v1/supervision/gate-series?${params}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) return [];
+  const body = (await res.json().catch(() => null)) as { days?: GateSeriesDay[] } | null;
+  return Array.isArray(body?.days) ? body.days : [];
+}
+
+export async function fetchGateSectionPending(
+  schoolId: string,
+  schoolDay: string,
+  sectionId: string,
+  signal?: AbortSignal
+): Promise<GatePendingPerson[]> {
+  const params = new URLSearchParams({
+    schoolId,
+    channel: 'GATE',
+    schoolDay,
+    sectionId,
+    detail: 'pending',
+  });
+  const res = await fetch(`/api/v1/supervision/dashboard?${params}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) return [];
+  const body = (await res.json().catch(() => null)) as {
+    students?: Array<{ studentId?: string; studentCode?: string; studentName?: string; code?: string; name?: string }>;
+    items?: Array<{ studentId?: string; studentCode?: string; studentName?: string; code?: string; name?: string }>;
+  } | null;
+  const rows = body?.students || body?.items || [];
+  return rows.map((item) => ({
+    studentId: item.studentId,
+    studentCode: item.studentCode || item.code || '',
+    studentName: item.studentName || item.name || 'Estudiante',
+  }));
 }
 
 export async function fetchRecentTrend(

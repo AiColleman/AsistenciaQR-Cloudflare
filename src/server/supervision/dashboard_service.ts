@@ -127,6 +127,8 @@ export class DashboardService {
     return sections.map((row) => {
       const people = peopleBySection.get(row.id) ?? [];
       const entries = people.filter((item) => item.entry_id);
+      const late = entries.filter((item) => item.punctuality === 'LATE').length;
+      const onTime = entries.length - late;
       const pending = people.filter((item) => !item.entry_id && !item.exempt);
       const incomplete = row.gate_quality === 'REQUIRES_REVIEW' || row.gate_state === 'CANCELLED';
       return {
@@ -138,6 +140,8 @@ export class DashboardService {
         expected: people.length,
         enrolledExempt: people.filter((person) => person.exempt && !person.entry_id).length,
         entries: entries.length,
+        onTime,
+        late,
         pending: incomplete ? null : pending.length,
         lastEntry: entries.reduce<Date | null>((latest, item) =>
           item.arrival_at && (!latest || item.arrival_at > latest) ? item.arrival_at : latest, null),
@@ -335,5 +339,104 @@ export class DashboardService {
       gateMissingState: row.entry_id ? null : row.exempt ? 'EXEMPT' : row.state === 'CLOSED' ? 'NO_ENTRY' : 'PENDING',
       classroom: null, classSessionState: null,
     }));
+  }
+
+  gateSeries(scope: SupervisionAccess, input: { from: string; to: string }) {
+    return this.gateSnapshot(async (client) => {
+      const { rows } = await client.query<{
+        day: string;
+        shift_name: string;
+        level_name: string;
+        expected: string;
+        entries: string;
+        late: string;
+      }>(
+        `WITH active_entries AS (
+           SELECT DISTINCT ON (ge.gate_day_id, ge.student_id)
+                  ge.gate_day_id, ge.student_id, ge.punctuality
+           FROM app.gate_entries ge
+           JOIN app.gate_days gd ON gd.id = ge.gate_day_id AND gd.school_id = ge.school_id
+           WHERE ge.school_id = $1
+             AND ge.status = 'ACTIVE'
+             AND gd.school_day BETWEEN $2 AND $3
+           ORDER BY ge.gate_day_id, ge.student_id, ge.effective_arrival_at DESC, ge.id
+         )
+         SELECT gd.school_day::text AS day,
+                sh.name AS shift_name,
+                lv.name AS level_name,
+                COUNT(gx.student_id)::text AS expected,
+                COUNT(ae.student_id)::text AS entries,
+                COUNT(ae.student_id) FILTER (WHERE ae.punctuality = 'LATE')::text AS late
+         FROM app.gate_days gd
+         JOIN app.shifts sh ON sh.id = gd.shift_id AND sh.school_id = gd.school_id
+         JOIN app.levels lv ON lv.id = sh.level_id AND lv.school_id = gd.school_id
+         LEFT JOIN app.gate_expected gx ON gx.gate_day_id = gd.id AND gx.school_id = gd.school_id
+         LEFT JOIN active_entries ae ON ae.gate_day_id = gd.id AND ae.student_id = gx.student_id
+         WHERE gd.school_id = $1
+           AND gd.school_day BETWEEN $2 AND $3
+           AND gd.state <> 'CANCELLED'
+         GROUP BY gd.school_day, sh.name, lv.name
+         ORDER BY gd.school_day ASC`,
+        [scope.schoolId, input.from, input.to],
+      );
+
+      const byDay = new Map<string, {
+        day: string;
+        expected: number;
+        entries: number;
+        onTime: number;
+        late: number;
+        morningExpected: number;
+        morningEntries: number;
+        morningLate: number;
+        afternoonExpected: number;
+        afternoonEntries: number;
+        afternoonLate: number;
+      }>();
+
+      for (const row of rows) {
+        const current = byDay.get(row.day) ?? {
+          day: row.day,
+          expected: 0,
+          entries: 0,
+          onTime: 0,
+          late: 0,
+          morningExpected: 0,
+          morningEntries: 0,
+          morningLate: 0,
+          afternoonExpected: 0,
+          afternoonEntries: 0,
+          afternoonLate: 0,
+        };
+        const exp = Number(row.expected) || 0;
+        const ent = Number(row.entries) || 0;
+        const lat = Number(row.late) || 0;
+        current.expected += exp;
+        current.entries += ent;
+        current.late += lat;
+        current.onTime += Math.max(0, ent - lat);
+
+        const isAfternoon =
+          row.shift_name.toLowerCase().includes('tar') ||
+          row.level_name.toLowerCase().includes('sec');
+        if (isAfternoon) {
+          current.afternoonExpected += exp;
+          current.afternoonEntries += ent;
+          current.afternoonLate += lat;
+        } else {
+          current.morningExpected += exp;
+          current.morningEntries += ent;
+          current.morningLate += lat;
+        }
+        byDay.set(row.day, current);
+      }
+
+      return {
+        from: input.from,
+        to: input.to,
+        today: scope.schoolDay,
+        days: Array.from(byDay.values()),
+      };
+    });
   }
 }

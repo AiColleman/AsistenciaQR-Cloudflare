@@ -97,7 +97,19 @@
   -webkit-backdrop-filter: blur(28px) saturate(170%);
 }
 
-/* Subtle cursor light reflection on glass sheets */
+/* Crisp 2026 Precision Hairline Luminous Surface (Stripe / Vercel / Mercury) */
+.precision-surface {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(122, 36, 58, 0.11);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.96) inset,
+    0 1px 2px rgba(30, 22, 20, 0.03),
+    0 12px 28px -22px rgba(72, 18, 34, 0.14);
+}
+
+/* Dual-Layer Calibrated Cursor Light Reflection (Warm Halo + Illuminated Border Rim) */
 .spotlight-surface {
   position: relative;
   overflow: hidden;
@@ -110,16 +122,37 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
   background: radial-gradient(
-    520px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(232, 180, 154, 0.16),
-    rgba(122, 36, 58, 0.04) 42%,
-    transparent 68%
+    240px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(232, 180, 154, 0.34),
+    rgba(122, 36, 58, 0.07) 48%,
+    transparent 74%
   );
 }
 
-.spotlight-surface:hover::before {
+.spotlight-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(122, 36, 58, 0.72),
+    rgba(232, 156, 124, 0.65) 48%,
+    transparent 78%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.spotlight-surface:hover::before,
+.spotlight-surface:hover::after {
   opacity: 1;
 }
 

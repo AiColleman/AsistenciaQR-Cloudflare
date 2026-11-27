@@ -21,6 +21,7 @@ function setup(flags = { gateEnabled: true, classEnabled: true }) {
     decide: vi.fn(async () => ({ id: caseId, status: 'APPROVED', version: 2 })),
     exportReport: vi.fn(async () => ({ exportId: caseId, fileName: 'attendance.csv', format: 'CSV' })),
     download: vi.fn(async () => ({ fileName: 'attendance.csv', mimeType: 'text/csv; charset=utf-8', fileContent: 'Nivel,Sección' })),
+    gateSeries: vi.fn(async () => ({ from: '2026-11-11', to: day, today: day, days: [] })),
   };
   return { ...dependencies, handlers: createSupervisionHandlers(dependencies) };
 }
@@ -127,5 +128,25 @@ describe('ST-23 HTTP boundary', () => {
     expect(file).toContain('No registrado');
     expect(file).not.toContain('Puerta Estado');
     expect(file).not.toContain('OTHER_GATE_CONTEXT');
+  });
+
+  it('serves authorized Gate daily series within 95 days and rejects disabled Gate or invalid ranges', async () => {
+    const { gateSeries, handlers } = setup({ gateEnabled: true, classEnabled: false });
+    const base = `${origin}/api/v1/supervision/gate-series?schoolId=${schoolId}`;
+    const ok = await handlers.gateSeries(new Request(`${base}&from=2026-11-11&to=${day}`));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('Cache-Control')).toContain('no-store');
+    expect(gateSeries).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), { from: '2026-11-11', to: day });
+
+    // Future date or reversed range -> 422
+    expect((await handlers.gateSeries(new Request(`${base}&from=${day}&to=2026-11-26`))).status).toBe(422);
+    expect((await handlers.gateSeries(new Request(`${base}&from=2026-11-25&to=2026-11-10`))).status).toBe(422);
+    // Range > 95 days -> 422
+    expect((await handlers.gateSeries(new Request(`${base}&from=2026-07-01&to=${day}`))).status).toBe(422);
+
+    // Gate disabled -> 403
+    const disabled = setup({ gateEnabled: false, classEnabled: true });
+    expect((await disabled.handlers.gateSeries(new Request(`${base}&from=2026-11-11&to=${day}`))).status).toBe(403);
+    expect(disabled.gateSeries).not.toHaveBeenCalled();
   });
 });

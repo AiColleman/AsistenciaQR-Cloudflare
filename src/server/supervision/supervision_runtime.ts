@@ -93,6 +93,7 @@ export const supervisionHttp = createSupervisionHandlers({
     return { actorId: session.accountId, schoolId, token, ...permission };
   },
   board: (scope, input) => services().dashboard.board(scope, input),
+  gateSeries: (scope, input) => services().dashboard.gateSeries(scope, input),
   pending: (scope, day, sectionId) => services().dashboard.pending(scope, day, sectionId),
   incident: (scope, day, sectionId) => services().dashboard.incident(scope, day, sectionId),
   decide: (scope, id, input, key) => mutate(scope, 'decideCorrection', key, { id, input }, 'CLASS', async (client, schoolDay) => {
