@@ -144,7 +144,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-GAT-06 — Cierre y calidad de puerta
 
-**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** DONE
 
 **Requisitos:** RF-GAT-06
 

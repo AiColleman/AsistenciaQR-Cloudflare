@@ -48,9 +48,9 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
   - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-05.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-05.md).
 
 - [x] **T-GAT-06**: Cierre y calidad de puerta (RF-GAT-06)
-  - *Alcance:* Transición del estado de la jornada `OPEN` -> `CLOSING` -> `CLOSED`, expiración forzosa de previews pendientes, cierre de contextos activos, cálculo dinámico y aislamiento estricto de `NO_ENTRY` sin fabricar ausencias automáticas de aula (`ABSENT`), evaluación de calidad de jornada (`quality_status`: `NORMAL` o `REQUIRES_REVIEW` ante caída general/incidente sin conclusiones falsas), y ejecución idempotente vía job programado `runInternalJob('gate-closure')`.
-  - *Criterio de aceptación:* TC-GAT-06-P (cierre por horario o manual expira previews, calcula NO_ENTRY en padrón esperado, job repetido cierra una vez y no crea ausencias de aula) / TC-GAT-06-N (caída general marca REQUIRES_REVIEW sin conclusiones falsas; usuario no administrativo no invoca scheduler interno).
-  - *Estado:* DONE. Evidencia en [control/evidencias/T-GAT-06.md](file:///c:/Users/yaran/Documents/antigravity/AsitenciaEscolar3/control/evidencias/T-GAT-06.md).
+  - *Alcance:* Transición de jornada `OPEN` → `CLOSING` → `CLOSED` con la fecha y versión de horario fijadas. Las fichas previas al corte se confirman hasta que venzan. El resultado `NO_ENTRY` pertenece a Puerta y los incidentes quedan `REQUIRES_REVIEW`.
+  - *Criterio de aceptación:* TC-GAT-06-P (hora por turno, fichas previas válidas y cierre idempotente). TC-GAT-06-N (calidad en revisión y autorización para el lote administrativo).
+  - *Estado:* DONE. Evidencia del cierre programado en [control/evidencias/T-GAT-06.md](../../control/evidencias/T-GAT-06.md).
 
 - [x] **T-GAT-07**: Ingreso excepcional y contingencia (RF-GAT-07)
   - *Alcance:* Ingreso extemporáneo tras cierre de jornada y registro auditado de contingencias (`requestCorrection`, `decideCorrection`), prohibición de auto-aprobación, decisión exclusiva por `ADMIN` para contexto puerta, conservación de hora declarada y fecha de aprobación, y aislamiento estricto respecto al aula.
@@ -66,3 +66,27 @@ Implementar el subsistema de control de ingreso y puerta independiente, garantiz
 - 2026-10-14: T-GAT-05 implementada y verificada (11 tests pasando en suite tests/integration/gate-gat-05.test.ts, 249 tests acumulados en 29 suites). Estado: DONE.
 - 2026-10-14: T-GAT-06 implementada y verificada (7 tests pasando en suite tests/integration/gate-gat-06.test.ts, 256 tests acumulados en 30 suites). Estado: DONE.
 - 2026-10-14: T-GAT-07 implementada y verificada (7 tests pasando en suite tests/integration/gate-gat-07.test.ts, 263 tests acumulados en 31 suites). Bloque 06 Puerta 100% completado. Estado: DONE.
+
+## T-GAT-06 · Cierre por horario
+
+Rama `feature/fundacion-v3`. Una unidad de trabajo directa (`exception-ok`) para entregar juntos el corte y el proceso programado. Verificación en PostgreSQL sintético con `tests/integration/gate-gat-06.test.ts`.
+
+### Specs
+
+- S1. «HAZLO PRIMERO EL 1, TE DETIENES YPARA HACER EL PROTOTIPO DE CONTROL DE PUERTA». El alcance es el backend de Puerta.
+- S2. «A la hora configurada de cierre del control de puerta del turno se dejan de crear previews ordinarios». Usar la jornada y la versión de horario fijada en ella.
+- S3. «Los previos pueden confirmarse hasta vencer» y «El estado pasa OPEN→CLOSING→CLOSED; un job recuperable finaliza después de esa ventana».
+- S4. «No depende de un navegador abierto». El proceso de servidor puede reintentar y deja una única evidencia de cierre. El cierre manual sigue siendo una operación autorizada.
+- S5. «Si hubo indisponibilidad, calidad REQUIRES_REVIEW». El cierre de Puerta no produce ausencias de Aula.
+
+### Tasks
+
+- [x] T-GAT-06 · S1–S5 · Directa · 4 casos RED reproducidos y 11/11 en GREEN, `typecheck` y verificación independiente `PASS`.
+
+### Log
+
+- L1 · 2026-11-29. «HAZLO PRIMERO EL 1, TE DETIENES YPARA HACER EL PROTOTIPO DE CONTROL DE PUERTA»
+- L2 · El lote existente elige todas las jornadas abiertas. La corrección aprovecha los estados y el cierre persistente del módulo. La revisión independiente se limita a autorización, aislamiento, auditoría y concurrencia.
+- L3 · RED en PostgreSQL sintético. Los siete casos existentes pasaron. Los cuatro casos nuevos reprodujeron el cierre anticipado, las fichas creadas después del corte y la pérdida de confirmaciones durante el cierre.
+- L4 · GREEN con 11/11 casos. El comando del proceso cerró una jornada elegible y una segunda ejecución no repitió el cierre. La verificación independiente de seguridad y concurrencia devolvió `PASS`.
+- L5 · Punto de continuación. Prototipo en Figma de la barra de Control de puerta tras autorización del propietario.

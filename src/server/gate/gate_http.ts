@@ -647,7 +647,7 @@ export function createGateHandlers(deps: GateHttpDependencies) {
   };
 }
 
-function buildGateService(): GateService {
+export function buildGateService(): GateService {
   const pool = getAppPool();
   const clock = new SystemClock();
   const secret = configuredSecret();

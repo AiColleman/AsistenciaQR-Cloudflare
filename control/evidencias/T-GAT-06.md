@@ -66,3 +66,13 @@
 - `control/evidencias/T-GAT-06.md` (Documento formal de evidencia)
 - `control/estado_implementacion.md` (Actualizado a `DONE`)
 - `odd/tasks/control-ingreso-puerta-v3.md` (Tracking ODD: Bloque 06, T-GAT-06 completada, 6/7)
+
+## 6. Verificación del cierre programado del 2026-11-29
+
+Cada jornada usa la versión de horario que se fijó al abrirla. Al corte de Lima, el servidor rechaza nuevas fichas ordinarias. El proceso recupera jornadas en `CLOSING` y permite confirmar fichas anteriores al corte hasta su vencimiento. Persiste un solo cierre y su auditoría en la misma transacción. Los cierres automáticos se atribuyen al sistema y los incidentes quedan en revisión.
+
+- `npm test -- tests/integration/gate-gat-06.test.ts` en PostgreSQL sintético aislado. RED con 4 casos nuevos fallando y 7 existentes pasando. La primera corrida tras implementar detectó una aserción que pedía `method` en la respuesta, campo que se conserva en la base. La corrida final con esa aserción corregida pasó 4 casos nuevos y 7 regresiones.
+- `npm run typecheck` salió con código 0. La verificación independiente ODD devolvió `PASS` en autorización, alcance por colegio, concurrencia y auditoría.
+- `npm run gate:closure:worker -- --once` cerró una jornada elegible del entorno sintético. La segunda ejecución encontró 0 y persistió 0 cierres nuevos.
+
+El proceso persistente se activa con `npm run gate:closure:worker` según [el runbook](../../docs/18_despliegue_costos_y_operacion.md). El arranque comprobado corresponde al entorno sintético. El entorno operativo requiere iniciar el proceso junto al servidor.

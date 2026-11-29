@@ -382,6 +382,134 @@ describe('T-GAT-06: Cierre y calidad de puerta (RF-GAT-06, TC-GAT-06-P/N)', () =
       });
       expect(secondRun.status).toBe('SUCCEEDED');
     });
+
+    it('cierra al vencer el horario fijado y deja abiertas las jornadas posteriores o sin horario', async () => {
+      const afternoonShift = await pool.query<{ id: string }>(
+        `INSERT INTO app.shifts (school_id, level_id, name, code)
+         VALUES ($1, $2, 'Tarde', 'TAR') RETURNING id`,
+        [schoolId, levelId]
+      );
+      const afternoonShiftId = afternoonShift.rows[0].id;
+      const afternoonSchedule = await pool.query<{ id: string }>(
+        `INSERT INTO app.schedules (
+           school_id, context, scope_type, scope_id, effective_from, open_time, late_from, close_time, punctuality_mode
+         ) VALUES ($1, 'GATE', 'SHIFT', $2, '2026-03-01', '12:30', '13:00', '13:45', 'AT_ARRIVAL') RETURNING id`,
+        [schoolId, afternoonShiftId]
+      );
+      const otherDays = await pool.query<{ id: string; schedule_version_id: string | null }>(
+        `INSERT INTO app.gate_days (school_id, school_day, shift_id, schedule_version_id, state)
+         VALUES ($1, '2026-03-02', $2, $3, 'OPEN'), ($1, '2026-03-01', $4, NULL, 'OPEN')
+         RETURNING id, schedule_version_id`,
+        [schoolId, afternoonShiftId, afternoonSchedule.rows[0].id, shiftMananaId]
+      );
+      await pool.query(
+        `UPDATE app.schedules SET status = 'SUPERSEDED'
+         WHERE id = (SELECT schedule_version_id FROM app.gate_days WHERE id = $1)`,
+        [gateDayMananaId]
+      );
+      await pool.query(
+        `INSERT INTO app.schedules (
+           school_id, context, scope_type, scope_id, effective_from, open_time, late_from, close_time, punctuality_mode, version
+         ) VALUES ($1, 'GATE', 'SHIFT', $2, '2026-03-02', '07:30', '08:00', '08:30', 'AT_ARRIVAL', 2)`,
+        [schoolId, shiftMananaId]
+      );
+      clock.set('2026-03-02T13:44:59.999Z');
+      const early = await gateService.runInternalJob(adminAccountId, 'gate-closure', { schoolId });
+      expect(early.processed).toBe(0);
+
+      clock.set('2026-03-02T13:45:00.000Z');
+      const due = await gateService.runInternalJob(adminAccountId, 'gate-closure', { schoolId });
+      expect(due.processed).toBe(1);
+      expect((await pool.query('SELECT state FROM app.gate_days WHERE id = $1', [gateDayMananaId])).rows[0].state).toBe('CLOSED');
+      const untouched = await pool.query(
+        'SELECT state FROM app.gate_days WHERE id = ANY($1::uuid[])',
+        [otherDays.rows.map(({ id }) => id)]
+      );
+      expect(untouched.rows).toEqual([{ state: 'OPEN' }, { state: 'OPEN' }]);
+    });
+
+    it('rechaza nuevas fichas QR y manuales exactamente al corte aunque el proceso aún no haya pasado', async () => {
+      clock.set('2026-03-02T13:45:00.000Z');
+      await expect(gateService.previewQr(staffAccountId, schoolId, {
+        scanContextId: scanContextMananaId,
+        token: qrToken1,
+      })).rejects.toMatchObject({ code: 'SESSION_CLOSED' });
+      await expect(gateService.previewManual(staffAccountId, schoolId, {
+        scanContextId: scanContextMananaId,
+        studentId: student3Id,
+        identityVerified: true,
+        reason: 'Estudiante identificado sin carnet',
+      })).rejects.toMatchObject({ code: 'SESSION_CLOSED' });
+      await expect(gateService.createScanContext(staffAccountId, schoolId, {
+        gatePointId,
+        gateDayId: gateDayMananaId,
+        cameraGranted: true,
+      })).rejects.toMatchObject({ code: 'SESSION_CLOSED' });
+    });
+
+    it('permite confirmar fichas QR y manuales previas durante el cierre y reconcilia reintentos', async () => {
+      const manualContext = await gateService.createScanContext(adminAccountId, schoolId, {
+        gatePointId,
+        gateDayId: gateDayMananaId,
+        cameraGranted: true,
+      });
+      clock.set('2026-03-02T13:44:50.000Z');
+      const qr = await gateService.previewQr(staffAccountId, schoolId, {
+        scanContextId: scanContextMananaId,
+        token: qrToken1,
+      });
+      const manual = await gateService.previewManual(adminAccountId, schoolId, {
+        scanContextId: manualContext.id,
+        studentId: student3Id,
+        identityVerified: true,
+        reason: 'Estudiante identificado sin carnet',
+      });
+      clock.set('2026-03-02T13:45:00.000Z');
+      await gateService.runInternalJob(adminAccountId, 'gate-closure', { schoolId });
+      expect((await pool.query('SELECT state FROM app.gate_days WHERE id = $1', [gateDayMananaId])).rows[0].state).toBe('CLOSING');
+      await expect(gateService.closeGateDay(adminAccountId, schoolId, gateDayMananaId))
+        .rejects.toMatchObject({ code: 'PENDING_SCAN_PREVIEW' });
+
+      const entry = await gateService.confirmGate(staffAccountId, schoolId, { previewId: qr.id });
+      const manualEntry = await gateService.confirmGate(adminAccountId, schoolId, { previewId: manual.id });
+      const storedManual = await pool.query('SELECT method FROM app.gate_entries WHERE id = $1', [manualEntry.id]);
+      expect(storedManual.rows).toEqual([{ method: 'MANUAL' }]);
+      await gateService.runInternalJob(adminAccountId, 'gate-closure', { schoolId });
+      expect((await pool.query('SELECT state FROM app.gate_days WHERE id = $1', [gateDayMananaId])).rows[0].state).toBe('CLOSED');
+      await expect(gateService.confirmGate(staffAccountId, schoolId, { previewId: qr.id }))
+        .resolves.toMatchObject({ id: entry.id });
+    });
+
+    it('retoma CLOSING al vencer la última ficha y audita una sola vez entre ejecuciones concurrentes', async () => {
+      clock.set('2026-03-02T13:44:50.000Z');
+      const qr = await gateService.previewQr(staffAccountId, schoolId, {
+        scanContextId: scanContextMananaId,
+        token: qrToken1,
+      });
+      clock.set('2026-03-02T13:45:19.999Z');
+      const waiting = await gateService.runInternalJob(adminAccountId, 'gate-closure', { schoolId });
+      expect(waiting.processed).toBe(0);
+      clock.set('2026-03-02T13:45:20.000Z');
+      await expect(gateService.confirmGate(staffAccountId, schoolId, { previewId: qr.id }))
+        .rejects.toMatchObject({ code: 'PREVIEW_EXPIRED' });
+      const outcomes = await Promise.all([
+        gateService.runInternalJob(adminAccountId, 'gate-closure', { schoolId }),
+        gateService.runInternalJob(adminAccountId, 'gate-closure', { schoolId }),
+      ]);
+      expect(outcomes.reduce((closed, result) => closed + (result.processed ?? 0), 0)).toBe(1);
+      const day = await pool.query(
+        'SELECT state, quality_status, closed_by FROM app.gate_days WHERE id = $1',
+        [gateDayMananaId]
+      );
+      expect(day.rows).toEqual([{ state: 'CLOSED', quality_status: 'REQUIRES_REVIEW', closed_by: null }]);
+      const events = await pool.query(
+        `SELECT actor_id, details FROM app.audit_events WHERE object_id = $1 AND action = 'GATE_DAY_CLOSED'`,
+        [gateDayMananaId]
+      );
+      expect(events.rows).toHaveLength(1);
+      expect(events.rows[0]).toMatchObject({ actor_id: null, details: { origin: 'SCHEDULED' } });
+      expect((await pool.query('SELECT state FROM app.scan_previews WHERE id = $1', [qr.id])).rows[0].state).toBe('EXPIRED');
+    });
   });
 
   describe('TC-GAT-06-N: Escenario Negativo y de Validación Obligatoria', () => {

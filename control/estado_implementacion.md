@@ -35,7 +35,7 @@ Versión documental 3.0 — Alcance de Fase 1 implementado y auditado de extremo
 | T-GAT-03 | 1 | DONE | [evidencias/T-GAT-03.md](evidencias/T-GAT-03.md) |
 | T-GAT-04 | 1 | DONE | [evidencias/T-GAT-04.md](evidencias/T-GAT-04.md) |
 | T-GAT-05 | 1 | DONE | [evidencias/T-GAT-05.md](evidencias/T-GAT-05.md) |
-| T-GAT-06 | 1 | DONE | [evidencias/T-GAT-06.md](evidencias/T-GAT-06.md) |
+| T-GAT-06 | 1 | DONE | [evidencias/T-GAT-06.md](evidencias/T-GAT-06.md). Cierre programado verificado el 2026-11-29. Continuación UX pendiente de autorización para el prototipo de la barra de Control de puerta. |
 | T-GAT-07 | 1 | DONE | [evidencias/T-GAT-07.md](evidencias/T-GAT-07.md) |
 | T-CLA-01 | 1 | DONE | [evidencias/T-CLA-01.md](evidencias/T-CLA-01.md) |
 | T-CLA-02 | 1 | DONE | [evidencias/T-CLA-02.md](evidencias/T-CLA-02.md) |
