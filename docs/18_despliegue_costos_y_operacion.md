@@ -20,6 +20,8 @@ Apertura/materialización de jornadas y sesiones esperadas; cierre de puerta por
 
 Ejecutar `npm run gate:closure:worker` como proceso persistente junto al servidor, con las variables de entorno `DATABASE_URL` y `SESSION_SECRET` del mismo entorno. Revisa cada cinco segundos el horario fijado para cada jornada de Puerta. Las jornadas sin horario fijado se cierran manualmente. La opción `--once` ejecuta un lote y termina. Para ensayar el proceso, usar una base sintética separada.
 
+En una base local compartida, limitar el proceso al colegio de simulación con `npm run gate:closure:worker -- --school-id <UUID-del-colegio>`.
+
 ## 4. Copia y restauración
 
 Base técnica de piloto: backup diario cifrado de DB y objetos privados, separado del proyecto primario, checksum/manifest, verificación de acceso y restauración ensayada. RPO propuesto 24 h y RTO 4 h, pendientes de aceptación institucional; no garantizan cero pérdida. Si el colegio requiere menor pérdida/tiempo, resolver frecuencia y recursos antes del lanzamiento.

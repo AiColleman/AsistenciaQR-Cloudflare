@@ -1,30 +1,38 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
 import { getAppPool } from '../src/server/db/pool.js';
 import { buildGateService } from '../src/server/gate/gate_http.js';
 
 async function main() {
-  const args = process.argv.slice(2);
-  if (args.includes('--help')) {
-    console.log('Uso: npm run gate:closure:worker -- [--once]. Por defecto revisa cada 5 segundos.');
+  const { values } = parseArgs({
+    options: { help: { type: 'boolean' }, once: { type: 'boolean' }, 'school-id': { type: 'string' } },
+  });
+  if (values.help) {
+    console.log('Uso: npm run gate:closure:worker -- [--once] [--school-id UUID]. Revisa cada 5 segundos por defecto.');
     return;
   }
-  if (args.some((arg) => arg !== '--once')) throw new Error('Opción no admitida. Usa --help.');
-  const once = args.includes('--once');
+  const schoolId = values['school-id'];
+  if (schoolId !== undefined && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(schoolId)) {
+    throw new Error('Identificador de colegio inválido.');
+  }
   const service = buildGateService();
+  const scope = schoolId === undefined ? {} : { schoolIds: [schoolId] };
   const stop = new AbortController();
   const shutdown = () => stop.abort();
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
+  let firstPass = true;
   try {
     while (!stop.signal.aborted) {
       try {
-        const result = await service.closeDueGateDays();
-        if (once || result.closed > 0) console.log(JSON.stringify({ worker: 'gate-closure', ...result }));
+        const result = await service.closeDueGateDays(scope);
+        if (firstPass || result.closed > 0) console.log(JSON.stringify({ worker: 'gate-closure', ...result }));
+        firstPass = false;
       } catch {
         console.error('El proceso de cierre de Puerta no pudo completar el lote.');
-        if (once) process.exitCode = 1;
+        if (values.once) process.exitCode = 1;
       }
-      if (once) break;
+      if (values.once) break;
       await delay(5_000, undefined, { signal: stop.signal }).catch((error) => {
         if (!stop.signal.aborted) throw error;
       });

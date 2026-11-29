@@ -76,3 +76,9 @@ Cada jornada usa la versión de horario que se fijó al abrirla. Al corte de Lim
 - `npm run gate:closure:worker -- --once` cerró una jornada elegible del entorno sintético. La segunda ejecución encontró 0 y persistió 0 cierres nuevos.
 
 El proceso persistente se activa con `npm run gate:closure:worker` según [el runbook](../../docs/18_despliegue_costos_y_operacion.md). El arranque comprobado corresponde al entorno sintético. El entorno operativo requiere iniciar el proceso junto al servidor.
+
+## 7. Activación en la aplicación local del 2026-11-29
+
+La base local contiene varios colegios. Se verificó el colegio de simulación por sus identificadores de prueba y se inició el proceso con `--school-id`, limitado a esa escuela. La primera ejecución encontró una jornada elegible y la cerró. La consulta de lectura posterior confirmó una jornada de hoy en `CLOSED` con auditoría `SCHEDULED`. El proceso seguía activo junto a la aplicación local.
+
+El typecheck y la revisión independiente del alcance pasaron. Se comprobó que un identificador inválido rechaza el arranque y que `--help` describe la opción. En el despliegue se registra el mismo proceso como servicio persistente del servidor.
