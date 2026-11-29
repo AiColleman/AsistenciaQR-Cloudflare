@@ -31,6 +31,7 @@ import {
 import { CommandPalette } from '@/ui/components/CommandPalette';
 import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
+import { GateScreen } from '@/ui/screens/GateScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 
 type ActiveSection =
@@ -541,6 +542,22 @@ export function WorkspaceShell() {
                   onAccessFailure={(st) => setStatus(st)}
                 />
               </motion.div>
+            ) : activeSection === 'puerta' && role !== 'GUARDIAN' ? (
+              <motion.div
+                key="gate-console"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <GateScreen
+                  school={school}
+                  role={role}
+                  refreshToken={refreshToken}
+                  onAccessFailure={(st) => setStatus(st)}
+                  onChannelsUpdated={handleChannelsUpdated}
+                />
+              </motion.div>
             ) : role === 'GUARDIAN' ? (
               <motion.div
                 key="guardian-portal"
@@ -582,16 +599,6 @@ export function WorkspaceShell() {
                   </h1>
                 </div>
 
-                {activeSection === 'puerta' && (
-                  <WorkspaceModuleHost
-                    moduleKey="gate"
-                    school={school}
-                    role={role}
-                    refreshToken={refreshToken}
-                    onAccessFailure={(st) => setStatus(st)}
-                    onChannelsUpdated={handleChannelsUpdated}
-                  />
-                )}
                 {activeSection === 'aula' && (
                   <WorkspaceModuleHost
                     moduleKey="classroom"
