@@ -1854,7 +1854,9 @@ export function GateScreen({
                   placeholder={
                     currentGateDay
                       ? 'Busca un alumno por apellido o código para ver su hora o registrar su ingreso sin carnet…'
-                      : 'Abre el turno para habilitar la búsqueda y registro rápido…'
+                      : currentShift?.isSchoolDay === false
+                        ? 'Hoy es día no lectivo en el calendario escolar…'
+                        : 'Abre el turno para habilitar la búsqueda y registro rápido…'
                   }
                   disabled={!currentGateDay}
                   className="w-full bg-transparent text-[14px] font-medium text-ink placeholder:font-normal placeholder:text-[#9E8F88] focus:outline-none disabled:cursor-not-allowed"
@@ -2108,12 +2110,28 @@ export function GateScreen({
         {/* ------------------------------------------------------------------ */}
         {!currentGateDay ? (
           <div className="py-16 text-center">
-            <p className="font-serif text-lg text-ink">El turno aún no ha sido abierto hoy</p>
-            <p className="mt-1 text-xs text-ink-muted">
-              {isAdmin
-                ? 'Haz clic en «Abrir turno» arriba para fijar el padrón esperado y comenzar a recibir ingresos.'
-                : 'Solicita al administrador la apertura del turno escolar.'}
-            </p>
+            {currentShift?.isSchoolDay === false ? (
+              <>
+                <p className="font-serif text-lg text-ink">
+                  Hoy es día no lectivo según el calendario escolar
+                </p>
+                <p className="mt-1.5 text-xs text-ink-muted">
+                  {currentShift.dayReason ? `${currentShift.dayReason}. ` : ''}
+                  Si hay una actividad extraordinaria, habilita esta fecha en{' '}
+                  <strong className="font-semibold text-ink-secondary">Horarios y calendario</strong> para
+                  abrir el turno de puerta.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-serif text-lg text-ink">El turno aún no ha sido abierto hoy</p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {isAdmin
+                    ? 'Haz clic en «Abrir turno» arriba para fijar el padrón esperado y comenzar a recibir ingresos.'
+                    : 'Solicita al administrador la apertura del turno escolar.'}
+                </p>
+              </>
+            )}
           </div>
         ) : entriesLoading ? (
           <div className="flex items-center justify-center gap-2 py-14 text-xs text-ink-muted">
