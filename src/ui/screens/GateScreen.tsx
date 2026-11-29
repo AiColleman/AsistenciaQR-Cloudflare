@@ -364,6 +364,20 @@ export function GateScreen({
   } | null>(null);
   const pendingConfirmKeyRef = useRef<string | null>(null);
   const serverOffsetMsRef = useRef<number>(0);
+  const onAccessFailureRef = useRef(onAccessFailure);
+  const onChannelsUpdatedRef = useRef(onChannelsUpdated);
+  const schoolChannelsRef = useRef({
+    gateEnabled: school.gateEnabled !== false,
+    classEnabled: school.classEnabled !== false,
+  });
+  useEffect(() => {
+    onAccessFailureRef.current = onAccessFailure;
+    onChannelsUpdatedRef.current = onChannelsUpdated;
+    schoolChannelsRef.current = {
+      gateEnabled: school.gateEnabled !== false,
+      classEnabled: school.classEnabled !== false,
+    };
+  }, [onAccessFailure, onChannelsUpdated, school.gateEnabled, school.classEnabled]);
   const [serverClockStr, setServerClockStr] = useState('');
   const [previewRemainingSec, setPreviewRemainingSec] = useState(30);
 
@@ -437,7 +451,7 @@ export function GateScreen({
       }
 
       if (res.status === 401) {
-        onAccessFailure('expired');
+        onAccessFailureRef.current('expired');
         throw Object.assign(new Error('Sesión vencida.'), { status: 401, retryable: false });
       }
 
@@ -453,7 +467,7 @@ export function GateScreen({
 
       return payload as T;
     },
-    [onAccessFailure]
+    []
   );
 
   /* ------------------------------------------------------------------------ */
@@ -510,7 +524,12 @@ export function GateScreen({
             version: Number(data.channels.version || 1),
           };
           setChannels(nextCh);
-          onChannelsUpdated?.(nextCh);
+          if (
+            nextCh.gateEnabled !== schoolChannelsRef.current.gateEnabled ||
+            nextCh.classEnabled !== schoolChannelsRef.current.classEnabled
+          ) {
+            onChannelsUpdatedRef.current?.(nextCh);
+          }
         }
         const pts = Array.isArray(data.gatePoints) ? data.gatePoints : [];
         const shs = Array.isArray(data.shifts) ? data.shifts : [];
@@ -558,7 +577,7 @@ export function GateScreen({
       } catch (err) {
         const e = err as Error & { status?: number };
         if (e.status === 403 && !silent) {
-          onAccessFailure('forbidden');
+          onAccessFailureRef.current('forbidden');
           return;
         }
         if (!silent) {
@@ -572,7 +591,7 @@ export function GateScreen({
         if (!silent) setLoading(false);
       }
     },
-    [gateApi, loadEntries, onAccessFailure, onChannelsUpdated, school.id]
+    [gateApi, loadEntries, school.id]
   );
 
   useEffect(() => {

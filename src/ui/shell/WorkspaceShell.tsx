@@ -210,23 +210,36 @@ export function WorkspaceShell() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const handleChannelsUpdated = (ch: { gateEnabled?: boolean; classEnabled?: boolean }) => {
-    setPayload((prev) => {
-      if (!prev || !school) return prev;
-      return {
-        ...prev,
-        schools: prev.schools.map((s) =>
-          s.id === school.id
-            ? {
-                ...s,
-                gateEnabled: ch.gateEnabled !== false,
-                classEnabled: ch.classEnabled !== false,
-              }
-            : s
-        ),
-      };
-    });
-  };
+  const handleChannelsUpdated = useCallback(
+    (ch: { gateEnabled?: boolean; classEnabled?: boolean }) => {
+      const nextGate = ch.gateEnabled !== false;
+      const nextClass = ch.classEnabled !== false;
+      setPayload((prev) => {
+        if (!prev || !school) return prev;
+        const target = prev.schools.find((s) => s.id === school.id);
+        if (
+          target &&
+          (target.gateEnabled !== false) === nextGate &&
+          (target.classEnabled !== false) === nextClass
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          schools: prev.schools.map((s) =>
+            s.id === school.id
+              ? {
+                  ...s,
+                  gateEnabled: nextGate,
+                  classEnabled: nextClass,
+                }
+              : s
+          ),
+        };
+      });
+    },
+    [school]
+  );
 
   const handleLogout = async () => {
     if (loggingOut) return;
