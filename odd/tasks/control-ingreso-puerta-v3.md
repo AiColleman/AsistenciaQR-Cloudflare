@@ -90,3 +90,4 @@ Rama `feature/fundacion-v3`. Una unidad de trabajo directa (`exception-ok`) para
 - L3 · RED en PostgreSQL sintético. Los siete casos existentes pasaron. Los cuatro casos nuevos reprodujeron el cierre anticipado, las fichas creadas después del corte y la pérdida de confirmaciones durante el cierre.
 - L4 · GREEN con 11/11 casos. El comando del proceso cerró una jornada elegible y una segunda ejecución no repitió el cierre. La verificación independiente de seguridad y concurrencia devolvió `PASS`.
 - L5 · Punto de continuación. Prototipo en Figma de la barra de Control de puerta tras autorización del propietario.
+- L6 · Commit de la unidad: b36e421.
