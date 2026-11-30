@@ -10,7 +10,7 @@ import { computeCanonicalRequestHash } from '../operations/operation_service.js'
 import { ReportService } from '../reports/report_service.js';
 import { SystemClock } from '../utils/clock.js';
 import { DashboardService } from './dashboard_service.js';
-import { assertEnabled, createSupervisionHandlers, type SupervisionAccess } from './supervision_http.js';
+import { assertEnabled, createSupervisionHandlers, type ReportInput, type SupervisionAccess } from './supervision_http.js';
 
 const clock = new SystemClock();
 
@@ -83,6 +83,14 @@ function mutate<T>(
   });
 }
 
+async function reportSource(client: PoolClient, scope: SupervisionAccess, input: ReportInput) {
+  const { dashboard } = services();
+  const { sections, catalog, label, untakenClassroomLists } = await dashboard.reportScope(client, scope, input);
+  const { levelId: _level, shiftId: _shift, ...query } = input;
+  const records = input.context === 'GATE' ? await dashboard.gateReport(client, scope, input, sections) : undefined;
+  return { query, catalog, source: { transaction: client, sectionIds: sections, scopeLabel: label, records, untakenClassroomLists } };
+}
+
 export const supervisionHttp = createSupervisionHandlers({
   async authorize(request, schoolId) {
     const token = sessionToken(request);
@@ -98,6 +106,12 @@ export const supervisionHttp = createSupervisionHandlers({
   gateSeries: (scope, input) => services().dashboard.gateSeries(scope, input),
   pending: (scope, day, sectionId) => services().dashboard.pending(scope, day, sectionId),
   incident: (scope, day, sectionId) => services().dashboard.incident(scope, day, sectionId),
+  exportOptions: (scope, input) => services().dashboard.exportOptions(scope, input),
+  previewReport: (scope, input) => withFamilyTransaction(services().pool, async (client) => {
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const { query, catalog, source } = await reportSource(client, scope, input);
+    return services().reports.previewExport(scope.schoolId, scope.actorId, query, source, catalog, input.shiftId);
+  }),
   decide: (scope, id, input, key) => mutate(scope, 'decideCorrection', key, { id, input }, 'CLASS', async (client, schoolDay) => {
     const target = await client.query('SELECT id FROM app.corrections WHERE school_id = $1 AND id = $2 AND context = \'CLASS\'', [scope.schoolId, id]);
     if (!target.rowCount) throw new NotFoundError('Solicitud de Aula no encontrada.');
@@ -106,14 +120,9 @@ export const supervisionHttp = createSupervisionHandlers({
     );
     return { id: decision.id, status: decision.status, version: decision.version };
   }),
-  exportReport: (scope, input, key) => mutate(scope, 'createExport', key, input, input.context === 'GATE' ? 'GATE' : 'CLASS', async (client) => {
-    const { dashboard, reports } = services();
-    const { sections, level } = await dashboard.reportScope(client, scope, input);
-    const { levelId: _level, ...query } = input;
-    const records = input.context === 'GATE' ? await dashboard.gateReport(client, scope, input, sections) : undefined;
-    const receipt = await reports.createExport(scope.schoolId, scope.actorId, query, {
-      transaction: client, sectionIds: sections, levelLabel: level, records,
-    });
+  exportReport: (scope, input, key) => mutate(scope, 'createExport', key, input, input.context === 'GATE' ? 'GATE' : 'CLASS', async (client, schoolDay) => {
+    const { query, source } = await reportSource(client, { ...scope, schoolDay }, input);
+    const receipt = await services().reports.createExport(scope.schoolId, scope.actorId, query, source);
     return { exportId: receipt.exportId, resourceId: receipt.exportId, fileName: receipt.fileName, format: receipt.format };
   }),
   download: (scope, id) => withFamilyTransaction(services().pool, async (client) => {

@@ -30,7 +30,7 @@ const gateMetrics = [
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 const control = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-hairline bg-surface px-3 text-[13px] font-semibold text-ink transition-colors hover:border-wine/35 hover:bg-wine-soft focus-visible:outline-2 focus-visible:outline-wine disabled:pointer-events-none disabled:opacity-40 max-sm:min-h-11';
 
-export function sectionLabel(section: ReportSectionCalendar) {
+export function sectionLabel(section: Pick<ReportSectionCalendar, 'gradeName' | 'sectionName'>) {
   const grade = section.gradeName.trim().replace(/(\d)\.[º°](?:\s+Grado)?$/i, '$1.° Grado');
   const letter = /(?:^|[\s·«"“])([a-z])["”»]?$/i.exec(section.sectionName.trim())?.[1];
   return `${grade} · ${letter?.toUpperCase() ?? section.sectionName}`;

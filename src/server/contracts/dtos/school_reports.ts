@@ -58,3 +58,25 @@ export interface ClassroomReportDay {
 }
 
 export type ReportDay = GateReportDay | ClassroomReportDay;
+
+export const REPORT_XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export interface ReportExportSection {
+  id: string;
+  gradeId: string;
+  gradeName: string;
+  sectionName: string;
+  levelName: string;
+  shiftId: string;
+  shiftName: string;
+  academicYear: string;
+}
+
+export interface ReportExportPreview {
+  schoolName: string;
+  scopeLabel: string;
+  students: number;
+  records: number;
+  untakenLists: number;
+  rows: { label: string; value: string | number }[];
+}

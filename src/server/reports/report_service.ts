@@ -17,6 +17,7 @@ import {
   CreateReportExportInputSchema,
   ReportExportReceipt,
   DownloadReportExportResult,
+  UntakenClassroomList,
 } from '../contracts/dtos/report.js';
 import {
   calculateClassroomIndicators,
@@ -25,13 +26,17 @@ import {
 } from './indicators.js';
 import { generateAttendanceCsv } from './csv_export.js';
 import { generateAttendancePdf } from './pdf_export.js';
+import { generateAttendanceXlsx } from './xlsx_export.js';
+import { buildReportExportPreview, type AttendanceReportContent } from './export_summary.js';
+import { REPORT_XLSX_MIME, type ReportExportSection } from '../contracts/dtos/school_reports.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
 
 interface ScopedExport {
   transaction: PoolClient;
   sectionIds: string[];
-  levelLabel: string;
+  scopeLabel: string;
   records?: AttendanceDetailItem[];
+  untakenClassroomLists: UntakenClassroomList[];
 }
 
 export class ReportService {
@@ -568,7 +573,9 @@ export class ReportService {
     limit?: number,
     offset?: number,
     database: Pick<Pool, 'query'> = this.pool,
+    includeHistoricalEnrollments = false,
   ): Promise<AttendanceDetailItem[]> {
+    const enrollmentStates = includeHistoricalEnrollments ? "IN ('ACTIVE', 'TRANSFERRED')" : "= 'ACTIVE'";
     let querySql = `
       SELECT 
         st.id as student_id,
@@ -578,7 +585,7 @@ export class ReportService {
         enr.section_id,
         sec.name as section_name,
         cs.id as class_session_id,
-        cs.school_day,
+        cs.school_day::text AS school_day,
         cs.state as class_session_state,
         cs.quality_status as class_quality_status,
         cs.opened_by as session_opened_by,
@@ -603,10 +610,11 @@ export class ReportService {
         ge.method as gate_method,
         ex_gate.id as gate_exemption_id
       FROM app.class_sessions cs
-      JOIN app.sections sec ON sec.id = cs.section_id
-      JOIN app.enrollments enr ON enr.section_id = cs.section_id AND enr.status = 'ACTIVE'
+      JOIN app.sections sec ON sec.id = cs.section_id AND sec.school_id = cs.school_id
+      JOIN app.enrollments enr ON enr.section_id = cs.section_id AND enr.school_id = cs.school_id
+           AND enr.academic_year_id = sec.academic_year_id AND enr.status ${enrollmentStates}
            AND enr.valid_from <= cs.school_day AND (enr.valid_to IS NULL OR enr.valid_to >= cs.school_day)
-      JOIN app.students st ON st.id = enr.student_id
+      JOIN app.students st ON st.id = enr.student_id AND st.school_id = cs.school_id
       LEFT JOIN app.accounts acc_open ON acc_open.id = cs.opened_by
       LEFT JOIN app.accounts acc_close ON acc_close.id = cs.closed_by
       LEFT JOIN app.class_results cr ON cr.session_id = cs.id AND cr.student_id = st.id AND cr.status = 'ACTIVE'
@@ -729,12 +737,12 @@ export class ReportService {
    * Crea una exportación institucional de reporte de asistencia en CSV
    * con neutralización estricta de inyección de fórmulas (RF-REP-03, S6, S7).
    */
-  async createExport(
+  private async prepareExportContent(
     schoolId: string,
     actorId: string,
     input: CreateReportExportInput,
     scope?: ScopedExport,
-  ): Promise<ReportExportReceipt> {
+  ) {
     const clean = CreateReportExportInputSchema.parse(input);
     const database = scope?.transaction ?? this.pool;
 
@@ -845,70 +853,74 @@ export class ReportService {
       undefined,
       undefined,
       database,
+      scope !== undefined,
     );
-    if (scope && !records.length) throw new ValidationError('No hay registros para el reporte seleccionado.');
-
     // 5. Metadatos de contexto
-    const schoolRes = await database.query(`SELECT name FROM app.schools WHERE id = $1`, [
+    const schoolRes = await database.query(`SELECT name, timezone FROM app.schools WHERE id = $1`, [
       schoolId,
     ]);
     const schoolName = schoolRes.rows[0]?.name || 'Colegio';
 
-    let sectionLabel: string | null = scope?.levelLabel ?? null;
-    if (clean.sectionId) {
+    let sectionLabel: string | null = scope?.scopeLabel ?? null;
+    if (!scope && clean.sectionId) {
       const secRes = await database.query(
         `SELECT name FROM app.sections WHERE id = $1 AND school_id = $2`,
         [clean.sectionId, schoolId]
       );
-      sectionLabel = [scope?.levelLabel, secRes.rows[0]?.name].filter(Boolean).join(' · ') || null;
+      sectionLabel = secRes.rows[0]?.name ?? null;
     }
 
     let studentLabel: string | null = null;
     if (clean.studentId) {
       const stuRes = await database.query(
-        `SELECT given_names, family_names FROM app.students WHERE id = $1`,
-        [clean.studentId]
+        `SELECT given_names, family_names FROM app.students WHERE id = $1 AND school_id = $2`,
+        [clean.studentId, schoolId]
       );
       if (stuRes.rows.length > 0) {
         studentLabel = `${stuRes.rows[0].given_names} ${stuRes.rows[0].family_names}`;
       }
     }
 
-    const generatedAtStr = this.clock.now().toISOString();
-    const generatedByName = `${actor.given_names} ${actor.family_names}`;
+    const content: AttendanceReportContent = {
+      schoolName,
+      period: { from: fromDate, to: toDate },
+      scope: { sectionLabel, studentLabel, context: clean.context || 'BOTH' },
+      generatedAt: this.clock.now().toISOString(),
+      generatedByName: `${actor.given_names} ${actor.family_names}`,
+      timezone: schoolRes.rows[0]?.timezone,
+      records,
+      untakenClassroomLists: scope?.untakenClassroomLists,
+    };
+    return { clean, database, content };
+  }
 
-    // 6. Generar contenido según formato (CSV con neutralización de fórmulas o PDF estructurado)
-    const isPdf = clean.format === 'PDF';
-    const extension = isPdf ? 'pdf' : 'csv';
-    const fileName = `reporte_asistencia_${fromDate}_${toDate}.${extension}`;
-    const mimeType = isPdf ? 'application/pdf' : 'text/csv; charset=utf-8';
-    const exportType = isPdf ? 'REPORT_PDF' : 'REPORT_CSV';
+  async previewExport(
+    schoolId: string, actorId: string, input: CreateReportExportInput, scope: ScopedExport,
+    sections: ReportExportSection[], shiftId?: string,
+  ) {
+    const { content } = await this.prepareExportContent(schoolId, actorId, input, scope);
+    return buildReportExportPreview(content, sections, { shiftId, sectionId: input.sectionId, studentId: input.studentId });
+  }
 
-    const fileContent = isPdf
-      ? generateAttendancePdf({
-          schoolName,
-          period: { from: fromDate, to: toDate },
-          scope: {
-            sectionLabel,
-            studentLabel,
-            context: clean.context || 'BOTH',
-          },
-          generatedAt: generatedAtStr,
-          generatedByName,
-          records,
-        })
-      : generateAttendanceCsv({
-          schoolName,
-          period: { from: fromDate, to: toDate },
-          scope: {
-            sectionLabel,
-            studentLabel,
-            context: clean.context || 'BOTH',
-          },
-          generatedAt: generatedAtStr,
-          generatedByName,
-          records,
-        });
+  async createExport(
+    schoolId: string,
+    actorId: string,
+    input: CreateReportExportInput,
+    scope?: ScopedExport,
+  ): Promise<ReportExportReceipt> {
+    const { clean, database, content } = await this.prepareExportContent(schoolId, actorId, input, scope);
+    if (scope && !content.records.length && !scope.untakenClassroomLists.length) {
+      throw new ValidationError('No hay registros para el reporte seleccionado.');
+    }
+    const { from: fromDate, to: toDate } = content.period;
+    const formats = {
+      PDF: { mime: 'application/pdf', generate: generateAttendancePdf },
+      CSV: { mime: 'text/csv; charset=utf-8', generate: generateAttendanceCsv },
+      XLSX: { mime: REPORT_XLSX_MIME, generate: (data: AttendanceReportContent) => generateAttendanceXlsx(data).toString('base64') },
+    };
+    const format = formats[clean.format];
+    const fileName = `reporte_asistencia_${fromDate}_${toDate}.${clean.format.toLowerCase()}`;
+    const fileContent = format.generate(content);
 
     const exportId = randomUUID();
     const downloadToken = randomBytes(24).toString('hex');
@@ -928,10 +940,10 @@ export class ReportService {
         schoolId,
         actorId,
         clean.studentId || null,
-        exportType,
+        `REPORT_${clean.format}`,
         clean.format,
         fileName,
-        mimeType,
+        format.mime,
         fileContent,
         downloadToken,
         expiresAt.toISOString(),

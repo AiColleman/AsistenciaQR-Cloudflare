@@ -15,11 +15,13 @@ Rama: `feature/fundacion-v3`. Entrega local por unidad. Verificación de backend
 - S8 · «INTEGRALO ESAS DOS PANTALLAS QUE EXPORTAR EL PDF DESPUES LO HACEMOS». Integrar en Reportes las vistas aprobadas de Puerta y Aula. La nueva exportación PDF queda fuera de este cambio.
 - S9 · «ESTA BIEN PERO PORQUE NOSE PUEDE VER QUIEN FALTO SOLO SE VE TARDE , NOSE MEJORALO CN LOS DIAS DE CLASE NO INCLUYAS SABADO Y DOMINFGO, DIVIDILO EN BLOQUES DE 5 DIAS» y «TAAMBIEN DE LOS PUUNTUALES EN PUERTA, EN AULAS TAMBIEN DEBERIA PODER VERSE LAS LISTAS». Consultar los tres grupos de Puerta y las listas de Aula sobre jornadas lectivas de lunes a viernes, con filtros de período, turno y sección.
 - S10 · «K SE MUESTRE LA ORA DE REGISTRO Y MEJORA LA TAMBLA, MAS ANCHO PARA CUALQUIER LISTA MISMO TAMA..O, QUE SE MARQUE CUANDO PASES EL CURSOR». Mostrar la hora registrada y una tabla de ancho estable con respuesta visual al puntero y al foco. Distinguir la lista no tomada de la iniciada sin cerrar.
+- S11 · «EXPORTAR HAZLO 4 PNATALLAS TODO EL COLEGIO, TURO, SECCIÓN, ESTUDIANTE, QUE SUGIERES» y «ME REFIERO ALA PANTALLA EN COMO SE XPOTARAN». Cargar los cuatro alcances dentro de la ventana Exportar. Mantener el control desde el que se abrió Reportes y mostrar filtros funcionales y vista previa para el alcance elegido.
+- S12 · «INTEGRALO». Integrar la ventana aprobada de Figma con fechas válidas, exportación autorizada PDF y Excel (.xlsx) y confirmación verde después de recibir el archivo.
 
 ## Tasks
 
 - [x] `T-UX-23-D` · S1–S6 · Inline · `DONE`. Revisión 02 aprobada por el propietario y registrada en `35aaf7d`.
-- [x] `T-UX-23-I` · S1–S10 · Inline, con mapa de contratos y verificación de seguridad delegados. La revisión 02 se entregó en `38d769a`. Revisión Figma integrada en `560e882` con verificación de backend, tipos y seguridad PASS.
+- [x] `T-UX-23-I` · S1–S12 · Inline, con mapa de contratos y verificación de seguridad delegados. La revisión 02 se entregó en `38d769a` y las vistas Figma en `560e882`. La ventana Exportar pasó las comprobaciones enfocadas y de seguridad.
 
 ## Log
 
@@ -35,3 +37,5 @@ Rama: `feature/fundacion-v3`. Entrega local por unidad. Verificación de backend
 - L10 — 2026-11-25. La verificación independiente se cerró en PASS al confirmar la sesión determinista y el detalle de sustitución de estudiante. En PostgreSQL local, 2/2 verificaciones de ST-23. Integración cerrada en `38d769a` y `T-UX-26-D` elegible.
 - L11 — 2026-11-30. «INTEGRALO ESAS DOS PANTALLAS QUE EXPORTAR EL PDF DESPUES LO HACEMOS». Aprobación de integración de la revisión en [Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=131-1608). Se reutilizan los calendarios y el acceso de Supervisión mediante una lectura independiente por control, sin materializar sesiones ni cambiar los formatos de exportación.
 - L12 — 2026-11-30. Las dos vistas se integraron en `/workspace → Reportes` con datos reales. Tipos, backend de Reportes y seguridad independiente PASS. El botón conserva el exportador anterior por nivel y sección. Pendiente para una tarea autorizada aparte: el nuevo flujo PDF. [Evidencia](../../control/evidencias/T-UX-23-I.md).
+- L13 — 2026-11-30. «INTEGRALO». Integrar la [ventana Exportar aprobada en Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=163-1608). Reutilizar la autorización de la sesión, el aislamiento por colegio y la descarga privada existentes. La vista previa y la exportación se basan en las asistencias del alcance elegido.
+- L14 — 2026-11-30. Exportar ofrece los cuatro alcances con datos reales, PDF y Excel, y muestra «Archivo listo» después de recibir la descarga. Migración local `052_report_xlsx_format` aplicada. Pruebas HTTP de Reportes e integración enfocada PostgreSQL, tipado y seguridad independiente en PASS. [Evidencia](../../control/evidencias/T-UX-23-I.md).

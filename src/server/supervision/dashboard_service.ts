@@ -1,7 +1,9 @@
 import type { Pool, PoolClient } from 'pg';
 import type { ClassroomService } from '../classroom/classroom_service.js';
-import type { AttendanceDetailItem } from '../contracts/dtos/report.js';
-import type { GateReportDay, GateReportSection, GateReportStudentStatus, ReportDay, ReportStudent } from '../contracts/dtos/school_reports.js';
+import type { AttendanceDetailItem, UntakenClassroomList } from '../contracts/dtos/report.js';
+import type {
+  GateReportDay, GateReportSection, GateReportStudentStatus, ReportDay, ReportExportSection, ReportStudent,
+} from '../contracts/dtos/school_reports.js';
 import { ConflictError, NotFoundError, ValidationError } from '../contracts/errors.js';
 import { resolveCalendar } from '../structure/calendar_resolver.js';
 import { withFamilyTransaction } from '../families/family_transactions.js';
@@ -35,6 +37,28 @@ interface GatePerson {
   arrival_at: Date | null;
   method: string | null;
   punctuality: string | null;
+}
+
+interface ReportSection {
+  id: string;
+  year_id: string;
+  year_start: string;
+  year_end: string;
+  section_name: string;
+  level_name: string;
+  shift_name: string;
+  shift_id: string;
+  grade_id: string;
+  grade_name: string;
+  section_short: string;
+  year_name: string;
+}
+
+function exportSection(row: ReportSection): ReportExportSection {
+  return {
+    id: row.id, shiftId: row.shift_id, shiftName: row.shift_name, levelName: row.level_name,
+    gradeId: row.grade_id, gradeName: row.grade_name, sectionName: row.section_short, academicYear: row.year_name,
+  };
 }
 
 const sectionScopeSql = `
@@ -333,18 +357,95 @@ export class DashboardService {
     return { requests: requests.rows, previous: previous.rows };
   }
 
-  async reportScope(db: Database, scope: SupervisionAccess, input: ReportInput) {
-    const { rows } = await db.query(
-      `SELECT sec.id, lv.name AS level_name FROM app.sections sec
+  private async readExportSections(
+    db: Database, scope: SupervisionAccess, input: Pick<ReportInput, 'from' | 'to' | 'levelId' | 'shiftId' | 'sectionId' | 'studentId'>,
+  ) {
+    const { rows } = await db.query<ReportSection>(
+      `SELECT sec.id, ay.id AS year_id, ay.start_date::text AS year_start, ay.end_date::text AS year_end,
+              concat_ws(' · ', gr.name, sec.name) AS section_name, lv.name AS level_name, sh.name AS shift_name,
+              sh.id AS shift_id, gr.id AS grade_id, gr.name AS grade_name, sec.name AS section_short, ay.name AS year_name
+       FROM app.sections sec
        JOIN app.academic_years ay ON ay.id = sec.academic_year_id AND ay.school_id = sec.school_id
        JOIN app.grades gr ON gr.id = sec.grade_id AND gr.school_id = sec.school_id
        JOIN app.levels lv ON lv.id = gr.level_id AND lv.school_id = sec.school_id
-       WHERE sec.school_id = $1 AND lv.id = $2 AND ay.start_date <= $4 AND ay.end_date >= $3
-         AND ($5::uuid IS NULL OR sec.id = $5)`,
-      [scope.schoolId, input.levelId, input.from, input.to, input.sectionId ?? null],
+       JOIN app.shifts sh ON sh.id = sec.shift_id AND sh.school_id = sec.school_id AND sh.level_id = lv.id
+       WHERE sec.school_id = $1 AND ay.start_date <= $3 AND ay.end_date >= $2
+         AND ($4::uuid IS NULL OR lv.id = $4)
+         AND ($5::uuid IS NULL OR sh.id = $5)
+         AND ($6::uuid IS NULL OR sec.id = $6)
+         AND ($7::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM app.students st WHERE st.id = $7 AND st.school_id = sec.school_id
+         ))
+       ORDER BY lv.code, sh.code, gr.code, sec.name, sec.id`,
+      [scope.schoolId, input.from, input.to, input.levelId ?? null, input.shiftId ?? null, input.sectionId ?? null, input.studentId ?? null],
     );
-    if (!rows.length) throw new ValidationError('No hay secciones para el nivel y las fechas elegidas.');
-    return { sections: rows.map((row) => String(row.id)), level: String(rows[0].level_name) };
+    return rows;
+  }
+
+  async exportOptions(scope: SupervisionAccess, input: Pick<ReportInput, 'from' | 'to'>) {
+    const rows = await this.readExportSections(this.pool, scope, input);
+    return { sections: rows.map(exportSection) };
+  }
+
+  async reportScope(db: Database, scope: SupervisionAccess, input: ReportInput) {
+    const rows = await this.readExportSections(db, scope, input);
+    if (!rows.length) throw new ValidationError('No hay secciones para los filtros y las fechas elegidas.');
+
+    const first = rows[0];
+    let label = 'Todo el colegio';
+    if (input.sectionId) label = `${first.level_name} · ${first.section_name}`;
+    else if (input.shiftId) label = `${first.level_name} · ${first.shift_name}`;
+    else if (input.levelId) label = first.level_name;
+
+    const untakenClassroomLists = input.format !== 'CSV' && input.context === 'CLASSROOM'
+      ? await this.untakenClassroomLists(db, scope, input, rows)
+      : [];
+    return { sections: rows.map((row) => row.id), catalog: rows.map(exportSection), label, untakenClassroomLists };
+  }
+
+  private async untakenClassroomLists(
+    db: Database, scope: SupervisionAccess, input: ReportInput, sections: ReportSection[],
+  ): Promise<UntakenClassroomList[]> {
+    if (input.from >= scope.schoolDay) return [];
+
+    const eligibleDates = await Promise.all(sections.map(async (section) => {
+      const calendar = await resolveCalendar(db, scope.schoolId, {
+        academicYearId: section.year_id,
+        startDate: input.from > section.year_start ? input.from : section.year_start,
+        endDate: input.to < section.year_end ? input.to : section.year_end,
+        scopeType: 'SECTION',
+        scopeId: section.id,
+      });
+      return calendar.days
+        .filter((day) => day.isSchoolDay && day.date < scope.schoolDay)
+        .map((day) => ({ sectionId: section.id, schoolDay: day.date }));
+    }));
+    const scheduled = eligibleDates.flat();
+    if (!scheduled.length) return [];
+
+    const { rows } = await db.query<{ section_id: string; school_day: string; section_name: string; expected_count: number }>(
+      `WITH scheduled AS (
+         SELECT section_id, school_day FROM unnest($2::uuid[], $3::date[]) AS days(section_id, school_day)
+       )
+       SELECT s.section_id, s.school_day::text AS school_day, concat_ws(' · ', gr.name, sec.name) AS section_name,
+              count(DISTINCT e.student_id)::integer AS expected_count
+       FROM scheduled s
+       JOIN app.sections sec ON sec.id = s.section_id AND sec.school_id = $1
+       JOIN app.grades gr ON gr.id = sec.grade_id AND gr.school_id = sec.school_id
+       JOIN app.enrollments e ON e.school_id = sec.school_id AND e.section_id = sec.id
+         AND e.academic_year_id = sec.academic_year_id AND e.status IN ('ACTIVE', 'TRANSFERRED')
+         AND e.valid_from <= s.school_day AND (e.valid_to IS NULL OR e.valid_to >= s.school_day)
+       LEFT JOIN app.class_sessions cs ON cs.school_id = sec.school_id AND cs.section_id = sec.id
+         AND cs.school_day = s.school_day
+       WHERE (cs.id IS NULL OR (cs.state = 'PLANNED' AND cs.opened_at IS NULL))
+         AND ($4::uuid IS NULL OR e.student_id = $4)
+       GROUP BY s.section_id, s.school_day, gr.name, sec.name
+       ORDER BY s.school_day DESC, gr.name, sec.name, s.section_id`,
+      [scope.schoolId, scheduled.map((day) => day.sectionId), scheduled.map((day) => day.schoolDay), input.studentId ?? null],
+    );
+    return rows.map((row) => ({
+      sectionId: row.section_id, schoolDay: row.school_day, sectionName: row.section_name, expectedCount: row.expected_count,
+    }));
   }
 
   async gateReport(db: Database, scope: SupervisionAccess, input: ReportInput, ids: string[]): Promise<AttendanceDetailItem[]> {
@@ -364,8 +465,9 @@ export class DashboardService {
          ORDER BY effective_arrival_at DESC, id LIMIT 1
        ) entry ON true
        WHERE gd.school_id = $1 AND gd.school_day BETWEEN $2 AND $3 AND ge.section_id = ANY($4::uuid[])
+         AND ($5::uuid IS NULL OR ge.student_id = $5)
        ORDER BY gd.school_day DESC, st.family_names, st.given_names, st.id`,
-      [scope.schoolId, input.from, input.to, ids],
+      [scope.schoolId, input.from, input.to, ids, input.studentId ?? null],
     );
     if (rows.some((row) => row.quality_status === 'REQUIRES_REVIEW' || row.state === 'CANCELLED')) {
       throw new ConflictError('La selección contiene jornadas de Puerta canceladas o en revisión.');

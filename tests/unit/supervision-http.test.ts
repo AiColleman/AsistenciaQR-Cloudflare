@@ -24,11 +24,59 @@ function setup(flags = { gateEnabled: true, classEnabled: true }) {
     gateSeries: vi.fn(async () => ({ from: '2026-11-11', to: day, today: day, days: [] })),
     reportCalendar: vi.fn(async () => ({ period: '2026-11', sections: [] })),
     reportDay: vi.fn(async () => ({ schoolDay: day, students: [] })),
+    exportOptions: vi.fn(async () => ({ sections: [] })),
+    previewReport: vi.fn(async () => ({ students: 0, records: 0, rows: [] })),
   };
   return { ...dependencies, handlers: createSupervisionHandlers(dependencies) };
 }
 
 describe('ST-23 HTTP boundary', () => {
+  it.each([
+    ['colegio', {}],
+    ['turno', { shiftId: caseId }],
+    ['sección', { sectionId }],
+    ['estudiante', { studentId: actorId }],
+  ])('autoriza Excel por %s y conserva su archivo privado', async (_label, filters) => {
+    const { exportReport, download, handlers } = setup();
+    const input = { ...filters, format: 'XLSX', context: 'GATE', from: day, to: day };
+    const created = await handlers.exportReport(new Request(`${origin}/api/v1/exports?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'Idempotency-Key': 'report-xlsx' },
+      body: JSON.stringify(input),
+    }));
+    expect(created.status).toBe(201);
+    expect(exportReport).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), input, 'report-xlsx');
+    const workbook = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]);
+    const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    download.mockResolvedValueOnce({ fileName: 'asistencia.xlsx', mimeType, fileContent: Buffer.from(workbook).toString('base64') });
+    const response = await handlers.file(new Request(`${origin}/api/v1/exports/${caseId}/file?schoolId=${schoolId}`), caseId);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe(mimeType);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(workbook);
+  });
+
+  it('autoriza la vista previa de exportación con las mismas fechas, colegio y control', async () => {
+    const { handlers, previewReport, exportOptions, exportReport } = setup({ gateEnabled: false, classEnabled: true });
+    const base = `${origin}/api/v1/exports`;
+    const fields = { from: day, to: day, context: 'CLASSROOM', format: 'PDF', sectionId };
+    const preview = (input = fields, requestOrigin = origin) => handlers.previewReport(new Request(`${base}/preview?schoolId=${schoolId}`, {
+      method: 'POST', headers: { Origin: requestOrigin, 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+    }));
+    expect((await preview({ ...fields, context: 'GATE' })).status).toBe(403);
+    expect((await preview({ ...fields, to: '2026-11-26' })).status).toBe(422);
+    expect((await preview(fields, 'https://other.example')).status).toBe(403);
+    expect(previewReport).not.toHaveBeenCalled();
+    const response = await preview();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(previewReport).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), fields);
+    const options = new Request(`${base}/options?schoolId=${schoolId}&from=${day}&to=${day}&context=CLASSROOM`);
+    expect((await handlers.exportOptions(options)).status).toBe(200);
+    expect(exportOptions).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), { from: day, to: day });
+    expect(exportReport).not.toHaveBeenCalled();
+  });
+
   it('keeps reporting reads private and rejects invalid dates, missing Aula scope and disabled channels', async () => {
     const { authorize, reportCalendar, reportDay, handlers } = setup({ gateEnabled: false, classEnabled: true });
     const report = (query: string) => new Request(`${origin}/api/v1/supervision/report-data?schoolId=${schoolId}&${query}`);
@@ -110,6 +158,42 @@ describe('ST-23 HTTP boundary', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="attendance.csv"');
     expect(response.headers.get('Cache-Control')).toContain('no-store');
+  });
+
+  it.each([
+    ['colegio', {}],
+    ['turno', { shiftId: caseId }],
+    ['sección', { sectionId }],
+    ['estudiante', { studentId: actorId }],
+    ['nivel existente', { levelId: caseId }],
+  ])('acepta el alcance de PDF por %s', async (_label, filters) => {
+    const { handlers, exportReport } = setup();
+    const input = { format: 'PDF', context: 'CLASSROOM', from: day, to: day, ...filters };
+    const response = await handlers.exportReport(new Request(`${origin}/api/v1/exports?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin, 'Idempotency-Key': 'report-01' },
+      body: JSON.stringify(input),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(exportReport).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), input, 'report-01');
+  });
+
+  it('incluye una sola fila de Lista no tomada por sección y día en el PDF de Aula', () => {
+    const file = generateAttendancePdf({
+      schoolName: 'Colegio Sintético', period: { from: '2026-11-23', to: day }, generatedAt: day,
+      scope: { context: 'CLASSROOM' },
+      untakenClassroomLists: [{ schoolDay: '2026-11-23', sectionId, sectionName: '2.º · B', expectedCount: 28 }],
+      records: [{
+        studentId: actorId, studentCode: 'ST-1', studentLabel: 'Estudiante sintético',
+        schoolDay: '2026-11-23', sectionId, sectionName: '2.º · B', isSchoolDay: true,
+        gate: null, gateMissingState: null, classroom: null, classSessionState: 'PLANNED',
+      }],
+    });
+    expect(file).toContain('Listas no tomadas: 1');
+    expect(file).toContain('2026-11-23 · 2.º · B · 28 esperados · Lista no tomada');
+    expect(file).not.toContain('Aula: Pendiente');
+    expect(file).not.toContain('Estudiante sintético');
   });
 
   it('builds a readable PDF with byte-accurate page references and only the selected control', () => {

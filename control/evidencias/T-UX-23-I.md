@@ -43,3 +43,15 @@ El propietario aprobó integrar Puerta y Aula en [Figma](https://www.figma.com/d
 - La inspección visual queda en la simulación integral acordada. El nuevo flujo PDF queda pendiente.
 
 `Risk: item 2` · lecturas nominales de asistencia autorizadas por colegio.
+
+## Ventana Exportar · 2026-11-30
+
+El propietario autorizó integrar el [prototipo de Exportar](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=163-1608). La ventana nativa de Reportes ofrece Todo el colegio, Turno, Sección y Estudiante, conserva Puerta o Aula y precarga la jornada consultada. Permite ajustar el período y muestra un resumen del alcance real antes de descargar.
+
+- PDF usa el exportador institucional. Excel genera un libro `.xlsx` con `Resumen`, `Detalle` y, en Aula cuando corresponde, `Listas no tomadas`. La confirmación aparece tras recibir un archivo del formato seleccionado.
+- La generación conserva la clave idempotente al reintentar y la descarga revalida colegio y actor. La vista previa comparte la consulta del exportador mediante una transacción de solo lectura.
+- `052_report_xlsx_format` aplicada en PostgreSQL local. La comprobación enfocada cubrió la persistencia, lectura y estructura OOXML del Excel y el PDF de un alcance histórico de Aula.
+- `typecheck` y 21 casos enfocados de HTTP y PostgreSQL · PASS. Se observó RED para los cuatro alcances XLSX y el endpoint de vista previa antes de implementar. Quedaron fuera tres casos de integración de otros flujos de ST-23.
+- Verificación independiente de seguridad · PASS. La revisión visual de la integración queda dentro de la simulación acordada.
+
+`Risk: items 1, 2, 3` · formato persistido, autorización sobre datos nominales y contratos de exportación.

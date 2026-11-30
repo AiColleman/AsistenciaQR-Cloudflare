@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ChevronDown, Check, Clock3, Download, LayoutGrid, RotateCcw } from 'lucide-react';
+import { CalendarDays, ChevronDown, Check, Clock3, LayoutGrid, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReportCalendar, ReportChannel, ReportDay, ReportSectionCalendar } from '@/server/contracts/dtos/school_reports';
 import { WorkspaceModuleHost, type SupervisionEntry } from '@/ui/components/WorkspaceModuleHost';
@@ -10,6 +10,7 @@ import {
   groupSections, sectionLabel, type GateGroup,
 } from './reports/ReportViews';
 import { moveReportMonth, reportMonthLabel } from './reports/report-dates';
+import { ReportExportDialog } from './reports/ReportExportDialog';
 
 type AccessFailure = (status: 'expired' | 'forbidden') => void;
 type Selection = { period: string; month: string; schoolDay: string; shiftId: string; sectionId: string | null };
@@ -201,12 +202,12 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
     if (canMove(offset)) update(annual ? { month: moveReportMonth(month, offset), schoolDay: '' } :
       { period: moveReportMonth(month, offset), month: '', schoolDay: '' });
   };
-  const openLegacy = (view: SupervisionEntry['view']) => {
+  const openReview = () => {
     if (!channel || !schoolDay) return;
     const reportSection = selectedSection ?? sections.find((section) => section.days[schoolDay]);
     if (!reportSection) return;
     setEntry({
-      view, channel, schoolDay, today,
+      view: 'review', channel, schoolDay, today,
       levelId: reportSection.levelId, levelName: reportSection.levelName,
       sectionId: selectedSection?.id, sectionLabel: selectedSection && sectionLabel(selectedSection),
     });
@@ -226,10 +227,9 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
   return <div className="mx-auto w-full max-w-[1360px] space-y-4 pb-10">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-1">
       <h1 className="font-serif text-[36px] font-semibold leading-tight tracking-[-0.032em] text-ink sm:text-[42px]">Reportes</h1>
-      <button type="button" onClick={() => openLegacy('export')} disabled={!schoolDay || calendarQuery.state !== 'ready'}
-        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-wine px-4 text-[14px] font-semibold text-white transition-colors hover:bg-wine-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine disabled:opacity-50">
-        <Download size={17} aria-hidden="true" /> Exportar
-      </button>
+      <ReportExportDialog schoolId={school.id} schoolName={school.name} channel={channel} today={today} schoolDay={schoolDay || today}
+        currentShiftId={selection.shiftId || undefined} currentSectionId={selectedSection?.id} disabled={calendarQuery.state !== 'ready'}
+        onAccessFailure={onAccessFailure} />
     </header>
     {available.length ? <>
       <nav className="inline-flex gap-1 rounded-[10px] border border-hairline bg-subtle/70 p-1" aria-label="Controles de asistencia">
@@ -302,12 +302,10 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
                     onBack={() => setGateDetail(null)} onRetry={detailQuery.retry} />)}
           </>}
       </section>
-      {isClass && schoolDay && <button type="button" onClick={() => openLegacy('review')}
+      {isClass && schoolDay && <button type="button" onClick={openReview}
         className="min-h-11 rounded-md px-2 text-[13px] font-semibold text-wine underline-offset-4 hover:bg-wine-soft hover:underline focus-visible:outline-2 focus-visible:outline-wine">
         Revisar solicitudes de Aula
       </button>}
     </> : <section className="precision-surface px-6"><ReportMessage>El colegio tiene desactivados los dos controles de asistencia.</ReportMessage></section>}
-    {entry?.view === 'export' && <WorkspaceModuleHost moduleKey="supervision" school={school} role="ADMIN"
-      refreshToken={refreshToken} onAccessFailure={onAccessFailure} supervisionEntry={entry} onSupervisionClose={closeLegacy} />}
   </div>;
 }

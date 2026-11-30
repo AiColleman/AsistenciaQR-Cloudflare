@@ -1,17 +1,6 @@
-import type { AttendanceDetailItem } from '../contracts/dtos/report.js';
+import { exportAttendance, type AttendanceReportContent } from './export_summary.js';
 
-export interface AttendancePdfOptions {
-  schoolName: string;
-  period: { from: string; to: string };
-  scope: {
-    sectionLabel?: string | null;
-    studentLabel?: string | null;
-    context: string;
-  };
-  generatedAt: string;
-  generatedByName?: string | null;
-  records: AttendanceDetailItem[];
-}
+export type AttendancePdfOptions = AttendanceReportContent;
 
 // The persisted text represents PDF bytes as Latin-1. The download uses that encoding.
 function pdfText(value: string): string {
@@ -27,19 +16,27 @@ function pdfText(value: string): string {
 }
 
 function attendanceLines(options: AttendancePdfOptions): string[] {
+  const { records, untaken } = exportAttendance(options);
   const lines = [
     'REPORTE INSTITUCIONAL DE ASISTENCIA ESCOLAR',
     `Institución Educativa: ${options.schoolName}`,
     `Período: ${options.period.from} a ${options.period.to}`,
-    `Sección o nivel: ${options.scope.sectionLabel || 'Todas'}`,
+    `Alcance: ${options.scope.sectionLabel || 'Todas las secciones'}`,
     `Alumno: ${options.scope.studentLabel || 'Todos'} · Control: ${options.scope.context}`,
     `Fecha de Emisión: ${options.generatedAt}`,
     `Responsable: ${options.generatedByName || 'Personal Institucional Autorizado'}`,
-    `Total registros: ${options.records.length}`,
+    `Total registros: ${records.length}`,
     '',
   ];
-  if (!options.records.length) lines.push('No se encontraron registros para el período y los filtros seleccionados.');
-  for (const [index, row] of options.records.entries()) {
+  if (untaken.length) {
+    lines.push(`Listas no tomadas: ${untaken.length}`);
+    for (const list of untaken) {
+      lines.push(`${list.schoolDay} · ${list.sectionName} · ${list.expectedCount} esperados · Lista no tomada`);
+    }
+    lines.push('');
+  }
+  if (!records.length && !untaken.length) lines.push('No se encontraron registros para el período y los filtros seleccionados.');
+  for (const [index, row] of records.entries()) {
     lines.push(`${index + 1}. [${row.schoolDay}] ${row.studentCode} - ${row.studentLabel} (${row.sectionName})`);
     if (options.scope.context !== 'CLASSROOM') {
       const state = row.gate?.state || row.gateMissingState || 'N/A';

@@ -11533,14 +11533,16 @@ components:
           enum:
           - CSV
           - PDF
+          - XLSX
         context:
           type: string
           enum:
           - GATE
-          - CLASS
-          - BOTH
+          - CLASSROOM
         from: *id002
         to: *id002
+        levelId: *id001
+        shiftId: *id001
         studentId: *id001
         sectionId: *id001
       required:

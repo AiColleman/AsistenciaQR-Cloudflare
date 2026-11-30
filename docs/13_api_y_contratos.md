@@ -51,3 +51,9 @@ La cuenta app conserva solo SELECT/INSERT sobre auditoría. `GET /api/v1/audit-e
 `GET /api/v1/supervision/report-data` requiere `schoolId`, `channel` (`GATE` o `CLASS`), sesión ADMIN con MFA y el control habilitado en ese colegio. Con `period` (`AAAA` o `AAAA-MM`) devuelve el calendario lectivo de lunes a viernes y las secciones del período, sin datos nominales. Si se omite, usa el mes actual o la última jornada disponible.
 
 Con `schoolDay` (`AAAA-MM-DD`) devuelve el detalle del día. Puerta devuelve conteos por sección y agrega nombres y horas de ingreso al indicar `sectionId`. Aula requiere `sectionId` y devuelve el estado de la lista y su padrón registrado con horas UTC, si existe. Una lista histórica no iniciada nunca se interpreta como faltas individuales. La consulta es privada, sin caché y no crea sesiones ni modifica asistencia.
+
+## 9. Exportación desde Reportes — ST-23
+
+`GET /api/v1/exports/options` recibe `schoolId`, `context`, `from` y `to` y devuelve turnos, grados y secciones vigentes en el período, incluidos los catálogos históricos correspondientes. `POST /api/v1/exports/preview` recibe el mismo cuerpo que la generación y devuelve un resumen del alcance consultado. Ambos requieren ADMIN con MFA y el control habilitado. La vista previa no crea una exportación.
+
+`POST /api/v1/exports` genera `PDF`, `XLSX` o `CSV` para `GATE` o `CLASSROOM`, con `Idempotency-Key` y un rango de hasta un año escolar. Todo el colegio se solicita sin filtros adicionales. Turno, Sección y Estudiante usan respectivamente `shiftId`, `sectionId` y `studentId`. El Excel contiene `Resumen`, `Detalle` y, si corresponde, `Listas no tomadas`. `GET /api/v1/exports/{id}/file` entrega el archivo binario al usuario autorizado que lo generó.

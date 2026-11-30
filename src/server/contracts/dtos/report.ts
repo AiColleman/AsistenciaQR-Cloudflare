@@ -196,6 +196,13 @@ export const AttendanceDetailItemSchema = z
 
 export type AttendanceDetailItem = z.infer<typeof AttendanceDetailItemSchema>;
 
+export interface UntakenClassroomList {
+  schoolDay: string;
+  sectionId: string;
+  sectionName: string;
+  expectedCount: number;
+}
+
 export const DailyHistoryPageSchema = z
   .object({
     items: z.array(AttendanceDetailItemSchema),
@@ -206,9 +213,12 @@ export const DailyHistoryPageSchema = z
 
 export type DailyHistoryPage = z.infer<typeof DailyHistoryPageSchema>;
 
+export const ReportExportFormatSchema = z.enum(['CSV', 'PDF', 'XLSX']);
+export type ReportExportFormat = z.infer<typeof ReportExportFormatSchema>;
+
 export const CreateReportExportInputSchema = z
   .object({
-    format: z.enum(['CSV', 'PDF']),
+    format: ReportExportFormatSchema,
     from: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato de fecha debe ser YYYY-MM-DD')
@@ -231,7 +241,7 @@ export const ReportExportReceiptSchema = z
   .object({
     exportId: z.string().uuid(),
     fileName: z.string(),
-    format: z.enum(['CSV', 'PDF']),
+    format: ReportExportFormatSchema,
     status: z.enum(['READY', 'EXPIRED', 'PENDING', 'FAILED']),
     downloadToken: z.string(),
     expiresAt: z.string(),

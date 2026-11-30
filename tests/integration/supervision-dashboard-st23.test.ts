@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { ClassroomService } from '../../src/server/classroom/classroom_service.js';
 import { getAppPool } from '../../src/server/db/pool.js';
+import { ReportService } from '../../src/server/reports/report_service.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { DashboardService } from '../../src/server/supervision/dashboard_service.js';
 
@@ -24,6 +26,20 @@ const schoolDay = '2026-10-15';
 const clock = new ControlledTestClock('2026-10-15T14:00:00Z');
 const classroomService = { getClassroomBoard: async (): Promise<never> => { throw new Error('Unexpected Aula query'); } };
 let seeded = false;
+
+function workbookParts(content: string) {
+  const archive = Buffer.from(content, 'base64');
+  const parts = new Map<string, string>();
+  for (let offset = 0; archive.readUInt32LE(offset) === 0x04034b50;) {
+    const length = archive.readUInt32LE(offset + 18);
+    const nameStart = offset + 30;
+    const nameEnd = nameStart + archive.readUInt16LE(offset + 26);
+    const dataStart = nameEnd + archive.readUInt16LE(offset + 28);
+    offset = dataStart + length;
+    parts.set(archive.toString('utf8', nameStart, nameEnd), inflateRawSync(archive.subarray(dataStart, offset)).toString());
+  }
+  return parts;
+}
 
 describe('ST-23 isolated PostgreSQL supervision', () => {
   beforeEach(async () => {
@@ -122,6 +138,10 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
       expect(records.every((item) => item.classroom === null && item.sectionId === section1Id)).toBe(true);
       const classroomRows = await pool.query('SELECT id FROM app.class_sessions WHERE school_id = $1', [schoolId]);
       expect(classroomRows.rowCount).toBe(0);
+      const individual = { ...exportRequest, studentId: student2Id };
+      expect(await dashboard.gateReport(pool, scope, individual, reportScope.sections)).toMatchObject([
+        { studentId: student2Id, sectionId: section1Id },
+      ]);
       await pool.query(`UPDATE app.gate_days SET quality_status = 'REQUIRES_REVIEW' WHERE id = $1`, [gateDayId]);
       expect((await dashboard.board(scope, filters)).sections[0]).toMatchObject({ pending: null });
       expect(await dashboard.reportDay(scope, { channel: 'GATE', schoolDay, sectionId: section1Id })).toMatchObject({
@@ -179,6 +199,76 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
     await expect(dashboard.reportDay(scope, { channel: 'CLASS', schoolDay, sectionId: randomUUID() }))
       .rejects.toMatchObject({ statusCode: 404 });
     expect((await pool.query('SELECT id FROM app.class_sessions WHERE school_id = $1', [schoolId])).rowCount).toBe(2);
+  });
+
+  it('exporta listas no tomadas aunque no exista la sesión y acota colegio, turno, sección y estudiante', async () => {
+    const dashboard = new DashboardService(pool, clock, classroomService);
+    const reports = new ReportService(pool, clock);
+    const scope = {
+      actorId: adminAccountId, schoolId, schoolDay, timezone: 'America/Lima', token: 'synthetic',
+      gateEnabled: true, classEnabled: true,
+    };
+    const input = { context: 'CLASSROOM' as const, format: 'PDF' as const, from: '2026-10-11', to: schoolDay };
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE app.enrollments SET section_id = $1 WHERE school_id = $2 AND student_id = $3',
+        [upperSection, schoolId, student2Id]);
+      await client.query(`INSERT INTO app.class_sessions (school_id, section_id, school_day, state, owner_id, opened_by, opened_at)
+        VALUES ($1, $2, '2026-10-13', 'OPEN', $3, $3, '2026-10-13T14:00:00Z')`, [schoolId, section1Id, adminAccountId]);
+      await client.query(`INSERT INTO app.class_sessions (school_id, section_id, school_day, state)
+        VALUES ($1, $2, '2026-10-14', 'PLANNED')`, [schoolId, section1Id]);
+
+      const school = await dashboard.reportScope(client, scope, input);
+      expect(school.sections).toEqual([section1Id, upperSection]);
+      expect(school.untakenClassroomLists.filter((row) => row.sectionId === section1Id)).toMatchObject([
+        { schoolDay: '2026-10-14', expectedCount: 1 }, { schoolDay: '2026-10-12', expectedCount: 1 },
+      ]);
+      expect(school.untakenClassroomLists.every((row) => row.schoolDay > '2026-10-11' && row.schoolDay < schoolDay)).toBe(true);
+      expect((await dashboard.reportScope(client, scope, { ...input, shiftId: upperShift })).sections).toEqual([upperSection]);
+      expect((await dashboard.reportScope(client, scope, { ...input, sectionId: section1Id })).sections).toEqual([section1Id]);
+      await expect(dashboard.reportScope(client, scope, { ...input, studentId: randomUUID() })).rejects.toThrow('No hay secciones');
+
+      const individual = { ...input, from: '2026-10-12', to: '2026-10-12', studentId: student2Id };
+      const selection = await dashboard.reportScope(client, scope, individual);
+      expect(selection.untakenClassroomLists).toMatchObject([{ sectionId: upperSection, expectedCount: 1 }]);
+      expect(selection.untakenClassroomLists).toHaveLength(1);
+      const receipt = await reports.createExport(schoolId, adminAccountId, individual, {
+        transaction: client, sectionIds: selection.sections, scopeLabel: selection.label,
+        untakenClassroomLists: selection.untakenClassroomLists,
+      });
+      const file = await reports.downloadExport(schoolId, adminAccountId, receipt.downloadToken, receipt.exportId, client);
+      expect(file.mimeType).toBe('application/pdf');
+      expect(file.fileContent).toContain('Alumno: Estudiante Dos');
+      expect(file.fileContent).toContain('Listas no tomadas: 1');
+      expect(file.fileContent).not.toContain('Estudiante Uno');
+
+      const excel = { ...individual, format: 'XLSX' as const };
+      const excelSelection = await dashboard.reportScope(client, scope, excel);
+      const source = {
+        transaction: client, sectionIds: excelSelection.sections, scopeLabel: excelSelection.label,
+        untakenClassroomLists: excelSelection.untakenClassroomLists,
+      };
+      const preview = await reports.previewExport(schoolId, adminAccountId, excel, source, excelSelection.catalog);
+      expect(preview).toMatchObject({
+        scopeLabel: 'Estudiante Dos', records: 0, untakenLists: 1,
+        rows: [{ label: '12/10 · Lista no tomada', value: '—' }],
+      });
+      const excelReceipt = await reports.createExport(schoolId, adminAccountId, excel, source);
+      expect(excelReceipt).toMatchObject({ format: 'XLSX', fileName: expect.stringMatching(/\.xlsx$/) });
+      const workbook = await reports.downloadExport(schoolId, adminAccountId, excelReceipt.downloadToken, excelReceipt.exportId, client);
+      expect(workbook.mimeType).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      const parts = workbookParts(workbook.fileContent);
+      expect(parts.get('xl/workbook.xml')).toContain('name="Listas no tomadas"');
+      expect(parts.get('xl/worksheets/sheet1.xml')).toContain('Estudiante Dos');
+      expect(parts.get('xl/worksheets/sheet2.xml')).toContain('Hora de registro');
+      expect(parts.get('xl/worksheets/sheet3.xml')).toContain('2026-10-12');
+      expect([...parts.values()].join('')).not.toContain('Estudiante Uno');
+      expect((await client.query('SELECT id FROM app.class_sessions WHERE school_id = $1', [schoolId])).rowCount).toBe(2);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
   });
 
   it('ST-23 resolves targetless class requests and returns the disclosed replacement from the same roster', async () => {
