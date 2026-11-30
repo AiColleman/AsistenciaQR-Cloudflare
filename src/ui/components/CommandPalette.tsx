@@ -68,8 +68,8 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
     },
     {
       id: 'supervision',
-      label: 'Supervisión y reportes',
-      hint: 'Incidencias, discrepancias y exportación',
+      label: 'Reportes',
+      hint: 'Ingresos por fecha y listas de aula',
       group: 'Asistencia',
       icon: <ShieldCheck className="h-4 w-4" />,
       action: () => onNavigate('supervision'),

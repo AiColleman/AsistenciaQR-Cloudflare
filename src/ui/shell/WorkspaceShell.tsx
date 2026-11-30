@@ -32,6 +32,7 @@ import { CommandPalette } from '@/ui/components/CommandPalette';
 import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
+import { ReportsScreen } from '@/ui/screens/ReportsScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 
 type ActiveSection =
@@ -59,7 +60,7 @@ const SECTION_LABELS: Record<ActiveSection, string> = {
   inicio: 'Inicio',
   puerta: 'Control de puerta',
   aula: 'Asistencia en aula',
-  supervision: 'Supervisión y reportes',
+  supervision: 'Reportes',
   estudiantes: 'Estudiantes',
   estructura: 'Estructura escolar',
   horarios: 'Horarios y calendario',
@@ -143,7 +144,7 @@ export function WorkspaceShell() {
       if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
       if (classEnabled) items.push({ id: 'aula', label: 'Monitor de aulas', icon: ClipboardCheck, badge: 0 });
       items.push(
-        { id: 'supervision', label: 'Supervisión y reportes', icon: ShieldCheck, badge: 0 },
+        { id: 'supervision', label: 'Reportes', icon: ShieldCheck, badge: 0 },
         { id: 'estudiantes', label: 'Estudiantes', icon: Users, badge: 0 },
         { id: 'estructura', label: 'Estructura escolar', icon: Building2, badge: 0 },
         { id: 'horarios', label: 'Horarios y calendario', icon: CalendarClock, badge: 0 },
@@ -571,6 +572,17 @@ export function WorkspaceShell() {
                   onChannelsUpdated={handleChannelsUpdated}
                 />
               </motion.div>
+            ) : activeSection === 'supervision' && role === 'ADMIN' ? (
+              <motion.div
+                key="reports"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="min-w-0"
+              >
+                <ReportsScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus} />
+              </motion.div>
             ) : role === 'GUARDIAN' ? (
               <motion.div
                 key="guardian-portal"
@@ -620,15 +632,6 @@ export function WorkspaceShell() {
                     refreshToken={refreshToken}
                     onAccessFailure={(st) => setStatus(st)}
                     onChannelsUpdated={handleChannelsUpdated}
-                  />
-                )}
-                {activeSection === 'supervision' && (
-                  <WorkspaceModuleHost
-                    moduleKey="supervision"
-                    school={school}
-                    role={role}
-                    refreshToken={refreshToken}
-                    onAccessFailure={(st) => setStatus(st)}
                   />
                 )}
                 {activeSection === 'estructura' && (

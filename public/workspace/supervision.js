@@ -21,13 +21,14 @@ var SchoolSupervision = (function () {
     return `<button type="button" class="button ${variant}" data-supervision-action="${name}" data-id="${escape(id)}">${escape(label)}</button>`;
   }
 
-  function mount({ root, doc, school: initialSchool, fetcher, onAccessFailure }) {
+  function mount({ root, doc, school: initialSchool, fetcher, onAccessFailure, supervisionEntry, onSupervisionClose }) {
     let school = initialSchool;
-    let today = school.day;
-    let date = today;
-    let channel = school.gateEnabled !== false ? 'GATE' : 'CLASS';
-    let levelId = '';
-    let sectionId = '';
+    const exportOnly = supervisionEntry?.view === 'export';
+    let today = supervisionEntry?.today || school.day;
+    let date = supervisionEntry?.schoolDay || today;
+    let channel = supervisionEntry?.channel || (school.gateEnabled !== false ? 'GATE' : 'CLASS');
+    let levelId = supervisionEntry?.levelId || '';
+    let sectionId = supervisionEntry?.sectionId || '';
     let onlyPending = false;
     let payload = null;
     let levels = [];
@@ -44,6 +45,7 @@ var SchoolSupervision = (function () {
 
     root.innerHTML = `
       <section class="supervision-dashboard" aria-label="Supervisión y reportes">
+        ${exportOnly ? '' : `
         <div class="supervision-heading"><div><h2>Supervisión diaria</h2><p data-part="day"></p></div>
           <div class="supervision-actions">${action('reload', 'Actualizar')}${action('export', 'Exportar reporte', '', 'primary')}</div>
         </div>
@@ -55,7 +57,7 @@ var SchoolSupervision = (function () {
           <label class="supervision-check"><input data-field="pending" type="checkbox"> Solo secciones pendientes</label>
         </div>
         <p class="supervision-notice" role="status" data-part="notice" hidden></p>
-        <div data-part="board"></div>
+        <div data-part="board"></div>`}
         <dialog class="supervision-detail" aria-labelledby="supervision-detail-title">
           <header><div><h2 id="supervision-detail-title"></h2><p data-part="subtitle"></p></div>${action('close', 'Cerrar')}</header>
           <div data-part="detail"></div>
@@ -388,14 +390,17 @@ var SchoolSupervision = (function () {
     }
 
     function showExport() {
-      if (!payload?.sections.length) return;
+      if (!exportOnly && !payload?.sections.length) return;
+      const filters = exportOnly
+        ? [['Nivel', supervisionEntry.levelName], ['Sección', supervisionEntry.sectionLabel || 'Todas']]
+        : [['Nivel', levels.find((level) => level.id === levelId)?.name],
+           ['Sección', sectionOptions.find((section) => section.sectionId === sectionId)?.label || 'Todas']];
       open('Exportar reporte', channel === 'GATE' ? 'Puerta' : 'Aula', `
-        ${facts([['Nivel', levels.find((level) => level.id === levelId)?.name],
-          ['Sección', sectionOptions.find((section) => section.sectionId === sectionId)?.label || 'Todas']])}
+        ${facts(filters)}
         <form data-supervision-form="export">
           <div class="supervision-report-dates">
-            <label>Desde<input name="from" type="date" max="${today}" value="${date}" required></label>
-            <label>Hasta<input name="to" type="date" max="${today}" value="${date}" required></label>
+            <label>Desde<input name="from" type="date" max="${escape(today)}" value="${escape(date)}" required></label>
+            <label>Hasta<input name="to" type="date" max="${escape(today)}" value="${escape(date)}" required></label>
           </div>
           <label>Formato<select name="format"><option value="CSV">CSV</option><option value="PDF">PDF</option></select></label>
           <div class="supervision-actions"><button class="button primary" type="submit">Generar reporte</button></div>
@@ -538,7 +543,8 @@ var SchoolSupervision = (function () {
       confirmedDecision = undefined;
       reportReceipt = undefined;
       exportDraft = undefined;
-      schedule();
+      if (exportOnly) onSupervisionClose?.();
+      else schedule();
     }
 
     function keepOpen(event) { if (mutating) event.preventDefault(); }
@@ -549,12 +555,16 @@ var SchoolSupervision = (function () {
     root.addEventListener('submit', handleSubmit);
     dialog.addEventListener('close', dismiss);
     dialog.addEventListener('cancel', keepOpen);
-    doc.addEventListener('visibilitychange', schedule);
-    void load();
+    if (exportOnly) showExport();
+    else {
+      doc.addEventListener('visibilitychange', schedule);
+      void load();
+    }
 
     return {
-      reload: () => load(),
+      reload: () => exportOnly ? Promise.resolve() : load(),
       updateSchool(next) {
+        if (exportOnly) return;
         const wasToday = today === date;
         const flagsChanged = school.gateEnabled !== next.gateEnabled || school.classEnabled !== next.classEnabled;
         const changedDay = today !== next.day;
@@ -575,6 +585,7 @@ var SchoolSupervision = (function () {
         root.removeEventListener('input', handleInput);
         root.removeEventListener('submit', handleSubmit);
         doc.removeEventListener('visibilitychange', schedule);
+        dialog.removeEventListener('close', dismiss);
         if (dialog.open) dialog.close();
         root.replaceChildren();
       },

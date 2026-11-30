@@ -101,6 +101,17 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
       const current = await dashboard.board(scope, filters);
       expect(current.sections).toMatchObject([{ sectionId: section1Id, state: 'OPEN', expected: 2, entries: 1, pending: 1 }]);
       expect(current.recent).toHaveLength(1);
+      const dailyReport = await dashboard.reportDay(scope, { channel: 'GATE', schoolDay, sectionId: section1Id });
+      expect(dailyReport).toMatchObject({
+        channel: 'GATE',
+        sections: [{ sectionId: section1Id, onTime: 0, late: 0, undetermined: 1, withoutEntry: 1 }],
+        students: expect.arrayContaining([
+          { id: student1Id, name: 'Estudiante Uno', status: 'UNDETERMINED', recordedAt: clock.nowUtc() },
+          { id: student2Id, name: 'Estudiante Dos', status: 'WITHOUT_ENTRY', recordedAt: null },
+        ]),
+      });
+      const totals = await dashboard.reportDay(scope, { channel: 'GATE', schoolDay });
+      expect(totals).not.toHaveProperty('students');
       const pending = await dashboard.pending(scope, schoolDay, section1Id);
       expect(pending.students).toMatchObject([{ code: 'STU-002' }]);
       const exportRequest = { context: 'GATE' as const, format: 'CSV' as const, from: schoolDay, to: schoolDay, levelId: levelPrimariaId };
@@ -113,10 +124,61 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
       expect(classroomRows.rowCount).toBe(0);
       await pool.query(`UPDATE app.gate_days SET quality_status = 'REQUIRES_REVIEW' WHERE id = $1`, [gateDayId]);
       expect((await dashboard.board(scope, filters)).sections[0]).toMatchObject({ pending: null });
+      expect(await dashboard.reportDay(scope, { channel: 'GATE', schoolDay, sectionId: section1Id })).toMatchObject({
+        sections: [{ withoutEntry: null, state: 'REVIEW' }],
+        students: [{ id: student1Id }],
+      });
       await expect(dashboard.gateReport(pool, scope, exportRequest, reportScope.sections)).rejects.toThrow('en revisión');
     } finally {
       await pool.query('UPDATE app.schools SET class_enabled = true WHERE id = $1', [schoolId]);
     }
+  });
+
+  it('reports Aula by school weekday without creating sessions or assuming absences', async () => {
+    const dashboard = new DashboardService(pool, clock, classroomService);
+    const scope = {
+      actorId: adminAccountId, schoolId, schoolDay, timezone: 'America/Lima', token: 'synthetic',
+      gateEnabled: false, classEnabled: true,
+    };
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO app.class_sessions (school_id, section_id, school_day, state, opened_at)
+       VALUES ($1, $2, '2026-10-13', 'OPEN', $3), ($1, $2, $4, 'CLOSED', $3) RETURNING id`,
+      [schoolId, section1Id, clock.nowUtc(), schoolDay],
+    );
+    await pool.query(
+      `INSERT INTO app.class_roster (session_id, school_id, student_id, enrollment_snapshot)
+       VALUES ($1, $2, $3, '{}'), ($1, $2, $4, '{}')`,
+      [rows[1].id, schoolId, student1Id, student2Id],
+    );
+    await pool.query(
+      `INSERT INTO app.class_results (school_id, session_id, student_id, school_day, recorded_at, presence)
+       VALUES ($1, $2, $3, $4, $5, 'PRESENT')`,
+      [schoolId, rows[1].id, student1Id, schoolDay, clock.nowUtc()],
+    );
+
+    const calendar = await dashboard.reportCalendar(scope, { channel: 'CLASS', period: '2026-10' });
+    expect(calendar.sections.find((section) => section.id === section1Id)).toMatchObject({
+      levelId: levelPrimariaId,
+      days: {
+        '2026-10-12': 'NOT_TAKEN',
+        '2026-10-13': 'UNCLOSED',
+        '2026-10-14': 'NOT_TAKEN',
+        [schoolDay]: 'CLOSED',
+      },
+    });
+    expect(calendar.sections.every((section) => !('2026-10-11' in section.days))).toBe(true);
+    expect(await dashboard.reportDay(scope, { channel: 'CLASS', schoolDay, sectionId: section1Id })).toMatchObject({
+      status: 'CLOSED',
+      students: expect.arrayContaining([
+        { id: student1Id, name: 'Estudiante Uno', status: 'PRESENT', recordedAt: clock.nowUtc() },
+        { id: student2Id, name: 'Estudiante Dos', status: 'NOT_REGISTERED', recordedAt: null },
+      ]),
+    });
+    expect(await dashboard.reportDay(scope, { channel: 'CLASS', schoolDay: '2026-10-14', sectionId: section1Id }))
+      .toMatchObject({ status: 'NOT_TAKEN', students: [] });
+    await expect(dashboard.reportDay(scope, { channel: 'CLASS', schoolDay, sectionId: randomUUID() }))
+      .rejects.toMatchObject({ statusCode: 404 });
+    expect((await pool.query('SELECT id FROM app.class_sessions WHERE school_id = $1', [schoolId])).rowCount).toBe(2);
   });
 
   it('ST-23 resolves targetless class requests and returns the disclosed replacement from the same roster', async () => {

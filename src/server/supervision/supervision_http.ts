@@ -2,6 +2,7 @@ import { z, ZodError } from 'zod';
 import { readJson, requireJsonOrigin } from '../auth/auth_http.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { DecisionInputSchema, type DecisionInput } from '../contracts/dtos/correction.js';
+import type { ReportChannel } from '../contracts/dtos/school_reports.js';
 import { AppError, ForbiddenError, ValidationError, formatErrorResponse } from '../contracts/errors.js';
 
 const identifier = z.string().uuid();
@@ -27,6 +28,12 @@ const gateSeriesQuery = schoolQuery.extend({
   from: day,
   to: day,
 });
+const reportDataQuery = schoolQuery.extend({
+  channel: z.enum(['GATE', 'CLASS']),
+  period: z.string().regex(/^[1-9]\d{3}(?:-(0[1-9]|1[0-2]))?$/).optional(),
+  schoolDay: day.optional(),
+  sectionId: identifier.optional(),
+});
 
 export interface SupervisionAccess {
   actorId: string;
@@ -47,6 +54,17 @@ export interface BoardInput {
 
 export type ReportInput = z.infer<typeof reportInput>;
 
+export interface ReportCalendarInput {
+  channel: ReportChannel;
+  period?: string;
+}
+
+export interface ReportDayInput {
+  channel: ReportChannel;
+  schoolDay: string;
+  sectionId?: string;
+}
+
 export interface SupervisionDependencies {
   authorize(request: Request, schoolId: string): Promise<SupervisionAccess>;
   board(scope: SupervisionAccess, input: BoardInput): Promise<unknown>;
@@ -56,6 +74,8 @@ export interface SupervisionDependencies {
   exportReport(scope: SupervisionAccess, input: ReportInput, key: string): Promise<unknown>;
   download(scope: SupervisionAccess, id: string): Promise<{ fileName: string; mimeType: string; fileContent: string }>;
   gateSeries?(scope: SupervisionAccess, input: { from: string; to: string }): Promise<unknown>;
+  reportCalendar(scope: SupervisionAccess, input: ReportCalendarInput): Promise<unknown>;
+  reportDay(scope: SupervisionAccess, input: ReportDayInput): Promise<unknown>;
 }
 
 function query(request: Request) {
@@ -116,6 +136,20 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
         return Response.json(result, { headers });
       }
       return Response.json(await deps.board(scope, { channel, schoolDay: date, ...filters }), { headers });
+    }),
+    reportData: (request: Request) => respond(request, async (headers) => {
+      const { schoolId, channel, period, schoolDay, sectionId } = reportDataQuery.parse(query(request));
+      const scope = await deps.authorize(request, schoolId);
+      assertEnabled(scope, channel);
+      if (schoolDay) {
+        if (period || schoolDay > scope.schoolDay) throw new ValidationError('Selecciona una fecha escolar hasta hoy.');
+        if (channel === 'CLASS' && !sectionId) throw new ValidationError('Selecciona una sección de Aula.');
+        return Response.json(await deps.reportDay(scope, { channel, schoolDay, ...(sectionId ? { sectionId } : {}) }), { headers });
+      }
+      if (sectionId || (period && period > scope.schoolDay.slice(0, period.length))) {
+        throw new ValidationError('Selecciona un período hasta hoy.');
+      }
+      return Response.json(await deps.reportCalendar(scope, { channel, ...(period ? { period } : {}) }), { headers });
     }),
     decide: (request: Request, id: string) => respond(request, async (headers) => {
       requireJsonOrigin(request);

@@ -17,6 +17,17 @@ export type EmbeddedModuleKey =
   | 'families'
   | 'portal';
 
+export interface SupervisionEntry {
+  view: 'export' | 'review';
+  channel: 'GATE' | 'CLASS';
+  schoolDay: string;
+  today: string;
+  levelId: string;
+  levelName: string;
+  sectionId?: string;
+  sectionLabel?: string;
+}
+
 interface ModuleAssetSpec {
   styles: string[];
   scripts: string[];
@@ -41,7 +52,7 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
   },
   supervision: {
     styles: ['/workspace/supervision.css?v=2', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/supervision.js?v=1'],
+    scripts: ['/workspace/supervision.js?v=2'],
     globalName: 'SchoolSupervision',
   },
   gate: {
@@ -136,6 +147,8 @@ interface WorkspaceModuleHostProps {
   onNavigatePortal?: (view: 'hoy' | 'calendario' | 'historial' | 'perfil') => void;
   onPortalPendingBadge?: (count: number) => void;
   onChannelsUpdated?: (ch: { gateEnabled?: boolean; classEnabled?: boolean }) => void;
+  supervisionEntry?: SupervisionEntry;
+  onSupervisionClose?: () => void;
 }
 
 export function WorkspaceModuleHost({
@@ -152,6 +165,8 @@ export function WorkspaceModuleHost({
   onNavigatePortal,
   onPortalPendingBadge,
   onChannelsUpdated,
+  supervisionEntry,
+  onSupervisionClose,
 }: WorkspaceModuleHostProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<{ dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } | null>(null);
@@ -192,7 +207,7 @@ export function WorkspaceModuleHost({
 
         let ctrl: { dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } | null = null;
         if (moduleKey === 'supervision') {
-          ctrl = mod.mount({ ...common, school });
+          ctrl = mod.mount({ ...common, school, supervisionEntry, onSupervisionClose });
         } else if (moduleKey === 'gate' || moduleKey === 'classroom') {
           ctrl = mod.mount({ ...common, onChannelsUpdated });
         } else if (moduleKey === 'roster') {
@@ -231,7 +246,7 @@ export function WorkspaceModuleHost({
       }
       controllerRef.current = null;
     };
-  }, [moduleKey, school.id, role]);
+  }, [moduleKey, school.id, role, supervisionEntry, onSupervisionClose]);
 
   // Sync portal subview without remounting
   useEffect(() => {
@@ -247,8 +262,9 @@ export function WorkspaceModuleHost({
     }
   }, [refreshToken]);
 
+  const exportOnly = moduleKey === 'supervision' && supervisionEntry?.view === 'export';
   return (
-    <div className="relative min-h-[320px]">
+    <div className={exportOnly ? 'relative' : 'relative min-h-[320px]'}>
       {loading && (
         <div className="glass-sheet flex items-center justify-center gap-3 rounded-[24px] p-12 text-sm text-ink-muted">
           <RefreshCw className="h-4 w-4 animate-spin text-wine" />
@@ -258,11 +274,12 @@ export function WorkspaceModuleHost({
       {loadError && (
         <div role="alert" className="glass-sheet rounded-[24px] p-8 text-sm text-rose-800">
           {loadError}
+          {exportOnly && <button type="button" className="ml-3 min-h-10 underline" onClick={onSupervisionClose}>Cerrar</button>}
         </div>
       )}
       <div
         ref={hostRef}
-        className={`glass-module-host ${loading ? 'hidden' : 'block'}`}
+        className={`glass-module-host ${loading && !exportOnly ? 'hidden' : 'block'}`}
       />
     </div>
   );

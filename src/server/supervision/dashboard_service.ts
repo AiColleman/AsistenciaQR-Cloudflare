@@ -1,11 +1,13 @@
 import type { Pool, PoolClient } from 'pg';
 import type { ClassroomService } from '../classroom/classroom_service.js';
 import type { AttendanceDetailItem } from '../contracts/dtos/report.js';
+import type { GateReportDay, GateReportSection, GateReportStudentStatus, ReportDay, ReportStudent } from '../contracts/dtos/school_reports.js';
 import { ConflictError, NotFoundError, ValidationError } from '../contracts/errors.js';
 import { resolveCalendar } from '../structure/calendar_resolver.js';
 import { withFamilyTransaction } from '../families/family_transactions.js';
 import type { Clock } from '../utils/clock.js';
-import type { BoardInput, ReportInput, SupervisionAccess } from './supervision_http.js';
+import { isReportingWeekday, readClassroomReportDay, readReportCalendar } from './reporting_reads.js';
+import type { BoardInput, ReportCalendarInput, ReportDayInput, ReportInput, SupervisionAccess } from './supervision_http.js';
 
 type Database = Pool | PoolClient;
 
@@ -162,6 +164,44 @@ export class DashboardService {
     return input.channel === 'GATE'
       ? this.gateSnapshot((client) => this.readBoard(scope, input, client))
       : this.readBoard(scope, input, this.pool);
+  }
+
+  reportCalendar(scope: SupervisionAccess, input: ReportCalendarInput) {
+    return this.gateSnapshot((client) => readReportCalendar(client, scope, input));
+  }
+
+  reportDay(scope: SupervisionAccess, input: ReportDayInput): Promise<ReportDay> {
+    return this.gateSnapshot<ReportDay>((client) => {
+      if (input.channel === 'GATE') return this.readGateReportDay(scope, input, client);
+      if (!input.sectionId) throw new ValidationError('Selecciona una sección de Aula.');
+      return readClassroomReportDay(client, scope, input.schoolDay, input.sectionId);
+    });
+  }
+
+  private async readGateReportDay(scope: SupervisionAccess, { schoolDay, sectionId }: ReportDayInput, db: PoolClient): Promise<GateReportDay> {
+    const base = { channel: 'GATE' as const, schoolDay };
+    const selected = (await this.sectionScope(scope, schoolDay, true, db)).filter((section) => !sectionId || section.id === sectionId);
+    if (sectionId && !selected.length) throw new NotFoundError('Sección no encontrada para la fecha.');
+    const students: ReportStudent<GateReportStudentStatus>[] = [];
+    const sections: GateReportSection[] = [];
+    const rows = isReportingWeekday(schoolDay) ? await this.gateRows(scope, schoolDay, selected, db) : [];
+    for (const row of rows) {
+      if (row.state === 'NON_SCHOOL_DAY') continue;
+      const onTime = row.recent.filter((person) => person.punctuality === 'ON_TIME').length;
+      const state = row.pending === null ? 'REVIEW' :
+        row.state === 'OPEN' || row.state === 'CLOSING' || row.state === 'CLOSED' ? row.state : 'NOT_STARTED';
+      sections.push({
+        sectionId: row.sectionId, state, onTime, late: row.late, withoutEntry: row.pending,
+        undetermined: row.entries - onTime - row.late, exempt: row.enrolledExempt, expected: row.expected,
+      });
+      if (!sectionId) continue;
+      for (const person of [...row.recent, ...row.pendingPeople]) {
+        const status = !person.entry_id ? 'WITHOUT_ENTRY' :
+          person.punctuality === 'ON_TIME' || person.punctuality === 'LATE' ? person.punctuality : 'UNDETERMINED';
+        students.push({ id: person.student_id, name: person.student_name, status, recordedAt: person.arrival_at?.toISOString() ?? null });
+      }
+    }
+    return { ...base, sections, ...(sectionId ? { students } : {}) };
   }
 
   private async readBoard(scope: SupervisionAccess, input: BoardInput, db: Database) {

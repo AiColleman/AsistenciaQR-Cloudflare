@@ -31,3 +31,15 @@ El propietario aprobó la revisión 02 para integración el 2026-11-25 con «mas
 `Risk: items 1, 2, 4` · archivos privados persistidos, autorización ADMIN y MFA, idempotencia y concurrencia de decisiones.
 
 Próximo ID elegible · `T-UX-26-D`, Portal familiar.
+
+## Revisión Figma de Reportes · 2026-11-30
+
+El propietario aprobó integrar Puerta y Aula en [Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=131-1608) y dejó el nuevo PDF para después. En `/workspace → Reportes` se consultan días lectivos agrupados por semana, períodos mensuales y anuales, turnos y secciones. Puerta muestra los tres listados nominales y la hora de ingreso disponible. Aula muestra la hora registrada y distingue entre lista cerrada, sin cerrar y no tomada. Se conservan el exportador por nivel/sección y el acceso a la revisión de solicitudes.
+
+- `npm run typecheck` · PASS en la revisión final. Sintaxis del puente JavaScript · PASS.
+- `tests/unit/supervision-http.test.ts` · 15/15, incluida la regresión nueva de acceso, control habilitado, fechas y caché privada. La prueba nueva observó RED antes de implementar la ruta.
+- `tests/integration/supervision-dashboard-st23.test.ts` · 4/4 en PostgreSQL local con colegio sintético. Se amplió la prueba de Puerta y se añadió la prueba de Aula. El entorno restringido bloqueó el intento inicial de conexión local. Se reejecutó únicamente el caso de Aula (1/1) tras verificar el nivel usado por el exportador existente.
+- Verificación independiente de seguridad · PASS, incluida la revisión acotada del puente de exportación. Alcance ADMIN/MFA por colegio y control, joins por colegio, listados nominales por sección y transacción de solo lectura.
+- La inspección visual queda en la simulación integral acordada. El nuevo flujo PDF queda pendiente.
+
+`Risk: item 2` · lecturas nominales de asistencia autorizadas por colegio.

@@ -22,11 +22,35 @@ function setup(flags = { gateEnabled: true, classEnabled: true }) {
     exportReport: vi.fn(async () => ({ exportId: caseId, fileName: 'attendance.csv', format: 'CSV' })),
     download: vi.fn(async () => ({ fileName: 'attendance.csv', mimeType: 'text/csv; charset=utf-8', fileContent: 'Nivel,Sección' })),
     gateSeries: vi.fn(async () => ({ from: '2026-11-11', to: day, today: day, days: [] })),
+    reportCalendar: vi.fn(async () => ({ period: '2026-11', sections: [] })),
+    reportDay: vi.fn(async () => ({ schoolDay: day, students: [] })),
   };
   return { ...dependencies, handlers: createSupervisionHandlers(dependencies) };
 }
 
 describe('ST-23 HTTP boundary', () => {
+  it('keeps reporting reads private and rejects invalid dates, missing Aula scope and disabled channels', async () => {
+    const { authorize, reportCalendar, reportDay, handlers } = setup({ gateEnabled: false, classEnabled: true });
+    const report = (query: string) => new Request(`${origin}/api/v1/supervision/report-data?schoolId=${schoolId}&${query}`);
+    expect((await handlers.reportData(report('channel=GATE'))).status).toBe(403);
+    expect((await handlers.reportData(report('channel=CLASS&schoolDay=2026-11-26'))).status).toBe(422);
+    expect((await handlers.reportData(report(`channel=CLASS&schoolDay=${day}`))).status).toBe(422);
+    expect((await handlers.reportData(report('channel=CLASS&period=2026-12'))).status).toBe(422);
+    expect(reportCalendar).not.toHaveBeenCalled();
+    expect(reportDay).not.toHaveBeenCalled();
+
+    const calendar = await handlers.reportData(report('channel=CLASS&period=2026'));
+    expect(calendar.status).toBe(200);
+    expect(calendar.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(reportCalendar).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), { channel: 'CLASS', period: '2026' });
+    const roster = report(`channel=CLASS&schoolDay=${day}&sectionId=${sectionId}`);
+    authorize.mockRejectedValueOnce(new ForbiddenError());
+    expect((await handlers.reportData(roster)).status).toBe(403);
+    expect(reportDay).not.toHaveBeenCalled();
+    expect((await handlers.reportData(roster)).status).toBe(200);
+    expect(reportDay).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), { channel: 'CLASS', schoolDay: day, sectionId });
+  });
+
   it('reads the authorized Gate scope with Aula disabled and keeps an empty result private', async () => {
     const { board, handlers } = setup({ gateEnabled: true, classEnabled: false });
     const response = await handlers.dashboard(new Request(`${origin}/api/v1/supervision/dashboard?schoolId=${schoolId}&channel=GATE`));
