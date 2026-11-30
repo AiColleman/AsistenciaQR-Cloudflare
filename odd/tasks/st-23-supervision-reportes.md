@@ -19,7 +19,7 @@ Rama: `feature/fundacion-v3`. Entrega local por unidad. Verificación de backend
 ## Tasks
 
 - [x] `T-UX-23-D` · S1–S6 · Inline · `DONE`. Revisión 02 aprobada por el propietario y registrada en `35aaf7d`.
-- [x] `T-UX-23-I` · S1–S10 · Inline, con mapa de contratos y verificación de seguridad delegados. La revisión 02 se entregó en `38d769a`. Revisión Figma integrada con verificación de backend, tipos y seguridad PASS.
+- [x] `T-UX-23-I` · S1–S10 · Inline, con mapa de contratos y verificación de seguridad delegados. La revisión 02 se entregó en `38d769a`. Revisión Figma integrada en `560e882` con verificación de backend, tipos y seguridad PASS.
 
 ## Log
 
