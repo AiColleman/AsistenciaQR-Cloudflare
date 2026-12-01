@@ -16,8 +16,8 @@ Delivery: single-pr (one coherent screen/API capability; no PR or push authorize
 ## Tasks
 
 - T-UX-03-I — S1–S6 — route: delegated direct, REVIEW (functional verification passed; integrated visual acceptance pending); two bounded parallel implementation units within this single backlog task: server and client, with disjoint edit surfaces, each heavier than delegation overhead. Parent owns git, integration seam and evidence; independent verifier required for risk items 1–4. No other backlog task starts. Implementation commit: `d296b4d`; RED/GREEN evidence: L7. Independent functional verification passed; desktop acceptance pending. No next backlog task started.
-- T-UX-03-D — S7 — direct inline, revision 03 approved and DONE. [Prototype brief](../../design/ST-03/revision-03.md) · [Evidence](../../control/evidencias/T-UX-03-D.md).
-- T-UX-03-I — S8 — direct inline, E3 revision 03 DONE with focused HTTP checks, typecheck and independent security verification. The native client uses the existing structure HTTP contracts and DTOs. [Evidence](../../control/evidencias/T-UX-03-I.md).
+- T-UX-03-D — S7 — direct inline, revision 03 approved and DONE in `784e706`. [Prototype brief](../../design/ST-03/revision-03.md) · [Evidence](../../control/evidencias/T-UX-03-D.md).
+- T-UX-03-I — S8 — direct inline, E3 revision 03 DONE in `e56e367` with focused HTTP checks, typecheck and independent security verification. The native client uses the existing structure HTTP contracts and DTOs. [Evidence](../../control/evidencias/T-UX-03-I.md).
 
 ## Log
 

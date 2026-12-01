@@ -43,7 +43,7 @@ T-UX-03-I queda REVIEW por revisión visual del propietario sobre la implementac
 
 ## E3 · Revisión 03 · 2026-11-30
 
-El propietario autorizó la integración del [diseño de Estructura escolar](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=183-129) y precisó que se use la barra lateral de la aplicación. `SchoolStructureScreen` está montada dentro de `WorkspaceShell` para ADMIN. El contenido muestra secciones agrupadas con filtros e historial de salón y reúne los catálogos en su propia vista. Las filas responden al puntero y al foco.
+El propietario autorizó la integración del [diseño de Estructura escolar](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=183-129) y precisó que se use la barra lateral de la aplicación. Aprobación `784e706` e integración `e56e367`. `SchoolStructureScreen` está montada dentro de `WorkspaceShell` para ADMIN. El contenido muestra secciones agrupadas con filtros e historial de salón y reúne los catálogos en su propia vista. Las filas responden al puntero y al foco.
 
 - Crear, editar, asignar y finalizar una vigencia abren un panel superpuesto con revisión antes de confirmar. El check verde animado aparece tras la respuesta aceptada por el contrato. El sistema respeta movimiento reducido. El año cerrado mantiene la consulta del historial.
 - El cliente nativo conserva rutas, DTO, fecha escolar del servidor, ámbito por colegio y escrituras versionadas. Ante una respuesta incierta conserva el cuerpo y UUID para reintentar la misma operación. El módulo anterior de estructura y el backend conservan sus archivos.
