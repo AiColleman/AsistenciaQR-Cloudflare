@@ -4,17 +4,26 @@ import Image from 'next/image';
 import { Check, ChevronDown, Clock3, Download, LayoutGrid, Search, UserRound, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ReportExportFormat } from '@/server/contracts/dtos/report';
-import { REPORT_XLSX_MIME, type ReportChannel, type ReportExportPreview, type ReportExportSection } from '@/server/contracts/dtos/school_reports';
-import { newIdempotencyKey } from '@/ui/lib/idempotency-key';
+import {
+  REPORT_XLSX_MIME, REPORT_ZIP_MIME,
+  type ReportChannel, type ReportExportOptions, type ReportExportPreview, type ReportPeriodPreset,
+} from '@/server/contracts/dtos/school_reports';
 import { searchStudentsQuick, type StudentSearchHit } from '@/ui/lib/workspace-api';
 import { sectionLabel } from './ReportViews';
 
 type AccessFailure = (status: 'expired' | 'forbidden') => void;
-type Format = Exclude<ReportExportFormat, 'CSV'>;
+type Format = Exclude<ReportExportFormat, 'CSV'> | 'ZIP';
 type Scope = 'school' | 'shift' | 'section' | 'student';
+type Context = 'GATE' | 'CLASSROOM' | 'BOTH';
+type Period = ReportPeriodPreset | 'CUSTOM';
 type Draft = {
   scope: Scope;
   format: Format;
+  context: Context;
+  preset: Period;
+  referenceDay: string;
+  yearId: string;
+  includeNominal: boolean;
   from: string;
   to: string;
   shiftId: string;
@@ -22,17 +31,26 @@ type Draft = {
   sectionId: string;
   student: StudentSearchHit | null;
 };
+const allSections = 'all-sections';
+const periodOptions = [
+  ['DAY', 'Día'], ['WEEK', 'Semana'], ['MONTH', 'Mes'], ['YEAR', 'Año lectivo'], ['CUSTOM', 'Rango personalizado'],
+] as const;
+const controls = [
+  ['GATE', 'Puerta'], ['CLASSROOM', 'Aula'], ['BOTH', 'Puerta y Aula'],
+] as const;
 
 const scopes = [
   { id: 'school', label: 'Todo el colegio', icon: <Image src="/workspace/report-export/school.svg" alt="" width={20} height={20} /> },
   { id: 'shift', label: 'Turno', icon: <Clock3 size={20} strokeWidth={1.75} aria-hidden="true" /> },
-  { id: 'section', label: 'Sección', icon: <LayoutGrid size={20} strokeWidth={1.75} aria-hidden="true" /> },
+  { id: 'section', label: 'Grado o sección', icon: <LayoutGrid size={20} strokeWidth={1.75} aria-hidden="true" /> },
   { id: 'student', label: 'Estudiante', icon: <UserRound size={20} strokeWidth={1.75} aria-hidden="true" /> },
 ] as const;
 const formats = [
   { id: 'PDF', label: 'PDF', hint: 'Para imprimir', icon: 'document.svg' },
   { id: 'XLSX', label: 'Excel (.xlsx)', hint: 'Para trabajar los datos', icon: 'table.svg' },
+  { id: 'ZIP', label: 'Fichas individuales (ZIP)', hint: 'Un PDF por estudiante de la sección', icon: 'document.svg' },
 ] as const;
+const mime: Record<Format, string> = { PDF: 'application/pdf', XLSX: REPORT_XLSX_MIME, ZIP: REPORT_ZIP_MIME };
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine';
 const field = 'min-h-11 w-full min-w-0 rounded-lg border border-hairline bg-surface px-3 text-[15px] text-ink transition-colors hover:border-wine/45 focus:border-wine focus:outline-none focus:ring-2 focus:ring-wine/20 disabled:opacity-55';
 const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-[9px] px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ' + focus;
@@ -48,12 +66,42 @@ function periodLabel(from: string, to: string) {
   return from === to ? dates.format(start) : dates.formatRange(start, end);
 }
 
+function periodDates(draft: Draft, today: string, academicYear?: ReportExportOptions['academicYears'][number]) {
+  if (draft.preset === 'CUSTOM') return { from: draft.from, to: draft.to };
+  if (draft.preset === 'YEAR') return academicYear ? {
+    from: academicYear.startDate, to: academicYear.endDate < today ? academicYear.endDate : today,
+  } : { from: '', to: '' };
+  const start = new Date(draft.referenceDay + 'T00:00:00Z');
+  if (!Number.isFinite(start.getTime())) return { from: '', to: '' };
+  const end = new Date(start);
+  if (draft.preset === 'WEEK') {
+    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+    end.setTime(start.getTime());
+    end.setUTCDate(end.getUTCDate() + 6);
+  }
+  if (draft.preset === 'MONTH') {
+    start.setUTCDate(1);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  }
+  const last = end.toISOString().slice(0, 10);
+  return { from: start.toISOString().slice(0, 10), to: last < today ? last : today };
+}
+
 function studentName(student: StudentSearchHit) {
   return student.givenNames + ' ' + student.familyNames;
 }
 
 function exportUrl(path: string, schoolId: string, query: Record<string, string> = {}) {
   return '/api/v1/exports' + path + '?' + new URLSearchParams({ schoolId, ...query });
+}
+
+function createExportKey() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
 async function request(url: string, signal: AbortSignal, onAccessFailure: AccessFailure, body?: string, key?: string) {
@@ -96,7 +144,7 @@ function useExportQuery<T>(url: string | null, body: string | undefined, onAcces
 }
 
 function OptionField({ title, value, onChange, disabled, children }: {
-  title: string; value: string; onChange: (value: string) => void; disabled: boolean; children: ReactNode;
+  title: string; value: string; onChange: (value: string) => void; disabled?: boolean; children: ReactNode;
 }) {
   return <label className={label}>{title}
     <span className="relative block">
@@ -113,6 +161,8 @@ interface ReportExportDialogProps {
   today: string;
   schoolDay: string;
   channel?: ReportChannel;
+  gateEnabled: boolean;
+  classEnabled: boolean;
   currentShiftId?: string;
   currentSectionId?: string;
   disabled: boolean;
@@ -120,7 +170,8 @@ interface ReportExportDialogProps {
 }
 
 export function ReportExportDialog({
-  schoolId, schoolName, today, schoolDay, channel, currentShiftId, currentSectionId, disabled, onAccessFailure,
+  schoolId, schoolName, today, schoolDay, channel, gateEnabled, classEnabled,
+  currentShiftId, currentSectionId, disabled, onAccessFailure,
 }: ReportExportDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -129,23 +180,37 @@ export function ReportExportDialog({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>({
     scope: 'school', format: 'PDF', from: '', to: '', shiftId: '', gradeId: '', sectionId: '', student: null,
+    context: 'GATE', preset: 'DAY', referenceDay: '', yearId: '', includeNominal: false,
   });
   const [nameQuery, setNameQuery] = useState('');
   const [hits, setHits] = useState<{ query: string; items: StudentSearchHit[]; failed?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const [printUrl, setPrintUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [open]);
   useEffect(() => () => inFlight.current?.abort(), []);
+  useEffect(() => () => { if (printUrl) URL.revokeObjectURL(printUrl); }, [printUrl]);
 
-  const context = channel === 'CLASS' ? 'CLASSROOM' : 'GATE';
-  const { from, to, scope, format, student } = draft;
+  const { context, preset, scope, format, student } = draft;
+  const availableControls = controls.filter(([value]) => value === 'BOTH'
+    ? gateEnabled && classEnabled : value === 'GATE' ? gateEnabled : classEnabled);
+  const validControl = availableControls.some(([value]) => value === context);
+  const years = useExportQuery<ReportExportOptions>(
+    open && preset === 'YEAR' && today && validControl
+      ? exportUrl('/options', schoolId, { from: today, to: today, context }) : null,
+    undefined, onAccessFailure,
+  );
+  const academicYears = years.data?.academicYears ?? [];
+  const selectedYear = draft.yearId ? academicYears.find((year) => year.id === draft.yearId)
+    : academicYears.find((year) => year.startDate <= schoolDay && year.endDate >= schoolDay) ?? academicYears[0];
+  const { from, to } = periodDates(draft, today, selectedYear);
   const validPeriod = !!from && !!to && from <= to && to <= today && Date.parse(to) - Date.parse(from) <= 366 * 86400000;
-  const catalog = useExportQuery<{ sections: ReportExportSection[] }>(
-    open && validPeriod && channel ? exportUrl('/options', schoolId, { from, to, context }) : null,
+  const catalog = useExportQuery<ReportExportOptions>(
+    open && validPeriod && validControl ? exportUrl('/options', schoolId, { from, to, context }) : null,
     undefined, onAccessFailure,
   );
   const sections = catalog.data?.sections ?? [];
@@ -158,14 +223,20 @@ export function ReportExportDialog({
   const grades = [...new Map(atShift.map((section) => [section.gradeId, section.gradeName])).entries()];
   const atGrade = atShift.filter((section) => section.gradeId === gradeId);
   const selectedSection = atGrade.find((section) => section.id === draft.sectionId);
+  const fullGrade = !!selectedShift && draft.sectionId === allSections && atGrade.length > 0;
+  const acceptsZip = scope === 'section' && !!selectedSection;
+  const acceptsNominal = (scope === 'school' || scope === 'shift') && format === 'PDF';
   const duplicateSectionNames = new Set(atGrade.filter((section, index) =>
     atGrade.findIndex((option) => option.sectionName === section.sectionName) !== index).map((section) => section.sectionName));
-  const validScope = scope === 'school' || (scope === 'shift' && selectedShift) || (scope === 'section' && selectedSection) ||
+  const validScope = scope === 'school' || (scope === 'shift' && selectedShift) || (scope === 'section' && (selectedSection || fullGrade)) ||
     (scope === 'student' && student);
-  const body = channel && validPeriod && validScope ? JSON.stringify({
+  const body = validControl && validPeriod && validScope && (format !== 'ZIP' || acceptsZip) ? JSON.stringify({
     from, to, context, format,
+    ...(preset !== 'CUSTOM' ? { periodPreset: preset } : {}),
+    ...(acceptsNominal && draft.includeNominal ? { includeNominal: true } : {}),
     ...(scope === 'shift' && selectedShift ? { shiftId: selectedShift.shiftId } : {}),
     ...(scope === 'section' && selectedSection ? { sectionId: selectedSection.id } : {}),
+    ...(scope === 'section' && fullGrade ? { gradeId, shiftId } : {}),
     ...(scope === 'student' && student ? { studentId: student.id } : {}),
   }) : undefined;
   const preview = useExportQuery<ReportExportPreview>(
@@ -189,7 +260,14 @@ export function ReportExportDialog({
   }, [needsStudentSearch, schoolId, studentQuery]);
 
   function update(next: Partial<Draft>) {
-    setDraft((current) => ({ ...current, ...next }));
+    setDraft((current) => {
+      const merged = { ...current, ...next };
+      if (merged.format === 'ZIP' && (merged.scope !== 'section' || !merged.sectionId || merged.sectionId === allSections)) {
+        merged.format = 'PDF';
+      }
+      return merged;
+    });
+    setPrintUrl(null);
     setReady(false);
     setError('');
   }
@@ -199,11 +277,14 @@ export function ReportExportDialog({
       scope: currentSectionId ? 'section' : currentShiftId ? 'shift' : 'school',
       format: 'PDF', from: schoolDay, to: schoolDay, shiftId: currentShiftId ?? '',
       gradeId: '', sectionId: currentSectionId ?? '', student: null,
+      context: channel === 'CLASS' ? 'CLASSROOM' : 'GATE',
+      preset: 'DAY', referenceDay: schoolDay, yearId: '', includeNominal: false,
     });
     setNameQuery('');
     setHits(null);
     pending.current = null;
     setReady(false);
+    setPrintUrl(null);
     setError('');
     setOpen(true);
   }
@@ -213,7 +294,7 @@ export function ReportExportDialog({
     if (!body || inFlight.current) return;
     const controller = new AbortController();
     inFlight.current = controller;
-    const operation = pending.current?.body === body ? pending.current : { body, key: newIdempotencyKey() };
+    const operation = pending.current?.body === body ? pending.current : { body, key: createExportKey() };
     pending.current = operation;
     setBusy(true);
     setReady(false);
@@ -231,7 +312,7 @@ export function ReportExportDialog({
         controller.signal, onAccessFailure);
       const blob = await file.blob();
       if (controller.signal.aborted) return;
-      if (!blob.size || blob.type !== (format === 'PDF' ? 'application/pdf' : REPORT_XLSX_MIME)) {
+      if (!blob.size || blob.type !== mime[format]) {
         throw new Error('No se recibió el archivo en el formato elegido.');
       }
       const objectUrl = URL.createObjectURL(blob);
@@ -241,7 +322,8 @@ export function ReportExportDialog({
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+      if (format === 'PDF') setPrintUrl(objectUrl);
+      else window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
       setReady(true);
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudo descargar el reporte.');
@@ -254,12 +336,13 @@ export function ReportExportDialog({
   const scopeLabel = scopes.find((entry) => entry.id === scope)!.label;
   const ownLabel = scope === 'student' && student ? studentName(student)
     : scope === 'section' && selectedSection ? sectionLabel(selectedSection)
+      : scope === 'section' && fullGrade ? (grades.find(([grade]) => grade === gradeId)?.[1] ?? 'Grado') + ' · Todas las secciones'
       : scope === 'shift' && selectedShift ? selectedShift.levelName + ' · ' + selectedShift.shiftName : scopeLabel;
   const period = periodLabel(from, to);
   const results = hits?.query === studentQuery ? hits : null;
-  const empty = preview.data?.records === 0 && preview.data.untakenLists === 0;
-  const formatName = format === 'PDF' ? 'PDF' : 'Excel';
-  const channelName = channel === 'GATE' ? 'Puerta · Registros de ingreso' : 'Aula · Asistencia por sección';
+  const empty = format === 'ZIP' ? preview.data?.students === 0 : preview.data?.records === 0 && preview.data.untakenLists === 0;
+  const formatName = format === 'PDF' ? 'PDF' : format === 'ZIP' ? 'ZIP' : 'Excel';
+  const channelName = controls.find(([value]) => value === context)?.[1] ?? 'Asistencia';
 
   return <>
     <button type="button" onClick={start} disabled={disabled || !channel || !schoolDay}
@@ -267,7 +350,7 @@ export function ReportExportDialog({
       <Download size={17} aria-hidden="true" /> Exportar
     </button>
     <dialog ref={dialog} id={id} aria-labelledby={id + '-title'} aria-describedby={id + '-channel'}
-      onClose={() => setOpen(false)} onCancel={(event) => { if (inFlight.current) event.preventDefault(); }}
+      onClose={() => { setOpen(false); setPrintUrl(null); }} onCancel={(event) => { if (inFlight.current) event.preventDefault(); }}
       onKeyDown={(event) => event.stopPropagation()}
       className="fixed inset-0 m-auto h-fit max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-[1136px] overflow-auto overscroll-contain rounded-[18px] border border-hairline bg-surface p-0 text-ink shadow-[0_24px_64px_-12px_rgba(49,22,28,0.34)] backdrop:bg-[#302426]/50 sm:max-h-[calc(100dvh_-_3rem)] sm:w-[calc(100%_-_3rem)]">
       {open && <form onSubmit={download} aria-busy={busy}>
@@ -315,9 +398,10 @@ export function ReportExportDialog({
                   <option value="">Selecciona un grado</option>
                   {grades.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
                 </OptionField>
-                <OptionField title="Sección" value={selectedSection?.id ?? ''} disabled={!atGrade.length}
+                <OptionField title="Sección" value={fullGrade ? allSections : selectedSection?.id ?? ''} disabled={!atGrade.length}
                   onChange={(value) => update({ sectionId: value })}>
-                  <option value="">Selecciona una sección</option>
+                  <option value="">Selecciona el alcance</option>
+                  <option value={allSections}>Todas las secciones del grado</option>
                   {atGrade.map((item) => <option key={item.id} value={item.id}>
                     {sectionLabel(item).split(' · ').at(-1)}{duplicateSectionNames.has(item.sectionName) ? ' · ' + item.academicYear : ''}
                   </option>)}
@@ -357,8 +441,28 @@ export function ReportExportDialog({
             </div>}
 
             <div className="space-y-2">
-              <h4 className="text-[16px] font-semibold">Período</h4>
               <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <OptionField title="Control" value={context} onChange={(value) => update({ context: value as Context })}>
+                  {availableControls.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                </OptionField>
+                <OptionField title="Período" value={preset} onChange={(value) =>
+                  update({ preset: value as Period, ...(value === 'CUSTOM' ? { from, to } : {}) })}>
+                  {periodOptions.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                </OptionField>
+              </div>
+              {preset === 'YEAR' ? <>
+                <OptionField title="Año lectivo" value={selectedYear?.id ?? ''} disabled={!academicYears.length}
+                  onChange={(value) => update({ yearId: value })}>
+                  {!academicYears.length && <option value="">{years.loading ? 'Consultando años…' : 'Sin años lectivos disponibles'}</option>}
+                  {academicYears.map((year) => <option key={year.id} value={year.id}>{year.name}</option>)}
+                </OptionField>
+                {years.error && <p role="alert" className="text-sm text-[#8b361e]">{years.error}{' '}
+                  <button type="button" onClick={years.retry} className={'underline ' + focus}>Reintentar</button>
+                </p>}
+              </> : preset !== 'CUSTOM' ? <label className={label}>{preset === 'DAY' ? 'Fecha' : 'Fecha de referencia'}
+                <input type="date" required max={today} value={draft.referenceDay} className={field + ' block font-mono tabular-nums'}
+                  onChange={(event) => update({ referenceDay: event.target.value })} />
+              </label> : <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 <label className={label}>Desde
                   <input type="date" required max={to || today} value={from} className={field + ' block font-mono tabular-nums'}
                     onChange={(event) => update({ from: event.target.value })} />
@@ -367,13 +471,13 @@ export function ReportExportDialog({
                   <input type="date" required min={from || undefined} max={today} value={to} className={field + ' block font-mono tabular-nums'}
                     onChange={(event) => update({ to: event.target.value })} />
                 </label>
-              </div>
+              </div>}
               {!!from && !!to && !validPeriod && <p role="alert" className="text-[13px] text-[#8b361e]">Selecciona un rango válido de hasta un año escolar.</p>}
             </div>
             <div className="space-y-2.5 border-t border-hairline pt-4">
               <h4 className="text-[16px] font-semibold">Formato</h4>
               <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
-                {formats.map((item) => <button key={item.id} type="button" aria-pressed={format === item.id}
+                {formats.filter((item) => item.id !== 'ZIP' || acceptsZip).map((item) => <button key={item.id} type="button" aria-pressed={format === item.id}
                   onClick={() => update({ format: item.id })}
                   className={'flex min-h-[56px] min-w-0 items-center gap-2.5 rounded-[9px] border border-hairline px-3 py-1.5 text-left transition-colors hover:bg-tint aria-pressed:border-wine/55 aria-pressed:bg-wine-soft ' + focus}>
                   <Image src={'/workspace/report-export/' + item.icon} width={21} height={21} alt="" className="shrink-0" />
@@ -384,6 +488,11 @@ export function ReportExportDialog({
                   {format === item.id && <Check size={16} aria-hidden="true" className="shrink-0 text-wine" />}
                 </button>)}
               </div>
+              {acceptsNominal && <label className="flex min-h-11 items-center gap-2.5 text-sm text-ink">
+                <input type="checkbox" className="size-4 accent-wine" checked={draft.includeNominal}
+                  onChange={(event) => update({ includeNominal: event.target.checked })} />
+                Incluir detalle de estudiantes
+              </label>}
             </div>
           </fieldset>
 
@@ -396,7 +505,7 @@ export function ReportExportDialog({
             <div className="min-h-56 space-y-2 rounded-[10px] border border-hairline bg-surface px-4 py-5">
               <span className="block h-[3px] w-6 rounded-full bg-wine" aria-hidden="true" />
               <p className="wrap-break-word text-[12px] text-ink-secondary">{preview.data?.schoolName ?? schoolName}</p>
-              <p className="font-serif text-[21px] leading-snug font-semibold">{channel === 'GATE' ? 'Reporte de ingresos' : 'Reporte de asistencia en aula'}</p>
+              <p className="font-serif text-[21px] leading-snug font-semibold">{format === 'ZIP' ? 'Fichas individuales' : 'Reporte de ' + channelName}</p>
               <p className="wrap-break-word text-sm font-semibold">{ownLabel}</p>
               <p className="text-[13px] text-ink-secondary">{period}</p>
               <div aria-live="polite" className="mt-4 space-y-2 border-t border-hairline pt-3">
@@ -409,7 +518,7 @@ export function ReportExportDialog({
                         <span className="font-mono text-[26px] leading-tight font-medium text-wine tabular-nums">
                           {scope === 'student' ? preview.data.records : preview.data.students}
                         </span>
-                        <span className="text-[13px] text-ink-secondary">{scope === 'student' ? 'registros' : 'estudiantes con registros'}</span>
+                        <span className="text-[13px] text-ink-secondary">{scope === 'student' ? 'registros' : format === 'ZIP' ? 'fichas individuales' : 'estudiantes'}</span>
                       </div>
                       {!!preview.data.untakenLists && <p className="text-[13px] text-ink-secondary">Listas no tomadas · {preview.data.untakenLists}</p>}
                       <dl className="divide-y divide-hairline border-t border-hairline">
@@ -434,6 +543,8 @@ export function ReportExportDialog({
               : <p className="wrap-break-word text-[13px] text-ink-secondary">{ownLabel} · {period}</p>}
           </div>
           <div className="flex flex-wrap justify-end gap-2.5">
+            {printUrl && <a href={printUrl} target="_blank" rel="noopener noreferrer"
+              className={button + ' border border-hairline bg-surface hover:bg-tint'}>Abrir PDF para imprimir</a>}
             <button type="button" disabled={busy} onClick={() => dialog.current?.close()}
               className={button + ' border border-hairline bg-surface hover:bg-tint'}>Cancelar</button>
             <button type="submit" disabled={!body || busy || empty} className={primary + ' min-w-[10.5rem]'}>

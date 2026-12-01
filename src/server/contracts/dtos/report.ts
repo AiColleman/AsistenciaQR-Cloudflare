@@ -241,7 +241,7 @@ export const ReportExportReceiptSchema = z
   .object({
     exportId: z.string().uuid(),
     fileName: z.string(),
-    format: ReportExportFormatSchema,
+    format: ReportExportFormatSchema.or(z.literal('ZIP')),
     status: z.enum(['READY', 'EXPIRED', 'PENDING', 'FAILED']),
     downloadToken: z.string(),
     expiresAt: z.string(),

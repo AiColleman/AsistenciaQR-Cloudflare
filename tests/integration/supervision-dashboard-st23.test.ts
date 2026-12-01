@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { AuthService } from '../../src/server/auth/auth_service.js';
@@ -74,7 +74,8 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
 
   afterEach(async () => {
     if (!seeded) return;
-    for (const table of ['corrections', 'class_results', 'class_sessions', 'gate_entries', 'gate_days',
+    await pool.query('DELETE FROM app.idempotency_records WHERE actor_id = $1', [adminAccountId]);
+    for (const table of ['exports', 'corrections', 'class_results', 'class_sessions', 'gate_entries', 'gate_days',
       'gate_points', 'enrollments', 'students', 'sections', 'grades', 'shifts', 'levels', 'academic_years', 'account_roles']) {
       await pool.query(`DELETE FROM app.${table} WHERE school_id = $1`, [schoolId]);
     }
@@ -268,6 +269,89 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
     } finally {
       await client.query('ROLLBACK');
       client.release();
+    }
+  });
+
+  it('genera PDF combinado y fichas ZIP de Dirección con alcance y descarga privada', async () => {
+    const secret = randomUUID() + randomUUID();
+    vi.stubEnv('SESSION_SECRET', secret);
+    try {
+      const { supervisionHttp } = await import('../../src/server/supervision/supervision_runtime.js');
+      const auth = new AuthService(pool, clock, secret);
+      const account = await pool.query('SELECT session_epoch FROM app.accounts WHERE id = $1', [adminAccountId]);
+      const token = auth.createSessionToken({ accountId: adminAccountId, epoch: Number(account.rows[0].session_epoch),
+        expiresAt: Date.now() + 60_000, mfaVerified: true });
+      await pool.query("INSERT INTO app.account_mfa (account_id, secret) VALUES ($1, 'FAKEST23')", [adminAccountId]);
+      const gd = await pool.query("INSERT INTO app.gate_days (school_id, school_day, shift_id, state) VALUES ($1, $2, $3, 'OPEN') RETURNING id",
+        [schoolId, schoolDay, shiftMananaId]);
+      await pool.query(
+        `INSERT INTO app.gate_expected (gate_day_id, school_id, student_id, section_id, enrollment_snapshot)
+         VALUES ($1, $2, $3, $4, '{}')`, [gd.rows[0].id, schoolId, student1Id, section1Id],
+      );
+      const classroomDay = '2026-10-13';
+      const session = await pool.query(
+        `INSERT INTO app.class_sessions (school_id, section_id, school_day, state, opened_at)
+         VALUES ($1, $2, $3, 'CLOSED', $4) RETURNING id`, [schoolId, section1Id, classroomDay, clock.nowUtc()],
+      );
+      await pool.query(
+        `INSERT INTO app.class_roster (session_id, school_id, student_id, enrollment_snapshot)
+         VALUES ($1, $2, $3, '{}')`, [session.rows[0].id, schoolId, student1Id],
+      );
+      await pool.query(
+        `INSERT INTO app.class_results (school_id, session_id, student_id, school_day, recorded_at, presence)
+         VALUES ($1, $2, $3, $4, $5, 'PRESENT')`, [schoolId, session.rows[0].id, student1Id, classroomDay, clock.nowUtc()],
+      );
+
+      const url = 'http://localhost:3000/api/v1/exports';
+      const cookie = 'school_session=' + encodeURIComponent(token);
+      const post = (body: object, key: string) => new Request(url + '?schoolId=' + schoolId, {
+        method: 'POST', headers: { Cookie: cookie, Origin: 'http://localhost:3000',
+          'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body),
+      });
+      const read = (id: string) => supervisionHttp.file(new Request(url + '/' + id + '/file?schoolId=' + schoolId,
+        { headers: { Cookie: cookie } }), id);
+      const filters = { from: classroomDay, to: schoolDay, context: 'BOTH' };
+      const combined = await supervisionHttp.exportReport(post({ ...filters, studentId: student1Id, format: 'PDF' }, randomUUID()));
+      expect(combined.status, combined.status === 201 ? '' : await combined.clone().text()).toBe(201);
+      const { exportId: pdfId } = await combined.json();
+      const pdf = Buffer.from(await (await read(pdfId)).arrayBuffer()).toString('latin1');
+      expect(pdf).toContain('/MediaBox [0 0 595.28 841.89]');
+      expect(pdf).toContain('(13/10/2026)');
+      expect(pdf).toContain('(15/10/2026)');
+      expect(pdf).toContain('Presente');
+      expect(pdf).toContain('Por ingresar');
+      expect(pdf).toContain('Lista no tomada');
+      expect(pdf).not.toContain('Estudiante Dos');
+
+      const batch = { ...filters, sectionId: section1Id, format: 'ZIP', periodPreset: 'WEEK' };
+      const batchKey = randomUUID();
+      const zip = await supervisionHttp.exportReport(post(batch, batchKey));
+      expect(zip.status).toBe(201);
+      const { exportId } = await zip.json();
+      expect(await (await supervisionHttp.exportReport(post(batch, batchKey))).json()).toMatchObject({ exportId });
+      expect((await supervisionHttp.exportReport(post({ ...batch, context: 'GATE' }, batchKey))).status).toBe(409);
+      const zipDownload = await read(exportId);
+      expect(zipDownload.headers.get('Content-Type')).toBe('application/zip');
+      expect(zipDownload.headers.get('Cache-Control')).toBe('private, no-store');
+      const entries = workbookParts(Buffer.from(await zipDownload.arrayBuffer()).toString('base64'));
+      expect(entries.size).toBe(2);
+      const uno = [...entries].find(([name]) => name.endsWith('-STU-001.pdf'))?.[1];
+      const dos = [...entries].find(([name]) => name.endsWith('-STU-002.pdf'))?.[1];
+      expect(uno).toContain('Uno, Estudiante');
+      expect(uno).not.toContain('Dos, Estudiante');
+      expect(dos).toContain('Dos, Estudiante');
+      expect(dos).not.toContain('Uno, Estudiante');
+      await pool.query('UPDATE app.schools SET class_enabled = false WHERE id = $1', [schoolId]);
+      expect((await read(exportId)).status).toBe(403);
+      expect((await supervisionHttp.exportReport(post(batch, batchKey))).status).toBe(403);
+      await pool.query('UPDATE app.schools SET class_enabled = true WHERE id = $1', [schoolId]);
+      await pool.query("UPDATE app.account_roles SET role = 'TEACHER' WHERE account_id = $1 AND school_id = $2", [adminAccountId, schoolId]);
+      expect((await supervisionHttp.exportReport(post(batch, randomUUID()))).status).toBe(403);
+      expect((await read(exportId)).status).toBe(403);
+      const files = await pool.query('SELECT id FROM app.exports WHERE school_id = $1', [schoolId]);
+      expect(files.rowCount).toBe(2);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

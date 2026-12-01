@@ -1,7 +1,7 @@
 import { ValidationError } from '../contracts/errors.js';
 import { buildZip, colLetter, escapeXml } from '../utils/xlsx_zip.js';
 import {
-  exportAttendance, exportClassroomLabel, exportClock, exportGateLabel, type AttendanceReportContent,
+  exportAttendance, exportClock, exportGateLabel, scopedClassroomLabel, type AttendanceReportContent,
 } from './export_summary.js';
 
 type Cell = string | number;
@@ -44,6 +44,7 @@ export function generateAttendanceXlsx(content: AttendanceReportContent): Buffer
   const gate = content.scope.context !== 'CLASSROOM';
   const classroom = content.scope.context !== 'GATE';
   const hour = exportClock(content.timezone ?? 'America/Lima');
+  const classroomLabel = scopedClassroomLabel(content);
   const students = new Set(records.map((record) => record.studentId));
   const headers = ['Fecha', 'Código', 'Estudiante', 'Sección'];
   if (gate) headers.push('Estado en puerta', 'Hora de ingreso');
@@ -53,7 +54,7 @@ export function generateAttendanceXlsx(content: AttendanceReportContent): Buffer
     for (const record of records) {
       const row = [record.schoolDay, record.studentCode, record.studentLabel, record.sectionName];
       if (gate) row.push(exportGateLabel(record), hour(record.gate?.recordedAt));
-      if (classroom) row.push(exportClassroomLabel(record), hour(record.classroom?.recordedAt));
+      if (classroom) row.push(classroomLabel(record), hour(record.classroom?.recordedAt));
       yield row;
     }
   };

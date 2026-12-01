@@ -7,6 +7,7 @@ import type {
 import { ConflictError, NotFoundError, ValidationError } from '../contracts/errors.js';
 import { resolveCalendar } from '../structure/calendar_resolver.js';
 import { withFamilyTransaction } from '../families/family_transactions.js';
+import type { ReportRosterMember } from '../reports/export_summary.js';
 import type { Clock } from '../utils/clock.js';
 import { isReportingWeekday, readClassroomReportDay, readReportCalendar } from './reporting_reads.js';
 import type { BoardInput, ReportCalendarInput, ReportDayInput, ReportInput, SupervisionAccess } from './supervision_http.js';
@@ -358,7 +359,7 @@ export class DashboardService {
   }
 
   private async readExportSections(
-    db: Database, scope: SupervisionAccess, input: Pick<ReportInput, 'from' | 'to' | 'levelId' | 'shiftId' | 'sectionId' | 'studentId'>,
+    db: Database, scope: SupervisionAccess, input: Pick<ReportInput, 'from' | 'to' | 'levelId' | 'shiftId' | 'gradeId' | 'sectionId' | 'studentId'>,
   ) {
     const { rows } = await db.query<ReportSection>(
       `SELECT sec.id, ay.id AS year_id, ay.start_date::text AS year_start, ay.end_date::text AS year_end,
@@ -376,15 +377,25 @@ export class DashboardService {
          AND ($7::uuid IS NULL OR EXISTS (
            SELECT 1 FROM app.students st WHERE st.id = $7 AND st.school_id = sec.school_id
          ))
+         AND ($8::uuid IS NULL OR gr.id = $8)
        ORDER BY lv.code, sh.code, gr.code, sec.name, sec.id`,
-      [scope.schoolId, input.from, input.to, input.levelId ?? null, input.shiftId ?? null, input.sectionId ?? null, input.studentId ?? null],
+      [scope.schoolId, input.from, input.to, input.levelId ?? null, input.shiftId ?? null, input.sectionId ?? null,
+        input.studentId ?? null, input.gradeId ?? null],
     );
     return rows;
   }
 
   async exportOptions(scope: SupervisionAccess, input: Pick<ReportInput, 'from' | 'to'>) {
-    const rows = await this.readExportSections(this.pool, scope, input);
-    return { sections: rows.map(exportSection) };
+    const [rows, years] = await Promise.all([
+      this.readExportSections(this.pool, scope, input),
+      this.pool.query<{ id: string; name: string; startDate: string; endDate: string }>(
+        `SELECT id, name, start_date::text AS "startDate", end_date::text AS "endDate"
+         FROM app.academic_years WHERE school_id = $1 AND start_date <= $2
+         ORDER BY start_date DESC, id`,
+        [scope.schoolId, scope.schoolDay],
+      ),
+    ]);
+    return { sections: rows.map(exportSection), academicYears: years.rows };
   }
 
   async reportScope(db: Database, scope: SupervisionAccess, input: ReportInput) {
@@ -394,13 +405,35 @@ export class DashboardService {
     const first = rows[0];
     let label = 'Todo el colegio';
     if (input.sectionId) label = `${first.level_name} · ${first.section_name}`;
+    else if (input.gradeId) label = `${first.level_name} · ${first.grade_name} · Todas las secciones`;
     else if (input.shiftId) label = `${first.level_name} · ${first.shift_name}`;
     else if (input.levelId) label = first.level_name;
 
-    const untakenClassroomLists = input.format !== 'CSV' && input.context === 'CLASSROOM'
+    const untakenClassroomLists = input.format !== 'CSV' && input.context !== 'GATE'
       ? await this.untakenClassroomLists(db, scope, input, rows)
       : [];
     return { sections: rows.map((row) => row.id), catalog: rows.map(exportSection), label, untakenClassroomLists };
+  }
+
+  async reportRoster(db: Database, scope: SupervisionAccess, input: ReportInput, sectionIds: string[]) {
+    const { rows } = await db.query<ReportRosterMember>(
+      `SELECT st.id AS "studentId", st.code AS "studentCode",
+              concat_ws(', ', st.family_names, st.given_names) AS "studentLabel", e.section_id AS "sectionId",
+              greatest(e.valid_from, ay.start_date)::text AS "from",
+              least(coalesce(e.valid_to, ay.end_date), ay.end_date)::text AS "to"
+       FROM app.enrollments e
+       JOIN app.students st ON st.id = e.student_id AND st.school_id = e.school_id
+       JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
+         AND sec.academic_year_id = e.academic_year_id
+       JOIN app.academic_years ay ON ay.id = sec.academic_year_id AND ay.school_id = e.school_id
+       WHERE e.school_id = $1 AND e.section_id = ANY($2::uuid[]) AND e.status IN ('ACTIVE','TRANSFERRED')
+         AND greatest(e.valid_from, ay.start_date) <= $4
+         AND least(coalesce(e.valid_to, ay.end_date), ay.end_date) >= $3
+         AND ($5::uuid IS NULL OR st.id = $5)
+       ORDER BY st.family_names, st.given_names, st.id, e.valid_from, e.section_id`,
+      [scope.schoolId, sectionIds, input.from, input.to, input.studentId ?? null],
+    );
+    return rows;
   }
 
   private async untakenClassroomLists(

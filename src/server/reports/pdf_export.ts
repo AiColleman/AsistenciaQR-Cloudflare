@@ -3,9 +3,9 @@ import { exportAttendance, type AttendanceReportContent } from './export_summary
 export type AttendancePdfOptions = AttendanceReportContent;
 
 // The persisted text represents PDF bytes as Latin-1. The download uses that encoding.
-function pdfText(value: string): string {
+export function pdfText(value: string): string {
   const punctuation: Record<string, number> = {
-    '€': 128, '‘': 145, '’': 146, '“': 147, '”': 148, '–': 150, '—': 151,
+    '€': 128, '…': 133, '‘': 145, '’': 146, '“': 147, '”': 148, '–': 150, '—': 151,
   };
   const latin = [...value.normalize('NFC').replace(/\s/g, ' ')].map((character) => {
     if (character in punctuation) return String.fromCharCode(punctuation[character]);
@@ -74,6 +74,10 @@ export function generateAttendancePdf(options: AttendancePdfOptions): string {
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
   }
 
+  return serializePdf(objects, 4);
+}
+
+export function serializePdf(objects: string[], infoId?: number): string {
   let pdf = '%PDF-1.4\n%âãÏÓ\n';
   const offsets = [0];
   for (const [index, object] of objects.entries()) {
@@ -83,6 +87,7 @@ export function generateAttendancePdf(options: AttendancePdfOptions): string {
   const startXref = pdf.length;
   const entries = offsets.slice(1).map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
   pdf += `xref\n0 ${offsets.length}\n0000000000 65535 f \n${entries}`;
-  pdf += `trailer\n<< /Size ${offsets.length} /Root 1 0 R /Info 4 0 R >>\nstartxref\n${startXref}\n%%EOF\n`;
+  const info = infoId ? ' /Info ' + infoId + ' 0 R' : '';
+  pdf += `trailer\n<< /Size ${offsets.length} /Root 1 0 R${info} >>\nstartxref\n${startXref}\n%%EOF\n`;
   return pdf;
 }

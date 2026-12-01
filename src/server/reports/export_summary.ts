@@ -1,5 +1,23 @@
 import type { AttendanceDetailItem, UntakenClassroomList } from '../contracts/dtos/report.js';
-import type { ReportExportPreview, ReportExportSection } from '../contracts/dtos/school_reports.js';
+import type { ReportExportPreview, ReportExportSection, ReportPeriodPreset } from '../contracts/dtos/school_reports.js';
+
+export interface ReportRosterMember {
+  studentId: string;
+  studentCode: string;
+  studentLabel: string;
+  sectionId: string;
+  from: string;
+  to: string;
+}
+
+export interface ReportPrintLayout {
+  kind: 'school' | 'shift' | 'grade' | 'section' | 'student';
+  periodPreset?: ReportPeriodPreset;
+  includeNominal?: boolean;
+  sections: ReportExportSection[];
+  roster: ReportRosterMember[];
+  familyCopy?: boolean;
+}
 
 export interface AttendanceReportContent {
   schoolName: string;
@@ -10,13 +28,35 @@ export interface AttendanceReportContent {
   timezone?: string;
   records: AttendanceDetailItem[];
   untakenClassroomLists?: UntakenClassroomList[];
+  layout?: ReportPrintLayout;
 }
 
-export function exportAttendance({ scope, records, untakenClassroomLists }: AttendanceReportContent) {
+const detailKey = (item: AttendanceDetailItem) => item.studentId + '/' + item.sectionId + '/' + item.schoolDay;
+
+export function combineAttendanceRecords(gate: AttendanceDetailItem[], classroom: AttendanceDetailItem[]) {
+  const merged = new Map(gate.map((row) => [detailKey(row), row]));
+  for (const row of classroom) {
+    const key = detailKey(row);
+    const match = merged.get(key);
+    merged.set(key, match
+      ? { ...row, gate: match.gate, gateMissingState: match.gateMissingState }
+      : { ...row, gate: null, gateMissingState: null });
+  }
+  return [...merged.values()].sort((a, b) => b.schoolDay.localeCompare(a.schoolDay) ||
+    a.studentLabel.localeCompare(b.studentLabel, 'es-PE') || a.sectionId.localeCompare(b.sectionId));
+}
+
+const listKey = (sectionId: string, schoolDay: string) => sectionId + '/' + schoolDay;
+
+export function exportAttendance({ scope, records, untakenClassroomLists, layout }: AttendanceReportContent) {
   const untaken = scope.context === 'GATE' ? [] : untakenClassroomLists ?? [];
-  if (scope.context !== 'CLASSROOM' || !untaken.length) return { records, untaken };
-  const dates = new Set(untaken.map((list) => list.sectionId + '/' + list.schoolDay));
-  return { records: records.filter((item) => item.classroom || !dates.has(item.sectionId + '/' + item.schoolDay)), untaken };
+  if (!untaken.length || (scope.context !== 'CLASSROOM' && !layout)) return { records, untaken };
+  const dates = new Set(untaken.map((list) => listKey(list.sectionId, list.schoolDay)));
+  return {
+    records: records.filter((item) => item.classroom || !dates.has(listKey(item.sectionId, item.schoolDay)) ||
+      (scope.context === 'BOTH' && (item.gate || item.gateMissingState))),
+    untaken,
+  };
 }
 
 const gateLabels: Record<string, string> = {
@@ -39,6 +79,17 @@ export function exportClassroomLabel(record: AttendanceDetailItem) {
     (record.classSessionState === 'CLOSED' ? 'Sin registrar' : 'Pendiente');
 }
 
+export function scopedClassroomLabel(content: AttendanceReportContent) {
+  const untaken = new Set(content.untakenClassroomLists?.map((list) => listKey(list.sectionId, list.schoolDay)));
+  return (record: AttendanceDetailItem) => {
+    if (!content.layout) return exportClassroomLabel(record);
+    if (!record.classroom && untaken.has(listKey(record.sectionId, record.schoolDay))) return 'Lista no tomada';
+    if (!record.classroom && !record.classSessionState) return 'Sin registro';
+    const label = exportClassroomLabel(record);
+    return label === 'Sin registrar' ? 'No registrado' : label;
+  };
+}
+
 export function exportClock(timezone: string) {
   const formatter = new Intl.DateTimeFormat('es-PE', {
     timeZone: timezone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -49,28 +100,34 @@ export function exportClock(timezone: string) {
 export function buildReportExportPreview(
   content: AttendanceReportContent,
   sections: ReportExportSection[],
-  selection: { shiftId?: string; sectionId?: string; studentId?: string },
+  selection: { shiftId?: string; gradeId?: string; sectionId?: string; studentId?: string },
 ): ReportExportPreview {
   const { records, untaken } = exportAttendance(content);
   const isGate = content.scope.context === 'GATE';
-  const status = isGate ? exportGateLabel : exportClassroomLabel;
+  const classStatus = scopedClassroomLabel(content);
+  const status = isGate ? exportGateLabel : classStatus;
+  const both = content.scope.context === 'BOTH';
   const people = new Set(records.map((record) => record.studentId));
+  for (const member of content.layout?.roster ?? []) people.add(member.studentId);
   const rows: ReportExportPreview['rows'] = [];
   if (selection.studentId) {
     const hour = exportClock(content.timezone ?? 'America/Lima');
     const visits = records.map((record) => ({
       day: record.schoolDay,
-      label: status(record),
-      value: hour(isGate ? record.gate?.recordedAt : record.classroom?.recordedAt) || '—',
+      label: both ? 'Puerta · ' + exportGateLabel(record) + ' / Aula · ' + classStatus(record) : status(record),
+      value: both ? [hour(record.gate?.recordedAt) || '—', hour(record.classroom?.recordedAt) || '—'].join(' / ')
+        : hour(isGate ? record.gate?.recordedAt : record.classroom?.recordedAt) || '—',
     }));
-    const missing = untaken.map((list) => ({ day: list.schoolDay, label: 'Lista no tomada', value: '—' }));
+    const represented = new Set(records.map((record) => listKey(record.sectionId, record.schoolDay)));
+    const missing = untaken.filter((list) => !both || !represented.has(listKey(list.sectionId, list.schoolDay)))
+      .map((list) => ({ day: list.schoolDay, label: 'Lista no tomada', value: '—' }));
     [...visits, ...missing].sort((first, second) => second.day.localeCompare(first.day)).slice(0, 4)
       .forEach((item) => rows.push({ label: item.day.slice(8) + '/' + item.day.slice(5, 7) + ' · ' + item.label, value: item.value }));
-  } else if (selection.sectionId) {
+  } else if (selection.sectionId || selection.gradeId) {
     const counts = new Map<string, number>();
     for (const record of records) {
-      const label = status(record);
-      counts.set(label, (counts.get(label) ?? 0) + 1);
+      const labels = both ? ['Puerta · ' + exportGateLabel(record), 'Aula · ' + classStatus(record)] : [status(record)];
+      for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     for (const [label, value] of [...counts].slice(0, 4)) rows.push({ label, value });
   } else {

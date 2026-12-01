@@ -2,8 +2,8 @@ import { z, ZodError } from 'zod';
 import { readJson, requireJsonOrigin } from '../auth/auth_http.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { DecisionInputSchema, type DecisionInput } from '../contracts/dtos/correction.js';
-import { ReportExportFormatSchema } from '../contracts/dtos/report.js';
-import { REPORT_XLSX_MIME, type ReportChannel } from '../contracts/dtos/school_reports.js';
+import { ReportContextFilterSchema, ReportExportFormatSchema } from '../contracts/dtos/report.js';
+import { REPORT_XLSX_MIME, REPORT_ZIP_MIME, type ReportChannel } from '../contracts/dtos/school_reports.js';
 import { AppError, ForbiddenError, ValidationError, formatErrorResponse } from '../contracts/errors.js';
 
 const identifier = z.string().uuid();
@@ -20,16 +20,26 @@ const DecisionSchema = DecisionInputSchema.extend({ reason: z.string().trim().mi
 const exportDates = {
   from: day,
   to: day,
-  context: z.enum(['GATE', 'CLASSROOM']),
+  context: ReportContextFilterSchema,
 };
 const reportInput = z.object({
   ...exportDates,
-  format: ReportExportFormatSchema,
+  format: ReportExportFormatSchema.or(z.literal('ZIP')),
   levelId: identifier.optional(),
   shiftId: identifier.optional(),
+  gradeId: identifier.optional(),
   sectionId: identifier.optional(),
   studentId: identifier.optional(),
-}).strict();
+  periodPreset: z.enum(['DAY', 'WEEK', 'MONTH', 'YEAR']).optional(),
+  includeNominal: z.boolean().optional(),
+}).strict().superRefine((input, ctx) => {
+  if (input.format === 'ZIP' && (!input.sectionId || input.studentId)) {
+    ctx.addIssue({ code: 'custom', message: 'Selecciona una sección para exportar fichas individuales.' });
+  }
+  if (input.includeNominal && (input.format !== 'PDF' || input.studentId || input.sectionId || input.gradeId)) {
+    ctx.addIssue({ code: 'custom', message: 'El anexo nominal está disponible en los PDF de colegio y turno.' });
+  }
+});
 const exportOptionsQuery = schoolQuery.extend(exportDates);
 const gateSeriesQuery = schoolQuery.extend({
   from: day,
@@ -94,20 +104,19 @@ function query(request: Request) {
 }
 
 function idempotencyKey(request: Request): string {
-  const key = request.headers.get('idempotency-key')?.trim() ?? '';
-  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(key)) {
-    throw new ValidationError('Falta una clave de idempotencia válida.');
-  }
-  return key;
+  const key = identifier.safeParse(request.headers.get('idempotency-key')?.trim());
+  if (!key.success) throw new ValidationError('Falta una clave de idempotencia UUID válida.');
+  return key.data;
 }
 
-export function assertEnabled(scope: Pick<SupervisionAccess, 'gateEnabled' | 'classEnabled'>, channel: BoardInput['channel']) {
-  const enabled = channel === 'GATE' ? scope.gateEnabled : scope.classEnabled;
+export function assertEnabled(scope: Pick<SupervisionAccess, 'gateEnabled' | 'classEnabled'>, channel: BoardInput['channel'] | 'BOTH') {
+  const enabled = channel === 'BOTH' ? scope.gateEnabled && scope.classEnabled
+    : channel === 'GATE' ? scope.gateEnabled : scope.classEnabled;
   if (!enabled) throw new ForbiddenError('Este control de asistencia está desactivado.');
 }
 
-function assertExportPeriod(scope: SupervisionAccess, { context, from, to }: Pick<ReportInput, 'context' | 'from' | 'to'>) {
-  assertEnabled(scope, context === 'GATE' ? 'GATE' : 'CLASS');
+export function assertExportPeriod(scope: Pick<SupervisionAccess, 'gateEnabled' | 'classEnabled' | 'schoolDay'>, { context, from, to }: Pick<ReportInput, 'context' | 'from' | 'to'>) {
+  assertEnabled(scope, context === 'CLASSROOM' ? 'CLASS' : context);
   if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 366 * 86400000) {
     throw new ValidationError('Selecciona un rango válido de hasta un año escolar.');
   }
@@ -198,12 +207,13 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
       const scope = await authorizeSchool(request);
       const file = await deps.download(scope, identifier.parse(id));
       if (!/^[\w.-]+$/.test(file.fileName) ||
-          !['application/pdf', 'text/csv; charset=utf-8', REPORT_XLSX_MIME].includes(file.mimeType)) {
+          !['application/pdf', 'text/csv; charset=utf-8', REPORT_XLSX_MIME, REPORT_ZIP_MIME].includes(file.mimeType)) {
         throw new ValidationError('No se pudo preparar la descarga.');
       }
       headers.set('Content-Type', file.mimeType);
       headers.set('Content-Disposition', `attachment; filename="${file.fileName}"`);
-      const encoding = file.mimeType === 'application/pdf' ? 'latin1' : file.mimeType === REPORT_XLSX_MIME ? 'base64' : null;
+      const encoding = file.mimeType === 'application/pdf' ? 'latin1'
+        : file.mimeType === REPORT_XLSX_MIME || file.mimeType === REPORT_ZIP_MIME ? 'base64' : null;
       const body = encoding ? new Uint8Array(Buffer.from(file.fileContent, encoding)) : file.fileContent;
       return new Response(body, { headers });
     }),

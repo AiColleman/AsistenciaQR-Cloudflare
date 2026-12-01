@@ -26,9 +26,10 @@ import {
 } from './indicators.js';
 import { generateAttendanceCsv } from './csv_export.js';
 import { generateAttendancePdf } from './pdf_export.js';
+import { generateIndividualReportZip, generateScopedAttendancePdf } from './scoped_pdf_export.js';
 import { generateAttendanceXlsx } from './xlsx_export.js';
-import { buildReportExportPreview, type AttendanceReportContent } from './export_summary.js';
-import { REPORT_XLSX_MIME, type ReportExportSection } from '../contracts/dtos/school_reports.js';
+import { buildReportExportPreview, combineAttendanceRecords, type AttendanceReportContent, type ReportPrintLayout } from './export_summary.js';
+import { REPORT_XLSX_MIME, REPORT_ZIP_MIME, type ReportExportSection } from '../contracts/dtos/school_reports.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
 
 interface ScopedExport {
@@ -36,7 +37,10 @@ interface ScopedExport {
   sectionIds: string[];
   scopeLabel: string;
   records?: AttendanceDetailItem[];
+  gateRecords?: AttendanceDetailItem[];
   untakenClassroomLists: UntakenClassroomList[];
+  layout?: ReportPrintLayout;
+  batch?: boolean;
 }
 
 export class ReportService {
@@ -843,7 +847,7 @@ export class ReportService {
     const targetStudentId = clean.studentId || null;
 
     // 4. Consultar registros detallados
-    const records = scope?.records ?? await this.queryAttendanceDetailRecords(
+    const sourceRecords = scope?.records ?? await this.queryAttendanceDetailRecords(
       schoolId,
       fromDate,
       toDate,
@@ -855,6 +859,7 @@ export class ReportService {
       database,
       scope !== undefined,
     );
+    const records = scope?.gateRecords ? combineAttendanceRecords(scope.gateRecords, sourceRecords) : sourceRecords;
     // 5. Metadatos de contexto
     const schoolRes = await database.query(`SELECT name, timezone FROM app.schools WHERE id = $1`, [
       schoolId,
@@ -890,16 +895,17 @@ export class ReportService {
       timezone: schoolRes.rows[0]?.timezone,
       records,
       untakenClassroomLists: scope?.untakenClassroomLists,
+      layout: scope?.layout,
     };
     return { clean, database, content };
   }
 
   async previewExport(
     schoolId: string, actorId: string, input: CreateReportExportInput, scope: ScopedExport,
-    sections: ReportExportSection[], shiftId?: string,
+    sections: ReportExportSection[], shiftId?: string, gradeId?: string,
   ) {
     const { content } = await this.prepareExportContent(schoolId, actorId, input, scope);
-    return buildReportExportPreview(content, sections, { shiftId, sectionId: input.sectionId, studentId: input.studentId });
+    return buildReportExportPreview(content, sections, { shiftId, gradeId, sectionId: input.sectionId, studentId: input.studentId });
   }
 
   async createExport(
@@ -909,17 +915,25 @@ export class ReportService {
     scope?: ScopedExport,
   ): Promise<ReportExportReceipt> {
     const { clean, database, content } = await this.prepareExportContent(schoolId, actorId, input, scope);
-    if (scope && !content.records.length && !scope.untakenClassroomLists.length) {
+    if (scope?.batch && (!clean.sectionId || clean.studentId || content.layout?.kind !== 'section')) {
+      throw new ValidationError('Selecciona una sección para exportar fichas individuales.');
+    }
+    if (scope?.batch && !content.layout?.roster.length) {
+      throw new ValidationError('La sección no tiene estudiantes matriculados en el período.');
+    }
+    if (scope && !scope.batch && !content.records.length && !scope.untakenClassroomLists.length) {
       throw new ValidationError('No hay registros para el reporte seleccionado.');
     }
     const { from: fromDate, to: toDate } = content.period;
     const formats = {
-      PDF: { mime: 'application/pdf', generate: generateAttendancePdf },
+      PDF: { mime: 'application/pdf', generate: scope?.layout ? generateScopedAttendancePdf : generateAttendancePdf },
       CSV: { mime: 'text/csv; charset=utf-8', generate: generateAttendanceCsv },
       XLSX: { mime: REPORT_XLSX_MIME, generate: (data: AttendanceReportContent) => generateAttendanceXlsx(data).toString('base64') },
+      ZIP: { mime: REPORT_ZIP_MIME, generate: (data: AttendanceReportContent) => generateIndividualReportZip(data).toString('base64') },
     };
-    const format = formats[clean.format];
-    const fileName = `reporte_asistencia_${fromDate}_${toDate}.${clean.format.toLowerCase()}`;
+    const formatKey = scope?.batch ? 'ZIP' : clean.format;
+    const format = formats[formatKey];
+    const fileName = `${scope?.batch ? 'fichas_individuales' : 'reporte_asistencia'}_${fromDate}_${toDate}.${formatKey.toLowerCase()}`;
     const fileContent = format.generate(content);
 
     const exportId = randomUUID();
@@ -930,30 +944,31 @@ export class ReportService {
     await database.query(
       `INSERT INTO app.exports (
          id, school_id, actor_id, student_id, export_type, format, status,
-         file_name, mime_type, file_content, download_token, expires_at, created_at, updated_at
+         file_name, mime_type, file_content, download_token, expires_at, report_context, created_at, updated_at
        ) VALUES (
          $1, $2, $3, $4, $5, $6, 'READY',
-         $7, $8, $9, $10, $11, NOW(), NOW()
+         $7, $8, $9, $10, $11, $12, NOW(), NOW()
        )`,
       [
         exportId,
         schoolId,
         actorId,
         clean.studentId || null,
-        `REPORT_${clean.format}`,
-        clean.format,
+        `REPORT_${formatKey}`,
+        formatKey,
         fileName,
         format.mime,
         fileContent,
         downloadToken,
         expiresAt.toISOString(),
+        scope?.layout ? clean.context : null,
       ]
     );
 
     return {
       exportId,
       fileName,
-      format: clean.format,
+      format: formatKey,
       status: 'READY',
       downloadToken,
       expiresAt: expiresAt.toISOString(),

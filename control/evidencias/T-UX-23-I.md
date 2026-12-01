@@ -55,3 +55,18 @@ El propietario autorizó integrar el [prototipo de Exportar](https://www.figma.c
 - Verificación independiente de seguridad · PASS. La revisión visual de la integración queda dentro de la simulación acordada.
 
 `Risk: items 1, 2, 3` · formato persistido, autorización sobre datos nominales y contratos de exportación.
+
+## PDF A4 y fichas individuales · 2026-11-30
+
+El propietario autorizó la integración de las cuatro maquetas A4 y del lote de Dirección con «integralo al sitema». En Reportes, Exportar permite Día, Semana, Mes, Año lectivo y rango personalizado. El año toma las fechas del catálogo académico y termina como máximo en la fecha escolar vigente. Colegio, turno, grado o sección y estudiante admiten Puerta, Aula o ambos cuando los controles están habilitados.
+
+- Los PDF usan márgenes de 10 mm, filas de 5,2 mm, letra de 9 pt y escudo institucional de 15 mm para el colegio de referencia. Turno consolida resultados de estudiantes. Colegio y turno ofrecen un anexo nominal. El informe anual individual incluye resumen por mes e historial por jornada.
+- Dirección genera un ZIP para una sección con un PDF por estudiante matriculado en el período. Las solicitudes siguen el procedimiento de la escuela. Se verifica ADMIN y MFA, autoridad vigente, colegio, actor y control en generación, reintento y descarga. El PDF que se abre para imprimir es el mismo archivo descargado.
+- Ambos une resultados independientes por estudiante, sección y fecha. Las listas no tomadas se conservan como cobertura. El registro de Puerta se conserva aunque falte la sesión de Aula. Excel y CSV conservan sus formatos y la descarga privada.
+- Pruebas nuevas. Dos casos HTTP y un recorrido PostgreSQL real con PDF combinado, ZIP individual, reintento y denegaciones por control desactivado y rol docente. El RED HTTP observó 422 para las nuevas entradas antes de implementarlas.
+- Regresiones. 20 casos HTTP y el caso PostgreSQL enfocado de listas no tomadas y Excel. Resultados finales de `tests/unit/supervision-http.test.ts` 22/22 y `tests/integration/supervision-dashboard-st23.test.ts` con filtro de exportación 2/2. Las reejecuciones corrigieron conectividad del entorno aislado, limpieza por cuenta y validación UUID conforme a PostgreSQL. Tres casos de otros flujos de ST-23 quedaron fuera.
+- `npm run typecheck` y lectura estricta de 48 PDF sintéticos por tipo, alcance y período · PASS. Verificación independiente · PASS para S13–S17 con prueba nueva de aislamiento del ZIP y vigencias de matrícula. La revisión visual de la app queda en la simulación integral acordada.
+- `053_scoped_report_archives` aplicada en PostgreSQL 18 aislado. El cambio agrega metadatos del control y admite ZIP. La reversión restaura el límite de formatos y requiere tratar primero los archivos ZIP existentes. Se conserva la ruta de PDF anterior en llamadas fuera de la revisión.
+- Confirmada `052_report_xlsx_format` y `053_scoped_report_archives` como única migración pendiente en la base local de la app. Se aplicó `053`, se leyó su checksum del historial y se comprobó que la conexión de la aplicación ve la columna `report_context`.
+
+`Risk: items 1, 2, 3, 4` · formato persistido, acceso nominal, contrato de exportación y reintento idempotente.

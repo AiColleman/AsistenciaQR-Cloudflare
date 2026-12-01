@@ -228,6 +228,7 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
     <header className="flex flex-wrap items-center justify-between gap-3 pt-1">
       <h1 className="font-serif text-[36px] font-semibold leading-tight tracking-[-0.032em] text-ink sm:text-[42px]">Reportes</h1>
       <ReportExportDialog schoolId={school.id} schoolName={school.name} channel={channel} today={today} schoolDay={schoolDay || today}
+        gateEnabled={school.gateEnabled !== false} classEnabled={school.classEnabled !== false}
         currentShiftId={selection.shiftId || undefined} currentSectionId={selectedSection?.id} disabled={calendarQuery.state !== 'ready'}
         onAccessFailure={onAccessFailure} />
     </header>

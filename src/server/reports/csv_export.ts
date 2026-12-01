@@ -3,6 +3,7 @@
  */
 
 import { AttendanceDetailItem } from '../contracts/dtos/report.js';
+import type { ReportPrintLayout } from './export_summary.js';
 
 /**
  * Caracteres de inicio que activan fórmulas o comandos en hojas de cálculo (Excel, Calc, Sheets).
@@ -59,6 +60,7 @@ export interface AttendanceCsvOptions {
   generatedAt: string;
   generatedByName?: string | null;
   records: AttendanceDetailItem[];
+  layout?: ReportPrintLayout;
 }
 
 /**
@@ -103,8 +105,9 @@ export function generateAttendanceCsv(options: AttendanceCsvOptions): string {
       item.gate?.punctuality ?? 'N/A',
       item.gate?.recordedAt ?? 'N/A',
     );
+    const withoutClassroom = options.layout && options.scope.context === 'BOTH' && !item.classSessionState;
     if (includeClassroom) row.push(
-      item.classroom?.presence ?? (item.classSessionState === 'CLOSED' ? 'No registrado' : 'PENDIENTE'),
+      item.classroom?.presence ?? (withoutClassroom ? 'N/A' : item.classSessionState === 'CLOSED' ? 'No registrado' : 'PENDIENTE'),
       item.classroom?.punctuality ?? 'N/A',
       item.classroom?.justification ?? 'NINGUNA',
       item.classroom?.recordedAt ?? 'N/A',

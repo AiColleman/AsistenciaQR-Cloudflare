@@ -60,6 +60,8 @@ export interface ClassroomReportDay {
 export type ReportDay = GateReportDay | ClassroomReportDay;
 
 export const REPORT_XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const REPORT_ZIP_MIME = 'application/zip';
+export type ReportPeriodPreset = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR';
 
 export interface ReportExportSection {
   id: string;
@@ -79,4 +81,9 @@ export interface ReportExportPreview {
   records: number;
   untakenLists: number;
   rows: { label: string; value: string | number }[];
+}
+
+export interface ReportExportOptions {
+  sections: ReportExportSection[];
+  academicYears: { id: string; name: string; startDate: string; endDate: string }[];
 }
