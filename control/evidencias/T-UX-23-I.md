@@ -58,7 +58,7 @@ El propietario autorizó integrar el [prototipo de Exportar](https://www.figma.c
 
 ## PDF A4 y fichas individuales · 2026-11-30
 
-El propietario autorizó la integración de las cuatro maquetas A4 y del lote de Dirección con «integralo al sitema». En Reportes, Exportar permite Día, Semana, Mes, Año lectivo y rango personalizado. El año toma las fechas del catálogo académico y termina como máximo en la fecha escolar vigente. Colegio, turno, grado o sección y estudiante admiten Puerta, Aula o ambos cuando los controles están habilitados.
+El propietario autorizó la integración de las cuatro maquetas A4 y del lote de Dirección con «integralo al sitema». Integración `a4a3ed5`. En Reportes, Exportar permite Día, Semana, Mes, Año lectivo y rango personalizado. El año toma las fechas del catálogo académico y termina como máximo en la fecha escolar vigente. Colegio, turno, grado o sección y estudiante admiten Puerta, Aula o ambos cuando los controles están habilitados.
 
 - Los PDF usan márgenes de 10 mm, filas de 5,2 mm, letra de 9 pt y escudo institucional de 15 mm para el colegio de referencia. Turno consolida resultados de estudiantes. Colegio y turno ofrecen un anexo nominal. El informe anual individual incluye resumen por mes e historial por jornada.
 - Dirección genera un ZIP para una sección con un PDF por estudiante matriculado en el período. Las solicitudes siguen el procedimiento de la escuela. Se verifica ADMIN y MFA, autoridad vigente, colegio, actor y control en generación, reintento y descarga. El PDF que se abre para imprimir es el mismo archivo descargado.
