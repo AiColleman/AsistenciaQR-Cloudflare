@@ -40,3 +40,14 @@ Pruebas adicionales independientes:3/3 recorridos DOM→cliente→HTTP→Postgre
 Parser YAML opcional no disponible sin instalar paquetes: no ejecutado; revisión estructural de contratos realizada. Sin build/suite global ni revisión móvil, conforme al alcance. No se abrió navegador ni se generaron capturas durante la integración. Sin push/despliegue o SMTP externo.
 
 T-UX-03-I queda REVIEW por revisión visual del propietario sobre la implementación real; no se inventa aceptación completa ni se inicia T-UX-04-D. Risk: items1–4 (persistencia, autorización, contrato compartido y concurrencia). La serialización por colegio reduce concurrencia de configuración para conservar integridad; no afecta al registro operativo independiente de asistencia.
+
+## E3 · Revisión 03 · 2026-11-30
+
+El propietario autorizó la integración del [diseño de Estructura escolar](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=183-129) y precisó que se use la barra lateral de la aplicación. `SchoolStructureScreen` está montada dentro de `WorkspaceShell` para ADMIN. El contenido muestra secciones agrupadas con filtros e historial de salón y reúne los catálogos en su propia vista. Las filas responden al puntero y al foco.
+
+- Crear, editar, asignar y finalizar una vigencia abren un panel superpuesto con revisión antes de confirmar. El check verde animado aparece tras la respuesta aceptada por el contrato. El sistema respeta movimiento reducido. El año cerrado mantiene la consulta del historial.
+- El cliente nativo conserva rutas, DTO, fecha escolar del servidor, ámbito por colegio y escrituras versionadas. Ante una respuesta incierta conserva el cuerpo y UUID para reintentar la misma operación. El módulo anterior de estructura y el backend conservan sus archivos.
+- Regresión enfocada `npm.cmd test -- tests/unit/structure-http.test.ts` 9/9 PASS. Tipado final PASS. Las reejecuciones de tipado permitieron resolver la adaptación inicial del transporte clásico a ESM. Los cambios de interacción son de presentación y la verificación independiente confirmó S2–S6 y S8 en código, sin repetir el conjunto HTTP.
+- La revisión visual de la puesta en pantalla queda a solicitud del propietario. El siguiente módulo de E3 es Horarios y calendario.
+
+`Risk: items 2, 3, 4` · acceso a configuración, consumo de contratos compartidos y recuperación idempotente.

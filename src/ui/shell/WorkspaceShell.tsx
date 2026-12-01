@@ -33,6 +33,7 @@ import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
+import { SchoolStructureScreen } from '@/ui/screens/SchoolStructureScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 
 type ActiveSection =
@@ -583,6 +584,17 @@ export function WorkspaceShell() {
               >
                 <ReportsScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus} />
               </motion.div>
+            ) : activeSection === 'estructura' && role === 'ADMIN' ? (
+              <motion.div
+                key="school-structure"
+                initial={{ opacity: 0, y: 7 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="min-w-0"
+              >
+                <SchoolStructureScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus} />
+              </motion.div>
             ) : role === 'GUARDIAN' ? (
               <motion.div
                 key="guardian-portal"
@@ -632,15 +644,6 @@ export function WorkspaceShell() {
                     refreshToken={refreshToken}
                     onAccessFailure={(st) => setStatus(st)}
                     onChannelsUpdated={handleChannelsUpdated}
-                  />
-                )}
-                {activeSection === 'estructura' && (
-                  <WorkspaceModuleHost
-                    moduleKey="structure"
-                    school={school}
-                    role={role}
-                    refreshToken={refreshToken}
-                    onAccessFailure={(st) => setStatus(st)}
                   />
                 )}
                 {activeSection === 'horarios' && (

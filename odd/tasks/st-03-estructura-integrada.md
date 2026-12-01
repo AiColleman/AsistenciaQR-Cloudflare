@@ -17,7 +17,7 @@ Delivery: single-pr (one coherent screen/API capability; no PR or push authorize
 
 - T-UX-03-I — S1–S6 — route: delegated direct, REVIEW (functional verification passed; integrated visual acceptance pending); two bounded parallel implementation units within this single backlog task: server and client, with disjoint edit surfaces, each heavier than delegation overhead. Parent owns git, integration seam and evidence; independent verifier required for risk items 1–4. No other backlog task starts. Implementation commit: `d296b4d`; RED/GREEN evidence: L7. Independent functional verification passed; desktop acceptance pending. No next backlog task started.
 - T-UX-03-D — S7 — direct inline, revision 03 approved and DONE. [Prototype brief](../../design/ST-03/revision-03.md) · [Evidence](../../control/evidencias/T-UX-03-D.md).
-- T-UX-03-I — S8 — direct inline, E3 revision 03 pending focused HTTP checks, typecheck and independent security verification. Reuse the existing structure transport and preserve concurrent changes outside this screen.
+- T-UX-03-I — S8 — direct inline, E3 revision 03 DONE with focused HTTP checks, typecheck and independent security verification. The native client uses the existing structure HTTP contracts and DTOs. [Evidence](../../control/evidencias/T-UX-03-I.md).
 
 ## Log
 
@@ -43,3 +43,5 @@ Delivery: single-pr (one coherent screen/API capability; no PR or push authorize
 - L15 — 2026-11-30. Owner correction: «tu creo estas integrano al sistema, recueda primero es en figama recien cuando lo apruebe recien integras ,  ves no estas reviando engram de comoe stamos trabajndo, mentira etas gastando mis tokenes». Engram `1257` and `1261` confirmed the permanent workflow. The Figma frame supersedes the local draft, which was removed from the public design directory. [Editable review](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=183-129).
 
 - L16 — 2026-11-30. The owner approved revision 03 and specified that their current Administration shell is authoritative. Engram `1321` and `1200` confirmed the save check and row interaction precedents. Receipt-driven review is disabled globally. Proceed with one ST-03 integration unit.
+
+- L17 — 2026-11-30. Native Estructura escolar mounted under the existing ADMIN menu with section and catalog views. Configuration and assignment changes open an overlay, show the reviewed data and display an animated green check after the confirmed response. Rows highlight hover and focus. The client preserves school scope, server day, versions and idempotent request replay. Focused structure HTTP regression 9/9, typecheck and independent S2–S6/S8 verification PASS.
