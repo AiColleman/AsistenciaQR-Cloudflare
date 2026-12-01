@@ -1,5 +1,5 @@
 import { dateString, resolveCalendar } from './calendar_resolver.js';
-import { PERU_HOLIDAYS_2026 } from './national_holidays.js';
+import { PERU_NATIONAL_HOLIDAYS } from './national_holidays.js';
 import { Pool, PoolClient } from 'pg';
 import { StructureTransactions, type StructureMutationContext } from './structure_transactions.js';
 import { randomUUID } from 'node:crypto';
@@ -196,7 +196,7 @@ export class StructureService {
     return this.transactions().run(actorId,schoolId,async client => {
       const row = (await client.query(`INSERT INTO app.academic_years(school_id,name,start_date,end_date,status,version)
         VALUES($1,$2,$3,$4,'OPEN',1) RETURNING *`, [schoolId,input.name,input.startDate,input.endDate])).rows[0];
-      for (const [date,name] of Object.entries(PERU_HOLIDAYS_2026)) {
+      for (const [date,name] of Object.entries(PERU_NATIONAL_HOLIDAYS)) {
         if (date >= input.startDate && date <= input.endDate) await client.query(`INSERT INTO app.calendar_days(school_id,academic_year_id,date,is_school_day,day_type,description) VALUES($1,$2,$3,false,'HOLIDAY',$4) ON CONFLICT DO NOTHING`,[schoolId,row.id,date,name]);
       }
       await this.audit(client,actorId,schoolId,'ACADEMIC_YEAR_CREATED','ACADEMIC_YEAR',row.id,'Creación de año lectivo',correlationId,{ name: row.name });

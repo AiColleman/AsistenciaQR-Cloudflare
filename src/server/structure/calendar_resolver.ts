@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { CalendarScopeType, CalendarView } from '../contracts/dtos/structure.js';
 import { NotFoundError, ValidationError } from '../contracts/errors.js';
 import { SchoolDateSchema } from '../contracts/dtos/calendar.js';
-import { PERU_HOLIDAYS_2026 } from './national_holidays.js';
+import { PERU_NATIONAL_HOLIDAYS } from './national_holidays.js';
 
 export const dateString = (value: Date | string) => typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
 export async function resolveCalendar(db: Pool | PoolClient, schoolId: string, query: {
@@ -30,7 +30,7 @@ export async function resolveCalendar(db: Pool | PoolClient, schoolId: string, q
     const date = day.toISOString().slice(0, 10), weekend = [0, 6].includes(day.getUTCDay());
     const inYear = date >= dateString(year.start_date) && date <= dateString(year.end_date);
     const explicit = base.find(row => dateString(row.date) === date);
-    const holiday = PERU_HOLIDAYS_2026[date];
+    const holiday = PERU_NATIONAL_HOLIDAYS[date];
     const winner = overrides.find(row => dateString(row.start_date) <= date && dateString(row.end_date) >= date &&
       (row.scope_type === 'SCHOOL' || row.scope_type === 'SHIFT' && row.scope_id === shiftId || row.scope_type === 'LEVEL' && row.scope_id === levelId || row.scope_type === 'SECTION' && query.scopeType === 'SECTION' && row.scope_id === query.scopeId));
     days.push({ date, isSchoolDay: winner?.is_school_day ?? explicit?.is_school_day ?? (!holiday && inYear && !weekend),

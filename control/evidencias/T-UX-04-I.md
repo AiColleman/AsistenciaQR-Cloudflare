@@ -59,3 +59,16 @@ El propietario revisó la pantalla corregida y confirmó «YA LO REVISE ESTA OK�
 ## Cierre por aprobación del propietario — 2026-11-08
 
 El propietario confirmó «YA LO REVISE ESTA OK» y, consultado por la comprobación de teclado, indicó «OLVIDALO Y APRUEBALO TODO, GASTAS TOKENS DEMASIADO». Se registra su aprobación y se cierra T-UX-04-I por su instrucción. La prueba de teclado real y la reproducción audible en navegador no se realizaron; la revisión móvil sigue postergada. Se conservan las pruebas enfocadas y la verificación independiente documentadas arriba. Este registro no ejecutó nuevas pruebas. Próxima tarea de diseño: T-UX-05-D, Estudiantes y fotografía.
+
+## Revisión React de E3 · 2026-12-01
+
+El propietario autorizó la integración con «integralo al sistema» sobre el [diseño de Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=210-123). Horarios y calendario está montado para ADMIN en `/workspace`. Los turnos muestran horarios vigentes y programados. La grilla distingue jornadas lectivas, feriados por nombre, fines de semana y días sin clases. El detalle muestra el horario de ingreso de la fecha seleccionada.
+
+Los formularios abren en diálogos centrados. La vista previa del servidor informa el impacto y el check aparece al validar el resultado del commit. Para recuperar respuestas inciertas se conserva la clave y el cuerpo de la operación. El nombre de un año en Administrar años abre su calendario. El catálogo de feriados nacionales cubre 2026 y 2027. Las disposiciones explícitas del colegio tienen prioridad.
+
+- **Prueba previa** `npm.cmd test -- tests/unit/calendar-resolver.test.ts` reprodujo dos fallos por ausencia de feriados de 2027. Pasaron los dos casos de regresión de 2026 y de precedencia escolar.
+- **Pruebas enfocadas** `npm.cmd test -- tests/unit/calendar-resolver.test.ts tests/unit/calendar-http.test.ts` pasó los 8 casos. El resolver aporta 2 casos de 2027 y 2 regresiones. El API aporta 4 casos existentes. `npm.cmd run typecheck` pasó y volvió a pasar con el candidato final.
+- **Verificación independiente** La revisión de código de S1–S6 dio PASS en la entrada ADMIN, el ámbito de colegio, los contratos y la recuperación del guardado. Se comprobó el diseño por estructura en Figma. No se ejecutaron pruebas de frontend ni inspección en navegador.
+- **Reversión** La unidad reúne la pantalla React, la entrada de Administración y el catálogo 2027 con sus pruebas. El backend de preview y commit, sus rutas y los datos existentes se conservan.
+
+Risk: items 2, 3, 4 (ámbito y autenticación, contratos de calendario y reintentos de guardado).

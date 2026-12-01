@@ -11,10 +11,12 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 
 - S5 — Owner clarification: «no entiendo, explicte, ese frontend que aprobe debe de ser o hacer todo el bakend, el resto que es innesesario eliminalo de la documentanción backend etc». Treat the approved ST-04 frontend as authoritative for its product capabilities. Adapt the ST-04 contracts, backend and documentation; remove unneeded ST-04 options and obsolete public requirements. Do not reintroduce a user-entered reason. Audit uses a factual server-generated change description, actor, time and before/after state. Preserve authorization, idempotency, version/concurrency protection, historical data and unrelated product capabilities. Acceptance: approved form payloads work without invented user reasons, removed options are not exposed as live ST-04 capabilities, docs and tests agree with the actual behavior.
 
+- S6 — Owner instructions: «pponle colres a dias habiles , feriados tambien que en los feriados aprezca el nombre delf feriado otro color, sabado y domingo otro color, » and «integralo al sistema». Integrate the approved [ST-04 revision](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=210-123) into the normal ADMIN workspace in React. Acceptance: both shift schedules, real month and turn filters, named holidays, selected-day detail and history; centered schedule, date, and year management dialogs with preview and confirmed save where applicable. The 2027 example must read the verified national holiday names from the server. The historical workflow guarantees in S1–S5 apply to this revision.
+
 ## Tasks
 
 - T-UX-04-D · S1 · inline · DONE: owner approval and structural readback complete; reference committed in 98416e9f04b4996e1fe1c06e0a7426a48c97bba8. No new prototype tests; structural review applies.
-- T-UX-04-I · S1–S5 · delegated · DONE: owner approved the implementation and explicitly instructed closure without the real-keyboard check. Focused tests and independent verification passed; real-keyboard and audible-browser playback were not checked. No PR/push/deployment authorized.
+- T-UX-04-I · S1–S6 · inline revision under E3 · DONE: the previous implementation was accepted in `25cde9b`. The approved Figma revision is mounted in React with 2027 national holidays. Focused backend checks, typecheck and independent source verification passed. [Evidence](../../control/evidencias/T-UX-04-I.md).
 
 ## Log
 
@@ -64,3 +66,9 @@ Runner: focused Vitest with isolated synthetic PostgreSQL data, plus typecheck. 
 - L27 — Owner visual approval verbatim: «YA LO REVISE ESTA OK». Record acceptance of the corrected screen without assuming real-keyboard or audible-browser playback checks. Real-keyboard verification is still pending before task closure; no new tests were run for this record.
 
 - L28 — Owner instruction verbatim: «OLVIDALO Y APRUEBALO TODO, GASTAS TOKENS DEMASIADO». The owner approved closure and waived the proposed real-keyboard check; neither keyboard nor audible browser playback was tested. T-UX-04-I is DONE by explicit owner instruction. Next eligible design task: T-UX-05-D.
+
+- L29 — Owner acceptance closure commit: `25cde9b` (`docs(calendar): record owner acceptance`).
+
+- L30 — 2026-12-01, owner instruction verbatim: «integralo al sistema». The current design is approved for integration. Use ADMIN shell and local tokens, existing calendar previews/commits, and year management from the prior scope. A read-only map found the automatic holiday catalog ends in 2026. Extend it through 2027 so the approved named-holiday treatment uses real server data. Route: one inline screen integration with independent verification. Forecast: more than 400 authored lines for the calendar screen and configuration lifecycle together. Delivery: existing single coherent work unit. Test: focused holiday resolver RED/GREEN, calendar HTTP regression, and `npm.cmd run typecheck`.
+
+- L31 — React calendar, centered settings, authorized year management and named holidays wired into the ADMIN workspace. Resolver RED 2 failed and 2 passed. Resolver and calendar HTTP GREEN 8/8. Final typecheck and independent source verification of S1–S6 passed; frontend runtime and visual verification remain owner-directed. E3 can continue with Personal del colegio when authorized.

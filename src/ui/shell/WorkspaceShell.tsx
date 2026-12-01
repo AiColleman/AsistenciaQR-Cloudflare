@@ -33,6 +33,7 @@ import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
+import { CalendarScreen } from '@/ui/screens/calendar/CalendarScreen';
 import { SchoolStructureScreen } from '@/ui/screens/SchoolStructureScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 
@@ -595,6 +596,17 @@ export function WorkspaceShell() {
               >
                 <SchoolStructureScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus} />
               </motion.div>
+            ) : activeSection === 'horarios' && role === 'ADMIN' ? (
+              <motion.div
+                key="calendar"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="mx-auto max-w-[1220px] pb-12"
+              >
+                <CalendarScreen key={school.id} schoolId={school.id} schoolDay={school.day} refreshToken={refreshToken} onAccessFailure={setStatus} />
+              </motion.div>
             ) : role === 'GUARDIAN' ? (
               <motion.div
                 key="guardian-portal"
@@ -644,15 +656,6 @@ export function WorkspaceShell() {
                     refreshToken={refreshToken}
                     onAccessFailure={(st) => setStatus(st)}
                     onChannelsUpdated={handleChannelsUpdated}
-                  />
-                )}
-                {activeSection === 'horarios' && (
-                  <WorkspaceModuleHost
-                    moduleKey="calendar"
-                    school={school}
-                    role={role}
-                    refreshToken={refreshToken}
-                    onAccessFailure={(st) => setStatus(st)}
                   />
                 )}
                 {activeSection === 'personal' && (
