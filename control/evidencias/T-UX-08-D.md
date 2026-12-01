@@ -18,5 +18,6 @@
 - Verificación estática de IDs DOM HTML/JS y respuesta HTTP 200 en `http://127.0.0.1:47838/design/st-08/index.html`.
 - Pruebas de frontend, builds y navegador automático **no ejecutadas** por instrucción permanente del propietario.
 
-## Próxima acción
-- Esperar aprobación explícita del propietario sobre `ST-08` Revisión 02 para cerrar `T-UX-08-D` (`DONE`) e iniciar **`T-UX-08-I`** (incluyendo adaptación backend `DEC-22`).
+## Revisión de E3 · 2026-12-01
+
+El propietario aprobó el [prototipo de Personal del colegio en Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=226-549) con «integralo». La revisión conserva la barra lateral de Administración e incorpora filtros de personal, diálogos centrados, Operación del día y confirmación de guardado. Estado **DONE**.

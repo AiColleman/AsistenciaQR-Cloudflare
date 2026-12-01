@@ -43,3 +43,13 @@
 ## Riesgos y próximo ID elegible
 - `Risk: item 1, 2, 3, 4 (migración aditiva 050, autenticación/MFA/roles/revocación inmediata de sesiones, contratos compartidos WorkspaceService/AuthService y bloqueos de concurrencia — mitigado con 66/66 pruebas backend en verde y verificación independiente Pass 3 PASS)`
 - **Próximo ID elegible (`DEC-20`, Pantalla 4 de 6):** `T-UX-10-D` — Apoderados y vínculos (`ST-10`).
+
+## Revisión React de E3 · 2026-12-01
+
+**Estado:** DONE. El propietario aprobó el [prototipo de Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=226-549) con «integralo».
+
+- `src/ui/screens/staff/` presenta cuentas e invitaciones con búsqueda y filtros en Administración → Personal del colegio. El acceso operativo se muestra según el rol, el estado de la cuenta y los canales habilitados.
+- Los cambios se revisan en diálogos centrados y muestran un check cuando se verifica la respuesta. La edición de roles y estado usa el motivo y la versión exigidos por el API, y conserva el rol de apoderado. Un reintento incierto mantiene la clave y el cuerpo. Si la recarga falla temporalmente, el diálogo conserva el resultado o el reintento pendiente.
+- **Regresión de backend:** `npm.cmd test -- tests/unit/staff-http.test.ts` — 5/5 PASS. **Pruebas nuevas:** no aplican al conservar el contrato del API y limitar las comprobaciones del frontend a tipos y fuente.
+- **Tipado:** `npm.cmd run typecheck` — PASS inicial y PASS tras corregir el manejo de errores de recarga. **Verificación independiente:** detectó que una recarga fallida podía desmontar el diálogo. El recheck confirmó que los fallos transitorios conservan el estado y los 401/403 salen del módulo. S1–S4 PASS.
+- **Risk: items 2, 3, 4** (permisos, diálogo compartido y recuperación de operaciones). La siguiente entrega del rediseño es E5, Aula docente.

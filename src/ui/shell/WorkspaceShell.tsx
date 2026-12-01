@@ -34,6 +34,7 @@ import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
 import { CalendarScreen } from '@/ui/screens/calendar/CalendarScreen';
+import { StaffScreen } from '@/ui/screens/staff/StaffScreen';
 import { SchoolStructureScreen } from '@/ui/screens/SchoolStructureScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 
@@ -607,6 +608,18 @@ export function WorkspaceShell() {
               >
                 <CalendarScreen key={school.id} schoolId={school.id} schoolDay={school.day} refreshToken={refreshToken} onAccessFailure={setStatus} />
               </motion.div>
+            ) : activeSection === 'personal' && role === 'ADMIN' ? (
+              <motion.div
+                key="staff"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="mx-auto max-w-[1220px] pb-12"
+              >
+                <StaffScreen key={school.id} schoolId={school.id} refreshToken={refreshToken} onAccessFailure={setStatus}
+                  channels={{ gate: school.gateEnabled !== false, classroom: school.classEnabled !== false }} />
+              </motion.div>
             ) : role === 'GUARDIAN' ? (
               <motion.div
                 key="guardian-portal"
@@ -656,15 +669,6 @@ export function WorkspaceShell() {
                     refreshToken={refreshToken}
                     onAccessFailure={(st) => setStatus(st)}
                     onChannelsUpdated={handleChannelsUpdated}
-                  />
-                )}
-                {activeSection === 'personal' && (
-                  <WorkspaceModuleHost
-                    moduleKey="staff"
-                    school={school}
-                    role={role}
-                    refreshToken={refreshToken}
-                    onAccessFailure={(st) => setStatus(st)}
                   />
                 )}
               </motion.div>

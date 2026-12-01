@@ -1,48 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { X } from 'lucide-react';
-
-const buttonBase = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] px-3.5 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine disabled:opacity-50 motion-reduce:transition-none';
-export const calendarButton = buttonBase + ' border border-hairline bg-surface text-ink enabled:hover:bg-tint';
-export const calendarPrimary = buttonBase + ' bg-wine text-white enabled:hover:bg-wine-hover';
-export const calendarQuiet = buttonBase + ' text-wine enabled:hover:bg-wine-soft';
-export const calendarSurface = 'overflow-hidden rounded-[14px] border border-hairline bg-surface';
-
-export function CalendarOverlay({ title, subtitle, lead, children, actions, busy = false, locked = false, onClose }: {
-  title: string; subtitle?: string; lead?: ReactNode; children?: ReactNode; actions: ReactNode;
-  busy?: boolean; locked?: boolean; onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const id = useId();
-
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
-  }, []);
-
-  useEffect(() => {
-    heading.current?.focus();
-  }, [title]);
-
-  return (
-    <dialog ref={ref} aria-labelledby={id} aria-busy={busy}
-      onCancel={event => { event.preventDefault(); if (!locked) onClose(); }}
-      onKeyDown={event => event.stopPropagation()}
-      className={'fixed inset-0 m-auto h-fit max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] overflow-hidden rounded-[18px] border-0 bg-surface p-0 text-ink shadow-[0_18px_52px_rgba(33,20,20,0.24)] backdrop:bg-[#281a18]/37 backdrop:backdrop-blur-[5px] ' + (lead ? 'max-w-[30rem]' : 'max-w-[46rem]')}>
-      <div className="flex max-h-[calc(100dvh_-_2rem)] flex-col">
-        <header className={'shrink-0 border-b border-hairline px-5 py-5 sm:px-6 ' + (lead ? 'grid justify-items-center gap-3 text-center' : 'flex items-start justify-between gap-4')}>
-          {lead}
-          <div>
-            <h2 id={id} ref={heading} tabIndex={-1} className="font-serif text-[28px] leading-tight tracking-tight outline-none">{title}</h2>
-            {subtitle && <p className="mt-1.5 text-[13px] text-ink-muted">{subtitle}</p>}
-          </div>
-          {!lead && <button type="button" aria-label="Cerrar" disabled={locked} onClick={onClose}
-            className={calendarQuiet + ' size-10 shrink-0 !px-0 text-ink-muted'}><X size={19} aria-hidden="true" /></button>}
-        </header>
-        {children && <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>}
-        <footer className={'flex shrink-0 flex-wrap gap-2.5 border-t border-hairline bg-tint px-5 py-4 sm:px-6 ' + (lead ? 'justify-center' : 'justify-end')}>
-          {actions}
-        </footer>
-      </div>
-    </dialog>
-  );
-}
+export {
+  WorkspaceDialog as CalendarOverlay,
+  workspaceButton as calendarButton,
+  workspacePrimary as calendarPrimary,
+  workspaceQuiet as calendarQuiet,
+  workspaceSurface as calendarSurface,
+} from '@/ui/components/WorkspaceDialog';

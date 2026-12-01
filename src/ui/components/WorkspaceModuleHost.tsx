@@ -6,7 +6,6 @@ import type { WorkspaceRole, WorkspaceSchool } from '@/ui/lib/workspace-api';
 
 export type EmbeddedModuleKey =
   | 'structure'
-  | 'staff'
   | 'supervision'
   | 'gate'
   | 'classroom'
@@ -38,11 +37,6 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
     styles: ['/workspace/structure.css?v=1', '/workspace/admin_polish.css?v=1'],
     scripts: ['/workspace/structure.js?v=1'],
     globalName: 'SchoolStructure',
-  },
-  staff: {
-    styles: ['/workspace/staff.css?v=2', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/staff.js?v=1'],
-    globalName: 'SchoolStaff',
   },
   supervision: {
     styles: ['/workspace/supervision.css?v=2', '/workspace/admin_polish.css?v=1'],
