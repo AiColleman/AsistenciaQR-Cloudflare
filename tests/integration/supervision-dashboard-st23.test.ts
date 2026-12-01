@@ -76,7 +76,7 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
     if (!seeded) return;
     await pool.query('DELETE FROM app.idempotency_records WHERE actor_id = $1', [adminAccountId]);
     for (const table of ['exports', 'corrections', 'class_results', 'class_sessions', 'gate_entries', 'gate_days',
-      'gate_points', 'enrollments', 'students', 'sections', 'grades', 'shifts', 'levels', 'academic_years', 'account_roles']) {
+      'gate_points', 'schedules', 'enrollments', 'students', 'sections', 'grades', 'shifts', 'levels', 'academic_years', 'account_roles']) {
       await pool.query(`DELETE FROM app.${table} WHERE school_id = $1`, [schoolId]);
     }
     await pool.query('DELETE FROM app.accounts WHERE id = $1', [adminAccountId]);
@@ -153,6 +153,54 @@ describe('ST-23 isolated PostgreSQL supervision', () => {
     } finally {
       await pool.query('UPDATE app.schools SET class_enabled = true WHERE id = $1', [schoolId]);
     }
+  });
+
+  it('reads all Gate shifts for Inicio and keeps a started shift bound to its published schedule', async () => {
+    const dashboard = new DashboardService(pool, clock, classroomService);
+    const scope = {
+      actorId: adminAccountId, schoolId, schoolDay, timezone: 'America/Lima', token: 'synthetic',
+      gateEnabled: true, classEnabled: true,
+    };
+    const schedule = async (from: string, opens: string, closes: string, version: number) => {
+      const result = await pool.query<{ id: string }>(
+        `INSERT INTO app.schedules
+           (school_id, context, scope_type, scope_id, effective_from, open_time, late_from, close_time, punctuality_mode, status, version)
+         VALUES ($1, 'GATE', 'SHIFT', $2, $3, $4, '08:00', $5, 'AT_ARRIVAL', 'ACTIVE', $6) RETURNING id`,
+        [schoolId, shiftMananaId, from, opens, closes, version],
+      );
+      return result.rows[0].id;
+    };
+    const frozenId = await schedule('2026-03-01', '07:30', '08:30', 1);
+    const planned = await dashboard.gateOverview(scope, schoolDay);
+    expect(planned).toMatchObject({
+      schoolDay, openClassroomLists: 0,
+      shifts: [
+        { id: shiftMananaId, state: 'NOT_STARTED', schedule: { openTime: '07:30', closeTime: '08:30' },
+          sections: [{ sectionId: section1Id, gradeId: grade, sectionName: 'B', expected: 2, pending: 2 }] },
+        { id: upperShift, state: 'NOT_STARTED', schedule: null, sections: [{ sectionId: upperSection }] },
+      ],
+    });
+    const closure = await dashboard.gateOverview(scope, '2026-10-10');
+    expect(closure.shifts.every(shift => shift.state === 'NON_SCHOOL_DAY')).toBe(true);
+    await pool.query(
+      `INSERT INTO app.gate_days (school_id, school_day, shift_id, state, schedule_version_id, quality_status)
+       VALUES ($1, $2, $3, 'OPEN', $4, 'REQUIRES_REVIEW')`,
+      [schoolId, schoolDay, shiftMananaId, frozenId],
+    );
+    await pool.query(`UPDATE app.schedules SET effective_to = '2026-10-14' WHERE id = $1`, [frozenId]);
+    await schedule(schoolDay, '07:45', '08:45', 2);
+    await pool.query(`INSERT INTO app.class_sessions (school_id, section_id, school_day, state, opened_at)
+      VALUES ($1, $2, $3, 'OPEN', $4)`, [schoolId, section1Id, schoolDay, clock.nowUtc()]);
+
+    const current = await dashboard.gateOverview(scope, schoolDay);
+    expect(current).toMatchObject({ openClassroomLists: 1, shifts: [
+      { id: shiftMananaId, state: 'OPEN', quality: 'REQUIRES_REVIEW',
+        schedule: { openTime: '07:30', closeTime: '08:30' }, sections: [{ pending: null }] },
+      { id: upperShift },
+    ] });
+    const gateOnly = await dashboard.gateOverview({ ...scope, classEnabled: false }, schoolDay);
+    expect(gateOnly.openClassroomLists).toBe(0);
+    expect(gateOnly.shifts).toEqual(current.shifts);
   });
 
   it('reports Aula by school weekday without creating sessions or assuming absences', async () => {

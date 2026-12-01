@@ -17,6 +17,7 @@ function setup(flags = { gateEnabled: true, classEnabled: true }) {
   const dependencies = {
     authorize: vi.fn(async () => scope),
     board: vi.fn(async () => ({ sections: [], levels: [], requests: [], previous: [] })),
+    gateOverview: vi.fn(async () => ({ schoolDay: day, shifts: [], openClassroomLists: 0 })),
     pending: vi.fn(async () => ({ students: [] })),
     incident: vi.fn(async () => ({ incidents: [] })),
     decide: vi.fn(async () => ({ id: caseId, status: 'APPROVED', version: 2 })),
@@ -144,6 +145,27 @@ describe('ST-23 HTTP boundary', () => {
       channel: 'GATE', schoolDay: day,
     });
     expect(await response.json()).toMatchObject({ sections: [] });
+  });
+
+  it('reads the gate overview in the authorized school and retains the private section detail contract', async () => {
+    const { authorize, board, gateOverview, pending, handlers } = setup({ gateEnabled: true, classEnabled: false });
+    const base = `${origin}/api/v1/supervision/dashboard?schoolId=${schoolId}`;
+    const overview = new Request(`${base}&channel=GATE&view=day`);
+    const response = await handlers.dashboard(overview);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(authorize).toHaveBeenCalledWith(overview, schoolId);
+    expect(gateOverview).toHaveBeenCalledWith(expect.objectContaining({ schoolId, actorId }), day);
+    expect(await response.json()).toEqual({ schoolDay: day, shifts: [], openClassroomLists: 0 });
+    expect(board).not.toHaveBeenCalled();
+    expect((await handlers.dashboard(new Request(`${base}&channel=GATE&view=day&detail=pending&sectionId=${sectionId}`))).status).toBe(422);
+    expect(pending).not.toHaveBeenCalled();
+    authorize.mockRejectedValueOnce(new ForbiddenError());
+    expect((await handlers.dashboard(overview)).status).toBe(403);
+    expect(gateOverview).toHaveBeenCalledTimes(1);
+    const disabled = setup({ gateEnabled: false, classEnabled: true });
+    expect((await disabled.handlers.dashboard(overview)).status).toBe(403);
+    expect(disabled.gateOverview).not.toHaveBeenCalled();
   });
 
   it('rejects requests for an inactive control and preserves authorization failures', async () => {

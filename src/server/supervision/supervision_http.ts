@@ -15,6 +15,7 @@ const dashboardQuery = schoolQuery.extend({
   levelId: identifier.optional(),
   sectionId: identifier.optional(),
   detail: z.enum(['pending', 'incident']).optional(),
+  view: z.literal('day').optional(),
 });
 const DecisionSchema = DecisionInputSchema.extend({ reason: z.string().trim().min(10).max(1000) });
 const exportDates = {
@@ -85,6 +86,7 @@ export interface ReportDayInput {
 export interface SupervisionDependencies {
   authorize(request: Request, schoolId: string): Promise<SupervisionAccess>;
   board(scope: SupervisionAccess, input: BoardInput): Promise<unknown>;
+  gateOverview(scope: SupervisionAccess, schoolDay: string): Promise<unknown>;
   pending(scope: SupervisionAccess, schoolDay: string, sectionId: string): Promise<unknown>;
   incident(scope: SupervisionAccess, schoolDay: string, sectionId: string): Promise<unknown>;
   decide(scope: SupervisionAccess, id: string, input: DecisionInput, key: string): Promise<unknown>;
@@ -149,10 +151,16 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
 
   return {
     dashboard: (request: Request) => respond(request, async (headers) => {
-      const { schoolId, detail, schoolDay, channel, ...filters } = dashboardQuery.parse(query(request));
+      const { schoolId, detail, schoolDay, channel, view, ...filters } = dashboardQuery.parse(query(request));
       const scope = await deps.authorize(request, schoolId);
       assertEnabled(scope, channel);
       const date = schoolDay ?? scope.schoolDay;
+      if (view === 'day') {
+        if (channel !== 'GATE' || detail || filters.levelId || filters.sectionId) {
+          throw new ValidationError('El resumen de la jornada de Puerta abarca todos los turnos.');
+        }
+        return Response.json(await deps.gateOverview(scope, date), { headers });
+      }
       if (detail) {
         if (channel !== 'GATE' || !filters.sectionId) throw new ValidationError('Selecciona una sección de Puerta.');
         const result = detail === 'pending'

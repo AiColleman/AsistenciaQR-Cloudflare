@@ -117,6 +117,7 @@ export const supervisionHttp = createSupervisionHandlers({
     return { actorId: session.accountId, schoolId, token, ...permission };
   },
   board: (scope, input) => services().dashboard.board(scope, input),
+  gateOverview: (scope, day) => services().dashboard.gateOverview(scope, day),
   reportCalendar: (scope, input) => services().dashboard.reportCalendar(scope, input),
   reportDay: (scope, input) => services().dashboard.reportDay(scope, input),
   gateSeries: (scope, input) => services().dashboard.gateSeries(scope, input),

@@ -11,6 +11,7 @@ import {
   DoorOpen,
   History,
   LayoutDashboard,
+  LogIn,
   LogOut,
   Menu,
   RefreshCw,
@@ -144,7 +145,7 @@ export function WorkspaceShell() {
 
     if (role === 'ADMIN') {
       const items = [{ id: 'inicio' as ActiveSection, label: 'Inicio', icon: LayoutDashboard, badge: 0 }];
-      if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
+      if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: LogIn, badge: 0 });
       if (classEnabled) items.push({ id: 'aula', label: 'Monitor de aulas', icon: ClipboardCheck, badge: 0 });
       items.push(
         { id: 'supervision', label: 'Reportes', icon: ShieldCheck, badge: 0 },
@@ -533,10 +534,11 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               >
                 <AdminHomeScreen
+                  key={school.id}
                   school={school}
-                  displayName={payload.displayName}
                   refreshToken={refreshToken}
                   onNavigateModule={handleNavigate}
+                  onAccessFailure={setStatus}
                 />
               </motion.div>
             ) : role === 'ADMIN' && activeSection === 'estudiantes' ? (
@@ -584,7 +586,8 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                 className="min-w-0"
               >
-                <ReportsScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus} />
+                <ReportsScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus}
+                  onNavigateModule={handleNavigate} />
               </motion.div>
             ) : activeSection === 'estructura' && role === 'ADMIN' ? (
               <motion.div

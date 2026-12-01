@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ChevronDown, Check, Clock3, LayoutGrid, RotateCcw } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronDown, Check, Clock3, LayoutGrid, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReportCalendar, ReportChannel, ReportDay, ReportSectionCalendar } from '@/server/contracts/dtos/school_reports';
 import { WorkspaceModuleHost, type SupervisionEntry } from '@/ui/components/WorkspaceModuleHost';
@@ -11,6 +11,7 @@ import {
 } from './reports/ReportViews';
 import { moveReportMonth, reportMonthLabel } from './reports/report-dates';
 import { ReportExportDialog } from './reports/ReportExportDialog';
+import { GateAnalyticsScreen } from './reports/GateAnalyticsScreen';
 
 type AccessFailure = (status: 'expired' | 'forbidden') => void;
 type Selection = { period: string; month: string; schoolDay: string; shiftId: string; sectionId: string | null };
@@ -140,13 +141,16 @@ function SectionMenu({ sections, selected, onSelect }: {
   </details>;
 }
 
-export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
+export function ReportsScreen({ school, refreshToken, onAccessFailure, onNavigateModule }: {
   school: WorkspaceSchool;
   refreshToken: number;
   onAccessFailure: AccessFailure;
+  onNavigateModule: (target: string) => void;
 }) {
   const available = channels.filter((channel) => channel.id === 'GATE' ? school.gateEnabled !== false : school.classEnabled !== false);
   const [active, setActive] = useState<ReportChannel>('GATE');
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const analyticsOpen = showAnalytics && school.gateEnabled !== false;
   const channel = available.some(({ id }) => id === active) ? active : available[0]?.id;
   const [filters, setFilters] = useState({ GATE: emptySelection, CLASS: emptySelection });
   const [gateDetail, setGateDetail] = useState<{ day: string; sectionId: string; status: GateGroup } | null>(null);
@@ -159,7 +163,7 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
     setGateDetail(null);
   }
 
-  const calendarQuery = useReportQuery<ReportCalendar>(channel ? reportUrl(
+  const calendarQuery = useReportQuery<ReportCalendar>(!analyticsOpen && channel ? reportUrl(
     school.id, channel, selection.period ? { period: selection.period } : {},
   ) : null, refreshToken, onAccessFailure);
   const calendar = calendarQuery.data;
@@ -182,10 +186,10 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
     ? gateDetail : null;
   const live = channel === 'GATE' && schoolDay === today;
 
-  const dayQuery = useReportQuery<ReportDay>(channel && schoolDay && (!isClass || selectedSection) ? reportUrl(school.id, channel, {
+  const dayQuery = useReportQuery<ReportDay>(!analyticsOpen && channel && schoolDay && (!isClass || selectedSection) ? reportUrl(school.id, channel, {
     schoolDay, ...(isClass && selectedSection ? { sectionId: selectedSection.id } : {}),
   }) : null, refreshToken, onAccessFailure, live);
-  const detailQuery = useReportQuery<ReportDay>(detail ? reportUrl(school.id, 'GATE', {
+  const detailQuery = useReportQuery<ReportDay>(!analyticsOpen && detail ? reportUrl(school.id, 'GATE', {
     schoolDay, sectionId: detail.sectionId,
   }) : null, refreshToken, onAccessFailure, live);
   const selectedIds = new Set(sections.filter((section) => section.days[schoolDay]).map((section) => section.id));
@@ -215,6 +219,15 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
   const sectionPicker = <SectionMenu sections={filteredSections} selected={selectedSection?.id ?? ''}
     onSelect={(sectionId) => update({ sectionId, schoolDay: selection.schoolDay })} />;
 
+  if (analyticsOpen) return <div className="mx-auto w-full max-w-[1160px]">
+    <button type="button" onClick={() => setShowAnalytics(false)}
+      className="inline-flex min-h-10 items-center gap-2 rounded-md text-[13px] font-semibold text-wine hover:underline focus-visible:outline-2 focus-visible:outline-wine">
+      <ArrowLeft size={16} aria-hidden="true" />Volver a Reportes
+    </button>
+    <GateAnalyticsScreen school={{ ...school, classEnabled: false }} refreshToken={refreshToken}
+      onNavigateModule={target => target === 'supervision' ? setShowAnalytics(false) : onNavigateModule(target)} />
+  </div>;
+
   if (entry?.view === 'review') return <div className="mx-auto w-full max-w-[1360px] pb-12">
     <button type="button" onClick={closeLegacy}
       className="mb-4 min-h-11 rounded-lg border border-hairline bg-surface px-4 text-sm font-semibold text-wine hover:bg-wine-soft focus-visible:outline-2 focus-visible:outline-wine">
@@ -227,10 +240,16 @@ export function ReportsScreen({ school, refreshToken, onAccessFailure }: {
   return <div className="mx-auto w-full max-w-[1360px] space-y-4 pb-10">
     <header className="flex flex-wrap items-center justify-between gap-3 pt-1">
       <h1 className="font-serif text-[36px] font-semibold leading-tight tracking-[-0.032em] text-ink sm:text-[42px]">Reportes</h1>
-      <ReportExportDialog schoolId={school.id} schoolName={school.name} channel={channel} today={today} schoolDay={schoolDay || today}
-        gateEnabled={school.gateEnabled !== false} classEnabled={school.classEnabled !== false}
-        currentShiftId={selection.shiftId || undefined} currentSectionId={selectedSection?.id} disabled={calendarQuery.state !== 'ready'}
-        onAccessFailure={onAccessFailure} />
+      <div className="flex flex-wrap items-center gap-2">
+        {channel === 'GATE' && <button type="button" onClick={() => setShowAnalytics(true)}
+          className="min-h-11 rounded-lg border border-hairline bg-surface px-4 text-[13px] font-semibold text-wine hover:bg-wine-soft focus-visible:outline-2 focus-visible:outline-wine">
+          Análisis de Puerta
+        </button>}
+        <ReportExportDialog schoolId={school.id} schoolName={school.name} channel={channel} today={today} schoolDay={schoolDay || today}
+          gateEnabled={school.gateEnabled !== false} classEnabled={school.classEnabled !== false}
+          currentShiftId={selection.shiftId || undefined} currentSectionId={selectedSection?.id} disabled={calendarQuery.state !== 'ready'}
+          onAccessFailure={onAccessFailure} />
+      </div>
     </header>
     {available.length ? <>
       <nav className="inline-flex gap-1 rounded-[10px] border border-hairline bg-subtle/70 p-1" aria-label="Controles de asistencia">

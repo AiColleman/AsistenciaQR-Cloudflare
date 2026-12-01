@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import type { ClassroomService } from '../classroom/classroom_service.js';
+import type { GateDayOverview, GateShiftOverview } from '../contracts/dtos/gate_overview.js';
 import type { AttendanceDetailItem, UntakenClassroomList } from '../contracts/dtos/report.js';
 import type {
   GateReportDay, GateReportSection, GateReportStudentStatus, ReportDay, ReportExportSection, ReportStudent,
@@ -17,6 +18,9 @@ type Database = Pool | PoolClient;
 interface SectionRow {
   id: string;
   label: string;
+  grade_id: string;
+  grade_name: string;
+  section_name: string;
   level_id: string;
   level_name: string;
   shift_id: string;
@@ -25,6 +29,17 @@ interface SectionRow {
   gate_id: string | null;
   gate_state: string | null;
   gate_quality: string | null;
+  close_time: string | null;
+}
+
+interface GateShiftRow {
+  id: string;
+  name: string;
+  level_name: string;
+  year_id: string | null;
+  state: GateShiftOverview['state'] | null;
+  quality: string | null;
+  open_time: string | null;
   close_time: string | null;
 }
 
@@ -64,6 +79,7 @@ function exportSection(row: ReportSection): ReportExportSection {
 
 const sectionScopeSql = `
   SELECT sec.id, gr.name || ' ' || sec.name AS label, lv.id AS level_id, lv.name AS level_name,
+         gr.id AS grade_id, gr.name AS grade_name, sec.name AS section_name,
          sh.id AS shift_id, sh.name AS shift_name, yr.id AS year_id, gd.id AS gate_id,
          gd.state AS gate_state, gd.quality_status AS gate_quality,
          left(sched.close_time::text, 5) AS close_time
@@ -78,6 +94,27 @@ const sectionScopeSql = `
     AND (sec.active OR EXISTS (
       SELECT 1 FROM app.gate_expected ge WHERE ge.gate_day_id = gd.id AND ge.school_id = sec.school_id AND ge.section_id = sec.id))
   ORDER BY lv.code, gr.code, sec.code, sec.id`;
+
+const gateShiftOverviewSql = `
+  SELECT sh.id, sh.name, lv.name AS level_name, yr.id AS year_id, gd.state, gd.quality_status AS quality,
+         left(sched.open_time::text, 5) AS open_time, left(sched.close_time::text, 5) AS close_time
+  FROM app.shifts sh
+  JOIN app.levels lv ON lv.id = sh.level_id AND lv.school_id = sh.school_id
+  LEFT JOIN LATERAL (
+    SELECT id FROM app.academic_years WHERE school_id = sh.school_id AND $2::date BETWEEN start_date AND end_date
+    ORDER BY start_date DESC, id LIMIT 1
+  ) yr ON true
+  LEFT JOIN app.gate_days gd ON gd.school_id = sh.school_id AND gd.shift_id = sh.id AND gd.school_day = $2
+  LEFT JOIN LATERAL (
+    SELECT id FROM app.schedules
+    WHERE gd.id IS NULL AND school_id = sh.school_id AND context = 'GATE' AND scope_type = 'SHIFT' AND scope_id = sh.id
+      AND status = 'ACTIVE' AND effective_from <= $2 AND (effective_to IS NULL OR effective_to >= $2)
+    ORDER BY effective_from DESC, version DESC LIMIT 1
+  ) planned ON true
+  LEFT JOIN app.schedules sched ON sched.school_id = sh.school_id AND sched.id =
+    CASE WHEN gd.id IS NULL THEN planned.id ELSE gd.schedule_version_id END
+  WHERE sh.school_id = $1
+  ORDER BY lv.code, sh.code, sh.id`;
 
 const gatePeopleSql = `
   WITH selected AS (
@@ -139,8 +176,9 @@ export class DashboardService {
     return result;
   }
 
-  private async gateRows(scope: SupervisionAccess, schoolDay: string, sections: SectionRow[], db: Database) {
-    const calendar = await this.gateCalendar(scope, schoolDay, sections, db);
+  private async gateRows(scope: SupervisionAccess, schoolDay: string, sections: SectionRow[], db: Database,
+    schoolDays?: Map<string, boolean>) {
+    const calendar = schoolDays ?? await this.gateCalendar(scope, schoolDay, sections, db);
     const ids = sections.filter((row) => row.gate_id || calendar.get(row.shift_id)).map((row) => row.id);
     const roster = ids.length
       ? (await db.query<GatePerson>(gatePeopleSql, [scope.schoolId, schoolDay, ids])).rows
@@ -189,6 +227,49 @@ export class DashboardService {
     return input.channel === 'GATE'
       ? this.gateSnapshot((client) => this.readBoard(scope, input, client))
       : this.readBoard(scope, input, this.pool);
+  }
+
+  gateOverview(scope: SupervisionAccess, schoolDay: string): Promise<GateDayOverview> {
+    return this.gateSnapshot(async (db) => {
+      const sections = await this.sectionScope(scope, schoolDay, true, db);
+      const { rows: shiftRows } = await db.query<GateShiftRow>(gateShiftOverviewSql, [scope.schoolId, schoolDay]);
+      const calendar = new Map<string, boolean>();
+      const shifts: GateShiftOverview[] = [];
+      for (const row of shiftRows) {
+        const day = row.year_id ? (await resolveCalendar(db, scope.schoolId, {
+          academicYearId: row.year_id, startDate: schoolDay, endDate: schoolDay, scopeType: 'SHIFT', scopeId: row.id,
+        })).days[0] : undefined;
+        const scheduled = day?.isSchoolDay === true;
+        calendar.set(row.id, scheduled);
+        shifts.push({
+          id: row.id, name: row.name, levelName: row.level_name,
+          state: row.state ?? (scheduled ? 'NOT_STARTED' : 'NON_SCHOOL_DAY'), quality: row.quality,
+          dayReason: day?.reason ?? (row.year_id ? null : 'No hay un año lectivo para esta fecha.'),
+          schedule: row.open_time && row.close_time ? { openTime: row.open_time, closeTime: row.close_time } : null,
+          sections: [],
+        });
+      }
+      const byShift = new Map(shifts.map(shift => [shift.id, shift]));
+      const bySection = new Map(sections.map(section => [section.id, section]));
+      for (const row of await this.gateRows(scope, schoolDay, sections, db, calendar)) {
+        const section = bySection.get(row.sectionId);
+        if (!section) continue;
+        byShift.get(row.shiftId)?.sections.push({
+          sectionId: row.sectionId, gradeId: section.grade_id, gradeName: section.grade_name, sectionName: section.section_name,
+          expected: row.expected, entries: row.entries, onTime: row.recent.filter(person => person.punctuality === 'ON_TIME').length,
+          late: row.late, exempt: row.enrolledExempt, pending: row.pending,
+        });
+      }
+      const classroom = scope.classEnabled ? await db.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM app.class_sessions
+         WHERE school_id = $1 AND school_day = $2 AND state IN ('OPEN', 'CLOSING')`,
+        [scope.schoolId, schoolDay],
+      ) : null;
+      const localTime = new Intl.DateTimeFormat('en-GB', {
+        timeZone: scope.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).format(this.clock.now());
+      return { schoolDay, localTime, shifts, openClassroomLists: classroom?.rows[0]?.count ?? 0 };
+    });
   }
 
   reportCalendar(scope: SupervisionAccess, input: ReportCalendarInput) {

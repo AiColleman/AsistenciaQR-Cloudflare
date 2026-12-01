@@ -95,6 +95,7 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `previewRosterAmendment` | `POST /class/sessions/{id}/roster-amendment-preview` | ADMIN_MFA | RF-COR-04 | RosterAmendmentInput → RosterAmendmentPreview |
 | `commitRosterAmendment` | `POST /class/sessions/{id}/roster-amendments` | ADMIN_MFA | RF-COR-04 | RosterAmendmentCommit → ClassSession |
 | `getSupervision` | `GET /supervision/sessions` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-01, RF-SUP-02 | — → ClassSessionPage |
+| `getGateDayOverview` | `GET /supervision/dashboard?channel=GATE&view=day` | ADMIN + MFA | Inicio de Administración | colegio y fecha → GateDayOverview |
 | `listDiscrepancies` | `GET /discrepancies` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-03 | — → DiscrepancyPage |
 | `updateDiscrepancy` | `PATCH /discrepancies/{id}` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-04 | DiscrepancyUpdate → Discrepancy |
 | `getSessionHistory` | `GET /class/sessions/{id}/history` | ADMIN_OR_TUTOR_SCOPE | RF-SUP-05 | — → AuditEventPage |
