@@ -23,3 +23,11 @@ T-UX-03-D conserva REVIEW hasta aprobar explícitamente el encabezado revisado. 
 «estas trabajando bajo la metodologia odd de gentle ai verdad?, implemena esa pantalla» aprueba la revisión 02 mostrada y autoriza su integración. La maqueta y el encabezado corregido quedan aceptados para escritorio; móvil postergado. Las comprobaciones estructurales y de sintaxis anteriores son aplicables a los mismos archivos aprobados. No corresponde prueba funcional de backend al cierre de diseño. Próximo ID: T-UX-03-I, después del commit de este cierre.
 
 Cierre de diseño versionado en `4d016e6`; integración posterior separada en `d296b4d`, con su propia evidencia T-UX-03-I.
+
+## Estructura escolar · Revisión 03 · 2026-11-30
+
+Marco editable de 1440 × 960 con secciones, ficha, catálogo de salones y flujo de asignación dentro de la misma vista. Usa datos ficticios, la identidad institucional y referencias de 21st para la tabla y el panel lateral. [Revisión en Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM?node-id=183-129) · [Brief](../../design/ST-03/revision-03.md).
+
+Se verificaron el marco `183:129`, sus estados y las acciones de navegación. Se inspeccionó una captura del estado inicial en Figma. El borrador adelantado se retiró de la carpeta pública al recuperar la regla de Engram `1257` y `1261`.
+
+El propietario aprobó la revisión con «integralo» y precisó el uso de la barra lateral actual, la configuración superpuesta con check tras guardar y el resaltado de filas. La revisión 03 queda `DONE` y habilita la actualización de T-UX-03-I.
