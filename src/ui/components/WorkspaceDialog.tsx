@@ -7,9 +7,9 @@ export const workspacePrimary = buttonBase + ' bg-wine text-white enabled:hover:
 export const workspaceQuiet = buttonBase + ' text-wine enabled:hover:bg-wine-soft';
 export const workspaceSurface = 'overflow-hidden rounded-[14px] border border-hairline bg-surface';
 
-export function WorkspaceDialog({ title, subtitle, identity, lead, children, actions, busy = false, locked = false, onClose }: {
-  title: string; subtitle?: string; identity?: ReactNode; lead?: ReactNode; children?: ReactNode; actions: ReactNode;
-  busy?: boolean; locked?: boolean; onClose: () => void;
+export function WorkspaceDialog({ title, subtitle, identity, lead, children, actions, busy = false, locked = false, compact = false, onClose }: {
+  title: string; subtitle?: string; identity?: ReactNode; lead?: ReactNode; children?: ReactNode; actions?: ReactNode;
+  busy?: boolean; locked?: boolean; compact?: boolean; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -26,8 +26,9 @@ export function WorkspaceDialog({ title, subtitle, identity, lead, children, act
   return (
     <dialog ref={ref} aria-labelledby={id} aria-busy={busy}
       onCancel={event => { event.preventDefault(); if (!locked) onClose(); }}
+      onClick={compact ? event => { if (!locked && event.target === event.currentTarget) onClose(); } : undefined}
       onKeyDown={event => event.stopPropagation()}
-      className={'fixed inset-0 m-auto h-fit max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] overflow-hidden rounded-[18px] border-0 bg-surface p-0 text-ink shadow-[0_18px_52px_rgba(33,20,20,0.24)] backdrop:bg-[#281a18]/37 backdrop:backdrop-blur-[5px] ' + (lead ? 'max-w-[30rem]' : 'max-w-[46rem]')}>
+      className={'fixed inset-0 m-auto h-fit max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] overflow-hidden rounded-[18px] border-0 bg-surface p-0 text-ink shadow-[0_18px_52px_rgba(33,20,20,0.24)] backdrop:bg-[#281a18]/37 backdrop:backdrop-blur-[5px] ' + (compact ? 'max-w-[472px]' : lead ? 'max-w-[30rem]' : 'max-w-[46rem]')}>
       <div className="flex max-h-[calc(100dvh_-_2rem)] flex-col">
         <header className={'shrink-0 border-b border-hairline px-5 py-5 sm:px-6 ' + (lead ? 'grid justify-items-center gap-3 text-center' : 'flex items-start justify-between gap-4')}>
           {lead}
@@ -42,9 +43,11 @@ export function WorkspaceDialog({ title, subtitle, identity, lead, children, act
             className={workspaceQuiet + ' size-10 shrink-0 !px-0 text-ink-muted'}><X size={19} aria-hidden="true" /></button>}
         </header>
         {children && <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>}
-        <footer className={'flex shrink-0 flex-wrap gap-2.5 border-t border-hairline bg-tint px-5 py-4 sm:px-6 ' + (lead ? 'justify-center' : 'justify-end')}>
-          {actions}
-        </footer>
+        {(!compact || actions != null) && (
+          <footer className={'flex shrink-0 flex-wrap gap-2.5 border-t border-hairline bg-tint px-5 py-4 sm:px-6 ' + (lead ? 'justify-center' : 'justify-end')}>
+            {actions}
+          </footer>
+        )}
       </div>
     </dialog>
   );

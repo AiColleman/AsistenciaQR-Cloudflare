@@ -36,6 +36,7 @@ import { GateScreen } from '@/ui/screens/GateScreen';
 import { TeacherClassroomScreen } from '@/ui/screens/classroom/TeacherClassroomScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
 import { CalendarScreen } from '@/ui/screens/calendar/CalendarScreen';
+import { FamilyPortalWorkspace } from '@/ui/screens/family/FamilyPortalWorkspace';
 import { StaffScreen } from '@/ui/screens/staff/StaffScreen';
 import { SchoolStructureScreen } from '@/ui/screens/SchoolStructureScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
@@ -654,21 +655,20 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.2 }}
                 className="mx-auto max-w-[1220px] pb-12"
               >
-                <WorkspaceModuleHost
-                  moduleKey="portal"
+                <FamilyPortalWorkspace
+                  key={school.id + ':' + payload.accountId}
                   school={school}
-                  role="GUARDIAN"
                   refreshToken={refreshToken}
-                  portalView={
+                  view={
                     activeSection === 'calendario' ||
                     activeSection === 'historial' ||
                     activeSection === 'perfil'
                       ? activeSection
                       : 'hoy'
                   }
-                  onAccessFailure={(st) => setStatus(st)}
-                  onNavigatePortal={(v) => setActiveSection(v)}
-                  onPortalPendingBadge={(count) => setPortalBadge(count)}
+                  onAccessFailure={setStatus}
+                  onNavigate={handleNavigate}
+                  onPendingBadge={setPortalBadge}
                 />
               </motion.div>
             ) : (

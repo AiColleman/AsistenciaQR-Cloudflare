@@ -145,6 +145,7 @@ var SchoolPortal = (function () {
       onAccessFailure,
       onNavigatePage,
       onPendingBadge,
+      onStudentChange,
     } = options;
 
     let disposed = false;
@@ -166,6 +167,10 @@ var SchoolPortal = (function () {
       legendHighlight: null,
       histFilter: 'todos',
     };
+
+    function isNativeToday(view = state.view) {
+      return typeof onStudentChange === 'function' && view === 'hoy';
+    }
 
     function prefersReducedMotion() {
       return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -224,6 +229,7 @@ var SchoolPortal = (function () {
       const signal = cancelPending();
       state.loadingOverview = true;
       state.error = null;
+      if (state.overview && state.overview.student.id !== targetStudentId) state.overview = null;
       render();
 
       const params = new URLSearchParams({ schoolId });
@@ -1060,7 +1066,12 @@ var SchoolPortal = (function () {
     }
 
     function gotoView(nextView) {
-      state.view = normalizeView(nextView);
+      const view = normalizeView(nextView);
+      if (isNativeToday(view) && onNavigatePage) {
+        onNavigatePage(view);
+        return;
+      }
+      state.view = view;
       if (onNavigatePage) onNavigatePage(state.view);
       render();
     }
@@ -1079,11 +1090,12 @@ var SchoolPortal = (function () {
       const studentBtn = target.closest('[data-por-student]');
       if (studentBtn) {
         const nextId = studentBtn.dataset.porStudent;
-        if (nextId && nextId !== state.studentId) {
+        if (nextId && nextId !== state.studentId && state.profile?.students?.some(student => student.id === nextId)) {
           state.studentId = nextId;
           state.hoyWeekIso = '';
           state.selectedIso = '';
           state.legendHighlight = null;
+          onStudentChange?.(nextId);
           loadOverview(nextId, state.month || (state.profile && state.profile.school.today.slice(0, 7)));
         }
         return;
@@ -1092,6 +1104,11 @@ var SchoolPortal = (function () {
       const profileJump = target.closest('[data-por-profile-jump]');
       if (profileJump) {
         const nextId = profileJump.dataset.porProfileJump;
+        if (isNativeToday('hoy') && onNavigatePage) {
+          if (state.profile?.students?.some(student => student.id === nextId)) onStudentChange(nextId);
+          gotoView('hoy');
+          return;
+        }
         state.view = 'hoy';
         if (onNavigatePage) onNavigatePage('hoy');
         if (nextId && nextId !== state.studentId) {
@@ -1210,18 +1227,35 @@ var SchoolPortal = (function () {
     }
 
     root.addEventListener('click', handleClick);
-    loadProfile();
+    if (!isNativeToday()) loadProfile();
 
     return {
-      setView(nextPage) {
+      setView(nextPage, preferredStudentId) {
         const nextView = normalizeView(nextPage);
-        if (nextView !== state.view) {
-          state.view = nextView;
-          render();
+        if (nextView === state.view) return;
+        const wasNativeToday = isNativeToday();
+        state.view = nextView;
+        if (isNativeToday()) {
+          ++loadSeq;
+          abortController?.abort();
+          state.profile = null;
+          state.overview = null;
+          root.replaceChildren();
+          return;
         }
+        if (wasNativeToday) {
+          if (preferredStudentId && preferredStudentId !== state.studentId) {
+            state.studentId = preferredStudentId;
+            state.selectedIso = '';
+            state.legendHighlight = null;
+          }
+          void loadProfile();
+          return;
+        }
+        render();
       },
       reload() {
-        return loadProfile();
+        return isNativeToday() ? Promise.resolve() : loadProfile();
       },
       dispose() {
         disposed = true;

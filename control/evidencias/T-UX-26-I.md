@@ -42,3 +42,19 @@
 ## Pendientes y cierre de bloque Fase 1
 - Con `T-UX-26-I` quedan integradas las **6 de 6 pantallas operativas consolidadas de Fase 1 (`DEC-20`)**: `ST-12`, `ST-15`, `ST-08`, `ST-10`, `ST-23` y `ST-26`.
 - Siguiente hito acordado con el propietario (2026-11-24): revisión visual integral y mejoras UX de Fase 1 mediante simulación completa con dataset sintético realista.
+
+## E6 · Hoy en React
+
+El propietario aprobó integrar Hoy con «integralo» después de revisar la [propuesta en Figma](../../design/ST-26/revision-05-hoy.md).
+
+- Hoy consulta el perfil del apoderado y la jornada del estudiante autorizado mediante los endpoints existentes. La selección se conserva al pasar por Calendario, Historial y Mis datos. La consulta anterior se cancela al cambiar de estudiante.
+- La pantalla toma la hora escolar, los estados independientes de Puerta y Aula, los feriados y la semana de las respuestas del sistema. Los controles institucionales determinan qué filas aparecen. La fecha y el selector abren diálogos centrados con desenfoque.
+- La ilustración local `public/portal/calendar-today.svg` coincide con la exportación de Figma `289:171` (246 × 184).
+
+**Verificación**
+
+- Regresión enfocada `npm.cmd test -- tests/integration/portal-st26.test.ts` con PostgreSQL local y datos sintéticos, 4 de 4 casos aprobados. La primera ejecución en el entorno restringido obtuvo `ETIMEDOUT`. La reejecución con acceso al PostgreSQL local pasó.
+- `npm.cmd run typecheck -- --incremental false` en el árbol actual, 0 errores. El candidato aislado también pasó con una configuración temporal que excluyó el prototipo histórico `design/ST-04/figma-preview/` por sus dependencias ausentes en la base `5fbe525`. `node --check public/workspace/portal.js` pasó en el candidato.
+- Verificación independiente de fuente `PASS` para la integración de Hoy. Se revisaron autorización, cambio de estudiante, cancelación de consultas, controles habilitados y compatibilidad de los componentes compartidos. La comprobación visual corresponde a la simulación integral.
+
+**Punto de continuación** E6 sigue con la revisión de las demás vistas. El cambio local corresponde a Hoy y al puente que conserva el estudiante seleccionado.

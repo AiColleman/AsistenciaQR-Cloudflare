@@ -75,7 +75,7 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
   },
   portal: {
     styles: ['/workspace/portal.css?v=1', '/workspace/portal_polish.css?v=1'],
-    scripts: ['/workspace/portal.js?v=1'],
+    scripts: ['/workspace/portal.js?v=2'],
     globalName: 'SchoolPortal',
   },
 };
@@ -121,19 +121,29 @@ function ensureScript(src: string): Promise<void> {
   return promise;
 }
 
+export type PortalView = 'hoy' | 'calendario' | 'historial' | 'perfil';
+
+interface ModuleController {
+  dispose?: () => void;
+  reload?: () => Promise<void>;
+  setView?: (view: string, studentId?: string) => void;
+}
+
 interface WorkspaceModuleHostProps {
   moduleKey: EmbeddedModuleKey;
   school: WorkspaceSchool;
   role: WorkspaceRole;
   refreshToken: number;
-  portalView?: 'hoy' | 'calendario' | 'historial' | 'perfil';
+  portalView?: PortalView;
+  portalStudentId?: string;
   initialYearId?: string;
   onAccessFailure: (status: 'expired' | 'forbidden') => void;
   onOpenStudent?: (code: string) => void;
   onOpenImport?: (yearId?: string) => void;
   onBackToRoster?: () => void;
-  onNavigatePortal?: (view: 'hoy' | 'calendario' | 'historial' | 'perfil') => void;
+  onNavigatePortal?: (view: PortalView) => void;
   onPortalPendingBadge?: (count: number) => void;
+  onPortalStudentChange?: (studentId: string) => void;
   onChannelsUpdated?: (ch: { gateEnabled?: boolean; classEnabled?: boolean }) => void;
   supervisionEntry?: SupervisionEntry;
   onSupervisionClose?: () => void;
@@ -145,6 +155,7 @@ export function WorkspaceModuleHost({
   role,
   refreshToken,
   portalView = 'hoy',
+  portalStudentId,
   initialYearId,
   onAccessFailure,
   onOpenStudent,
@@ -152,14 +163,21 @@ export function WorkspaceModuleHost({
   onBackToRoster,
   onNavigatePortal,
   onPortalPendingBadge,
+  onPortalStudentChange,
   onChannelsUpdated,
   supervisionEntry,
   onSupervisionClose,
 }: WorkspaceModuleHostProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const controllerRef = useRef<{ dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } | null>(null);
+  const controllerRef = useRef<ModuleController | null>(null);
+  const portalLocation = useRef({ view: portalView, studentId: portalStudentId });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    portalLocation.current = { view: portalView, studentId: portalStudentId };
+    if (moduleKey === 'portal') controllerRef.current?.setView?.(portalView, portalStudentId);
+  }, [moduleKey, portalView, portalStudentId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,7 +193,7 @@ export function WorkspaceModuleHost({
           await ensureScript(src);
         }
         if (cancelled || !hostRef.current) return;
-        const win = window as unknown as Record<string, { mount?: (opts: Record<string, unknown>) => { dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } }>;
+        const win = window as unknown as Record<string, { mount?: (opts: Record<string, unknown>) => ModuleController }>;
         const mod = win[spec.globalName];
         if (!mod || typeof mod.mount !== 'function') {
           throw new Error(`El módulo ${spec.globalName} no está disponible.`);
@@ -193,7 +211,7 @@ export function WorkspaceModuleHost({
           onAccessFailure,
         };
 
-        let ctrl: { dispose?: () => void; reload?: () => Promise<void>; setView?: (v: string) => void } | null = null;
+        let ctrl: ModuleController | null = null;
         if (moduleKey === 'supervision') {
           ctrl = mod.mount({ ...common, school, supervisionEntry, onSupervisionClose });
         } else if (moduleKey === 'gate' || moduleKey === 'classroom') {
@@ -203,13 +221,15 @@ export function WorkspaceModuleHost({
         } else if (moduleKey === 'imports') {
           ctrl = mod.mount({ ...common, initialYearId: initialYearId || '', onBackToRoster });
         } else if (moduleKey === 'portal') {
-          const initialStudentId = school.contexts.find((c) => c.role === 'GUARDIAN')?.id || '';
+          const { view, studentId } = portalLocation.current;
+          const initialStudentId = studentId ?? school.contexts.find((context) => context.role === 'GUARDIAN')?.id ?? '';
           ctrl = mod.mount({
             ...common,
-            initialView: portalView,
+            initialView: view,
             initialStudentId,
             onNavigatePage: onNavigatePortal,
             onPendingBadge: onPortalPendingBadge,
+            onStudentChange: onPortalStudentChange,
           });
         } else {
           ctrl = mod.mount(common);
@@ -235,13 +255,6 @@ export function WorkspaceModuleHost({
       controllerRef.current = null;
     };
   }, [moduleKey, school.id, role, supervisionEntry, onSupervisionClose]);
-
-  // Sync portal subview without remounting
-  useEffect(() => {
-    if (moduleKey === 'portal' && controllerRef.current?.setView) {
-      controllerRef.current.setView(portalView);
-    }
-  }, [moduleKey, portalView]);
 
   // Trigger reload when user clicks topbar refresh
   useEffect(() => {
