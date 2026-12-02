@@ -19,7 +19,7 @@ type PortalOverviewResult =
   | { status: 'empty'; today: string; support: string | null }
   | { status: 'error'; message: string };
 
-class PortalRequestError extends Error {
+export class PortalRequestError extends Error {
   constructor(readonly status: number) {
     super('No se pudo consultar el Portal familiar.');
   }
@@ -29,6 +29,13 @@ async function readPortal<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal, credentials: 'same-origin', cache: 'no-store' });
   if (!response.ok) throw new PortalRequestError(response.status);
   return response.json();
+}
+
+export async function readPortalProfile(schoolId: string, signal: AbortSignal): Promise<PortalProfile> {
+  const query = new URLSearchParams({ schoolId });
+  const profile = await readPortal<PortalProfile>('/api/v1/portal/profile?' + query, signal);
+  if (profile.school.id !== schoolId) throw new Error('Portal school mismatch');
+  return profile;
 }
 
 export function usePortalOverview({ schoolId, studentId, refreshToken, onPendingBadge, onAccessFailure }: PortalOverviewProps, month?: string) {
@@ -46,16 +53,15 @@ export function usePortalOverview({ schoolId, studentId, refreshToken, onPending
     void (async () => {
       let profileRead = false;
       try {
-        const query = new URLSearchParams({ schoolId });
-        const profile = await readPortal<PortalProfile>('/api/v1/portal/profile?' + query, signal);
+        const profile = await readPortalProfile(schoolId, signal);
         if (signal.aborted) return;
-        if (profile.school.id !== schoolId) throw new Error('Portal school mismatch');
         profileRead = true;
         const selected = profile.students.find(student => student.id === studentId) ?? profile.students[0];
         if (!selected) {
           publish({ status: 'empty', today: profile.school.today, support: profile.school.supportContact });
           return;
         }
+        const query = new URLSearchParams({ schoolId });
         if (month) query.set('month', month);
         const overview = await readPortal<PortalOverview>('/api/v1/portal/students/' + encodeURIComponent(selected.id) + '/overview?' + query, signal);
         if (signal.aborted) return;

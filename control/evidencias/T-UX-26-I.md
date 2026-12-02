@@ -90,3 +90,19 @@ El propietario aprobó la [revisión 07](../../design/ST-26/revision-07-historia
 - Verificación independiente de fuente `PASS`. Se revisaron el ámbito de las consultas, la correspondencia de los filtros, las horas exactas, el comportamiento de Hoy y Calendario y el puente de Mis datos. La comprobación visual corresponde a la simulación integral.
 
 **Punto de continuación** E6 sigue con Mis datos.
+
+## E6 · Mis datos en React
+
+El propietario aprobó la [revisión 08](../../design/ST-26/revision-08-mis-datos.md) con «integralo».
+
+- Mis datos carga el perfil del apoderado en el colegio activo. Muestra sus datos de contacto, el contacto del colegio y los estudiantes con vínculo vigente. Los datos ausentes se indican en la misma tarjeta y el estado sin vínculos orienta a consultar con el colegio.
+- «Ver su jornada» selecciona el estudiante de la fila y abre Hoy. Se verificó la conservación del mes y la fecha al cambiar de vista.
+- Los SVG locales coinciden con las exportaciones aprobadas de la libreta de 236 × 148 y del icono de persona de 18 × 18. El marco y la navegación corresponden al portal familiar existente.
+
+**Verificación**
+
+- Regresión de backend existente `npm.cmd test -- tests/integration/portal-st26.test.ts` con datos sintéticos y PostgreSQL local. Pasaron 4 de 4 casos en una ejecución. No se agregaron pruebas de backend porque sus contratos se conservan.
+- Tipado del árbol actual y del candidato aislado `PASS`. El candidato usó una configuración temporal que excluyó el prototipo histórico `design/ST-04/figma-preview/` por dependencias ausentes en la base `60d80de`.
+- Verificación independiente de fuente `PASS` sobre el candidato aislado. Se comprobó el ámbito de la consulta, la navegación por vínculo, el manejo de acceso vencido o prohibido, la cancelación de lecturas y la compatibilidad del perfil compartido con Hoy, Calendario e Historial. Se compararon los seis archivos del candidato con el árbol actual.
+
+**Punto de continuación** Las cuatro vistas de ST-26 están integradas. La comprobación visual queda para la simulación integral con datos sintéticos.
