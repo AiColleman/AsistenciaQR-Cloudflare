@@ -30,6 +30,15 @@
   - Pasada 1 detectó 8 hallazgos (`ALTA-1..3`, `MEDIA-1..3`, `BAJA-1..2`), todos remediados.
   - Pasada 2 verificó los 8 hallazgos sobre disco con resultado **`PASS`** (0 hallazgos abiertos).
 
+## Revisión de Aula docente · 2026-12-01
+
+- El propietario aprobó E5 con «entonces ya no, integra la pnatalla de que hiciste». [Prototipo de Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=274-124).
+- La vista React se abre en Asistencia en aula para el rol Docente. Presenta el cuaderno 2D aprobado como PNG local de 242 × 154, el padrón institucional y diálogos centrados. El servidor confirma el registro antes del check. La cámara vuelve a leer al confirmar la ficha.
+- La apertura verifica el destino de la lista. El registro manual pide motivo y verificación de identidad. Se puede rectificar una asistencia de la lista abierta. El cierre consulta el resumen versionado y muestra los nombres pendientes. La lista cerrada propia se consulta desde secciones.
+- Regresión focalizada `npm.cmd test -- tests/unit/classroom-http.test.ts` con 5/5 PASS. La revisión reutiliza las operaciones existentes de Aula. Tipado del árbol actual y candidato aislado PASS, reejecutados tras corregir el contexto del primer registro manual.
+- Revisión independiente S1/S2/S6 PASS. Se comprobaron alcance, primer registro manual, claves de reintento, foto privada, lectura QR por POST y cierre. La validación visual y con lector físico corresponde a la simulación integral.
+- `Risk: items 2, 4` por el alcance del padrón y la concurrencia de escaneo y cierre. Sigue E6, Portal familiar.
+
 ## Riesgos y próximo ID elegible
 - `Risk: item 2, 3, 4 (control de roles/PII, contratos HTTP /api/v1/classroom/* y bloqueos de concurrencia — mitigado con verificación independiente PASS y 143/143 pruebas backend en verde)`
 - **Próximo ID elegible (`DEC-20`, Pantalla 3 de 6):** `T-UX-08-D` — Usuarios, docentes, asignaciones y permisos (`ST-08`).

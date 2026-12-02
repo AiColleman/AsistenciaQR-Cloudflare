@@ -33,6 +33,7 @@ import { CommandPalette } from '@/ui/components/CommandPalette';
 import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
+import { TeacherClassroomScreen } from '@/ui/screens/classroom/TeacherClassroomScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
 import { CalendarScreen } from '@/ui/screens/calendar/CalendarScreen';
 import { StaffScreen } from '@/ui/screens/staff/StaffScreen';
@@ -586,6 +587,17 @@ export function WorkspaceShell() {
                   onAccessFailure={(st) => setStatus(st)}
                   onChannelsUpdated={handleChannelsUpdated}
                 />
+              </motion.div>
+            ) : activeSection === 'aula' && role === 'TEACHER' ? (
+              <motion.div
+                key="teacher-classroom"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+              >
+                <TeacherClassroomScreen key={school.id + ':' + payload.accountId} schoolId={school.id}
+                  accountId={payload.accountId} refreshToken={refreshToken} onAccessFailure={setStatus} />
               </motion.div>
             ) : activeSection === 'supervision' && role === 'ADMIN' ? (
               <motion.div
