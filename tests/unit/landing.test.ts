@@ -17,8 +17,9 @@ describe('approved public landing', () => {
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(html).toContain('id="threejs-card-stage"');
     expect(html).toContain('/landing/unnamed.webp');
-    expect(html).toContain('/landing/demo.js');
-    expect(html).toContain('Datos ficticios');
+    expect(html).toContain('/landing/gate-demo.css');
+    expect(html).toContain('/landing/gate-demo.js');
+    expect(html).toContain('Demostración con datos ficticios.');
     expect(html).not.toMatch(/<iframe|type="password"|Sesión institucional verificada correctamente/);
     expect((await readFile('public/landing/unnamed.webp')).length).toBeGreaterThan(0);
   });
@@ -65,7 +66,7 @@ describe('approved public landing', () => {
     }
   });
 
-  it('synchronizes the operational identity and classroom labels when changing the student', async () => {
+  it('updates the credential preview when switching the school shift', async () => {
     const html = await (await GET()).text();
     const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
     const elements = new Map<string, any>();
@@ -83,17 +84,12 @@ describe('approved public landing', () => {
       window: { matchMedia: () => ({ matches: true }), addEventListener() {} },
       setTimeout: () => 0, clearTimeout() {},
     };
-    runInNewContext(await readFile('public/landing/demo.js', 'utf8'), context);
     runInNewContext(scripts[scripts.length - 1][1], context);
-    context.selectHowStep(2);
-    for (const child of [1, 0]) {
-      context.switchCredentialShift(child);
-      expect(element('operational-name').textContent).toBe(child ? 'Huamán Rojas, Mateo' : 'Quispe Mendoza, Valeria');
-      expect(element('operational-grade').textContent).toContain(child ? 'Secundaria' : 'Primaria');
-      expect(element('operational-code').textContent).toBe(child ? 'Estudiante ficticio · SEC-002' : 'Estudiante ficticio · PRI-001');
-      expect(element('operational-class-label').textContent).toContain(child ? '3.° A' : '4.° B');
-      expect(element('screen-role-kicker').textContent).toContain(child ? '3.° A' : '4.° B');
-      expect(element('phone-nav-2').textContent).toContain(child ? '3°A' : '4°B');
+    for (const shift of [1, 0]) {
+      context.switchCredentialShift(shift);
+      expect(context.window.__shiftIdx).toBe(shift);
+      expect(element('dash-shift-badge').textContent).toContain(shift ? 'Turno Tarde · Nivel Secundaria' : 'Turno Mañana · Nivel Primaria');
+      expect(element('pill-shift-' + shift).className).toContain('bg-navy');
     }
   });
 
@@ -127,7 +123,7 @@ describe('approved public landing', () => {
       },
       querySelector: (selector: string) => selector.startsWith('#modulos-sistema')
         ? { offsetWidth: 100, offsetHeight: 40, offsetLeft: 0, offsetTop: 0 } : null,
-      querySelectorAll: (selector: string) => ['.step-selector-card', '#preguntas details'].includes(selector)
+      querySelectorAll: (selector: string) => selector === '#preguntas details'
         ? [{ parentElement: {} }] : [],
       addEventListener(type: string, callback: () => void, options?: { once?: boolean }) {
         events.set(type, [...(events.get(type) || []), { callback, once: options?.once }]);
@@ -151,7 +147,6 @@ describe('approved public landing', () => {
         },
         ScrollTrigger: { create() {} },
       };
-      runInNewContext(await readFile('public/landing/demo.js', 'utf8'), context);
       runInNewContext(scripts[scripts.length - 1][1], context);
       document.dispatchEvent({ type: 'DOMContentLoaded' });
       await vi.advanceTimersByTimeAsync(1100);

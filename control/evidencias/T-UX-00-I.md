@@ -127,3 +127,14 @@ El propietario solicitó la comprobación y autorizó usar la pestaña abierta. 
 ## Cierre del alcance autorizado de escritorio — 2026-10-27
 
 El propietario solicita «ENOTNCES CORRIGE TODO LO QUE YA ESTA HECHO PARA CERRAR ESE BLOQUE», después de aprobar ST-00 y pedir postergar móvil. T-UX-00-I pasa a DONE para el alcance de escritorio: integración `e14afce`, autorización visual del propietario y comprobación básica de teclado anteriores. La revisión móvil queda expresamente diferida y no se presenta como realizada. La siguiente tarea de diseño según el índice es T-UX-02-D, sujeta a sus dependencias; T-UX-01-I continúa en REVIEW por su propia validación final.
+
+## Demo de Puerta en la landing · 2 de diciembre de 2026
+
+El propietario aprobó [la propuesta de Figma](../../design/ST-00/landing-demo-puerta.md) con «integralo al lading». «Cómo funciona» presenta el selector lateral y un celular para escanear, verificar y confirmar dos carnés ficticios. La cámara simulada queda lista tras cada confirmación y la lista conserva los ingresos de la demostración.
+
+**Verificación**
+
+- `npm.cmd run typecheck -- --incremental false` pasó. `node.exe --check` validó el controlador y los dos scripts en línea. PostCSS analizó la hoja de la demo. `git diff --check` pasó tras corregir los espacios de una línea vacía.
+- Las dimensiones de los 22 usos de imágenes coinciden con los archivos locales. Se revisaron los 18 SVG exportados de Figma, incluido el icono que cambia en el botón al avanzar.
+- Verificación independiente de fuente `PASS` contra `c6edf87` en un candidato aislado. Se comprobó la continuidad de los dos ingresos, el regreso al escáner, el reinicio, el uso exclusivo de datos ficticios y la compatibilidad del cambio con el carné, el preloader y los módulos de la portada.
+- Pruebas de backend no aplicables a esta unidad estática. Se adaptaron las comprobaciones existentes del documento y del selector de turno. La comprobación de la interacción en navegador y la revisión visual corresponden a la simulación integral.

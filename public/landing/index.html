@@ -102,131 +102,9 @@
       opacity: 1;
     }
 
-    /* Bloque de contraste Azul Real Profundo & Carmesí (Estilo LiveJasmin Pro) */
-    .royal-stage-section {
-      background: #E8B49A;
-      color: #0D1B3E;
-    }
-
-    /* Tarjetas de pasos interactivos a la izquierda */
-    .step-selector-card {
-      background: #FFFFFF;
-      border: 1px solid #E2D9C8;
-      backdrop-filter: blur(14px);
-      transition: all 0.35s cubic-bezier(0.22, 0.8, 0.24, 1);
-    }
-
-    .step-selector-card.active-step {
-      background: #FFFFFF;
-      border-color: #881337;
-      box-shadow: 0 20px 45px -12px rgba(13, 27, 62, 0.12);
-      transform: translateX(6px);
-    }
-
-    /* Smartphone Flagship Hiperrealista en Titanio */
-    .flagship-phone {
-      position: relative;
-      border-radius: 52px;
-      padding: 13px;
-      background: linear-gradient(145deg, #475569 0%, #0F172A 38%, #1E293B 72%, #64748B 100%);
-      box-shadow:
-        0 40px 90px -15px rgba(0, 0, 0, 0.7),
-        inset 0 2px 3px rgba(255, 255, 255, 0.45),
-        inset 0 -2px 4px rgba(0, 0, 0, 0.8),
-        0 0 0 1px rgba(255, 255, 255, 0.12);
-    }
-
-    /* Botones físicos laterales del chasis */
-    .flagship-phone::before {
-      content: "";
-      position: absolute;
-      left: -3px;
-      top: 110px;
-      width: 3px;
-      height: 58px;
-      background: #64748B;
-      border-radius: 4px 0 0 4px;
-      box-shadow: 0 72px 0 #64748B;
-    }
-
-    .flagship-phone::after {
-      content: "";
-      position: absolute;
-      right: -3px;
-      top: 140px;
-      width: 3px;
-      height: 82px;
-      background: #64748B;
-      border-radius: 0 4px 4px 0;
-    }
-
-    .flagship-screen {
-      border-radius: 40px;
-      overflow: hidden;
-      position: relative;
-      background: #0B1326;
-      min-height: 600px;
-    }
-
-    .dynamic-island-pro {
-      width: 104px;
-      height: 25px;
-      background: #000000;
-      border-radius: 999px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 12px;
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-    }
-
-    /* Tarjetas 3D que sobresalen fuera del celular (Pop-Out HUDs) */
-    @keyframes floatPop {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-9px); }
-    }
-
-    .popout-badge-left {
-      animation: floatPop 4.5s ease-in-out infinite;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
-    }
-
-    .popout-badge-right {
-      animation: floatPop 5s ease-in-out 1.6s infinite;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
-    }
-
-    /* Láser de cámara dentro del celular de demostración */
-    @keyframes camLaser {
-      0%, 100% { top: 10%; }
-      50% { top: 86%; }
-    }
-
-    .cam-laser-line {
-      position: absolute;
-      left: 8%;
-      right: 8%;
-      height: 2.5px;
-      background: linear-gradient(90deg, transparent, #10B981, #34D399, #10B981, transparent);
-      box-shadow: 0 0 16px 3px rgba(16, 185, 129, 0.8);
-      animation: camLaser 2.1s ease-in-out infinite;
-    }
-
-    .phone-mockup {
-      border: 11px solid #0D1B3E;
-      border-radius: 44px;
-      box-shadow: 0 28px 65px -12px rgba(13, 27, 62, 0.28);
-    }
-
     #scroll-progress {
       transform-origin: 0% 50%;
     }
-
-    .perspective-container {
-      perspective: 1400px;
-    }
-
 
     :focus-visible {
       outline: 3px solid #D97706;
@@ -427,31 +305,6 @@
     }
 
 
-    .toast {
-      position: fixed;
-      right: 18px;
-      bottom: 18px;
-      z-index: 120;
-      max-width: 340px;
-      padding: 14px 16px;
-      border-radius: 16px;
-      background: #0D1B3E;
-      border-left: 4px solid #D97706;
-      color: #fff;
-      font-size: 12.5px;
-      box-shadow: 0 20px 50px -10px rgba(13, 27, 62, 0.55);
-      transform: translateY(24px);
-      opacity: 0;
-      transition: all 0.45s cubic-bezier(0.22, 0.8, 0.24, 1);
-      pointer-events: none;
-    }
-
-    .toast.show {
-      transform: none;
-      opacity: 1;
-    }
-
-
     .live-dot {
       width: 8px;
       height: 8px;
@@ -490,46 +343,12 @@
     section[id] { scroll-margin-top: 120px; }
     #site-header #glass-bar { gap: 18px; }
     #site-header > div > a > div:first-child { flex-shrink: 0; }
-    #phone-family-view { background: #FFFFFF; border-radius: 16px; padding: 14px; max-height: 465px; overflow-y: auto; }
-    #phone-family-view .p-4 { padding: 10px; }
-    #phone-family-view .text-base { font-size: 14px; line-height: 1.35; }
-    #phone-family-view #phone-date-pill { font-size: 10px; }
-    #family-controls button { font-size: 11px; }
-    #family-controls button span { font-size: 10px; }
-    #family-controls .bg-crimson, #family-controls .bg-navy { color: #FFFFFF; }
-    #family-controls .bg-crimson .text-crimson, #family-controls .bg-navy .text-crimson { color: #FDE68A; }
-    #family-controls .bg-crimson > span:first-child, #family-controls .bg-navy > span:first-child { color: #FDE68A; }
     #mod-dashboard #dash-shift-badge { font-size: 9px; }
-    #como-funciona .step-selector-card [id^="step-pill-"] { background: #FFFAF7; color: #881337; }
-    #como-funciona .step-selector-card.active-step [id^="step-num-"] { background: #881337; color: #FFFFFF; }
-    #como-funciona .step-selector-card .text-sky-300 { color: #881337; }
     @media (max-width: 640px) {
       #site-header .font-serif.block { font-size: 13px; }
       #site-header #glass-bar { gap: 8px; padding-left: 12px; padding-right: 12px; }
       #site-header button { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
     }
-
-    /* Keep one device and one app theme across the three views. */
-    #phone-stage-column { align-self: start; }
-    #phone-stage-column .popout-badge-left { top: -26px; left: 0; }
-    #phone-stage-column .popout-badge-right { top: auto; bottom: -34px; right: -28px; }
-    #como-funciona .flagship-screen { height: 660px; min-height: 660px; }
-    #phone-operational-view, #phone-family-view { flex: 1; min-height: 0; margin-top: 0; margin-bottom: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #64748B transparent; }
-    #phone-family-view { background: transparent !important; border-radius: 0; padding: 6px 0 !important; max-height: none !important; color: #F8FAFC; }
-    #phone-family-view .bg-ivory, #phone-family-view [class~="bg-rose-50"], #phone-family-view [class~="bg-rose-50/80"] { background: rgba(255,255,255,.06); }
-    #phone-family-view [class*="border-stoneBorder"], #phone-family-view [class*="border-rose-200"] { border-color: rgba(255,255,255,.12); }
-    #phone-family-view .text-navy { color: #F8FAFC; }
-    #phone-family-view .text-slate-500, #phone-family-view .text-slate-600 { color: #CBD5E1; }
-    #phone-family-view .text-crimson { color: #FDA4AF; }
-    #phone-family-view .text-emerald-700 { color: #6EE7B7; }
-    #phone-family-view .text-amber-700 { color: #FCD34D; }
-    #phone-family-view .text-royal { color: #93C5FD; }
-    #phone-family-view .family-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    #phone-family-view label { font: 9px Inter, sans-serif; color: #CBD5E1; }
-    #phone-family-view select { display: block; width: 100%; min-width: 0; margin-top: 5px; padding: 7px 22px 7px 7px; border: 1px solid #FFFFFF25; border-radius: 8px; font: 10px Inter, sans-serif; color: white; background-color: #18243B; }
-    #phone-family-view select:focus-visible { outline: 2px solid #FDA4AF; outline-offset: 2px; }
-    .screen-enter { animation: screen-content-enter .2s ease-out both; }
-    @keyframes screen-content-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
     /* Equal image frames, without stretching the supplied photographs. */
     #vida-escolar > .grid { grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; }
@@ -544,7 +363,6 @@
     #mod-dashboard { aspect-ratio: 4 / 3; overflow-y: auto; }
     #mod-media > .p-5 { min-height: 110px; }
     @media (max-width: 1023px) { #vida-escolar > .grid { grid-template-columns: 1fr; } }
-    @media (prefers-reduced-motion: reduce) { .screen-enter { animation: none; } }
 
     /* Whole photos share a frame; captions never cover the image. */
     #vida-escolar .institution-gallery { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 28px; }
@@ -578,29 +396,6 @@
     .glass-header.is-scrolled { background: rgba(255,252,249,.98); }
     #site-header button { background-color: var(--page-accent); color: white; }
     #site-header button:hover { background-color: #642033; }
-    #como-funciona { color: var(--page-ink); }
-    #como-funciona .step-selector-card { border-color: var(--page-border); background: var(--page-surface); }
-    #como-funciona .step-selector-card.active-step { border-color: var(--page-accent); box-shadow: 0 16px 38px -20px #6D302A55; }
-    #como-funciona .step-selector-card [id^="step-pill-"] { background: #F8EBE2; color: #712337; }
-    #como-funciona .step-selector-card.active-step [id^="step-num-"] { background: var(--page-accent); }
-    #como-funciona .step-selector-card button.bg-emerald-400 { background: #E6F2E9; color: #205737; border: 1px solid #BBD6C4; box-shadow: none; }
-    #como-funciona .step-selector-card button.bg-amber-400 { background: #FFF0D5; color: #704212; border: 1px solid #E5C693; box-shadow: none; }
-    #como-funciona .step-selector-card button.bg-sky-400 { background: var(--page-accent); color: white; box-shadow: none; }
-    #como-funciona .step-selector-card button:disabled { opacity: .5; }
-    #como-funciona .flagship-screen { background: #241F23; }
-    #phone-operational-view .bg-slate-900\/95 { background: #30282D; }
-    .flagship-screen .text-slate-300 { color: #DDD0CA; }
-    .flagship-screen .text-slate-400, .flagship-screen .text-slate-500, .flagship-screen .text-slate-600 { color: #BFB1AA; }
-    #phone-family-view .text-slate-500, #phone-family-view .text-slate-600 { color: #D5C7C0; }
-    #phone-family-view .text-navy { color: #FFF8F3; }
-    #phone-family-view select { background-color: #392C33; border-color: #725361; }
-    .flagship-screen .text-amber-300, .flagship-screen .text-amber-200 { color: #F1C1AC; }
-    #phone-stage-column [id^="phone-nav-"].bg-amber-400 { background: var(--page-accent); color: white; }
-    #phone-stage-column .popout-badge-left { border-color: #D3A28B; background: #FFFCF9; }
-    #phone-stage-column .popout-badge-left, #phone-stage-column .popout-badge-right { pointer-events: none; }
-    #phone-stage-column .popout-badge-right { bottom: -90px; background: linear-gradient(145deg,#30262C,#4A2835); background-color: #30262C; border-color: #8A5D69; }
-    #phone-stage-column .popout-badge-right .text-amber-300 { color: #F1C1AC; }
-    #phone-stage-column .popout-badge-right .text-slate-300 { color: #DDD0CA; }
     #module-tab-indicator { background: var(--page-accent); }
     #vida-escolar .photo-frame, #mod-image { background-color: #FFF7F1; }
     #mod-media .text-emerald-700 { color: #285C40; }
@@ -615,7 +410,6 @@
     .motion-title::after { content: ''; position: absolute; left: 0; bottom: -8px; width: 66px; height: 3px; background: var(--page-accent); transform: scaleX(0); transform-origin: left; transition: transform .85s cubic-bezier(.22,.8,.24,1); }
     .motion-title.is-in-view::after { transform: scaleX(1); }
     .institution-photo-card { transform-origin: center bottom; }
-    #como-funciona .flagship-screen { perspective: 1100px; }
     @media (max-width: 639px) {
       #site-header #glass-bar { padding: 11px 12px; gap: 8px; }
       #site-header #glass-bar > a { flex: 1; gap: 8px; }
@@ -624,16 +418,12 @@
       #site-header #glass-bar > a > div:last-child > span:last-child { display: none; }
       #site-header button { padding: 10px; font-size: 10px; white-space: nowrap; }
       #site-header button span:last-child { display: none; }
-      #phone-stage-column .flagship-phone { width: min(100%,370px); }
-      #phone-stage-column .popout-badge-left { position: relative; top: auto; left: auto; margin: 0 auto 18px; animation: none; }
-      #phone-stage-column { display: flex; flex-direction: column; align-items: center; padding-bottom: 60px; }
-      #phone-stage-column .popout-badge-right { right: 0; bottom: 0; max-width: 190px; }
-      #phone-stage-column .flagship-screen { padding-left: 15px; padding-right: 15px; }
       #pill-shift-0, #pill-shift-1 { white-space: normal; font-size: 9px; padding: 8px 10px; }
       .hero-anim-right .pointer-events-none.absolute.bottom-5 { max-width: 100%; }
     }
     @media (prefers-reduced-motion: reduce) { .motion-title::after { transform: scaleX(1); transition: none; } }
   </style>
+  <link rel="stylesheet" href="/landing/gate-demo.css">
 </head>
 <body class="font-sans antialiased selection:bg-crimson selection:text-white">
 
@@ -644,7 +434,6 @@
   </div>
 
   <div id="cursor-glow" aria-hidden="true"></div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- BARRA DE PROGRESO DE LECTURA SUPERIOR -->
   <div id="scroll-progress" class="fixed top-0 left-0 right-0 h-1 bg-gradient-to-r from-crimson via-gold to-royal z-[80] scale-x-0"></div>
@@ -793,353 +582,180 @@
 
 
     <!-- =================================================================== -->
-    <!-- 3. CÓMO FUNCIONA (ESCENARIO INTERACTIVO ESTILO LIVEJASMIN PRO)      -->
+    <!-- 3. CÓMO FUNCIONA · CONTROL DE PUERTA                               -->
     <!-- =================================================================== -->
-    <section id="como-funciona" class="royal-stage-section text-navy py-24 px-4 sm:px-8 border-y border-stoneBorder relative overflow-hidden">
-      <p id="demo-notice" class="text-center text-xs text-slate-600 mb-6">Demostración interactiva · Datos ficticios. No guarda asistencia ni envía datos.</p>
-      <div class="max-w-7xl mx-auto space-y-14 relative z-10">
+    <section id="como-funciona" class="gate-demo" data-gate-demo aria-labelledby="gate-demo-title">
+      <div class="gate-demo__layout">
+        <div class="gate-demo__intro">
+          <h2 id="gate-demo-title" class="gate-demo__title">Así se registra<br>un ingreso</h2>
+          <p class="gate-demo__lead">Prueba el control de puerta con un carné de muestra.</p>
 
-        <!-- Encabezado limpio de la sección -->
-        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 reveal-up">
-          <div class="space-y-3 max-w-2xl">
-            <span class="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest px-3.5 py-1.5 rounded-full bg-amber-500/15 text-crimson border border-amber-400/30 font-semibold">
-              <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-              Cómo funciona
-            </span>
-            <h2 class="font-serif text-3xl sm:text-5xl font-bold tracking-tight text-navy leading-tight">
-              Del ingreso en portería al celular de la familia en 3 pasos
-            </h2>
-            <p class="text-slate-600 text-base sm:text-lg leading-relaxed">
-              Selecciona cada etapa a la izquierda o simula una lectura en vivo para observar cómo responde el dispositivo en tiempo real sin mezclar el registro de puerta con el del salón.
-            </p>
+          <div class="gate-demo__steps" role="tablist" aria-label="Pasos de la demostración" aria-orientation="vertical">
+            <button type="button" class="gate-demo__step" id="gate-demo-tab-escanear" role="tab" aria-selected="true" aria-controls="gate-demo-panel-escanear">
+              <strong>Escanear carné</strong>
+              <span>Acerca el QR escolar al lector.</span>
+              <img src="/landing/gate-demo/active-step.svg" width="15" height="15" alt="">
+            </button>
+            <button type="button" class="gate-demo__step" id="gate-demo-tab-verificar" role="tab" aria-selected="false" aria-controls="gate-demo-panel-verificar" tabindex="-1">
+              <strong>Verificar estudiante</strong>
+              <span>Revisa la identidad, la sección y el turno.</span>
+              <img src="/landing/gate-demo/active-step.svg" width="15" height="15" alt="">
+            </button>
+            <button type="button" class="gate-demo__step" id="gate-demo-tab-confirmar" role="tab" aria-selected="false" aria-controls="gate-demo-panel-confirmar" tabindex="-1">
+              <strong>Confirmar ingreso</strong>
+              <span>Guarda la hora y prepara el próximo escaneo.</span>
+              <img src="/landing/gate-demo/active-step.svg" width="15" height="15" alt="">
+            </button>
           </div>
 
-          <button onclick="simReset()" class="self-start lg:self-end px-4 py-2.5 rounded-xl bg-ivory hover:bg-white/20 border border-stoneBorder text-xs font-mono text-crimson transition">
-            ↺ Reiniciar recorrido
-          </button>
+          <div class="gate-demo__intro-action">
+            <button type="button" class="gate-demo__action" data-gate-demo-action="open">
+              <span data-gate-demo-label>Probar un ingreso</span>
+              <img src="/landing/gate-demo/arrow-light.svg" width="16" height="16" alt="">
+            </button>
+            <p class="gate-demo__note">Demostración con datos ficticios.</p>
+          </div>
         </div>
 
-        <!-- ESCENARIO DIVIDIDO: 3 PASOS A LA IZQUIERDA + SMARTPHONE HIPERREALISTA A LA DERECHA -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-
-          <!-- Columna Izquierda (6 cols): Selector interactivo de los 3 pasos -->
-          <div class="lg:col-span-6 space-y-5 reveal-up">
-
-            <!-- PASO 01: PORTERÍA -->
-            <div id="step-card-1" onclick="selectHowStep(1)" class="step-selector-card active-step rounded-3xl p-6 cursor-pointer space-y-4">
-              <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-3.5">
-                  <span id="step-num-1" class="w-10 h-10 rounded-2xl bg-amber-400 text-navy font-serif font-bold text-lg flex items-center justify-center shadow-md shrink-0">
-                    01
-                  </span>
-                  <div>
-                    <span class="font-mono text-[11px] uppercase tracking-wider text-crimson block">Primer Control · Portón Escolar</span>
-                    <h3 class="font-serif text-xl sm:text-2xl font-bold text-navy">Ingreso verificado en portería</h3>
-                  </div>
-                </div>
-                <span id="step-pill-1" class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-700 border border-emerald-400/30">
-                  Activo
+        <div class="gate-demo__stage">
+          <img src="/landing/gate-demo/stage-light.svg" width="606" height="606" alt="" class="gate-demo__stage-glow">
+          <img src="/landing/gate-demo/stage-shadow.svg" width="398" height="40" alt="" class="gate-demo__stage-shadow">
+          <div class="gate-demo__device">
+            <div class="gate-demo__screen">
+              <div class="gate-demo__status" aria-hidden="true">
+                <span data-gate-demo-clock>7:21</span>
+                <span class="gate-demo__sensor">
+                  <img src="/landing/gate-demo/lens.svg" width="8" height="8" alt="" class="gate-demo__lens">
+                  <img src="/landing/gate-demo/lens-reflection.svg" width="3" height="3" alt="" class="gate-demo__lens-reflection">
                 </span>
+                <span class="gate-demo__signals"><span class="gate-demo__bars"></span>5G<span class="gate-demo__battery"></span></span>
               </div>
 
-              <p class="text-sm text-slate-600 leading-relaxed">
-                Al escanear el carnet QR, la pantalla congela la fotografía oficial y la sección del estudiante antes de confirmar su llegada. Prueba estos escenarios con datos ficticios:
-              </p>
-
-              <div class="flex flex-wrap gap-2.5 pt-1" onclick="event.stopPropagation();">
-                <button onclick="simGate('puntual')" class="btn-shine px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-navy font-bold text-xs transition shadow-md">
-                  ✓ Simular llegada puntual
-                </button>
-                <button onclick="simGate('tarde')" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-navy font-bold text-xs transition">
-                  ▲ Simular llegada tardía
-                </button>
-                <button onclick="simGate('manual')" class="px-4 py-2.5 rounded-xl bg-ivory hover:bg-white/20 border border-stoneBorder text-navy font-semibold text-xs transition">
-                  ✍️ Olvidó su carnet
-                </button>
-                <button id="sim-confirm-btn" onclick="confirmSimGate()" class="hidden px-4 py-2.5 rounded-xl bg-navy text-white font-bold text-xs">Confirmar ingreso de ejemplo</button>
-              </div>
-            </div>
-
-            <!-- PASO 02: AULA DOCENTE -->
-            <div id="step-card-2" onclick="selectHowStep(2)" class="step-selector-card rounded-3xl p-6 cursor-pointer space-y-4">
-              <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-3.5">
-                  <span id="step-num-2" class="w-10 h-10 rounded-2xl bg-ivory text-navy font-serif font-bold text-lg flex items-center justify-center shrink-0">
-                    02
-                  </span>
-                  <div>
-                    <span class="font-mono text-[11px] uppercase tracking-wider text-sky-300 block">Segundo Control · Salón de Clases</span>
-                    <h3 class="font-serif text-xl sm:text-2xl font-bold text-navy">Confirmación autónoma en el aula</h3>
-                  </div>
+              <div class="gate-demo__app-head">
+                <p>Control de puerta</p>
+                <div class="gate-demo__reception">
+                  <span>Primaria · Mañana</span>
+                  <span class="gate-demo__badge">Recepción abierta</span>
                 </div>
-                <span id="step-pill-2" class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-ivory text-slate-600">
-                  Paso 2
-                </span>
               </div>
 
-              <p class="text-sm text-slate-600 leading-relaxed">
-                Cruzar el portón no marca presencia automática en el salón. El docente titular abre la sesión diaria de su sección y confirma que el estudiante ya está en clase:
-              </p>
-
-              <div class="pt-1" onclick="event.stopPropagation();">
-                <button id="sim-class-btn" onclick="simClass()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-navy font-bold text-xs transition disabled:opacity-40 disabled:cursor-not-allowed shadow-md">
-                  ✓ Docente: Confirmar Presente en 4.° "B" →
-                </button>
-              </div>
-            </div>
-
-            <!-- PASO 03: PORTAL FAMILIAR -->
-            <div id="step-card-3" onclick="selectHowStep(3)" class="step-selector-card rounded-3xl p-6 cursor-pointer space-y-3">
-              <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-3.5">
-                  <span id="step-num-3" class="w-10 h-10 rounded-2xl bg-ivory text-navy font-serif font-bold text-lg flex items-center justify-center shrink-0">
-                    03
-                  </span>
-                  <div>
-                    <span class="font-mono text-[11px] uppercase tracking-wider text-crimson block">Transparencia · Hogar</span>
-                    <h3 class="font-serif text-xl sm:text-2xl font-bold text-navy">Consulta inmediata para la familia</h3>
-                  </div>
-                </div>
-                <span id="step-pill-3" class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-ivory text-slate-600">
-                  Paso 3
-                </span>
-              </div>
-
-              <p class="text-sm text-slate-600 leading-relaxed">
-                El padre o apoderado consulta desde su celular ambos estados por separado (hora exacta de ingreso en portería y permanencia confirmada en su aula), con opción de enviar justificaciones.
-              </p>
-
-<div id="family-controls" class="hidden space-y-4 pt-3" onclick="event.stopPropagation();">
-<div class="space-y-2 pt-1">
-            <p class="font-mono text-xs uppercase text-slate-600 font-semibold">1. Alternar entre hermanos matriculados:</p>
-            <div class="grid grid-cols-2 gap-3">
-              <button onclick="switchFamilyChild(0)" id="fam-child-0" class="p-3 rounded-2xl bg-crimson text-navy text-left shadow-sm transition">
-                <span class="font-mono text-[10px] text-crimson block">PRIMARIA · MAÑANA</span>
-                <span class="font-bold text-sm">Valeria Quispe (4.° B)</span>
-              </button>
-              <button onclick="switchFamilyChild(1)" id="fam-child-1" class="p-3 rounded-2xl bg-white border border-stoneBorder hover:border-navy text-navy text-left transition">
-                <span class="font-mono text-[10px] text-royal block">SECUNDARIA · TARDE</span>
-                <span class="font-bold text-sm">Mateo Huamán (3.° A)</span>
-              </button>
-            </div>
-          </div>
-<div class="space-y-2 pt-1">
-            <p class="font-mono text-xs uppercase text-slate-600 font-semibold">2. Selecciona un día de muestra:</p>
-            <div class="grid grid-cols-3 gap-3">
-              <button onclick="setPhoneDay(0)" id="phone-btn-0" class="p-3.5 rounded-2xl bg-navy text-navy text-left shadow-sm transition">
-                <span class="font-mono text-[11px] text-crimson block">HOY · VIE 16</span>
-                <span class="font-bold text-sm">Asistencia Puntual</span>
-              </button>
-              <button onclick="setPhoneDay(1)" id="phone-btn-1" class="p-3.5 rounded-2xl bg-white border border-stoneBorder hover:border-navy text-navy text-left transition">
-                <span class="font-mono text-[11px] text-amber-700 block">MIÉ 14</span>
-                <span class="font-bold text-sm">Llegada Tardía</span>
-              </button>
-              <button onclick="setPhoneDay(2)" id="phone-btn-2" class="p-3.5 rounded-2xl bg-white border border-stoneBorder hover:border-navy text-navy text-left transition">
-                <span class="font-mono text-[11px] text-royal block">JUE 08</span>
-                <span class="font-bold text-sm">Falta Justificada</span>
-              </button>
-            </div>
-          </div>
-</div>
-</div>
-
-          </div>
-
-          <!-- Columna Derecha (6 cols): SMARTPHONE FLAGSHIP HIPERREALISTA CON POP-OUT CARDS -->
-          <div id="phone-stage-column" class="lg:col-span-6 flex justify-center relative py-4 reveal-up">
-
-            <!-- Tarjeta Flotante 3D Izquierda (Sobresale fuera del borde del teléfono) -->
-            <div id="live-pop-left" class="hidden sm:flex popout-badge-left absolute left-0 xl:-left-4 top-16 z-30 bg-white text-navy p-4 rounded-2xl border-2 border-amber-300 w-56 items-center gap-3">
-              <div class="w-11 h-11 rounded-xl bg-crimson text-white font-serif font-bold text-sm flex items-center justify-center shrink-0 shadow">
-                MPB
-              </div>
-              <div class="text-xs">
-                <span id="pop-left-tag" class="font-mono text-[10px] uppercase text-crimson font-bold block">TERMINAL PORTÓN</span>
-                <p id="pop-left-title" class="font-bold text-navy leading-tight">Lector QR Listo</p>
-                <p id="pop-left-sub" class="text-[11px] text-slate-500">Turno Mañana Activo</p>
-              </div>
-            </div>
-
-            <!-- Tarjeta Flotante 3D Derecha (Sobresale fuera del borde derecho del teléfono) -->
-            <div id="live-pop-right" class="hidden sm:block popout-badge-right absolute right-0 xl:-right-4 bottom-20 z-30 bg-navy/95 backdrop-blur-md text-white p-4 rounded-2xl border border-amber-400/50 w-60 space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="font-mono text-[10px] uppercase text-amber-300 font-bold">DOBLE CONTROL V3</span>
-                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-              </div>
-              <p id="pop-right-title" class="font-serif font-bold text-sm text-white">Puerta y Aula Separadas</p>
-              <p id="pop-right-sub" class="text-[11px] text-slate-300 leading-snug">
-                Sin faltas automáticas mientras la sesión del salón esté abierta.
-              </p>
-            </div>
-
-            <!-- CHASIS DEL SMARTPHONE FLAGSHIP -->
-            <div class="flagship-phone w-[335px] sm:w-[370px] relative z-20">
-              <div class="flagship-screen flex flex-col justify-between p-5 text-white">
-
-                <!-- Barra de estado superior + Dynamic Island -->
-                <div class="space-y-3">
-                  <div class="flex items-center justify-between text-[11px] font-mono text-slate-300 px-2">
-                    <span id="phone-live-clock">07:38</span>
-                    <div class="dynamic-island-pro">
-                      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                      <span id="island-status-code" class="font-mono text-[9px] text-amber-300">PORTÓN #01</span>
+              <div class="gate-demo__viewport">
+                <div class="gate-demo__track">
+                  <div class="gate-demo__panel" id="gate-demo-panel-escanear" role="tabpanel" aria-labelledby="gate-demo-tab-escanear">
+                    <h3>Escanear carné</h3>
+                    <p class="gate-demo__hint">Alinea el QR dentro del visor.</p>
+                    <div class="gate-demo__camera" aria-hidden="true">
+                      <img src="/landing/gate-demo/camera-light.svg" width="286" height="228" alt="" class="gate-demo__camera-glow">
+                      <div class="gate-demo__specimen">
+                        <span><strong>CARNÉ ESCOLAR</strong><small>Muestra 01</small><i></i></span>
+                        <span class="gate-demo__qr"><img src="/landing/gate-demo/qr.svg" width="66" height="66" alt=""></span>
+                      </div>
+                      <div class="gate-demo__target"><i></i><i></i><i></i><i></i></div>
                     </div>
-                    <span>5G 100%</span>
+                    <button type="button" class="gate-demo__action" data-gate-demo-action="advance">
+                      <span data-gate-demo-label>Escanear carné</span>
+                      <img src="/landing/gate-demo/arrow-light.svg" width="16" height="16" alt="">
+                    </button>
+                    <div class="gate-demo__recent">
+                      <h4>Ingresos recientes</h4>
+                      <p data-gate-demo-no-records>Aún no hay ingresos en esta demo.</p>
+                      <ul data-gate-demo-recent aria-label="Ingresos recientes al escanear"></ul>
+                    </div>
                   </div>
 
-                  <!-- Cabecera interna de la App en el teléfono -->
-                  <div class="flex items-center justify-between border-b border-white/10 pb-3 pt-1">
-                    <div>
-                      <span id="screen-role-kicker" class="font-mono text-[10px] uppercase text-amber-300 block">
-                        PASO 01 · RECEPCIÓN EN PORTERÍA
+                  <div class="gate-demo__panel" id="gate-demo-panel-verificar" role="tabpanel" aria-labelledby="gate-demo-tab-verificar" aria-hidden="true" inert>
+                    <h3>Verificar estudiante</h3>
+                    <p class="gate-demo__hint">Revisa los datos del carné.</p>
+
+                    <div class="gate-demo__identity">
+                      <div class="gate-demo__identity-head">
+                        <span class="gate-demo__avatar" aria-hidden="true">
+                          <img src="/landing/gate-demo/avatar.svg" width="43" height="43" alt="">
+                          <span data-gate-demo-initials>VR</span>
+                        </span>
+                        <div>
+                          <p class="gate-demo__identity-name" data-gate-demo-name>Valeria Ramos</p>
+                          <p class="gate-demo__identity-level">Primaria</p>
+                        </div>
+                      </div>
+                      <dl>
+                        <div><dt>Sección</dt><dd data-gate-demo-section>3.º A</dd></div>
+                        <div><dt>Turno</dt><dd>Mañana</dd></div>
+                      </dl>
+                      <span class="gate-demo__badge">Carné verificado</span>
+                    </div>
+                    <button type="button" class="gate-demo__action" data-gate-demo-action="advance">
+                      <span data-gate-demo-label>Confirmar ingreso</span>
+                      <img src="/landing/gate-demo/arrow-light.svg" width="16" height="16" alt="">
+                    </button>
+                    <button type="button" class="gate-demo__action gate-demo__action--outline" data-gate-demo-action="back">
+                      <span data-gate-demo-label>Volver a escanear</span>
+                      <img src="/landing/gate-demo/back.svg" width="16" height="16" alt="">
+                    </button>
+                    <div class="gate-demo__recent">
+                      <h4>Ingresos recientes</h4>
+                      <p data-gate-demo-no-records>Aún no hay ingresos en esta demo.</p>
+                      <ul data-gate-demo-recent aria-label="Ingresos recientes al verificar"></ul>
+                    </div>
+                  </div>
+
+                  <div class="gate-demo__panel" id="gate-demo-panel-confirmar" role="tabpanel" aria-labelledby="gate-demo-tab-confirmar" aria-hidden="true" inert>
+                    <div class="gate-demo__confirmed">
+                      <span class="gate-demo__confirmation-icon" aria-hidden="true">
+                        <img src="/landing/gate-demo/success-background.svg" width="35" height="35" alt="">
+                        <img src="/landing/gate-demo/success.svg" width="17" height="17" alt="">
                       </span>
-                      <h4 id="screen-main-title" class="font-serif font-bold text-base text-white">
-                        I.E.P. María Parado de Bellido
-                      </h4>
-                    </div>
-                    <span id="screen-step-chip" class="font-mono text-[10px] px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-bold">
-                      EN VIVO
-                    </span>
-                  </div>
-                </div>
-
-                <!-- PANTALLA INTERNA CAMBIANTE SEGÚN EL PASO (1, 2 o 3) -->
-                <div id="phone-operational-view" class="my-auto py-3 space-y-4">
-
-                  <!-- Vista de cámara / Ficha del alumno en el teléfono -->
-                  <div id="scan-frame" class="relative rounded-2xl bg-slate-900/95 border border-white/15 p-4 overflow-hidden space-y-3">
-                    <div id="phone-cam-laser" class="cam-laser-line"></div>
-
-                    <div class="flex items-center gap-3.5">
-                      <!-- Retrato ilustrado con uniforme escolar -->
-                      <div class="w-16 h-20 rounded-xl bg-gradient-to-b from-slate-200 to-slate-300 flex items-end justify-center overflow-hidden shrink-0 border-2 border-amber-300/60">
-                        <svg viewBox="0 0 64 80" class="w-14">
-                          <circle cx="32" cy="28" r="14" fill="#F1C27D" />
-                          <path d="M18 24 C18 12, 46 12, 46 24" fill="#1E1B18" />
-                          <path d="M6 80 c2-22 14-30 26-30 s24 8 26 30 z" fill="#881337" />
-                          <polygon points="26,50 38,50 32,62" fill="#FFFFFF" />
-                        </svg>
-                      </div>
-                      <div class="space-y-1">
-                        <span class="font-mono text-[10px] text-amber-300 block" id="operational-code">CÓD. 2026-0104 · DNI 74829103</span>
-                        <p class="font-serif font-bold text-white text-base leading-tight" id="operational-name">Quispe Mendoza, Valeria</p>
-                        <p class="text-xs text-slate-300" id="operational-grade">4.° Grado Primaria — Sección "B"</p>
-                        <p id="sim-gate-time" class="font-mono text-[11px] text-emerald-300">Turno Mañana · Ayacucho</p>
-                      </div>
-                    </div>
-
-                    <div id="sim-gate-empty" class="text-xs text-slate-300 bg-white/5 rounded-xl p-2.5 text-center font-mono">
-                      Listo para verificar ingreso en portería
-                    </div>
-
-                    <div id="sim-gate-result" class="hidden space-y-1.5 pt-1 border-t border-white/10">
-                      <span id="sim-gate-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold"></span>
-                      <p id="sim-gate-note" class="text-[11px] text-slate-300 leading-snug"></p>
-                    </div>
-                  </div>
-
-                  <!-- Tarjetas de estado en tiempo real dentro de la pantalla del celular -->
-                  <div class="grid grid-cols-1 gap-2.5">
-                    <div class="p-3.5 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-between">
                       <div>
-                        <span class="font-mono text-[10px] uppercase text-slate-400 block">1. Estado en Portería</span>
-                        <p id="sim-p-gate" class="font-serif font-bold text-sm text-slate-300">— Sin registro aún</p>
+                        <strong>Ingreso confirmado</strong>
+                        <p data-gate-demo-summary>Valeria Ramos · 07:21</p>
                       </div>
-                      <span class="font-mono text-[10px] px-2 py-1 rounded bg-white/10 text-amber-300">PUERTA</span>
                     </div>
 
-                    <div class="p-3.5 rounded-2xl bg-white/[0.06] border border-white/10 flex items-center justify-between">
-                      <div>
-                        <span class="font-mono text-[10px] uppercase text-slate-400 block" id="operational-class-label">2. Estado en Aula (4.° "B")</span>
-                        <p id="sim-class-status" class="font-serif font-bold text-sm text-slate-300">○ Pendiente de registro</p>
-                        <p id="sim-class-sub" class="text-[11px] text-slate-400">El docente confirma por separado</p>
-                      </div>
-                      <span class="font-mono text-[10px] px-2 py-1 rounded bg-white/10 text-sky-300">SALÓN</span>
+                    <div class="gate-demo__ready">
+                      <h3>Lector listo</h3>
+                      <p class="gate-demo__hint">Enfoca el siguiente carné.</p>
                     </div>
-
-                    <!-- Espejo oculto de compatibilidad para sincronización familiar -->
-                    <span id="sim-p-class" class="hidden">— Sin registro aún</span>
+                    <div class="gate-demo__camera gate-demo__camera--compact" aria-hidden="true">
+                      <div class="gate-demo__camera-frame" data-gate-demo-next-card>
+                        <img src="/landing/gate-demo/camera-light-small.svg" width="286" height="119" alt="" class="gate-demo__camera-glow">
+                        <div class="gate-demo__specimen">
+                          <span><strong>CARNÉ ESCOLAR</strong><small>Muestra 02</small><i></i></span>
+                          <span class="gate-demo__qr"><img src="/landing/gate-demo/qr-small.svg" width="42" height="42" alt=""></span>
+                        </div>
+                        <div class="gate-demo__target"><i></i><i></i><i></i><i></i></div>
+                      </div>
+                      <img src="/landing/gate-demo/camera-empty.svg" width="286" height="119" alt="" class="gate-demo__camera-empty" data-gate-demo-empty-camera hidden>
+                    </div>
+                    <button type="button" class="gate-demo__action" data-gate-demo-action="advance">
+                      <span data-gate-demo-label>Escanear siguiente</span>
+                      <img src="/landing/gate-demo/arrow-light.svg" width="16" height="16" alt="">
+                    </button>
+                    <div class="gate-demo__recent">
+                      <h4>Ingresos recientes</h4>
+                      <p data-gate-demo-no-records>Aún no hay ingresos en esta demo.</p>
+                      <ul data-gate-demo-recent aria-label="Ingresos recientes tras confirmar"></ul>
+                    </div>
                   </div>
-
                 </div>
-<div id="phone-family-view" class="hidden my-auto py-3 space-y-3 text-navy">
-                  <div class="family-choices">
-                    <label for="family-student-select">Estudiante
-                      <select id="family-student-select" onchange="switchFamilyChild(Number(this.value))">
-                        <option value="0">Primaria · 4.° B</option>
-                        <option value="1">Secundaria · 3.° A</option>
-                      </select>
-                    </label>
-                    <label for="family-day-select">Día de muestra
-                      <select id="family-day-select" onchange="setPhoneDay(Number(this.value))">
-                        <option value="0">Viernes 16</option>
-                        <option value="1">Miércoles 14</option>
-                        <option value="2">Jueves 08</option>
-                      </select>
-                    </label>
-                  </div>
-
-            <div class="flex items-center justify-between border-b border-stoneBorder pb-3">
-              <div>
-                <span id="phone-child-shift" class="text-[10px] font-mono uppercase text-crimson font-bold">I.E.P. María Parado de Bellido</span>
-                <h4 id="phone-child-name" class="font-serif font-bold text-navy text-base">Quispe Mendoza, Valeria</h4>
-                <p id="phone-child-grade" class="text-[11px] text-slate-500">4.° Grado Primaria — Sección "B"</p>
               </div>
-              <div id="phone-child-avatar" class="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center font-serif font-bold text-xs text-crimson">
-                MPB
-              </div>
+              <div class="gate-demo__home" aria-hidden="true"></div>
             </div>
-
-            <div id="phone-date-pill" class="font-mono text-xs px-3 py-1.5 rounded-xl bg-ivory border border-stoneBorder text-center text-navy font-medium">
-              Viernes 16 de Octubre · Turno Mañana
-            </div>
-
-            <div class="space-y-3">
-              <div class="p-4 rounded-2xl bg-ivory border border-stoneBorder space-y-1">
-                <span class="text-[10px] font-mono uppercase text-slate-500">1. Control de Ingreso (Portería)</span>
-                <p id="phone-gate-status" class="font-serif font-bold text-base text-emerald-700">✓ Ingresó 07:38 AM · Puntual</p>
-                <p id="phone-gate-sub" class="text-[11px] text-slate-600">Portón Principal · Carnet verificado</p>
-              </div>
-
-              <div class="p-4 rounded-2xl bg-ivory border border-stoneBorder space-y-1">
-                <span class="text-[10px] font-mono uppercase text-slate-500">2. Asistencia en Aula (Salón)</span>
-                <p id="phone-class-status" class="font-serif font-bold text-base text-royal">● Presente en clase</p>
-                <p id="phone-class-sub" class="text-[11px] text-slate-600">Confirmado por docente responsable</p>
-              </div>
-            </div>
-
-            <div class="p-4 rounded-2xl bg-rose-50/80 border border-rose-200 flex items-center justify-between">
-              <div>
-                <span class="text-[10px] font-mono uppercase text-crimson font-semibold block">Asistencia Mensual</span>
-                <span class="font-serif font-bold text-xl text-navy">95.4%</span>
-              </div>
-              <a href="/login" class="px-3.5 py-2 rounded-xl bg-crimson text-white font-semibold text-xs shadow-sm hover:bg-crimsonLight transition">
-                Justificar Falta
-              </a>
-            </div>
-
-</div>
-
-                <!-- Barra inferior de cambio rápido de vista en el teléfono -->
-                <div class="pt-3 border-t border-white/10 grid grid-cols-3 gap-1.5 text-center font-mono text-[10px]">
-                  <button onclick="selectHowStep(1)" id="phone-nav-1" class="py-2 rounded-xl bg-amber-400 text-navy font-bold transition">
-                    1. Portería
-                  </button>
-                  <button onclick="selectHowStep(2)" id="phone-nav-2" class="py-2 rounded-xl bg-white/10 text-slate-300 hover:text-white transition">
-                    2. Aula 4°B
-                  </button>
-                  <button onclick="selectHowStep(3)" id="phone-nav-3" class="py-2 rounded-xl bg-white/10 text-slate-300 hover:text-white transition">
-                    3. Familia
-                  </button>
-                </div>
-
-              </div>
-            </div>
-
+            <div class="gate-demo__glass" aria-hidden="true"></div>
           </div>
-
         </div>
       </div>
+
+      <p class="gate-demo__announcement" data-gate-demo-announcement role="status"></p>
+      <template>
+        <li class="gate-demo__record">
+          <span class="gate-demo__record-icon" aria-hidden="true">
+            <img src="/landing/gate-demo/record-background.svg" width="21" height="21" alt="">
+            <img src="/landing/gate-demo/record-check.svg" width="11" height="11" alt="">
+          </span>
+          <span data-gate-demo-name></span>
+          <time></time>
+        </li>
+      </template>
     </section>
 
     <!-- =================================================================== -->
@@ -1400,7 +1016,7 @@
   <!-- =================================================================== -->
   <!-- SCRIPTS COMPLETOS: CARNET 3D CON LÁSER QR + CÓMO FUNCIONA + GSAP    -->
   <!-- =================================================================== -->
-  <script src="/landing/demo.js"></script>
+  <script src="/landing/gate-demo.js" defer></script>
   <script>
     // 1. Inicialización de Scroll Suave con Lenis + GSAP Ticker
     const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1966,177 +1582,6 @@
         dashBadge.textContent = '● Turno Tarde · Nivel Secundaria';
       }
       if (updateCardShift) updateCardShift(idx);
-      syncDemoChild(idx);
-    }
-
-    // 4. Lógica Interactiva de «Cómo funciona» (3 Pasos + Smartphone Flagship + Pop-Out Cards)
-    let simGateOk = false;
-    const demo = LandingDemo.create();
-    let demoChild = 0;
-    let demoDay = 0;
-
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      if (!t) return;
-      t.textContent = msg;
-      t.classList.add('show');
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => t.classList.remove('show'), 3300);
-    }
-
-    function selectHowStep(stepNum) {
-      const previousStep = selectHowStep.lastStep || 1;
-      selectHowStep.lastStep = stepNum;
-      ['phone-operational-view', 'phone-family-view'].forEach((id, index) => {
-        const view = document.getElementById(id);
-        const visible = index === 0 ? stepNum !== 3 : stepNum === 3;
-        view.classList.toggle('hidden', !visible);
-        view.classList.remove('screen-enter');
-        if (typeof gsap !== 'undefined') {
-          gsap.killTweensOf(view);
-          if (visible && !REDUCED) {
-            gsap.fromTo(view, { x: stepNum >= previousStep ? 48 : -48, opacity: .12, rotationY: 7 }, {
-              x: 0, opacity: 1, rotationY: 0, duration: .52, ease: 'power3.out', clearProps: 'transform,opacity'
-            });
-          } else { gsap.set(view, { clearProps: 'transform,opacity' }); }
-        }
-      });
-      [1, 2, 3].forEach((n) => {
-        const card = document.getElementById('step-card-' + n);
-        const numBadge = document.getElementById('step-num-' + n);
-        const navBtn = document.getElementById('phone-nav-' + n);
-        if (card) {
-          card.classList.toggle('active-step', n === stepNum);
-        }
-        if (numBadge) {
-          numBadge.className = n === stepNum
-            ? 'w-10 h-10 rounded-2xl bg-crimson text-white font-serif font-bold text-lg flex items-center justify-center shadow-md shrink-0'
-            : 'w-10 h-10 rounded-2xl bg-ivory text-navy font-serif font-bold text-lg flex items-center justify-center shrink-0';
-        }
-        if (navBtn) {
-          navBtn.className = n === stepNum
-            ? 'py-2 rounded-xl bg-amber-400 text-navy font-bold transition'
-            : 'py-2 rounded-xl bg-white/10 text-slate-300 hover:text-white transition';
-        }
-      });
-
-      const kicker = document.getElementById('screen-role-kicker');
-      const island = document.getElementById('island-status-code');
-      const popLeftTag = document.getElementById('pop-left-tag');
-      const popLeftTitle = document.getElementById('pop-left-title');
-      const popLeftSub = document.getElementById('pop-left-sub');
-
-      if (stepNum === 1) {
-        kicker.textContent = 'PASO 01 · RECEPCIÓN EN PORTERÍA';
-        island.textContent = 'PORTÓN #01';
-        popLeftTag.textContent = 'TERMINAL PORTÓN';
-        popLeftTitle.textContent = simGateOk ? 'Ingreso Verificado' : 'Lector QR Listo';
-        popLeftSub.textContent = 'Control autónomo de entrada';
-      } else if (stepNum === 2) {
-        kicker.textContent = 'PASO 02 · SESIÓN DE AULA ' + (demoChild ? '3.° A' : '4.° B');
-        island.textContent = demoChild ? 'AULA 3° A' : 'AULA 4° B';
-        popLeftTag.textContent = 'DOCENTE EN AULA';
-        popLeftTitle.textContent = 'Prof. Elena Salazar';
-        popLeftSub.textContent = 'Pasa lista en su sección';
-      } else {
-        kicker.textContent = 'PASO 03 · PORTAL FAMILIAR MÓVIL';
-        island.textContent = 'FAMILIA OK';
-        popLeftTag.textContent = 'APODERADO VERIFICADO';
-        popLeftTitle.textContent = 'Consulta en Tiempo Real';
-        popLeftSub.textContent = 'Puerta y salón por separado';
-      }
-    }
-
-    function renderDemo() {
-      const live = demo.snapshot(demoChild);
-      const family = demo.snapshot(demoChild, demoDay);
-      const preview = live.preview;
-      const current = preview || live.gate;
-      const labels = { puntual: 'Puntual', tarde: 'Tardanza', manual: 'Registro manual' };
-      const set = (id, value) => { document.getElementById(id).textContent = value; };
-      simGateOk = Boolean(live.gate);
-      const child = familyChildren[demoChild];
-      set('operational-name', child.name);
-      set('operational-grade', child.grade);
-      set('operational-code', 'Estudiante ficticio · ' + (demoChild ? 'SEC-002' : 'PRI-001'));
-      set('operational-class-label', '2. Estado en Aula (' + (demoChild ? '3.° A' : '4.° B') + ')');
-      set('phone-nav-2', demoChild ? '2. Aula 3°A' : '2. Aula 4°B');
-      if ((selectHowStep.lastStep || 1) === 1) set('pop-left-sub', live.shift + ' · Ejemplo');
-      document.getElementById('sim-gate-empty').classList.toggle('hidden', Boolean(current));
-      document.getElementById('sim-gate-result').classList.toggle('hidden', !current);
-      document.getElementById('sim-confirm-btn').classList.toggle('hidden', !preview);
-      set('sim-gate-time', current ? (preview ? 'Vista previa: ' : 'Ejemplo confirmado: ') + current.time : live.shift + ' · Ejemplo');
-      set('sim-gate-badge', preview ? 'Identidad verificada · Falta confirmar' : current ? labels[current.kind] + ' · Ejemplo' : '');
-      document.getElementById('sim-gate-badge').className = 'inline-block px-3 py-1 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300';
-      set('sim-gate-note', preview ? 'Revisa la identidad ficticia y confirma el ejemplo. Todavía no hay ingreso confirmado.' : 'Demostración sin guardado real. El aula se confirma por separado.');
-      set('phone-live-clock', current ? current.time.replace(/ (AM|PM)/, '') : demoChild ? '13:38' : '07:38');
-      set('sim-p-gate', live.gate ? '✓ ' + live.gate.time + ' · ' + labels[live.gate.kind] : '— Sin ingreso confirmado');
-      set('sim-class-status', live.classPresent ? '✓ Presente · Ejemplo confirmado' : '○ Pendiente de registro');
-      set('sim-class-sub', 'El aula es independiente de portería. Datos ficticios.');
-      set('sim-p-class', live.classPresent ? '✓ Presente en clase' : '— Pendiente');
-      document.getElementById('sim-class-btn').disabled = live.classPresent;
-      document.getElementById('sim-class-btn').textContent = '✓ Docente: confirmar presente en ' + (demoChild ? '3.° A' : '4.° B') + ' →';
-      set('step-pill-1', preview ? 'Por confirmar' : live.gate ? '✓ Ejemplo confirmado' : 'Disponible');
-      set('step-pill-2', live.classPresent ? '✓ Ejemplo confirmado' : 'Disponible');
-      set('step-pill-3', 'Consulta de ejemplo');
-      set('pop-right-title', 'Puerta y aula independientes');
-      set('pop-right-sub', 'Puedes probar cada control en cualquier orden.');
-      set('phone-date-pill', family.date + ' · ' + family.shift);
-      set('phone-gate-status', family.gate ? '✓ ' + family.gate.time + ' · ' + labels[family.gate.kind] : '— Sin ingreso confirmado');
-      set('phone-gate-sub', 'Datos ficticios · Portería por separado');
-      set('phone-class-status', family.justified ? '✓ Ausencia justificada · Ejemplo' : family.classPresent ? '● Presente en clase' : '○ Pendiente de registro');
-      set('phone-class-sub', family.justified ? 'Ejemplo de justificación aprobada' : 'La sesión pendiente no genera faltas');
-      document.getElementById('family-day-select').value = String(demoDay);
-      [0, 1, 2].forEach((i) => {
-        const button = document.getElementById('phone-btn-' + i);
-        button.className = i === demoDay ? 'p-3.5 rounded-2xl bg-navy text-white text-left shadow-sm transition' : 'p-3.5 rounded-2xl bg-white border border-stoneBorder hover:border-navy text-navy text-left transition';
-        button.setAttribute('aria-pressed', String(i === demoDay));
-      });
-    }
-
-    function syncDemoChild(idx) {
-      demoChild = idx;
-      const child = familyChildren[idx];
-      document.getElementById('family-student-select').value = String(idx);
-      document.getElementById('phone-child-shift').textContent = child.shift;
-      document.getElementById('phone-child-name').textContent = child.name;
-      document.getElementById('phone-child-grade').textContent = child.grade;
-      document.getElementById('phone-child-avatar').textContent = child.initials;
-      [0, 1].forEach((i) => {
-        document.getElementById('fam-child-' + i).className = i === idx ? 'p-3 rounded-2xl bg-crimson text-white text-left shadow-sm transition' : 'p-3 rounded-2xl bg-white border border-stoneBorder hover:border-navy text-navy text-left transition';
-      });
-      renderDemo();
-      selectHowStep(selectHowStep.lastStep || 1);
-    }
-
-    function simGate(kind) {
-      demoDay = 0;
-      demo.previewGate(demoChild, kind);
-      selectHowStep(1);
-      renderDemo();
-      showToast('Demostración: revisa la identidad y confirma el ingreso de ejemplo.');
-    }
-
-    function confirmSimGate() {
-      if (!demo.confirmGate(demoChild)) return;
-      renderDemo();
-      showToast('Ingreso de ejemplo confirmado. No se guardó asistencia real.');
-    }
-
-    function simClass() {
-      demoDay = 0;
-      demo.markClass(demoChild);
-      selectHowStep(2);
-      renderDemo();
-      showToast('Presencia de ejemplo confirmada, independiente de portería.');
-    }
-
-    function simReset() {
-      demo.reset(demoChild);
-      demoDay = 0;
-      selectHowStep(1);
-      renderDemo();
-      showToast('Demostración reiniciada para este estudiante.');
     }
 
     // 5. Conmutador de Módulos
@@ -2239,33 +1684,6 @@
         blocks.forEach((b) => b && b.classList.remove('out'));
       }, REDUCED ? 0 : 260);
     }
-
-    // 6. Portal Familiar: Alternar entre Hermanos y Estados del Día
-    const familyChildren = [
-      {
-        shift: 'PRIMARIA · TURNO MAÑANA',
-        name: 'Quispe Mendoza, Valeria',
-        grade: '4.° Grado Primaria — Sección "B"',
-        initials: 'VQ'
-      },
-      {
-        shift: 'SECUNDARIA · TURNO TARDE',
-        name: 'Huamán Rojas, Mateo',
-        grade: '3.° Año Secundaria — Sección "A"',
-        initials: 'MH'
-      }
-    ];
-
-    function switchFamilyChild(idx) {
-      switchCredentialShift(idx);
-    }
-
-    function setPhoneDay(idx) {
-      demoDay = idx;
-      renderDemo();
-    }
-
-    document.addEventListener('DOMContentLoaded', () => syncDemoChild(0));
 
     // 7. Preloader Institucional
     (function preloader() {
@@ -2379,21 +1797,12 @@
           const prepare = () => gsap.set(animated, { transition: 'box-shadow .3s, border-color .3s' });
           return { trigger: target, start: 'top 89%', end: 'bottom 8%', toggleActions: 'play reverse play reverse', onEnter: prepare, onLeave: prepare, onEnterBack: prepare, onLeaveBack: prepare };
         };
-        document.querySelectorAll('section[id] h2').forEach((heading) => {
+        document.querySelectorAll('section[id]:not([data-gate-demo]) h2').forEach((heading) => {
           heading.classList.add('motion-title');
           gsap.fromTo(heading, { x: -52, clipPath: 'inset(0 100% 0 0)' }, {
             x: 0, clipPath: 'inset(-6px -8px -14px -8px)', duration: 1.05, ease: 'power3.inOut',
             scrollTrigger: { ...replay(heading), toggleClass: { targets: heading, className: 'is-in-view' } }
           });
-        });
-        const steps = document.querySelectorAll('.step-selector-card');
-        gsap.fromTo(steps, { x: -76, opacity: 0, scale: .96 }, {
-          x: 0, opacity: 1, scale: 1, duration: .9, stagger: .16, ease: 'power3.out',
-          onComplete: () => gsap.set(steps, { clearProps: 'transform,transition' }),
-          scrollTrigger: replay(steps[0].parentElement, steps)
-        });
-        gsap.fromTo('#phone-stage-column', { x: 86, opacity: 0 }, {
-          x: 0, opacity: 1, duration: 1.1, ease: 'power3.out', scrollTrigger: replay('#phone-stage-column')
         });
         const photos = document.querySelectorAll('.institution-photo-card');
         gsap.fromTo(photos, { x: i => (i - 1) * 64, y: 78, rotation: i => i === 1 ? 0 : (i - 1) * 2.5, opacity: 0 }, {
