@@ -58,3 +58,19 @@ El propietario aprobó integrar Hoy con «integralo» después de revisar la [pr
 - Verificación independiente de fuente `PASS` para la integración de Hoy. Se revisaron autorización, cambio de estudiante, cancelación de consultas, controles habilitados y compatibilidad de los componentes compartidos. La comprobación visual corresponde a la simulación integral.
 
 **Punto de continuación** E6 sigue con la revisión de las demás vistas. El cambio local corresponde a Hoy y al puente que conserva el estudiante seleccionado.
+
+## E6 · Calendario en React
+
+El propietario aprobó la [revisión 06 de Calendario](../../design/ST-26/revision-06-calendario.md) con «integralo». La vista usa las consultas existentes de ST-26 para obtener el mes, el estudiante vinculado y la ficha de cada fecha.
+
+- Calendario distingue los días de clase, fines de semana y feriados por nombre. La cuadrícula y la ficha presentan Puerta y Aula por separado, de acuerdo con los controles del colegio y el estado de la jornada.
+- El mes y la fecha consultados se conservan al cambiar de vista. El selector centrado mantiene el mes al cambiar de estudiante, y se verifican los ámbitos de escuela, estudiante y mes antes de mostrar la respuesta.
+- La hoja con lupa de 246 × 148 (`305:2311`) y el icono de estudiante de 21 × 21 (`309:2531`) coinciden con las exportaciones de Figma. La leyenda conserva el resaltado por estado y la ficha muestra las notas públicas disponibles.
+
+**Verificación**
+
+- `npm.cmd test -- tests/integration/portal-st26.test.ts` con PostgreSQL local y datos sintéticos, 4 de 4 casos aprobados.
+- `npm.cmd run typecheck -- --incremental false` en el árbol actual, 0 errores. El candidato aislado pasó con una configuración temporal que excluyó el prototipo histórico `design/ST-04/figma-preview/` por dependencias ausentes en la base `c1fb7ef`. `node --check public/workspace/portal.js` pasó.
+- Verificación independiente de fuente `PASS` para Calendario. Se comprobó el alcance de las consultas, la navegación entre vistas, los controles habilitados y la conservación de Hoy al extraer las piezas compartidas. La comprobación visual corresponde a la simulación integral.
+
+**Punto de continuación** E6 sigue con Historial y Mis datos.

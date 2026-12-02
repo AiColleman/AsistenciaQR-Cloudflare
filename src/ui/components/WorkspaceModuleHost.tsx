@@ -75,7 +75,7 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
   },
   portal: {
     styles: ['/workspace/portal.css?v=1', '/workspace/portal_polish.css?v=1'],
-    scripts: ['/workspace/portal.js?v=2'],
+    scripts: ['/workspace/portal.js?v=3'],
     globalName: 'SchoolPortal',
   },
 };

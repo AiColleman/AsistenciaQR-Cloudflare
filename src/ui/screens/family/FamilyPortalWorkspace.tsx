@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { WorkspaceModuleHost, type PortalView } from '@/ui/components/WorkspaceModuleHost';
 import type { WorkspaceSchool } from '@/ui/lib/workspace-api';
+import { PortalCalendarScreen, type PortalCalendarSelection } from './PortalCalendarScreen';
 import { PortalTodayScreen } from './PortalTodayScreen';
 
 interface FamilyPortalWorkspaceProps {
@@ -16,21 +17,27 @@ interface FamilyPortalWorkspaceProps {
 
 export function FamilyPortalWorkspace({ school, view, refreshToken, onAccessFailure, onNavigate, onPendingBadge }: FamilyPortalWorkspaceProps) {
   const [studentId, setStudentId] = useState(() => school.contexts.find(context => context.role === 'GUARDIAN')?.id ?? '');
-  const [visitedOtherView, setVisitedOtherView] = useState(view !== 'hoy');
-  const showToday = view === 'hoy';
+  const [calendarSelection, setCalendarSelection] = useState<PortalCalendarSelection>({});
+  const nativeView = view === 'hoy' || view === 'calendario';
+  const [visitedOtherView, setVisitedOtherView] = useState(!nativeView);
 
   useEffect(() => {
-    if (!showToday) setVisitedOtherView(true);
-  }, [showToday]);
+    if (!nativeView) setVisitedOtherView(true);
+  }, [nativeView]);
 
   return (
     <>
-      {showToday && (
+      {view === 'hoy' && (
         <PortalTodayScreen schoolId={school.id} studentId={studentId} refreshToken={refreshToken}
           onAccessFailure={onAccessFailure} onPendingBadge={onPendingBadge} onStudentChange={setStudentId} />
       )}
-      {(!showToday || visitedOtherView) && (
-        <div hidden={showToday}>
+      {view === 'calendario' && (
+        <PortalCalendarScreen schoolId={school.id} studentId={studentId} refreshToken={refreshToken}
+          selection={calendarSelection} onSelectionChange={setCalendarSelection}
+          onAccessFailure={onAccessFailure} onPendingBadge={onPendingBadge} onStudentChange={setStudentId} />
+      )}
+      {(!nativeView || visitedOtherView) && (
+        <div hidden={nativeView}>
           <WorkspaceModuleHost moduleKey="portal" school={school} role="GUARDIAN" portalView={view}
             portalStudentId={studentId} onPortalStudentChange={setStudentId} refreshToken={refreshToken}
             onAccessFailure={onAccessFailure} onNavigatePortal={onNavigate} onPortalPendingBadge={onPendingBadge} />

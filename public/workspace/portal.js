@@ -168,8 +168,8 @@ var SchoolPortal = (function () {
       histFilter: 'todos',
     };
 
-    function isNativeToday(view = state.view) {
-      return typeof onStudentChange === 'function' && view === 'hoy';
+    function isNativeView(view = state.view) {
+      return typeof onStudentChange === 'function' && (view === 'hoy' || view === 'calendario');
     }
 
     function prefersReducedMotion() {
@@ -1067,7 +1067,7 @@ var SchoolPortal = (function () {
 
     function gotoView(nextView) {
       const view = normalizeView(nextView);
-      if (isNativeToday(view) && onNavigatePage) {
+      if (isNativeView(view) && onNavigatePage) {
         onNavigatePage(view);
         return;
       }
@@ -1104,7 +1104,7 @@ var SchoolPortal = (function () {
       const profileJump = target.closest('[data-por-profile-jump]');
       if (profileJump) {
         const nextId = profileJump.dataset.porProfileJump;
-        if (isNativeToday('hoy') && onNavigatePage) {
+        if (isNativeView('hoy') && onNavigatePage) {
           if (state.profile?.students?.some(student => student.id === nextId)) onStudentChange(nextId);
           gotoView('hoy');
           return;
@@ -1227,15 +1227,16 @@ var SchoolPortal = (function () {
     }
 
     root.addEventListener('click', handleClick);
-    if (!isNativeToday()) loadProfile();
+    if (!isNativeView()) loadProfile();
 
     return {
       setView(nextPage, preferredStudentId) {
         const nextView = normalizeView(nextPage);
         if (nextView === state.view) return;
-        const wasNativeToday = isNativeToday();
+        const wasNative = isNativeView();
         state.view = nextView;
-        if (isNativeToday()) {
+        if (isNativeView()) {
+          if (wasNative) return;
           ++loadSeq;
           abortController?.abort();
           state.profile = null;
@@ -1243,7 +1244,7 @@ var SchoolPortal = (function () {
           root.replaceChildren();
           return;
         }
-        if (wasNativeToday) {
+        if (wasNative) {
           if (preferredStudentId && preferredStudentId !== state.studentId) {
             state.studentId = preferredStudentId;
             state.selectedIso = '';
@@ -1255,7 +1256,7 @@ var SchoolPortal = (function () {
         render();
       },
       reload() {
-        return isNativeToday() ? Promise.resolve() : loadProfile();
+        return isNativeView() ? Promise.resolve() : loadProfile();
       },
       dispose() {
         disposed = true;
