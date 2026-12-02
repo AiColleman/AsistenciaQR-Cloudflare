@@ -75,9 +75,14 @@ const SECTION_LABELS: Record<ActiveSection, string> = {
   perfil: 'Mis datos',
 };
 
+function hasStaffClassroom(school: WorkspaceSchool): boolean {
+  return school.classEnabled !== false && school.contexts.some(context =>
+    context.role === 'CONTROL_STAFF' && context.capabilities.includes('classroom'));
+}
+
 function defaultSectionForRole(role: WorkspaceRole, school: WorkspaceSchool): ActiveSection {
   if (role === 'ADMIN') return 'inicio';
-  if (role === 'CONTROL_STAFF') return school.gateEnabled !== false ? 'puerta' : 'aula';
+  if (role === 'CONTROL_STAFF') return school.gateEnabled === false && hasStaffClassroom(school) ? 'aula' : 'puerta';
   if (role === 'TEACHER') return school.classEnabled !== false ? 'aula' : 'inicio';
   return 'hoy';
 }
@@ -174,12 +179,10 @@ export function WorkspaceShell() {
       return items;
     }
 
-    // CONTROL_STAFF
-    const items: Array<{ id: ActiveSection; label: string; icon: typeof DoorOpen; badge: number }> = [];
-    if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
-    const hasClass = school.contexts.some((c) => c.role === 'CONTROL_STAFF' && c.capabilities.includes('classroom'));
-    if (hasClass && classEnabled) items.push({ id: 'aula', label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 });
-    return items;
+    if (!gateEnabled && hasStaffClassroom(school)) {
+      return [{ id: 'aula' as ActiveSection, label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 }];
+    }
+    return [{ id: 'puerta' as ActiveSection, label: 'Control de puerta', icon: LogIn, badge: 0 }];
   }, [school, role, portalBadge]);
 
   const initials = useMemo(() => {
@@ -485,6 +488,12 @@ export function WorkspaceShell() {
             </div>
 
             <div className="flex items-center gap-2">
+              {role === 'CONTROL_STAFF' && activeSection === 'puerta' && hasStaffClassroom(school) && (
+                <button type="button" onClick={() => handleNavigate('aula')}
+                  className="glass-control inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-ink-secondary hover:text-wine focus-visible:outline-2 focus-visible:outline-wine">
+                  <ClipboardCheck size={14} aria-hidden="true" />Asistencia en aula
+                </button>
+              )}
               {role === 'ADMIN' && (
                 <button
                   type="button"
@@ -570,6 +579,7 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               >
                 <GateScreen
+                  key={school.id + ":" + role}
                   school={school}
                   role={role}
                   refreshToken={refreshToken}

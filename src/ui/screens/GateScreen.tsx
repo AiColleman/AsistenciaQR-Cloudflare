@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import type { WorkspaceRole, WorkspaceSchool } from '@/ui/lib/workspace-api';
 import { soundFX } from '@/ui/lib/sound';
+import { workspaceButton } from '@/ui/components/WorkspaceDialog';
+import { GateOperatorConsole, GateOperatorVerification, type GatePunctuality } from './gate/GateOperatorConsole';
 
 /* -------------------------------------------------------------------------- */
 /* Types matching /api/v1/gate/* contracts                                    */
@@ -293,6 +295,10 @@ export function GateScreen({
   onAccessFailure,
   onChannelsUpdated,
 }: GateScreenProps) {
+  const gateOperator = role === 'CONTROL_STAFF';
+  const previewRequestInFlight = useRef(false);
+  const entriesRequestVersion = useRef(0);
+  const cameraRequestVersion = useRef(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [schoolDay, setSchoolDay] = useState('');
@@ -357,6 +363,9 @@ export function GateScreen({
     retryConfirm?: boolean;
   } | null>(null);
   const [confirmedStamp, setConfirmedStamp] = useState<{
+    studentId: string;
+    gateDayId: string | undefined;
+    punctuality: GatePunctuality;
     name: string;
     section: string;
     time: string;
@@ -393,13 +402,6 @@ export function GateScreen({
       }
     }
   }, []);
-
-  // Auto-open camera drawer on mobile phones for CONTROL_STAFF
-  useEffect(() => {
-    if (role === 'CONTROL_STAFF' && typeof window !== 'undefined' && window.innerWidth < 768) {
-      setCameraOpen(true);
-    }
-  }, [role]);
 
   // Tick server clock every second
   useEffect(() => {
@@ -476,6 +478,7 @@ export function GateScreen({
 
   const loadEntries = useCallback(
     async (gateDayId: string, silent = false) => {
+      const requestVersion = ++entriesRequestVersion.current;
       if (!gateDayId) {
         setGateDayDetail(null);
         setRosterItems([]);
@@ -487,19 +490,31 @@ export function GateScreen({
         const res = await gateApi<GateEntriesResponse>(
           `/entries?schoolId=${encodeURIComponent(school.id)}&gateDayId=${encodeURIComponent(gateDayId)}`
         );
+        if (gateOperator && requestVersion !== entriesRequestVersion.current) return;
         setGateDayDetail(res.gateDay);
         setMetrics(res.metrics);
         setRosterItems(Array.isArray(res.items) ? res.items : []);
       } catch (err) {
+        if (gateOperator) {
+          if (requestVersion !== entriesRequestVersion.current) return;
+          if ((err as { status?: number }).status === 403) {
+            setGateDayDetail(null);
+            setRosterItems([]);
+            setActivePreview(null);
+            setConfirmedStamp(null);
+            onAccessFailureRef.current('forbidden');
+            return;
+          }
+        }
         if (!silent) {
           const e = err as Error;
           setBanner({ tone: 'warning', title: 'No se pudo cargar la nómina del turno', desc: e.message });
         }
       } finally {
-        if (!silent) setEntriesLoading(false);
+        if (gateOperator ? requestVersion === entriesRequestVersion.current : !silent) setEntriesLoading(false);
       }
     },
-    [gateApi, school.id]
+    [gateApi, gateOperator, school.id]
   );
 
   const loadContext = useCallback(
@@ -608,6 +623,7 @@ export function GateScreen({
   const handleSelectShift = async (shiftId: string) => {
     if (shiftId === selectedShiftId) return;
     soundFX.tick();
+    entriesRequestVersion.current += 1;
     setSelectedShiftId(shiftId);
     setSelectedGradeFilter('ALL');
     setSelectedSectionFilter('ALL');
@@ -712,6 +728,7 @@ export function GateScreen({
   /* ------------------------------------------------------------------------ */
 
   const stopCameraStream = useCallback(() => {
+    cameraRequestVersion.current += 1;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => {
         try {
@@ -735,13 +752,14 @@ export function GateScreen({
   }, [stopCameraStream]);
 
   const submitQrToken = useCallback(
-    async (rawToken: string) => {
+    async (rawToken: string, mode: 'CAMERA' | 'MANUAL_DESKTOP' = 'CAMERA') => {
       const clean = rawToken.trim();
-      if (busy || clean.length < 16 || activePreview) return;
+      if (busy || clean.length < 16 || activePreview || previewRequestInFlight.current) return;
+      previewRequestInFlight.current = true;
       setBusy(true);
       setBanner(null);
       try {
-        const ctx = await ensureScanContext('CAMERA');
+        const ctx = await ensureScanContext(mode);
         const pv = await gateApi<ActiveScanPreview>(
           `/qr-previews?schoolId=${encodeURIComponent(school.id)}`,
           {
@@ -780,6 +798,7 @@ export function GateScreen({
           desc: e.message,
         });
       } finally {
+        previewRequestInFlight.current = false;
         setBusy(false);
       }
     },
@@ -797,6 +816,7 @@ export function GateScreen({
         return;
       }
       stopCameraStream();
+      const requestVersion = cameraRequestVersion.current;
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         setBanner({
           tone: 'warning',
@@ -810,14 +830,20 @@ export function GateScreen({
           video: { facingMode: { ideal: nextFacing } },
           audio: false,
         });
+        if (requestVersion !== cameraRequestVersion.current) {
+          for (const track of stream.getTracks()) track.stop();
+          return;
+        }
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
         }
+        if (requestVersion !== cameraRequestVersion.current) return;
         await ensureScanContext('CAMERA');
-        setCameraLive(true);
+        if (requestVersion === cameraRequestVersion.current) setCameraLive(true);
       } catch (camErr) {
+        if (requestVersion !== cameraRequestVersion.current) return;
         stopCameraStream();
         const denied =
           camErr instanceof Error && (camErr.name === 'NotAllowedError' || camErr.name === 'SecurityError');
@@ -839,11 +865,14 @@ export function GateScreen({
     const detector = detectorRef.current;
     if (!detector) return;
 
+    const requestVersion = cameraRequestVersion.current;
+    let cancelled = false;
     const id = window.setInterval(async () => {
       const video = videoRef.current;
       if (!video || video.readyState < 2 || busy || activePreview) return;
       try {
         const codes = await detector.detect(video);
+        if (cancelled || requestVersion !== cameraRequestVersion.current) return;
         const raw = codes?.[0]?.rawValue?.trim();
         if (raw && raw.length >= 16) {
           await submitQrToken(raw);
@@ -852,7 +881,10 @@ export function GateScreen({
         // ignore transient frame decode error
       }
     }, 250);
-    return () => window.clearInterval(id);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
   }, [cameraLive, cameraOpen, activePreview, busy, submitQrToken]);
 
   /* ------------------------------------------------------------------------ */
@@ -861,7 +893,8 @@ export function GateScreen({
 
   const handleStartManualPreview = useCallback(
     async (student: GateRosterItem) => {
-      if (busy || activePreview) return;
+      if (busy || activePreview || previewRequestInFlight.current) return;
+      previewRequestInFlight.current = true;
       setBusy(true);
       setBanner(null);
       try {
@@ -888,6 +921,7 @@ export function GateScreen({
         soundFX.alert();
         setBanner({ tone: 'warning', title: 'No se pudo abrir la ficha de verificación', desc: e.message });
       } finally {
+        previewRequestInFlight.current = false;
         setBusy(false);
       }
     },
@@ -904,7 +938,7 @@ export function GateScreen({
     try {
       const confirmed = await gateApi<{
         id: string;
-        punctuality?: 'ON_TIME' | 'LATE';
+        punctuality?: GatePunctuality;
         effectiveArrivalAt?: string;
         recordedAt?: string;
       }>(`/previews/${encodeURIComponent(pv.id)}/confirm?schoolId=${encodeURIComponent(school.id)}`, {
@@ -916,7 +950,7 @@ export function GateScreen({
       setActivePreview(null);
       setOmniQuery('');
 
-      const finalPunctuality = confirmed.punctuality || pv.suggestedPunctuality || 'ON_TIME';
+      const finalPunctuality = confirmed.punctuality ?? pv.suggestedPunctuality ?? 'UNDETERMINED';
       const isLate = finalPunctuality === 'LATE';
       if (isLate) soundFX.alert();
       else soundFX.success();
@@ -929,8 +963,11 @@ export function GateScreen({
         }
       }
 
-      const timeStr = formatLimaTime(confirmed.effectiveArrivalAt || confirmed.recordedAt || new Date().toISOString());
+      const timeStr = formatLimaTime(confirmed.effectiveArrivalAt || confirmed.recordedAt);
       setConfirmedStamp({
+        studentId: pv.student.id,
+        gateDayId: activeContext?.gateDayId,
+        punctuality: finalPunctuality,
         name: formatNaturalName(pv.student.displayName),
         section: parseSectionParts(pv.student.sectionLabel).cleanFull,
         time: timeStr,
@@ -938,7 +975,7 @@ export function GateScreen({
       });
 
       if (currentGateDay?.id) {
-        await loadEntries(currentGateDay.id, true);
+        await loadEntries(currentGateDay.id, !gateOperator);
       }
     } catch (err) {
       const e = err as Error & { retryable?: boolean; status?: number; code?: string };
@@ -959,7 +996,7 @@ export function GateScreen({
     } finally {
       setBusy(false);
     }
-  }, [activePreview, busy, currentGateDay?.id, gateApi, loadEntries, school.id]);
+  }, [activeContext?.gateDayId, activePreview, busy, currentGateDay?.id, gateApi, gateOperator, loadEntries, school.id]);
 
   // Auto-dismiss confirmed stamp after 4.5s
   useEffect(() => {
@@ -1140,9 +1177,12 @@ export function GateScreen({
   );
 
   // Instant Omni-Bar candidate matches (prioritize NO_ENTRY so unarrived students can be registered in 1 keystroke!)
+  // Issued school cards contain 32 random bytes encoded as hex.
+  const operatorReadsQr = gateOperator && /^[0-9a-f]{64}$/i.test(omniQuery.trim()) &&
+    !enrichedRoster.some(row => row.code.toLowerCase() === omniQuery.trim().toLowerCase());
   const omniMatches = useMemo(() => {
     const q = omniQuery.trim();
-    if (!q) return [];
+    if (!q || operatorReadsQr) return [];
     return enrichedRoster
       .filter((it) => matchesMultiTerm(q, `${it.naturalName} ${it.displayName} ${it.code} ${it.cleanSection}`))
       .sort((a, b) => {
@@ -1151,7 +1191,7 @@ export function GateScreen({
         return a.naturalName.localeCompare(b.naturalName, 'es');
       })
       .slice(0, 5);
-  }, [enrichedRoster, omniQuery]);
+  }, [enrichedRoster, omniQuery, operatorReadsQr]);
 
   useEffect(() => {
     setOmniActiveIdx(0);
@@ -1161,7 +1201,7 @@ export function GateScreen({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (activePreview) {
-        if (e.key === 'Enter' && !e.repeat) {
+        if (!gateOperator && e.key === 'Enter' && !e.repeat) {
           e.preventDefault();
           void handleConfirmPreview();
         } else if (e.key === 'Escape') {
@@ -1175,11 +1215,18 @@ export function GateScreen({
       if ((e.key === 'F2' || (e.key === '/' && !inInput)) && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         omniInputRef.current?.focus();
+        if (gateOperator) omniInputRef.current?.select();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activePreview, handleCancelPreview, handleConfirmPreview]);
+  }, [activePreview, gateOperator, handleCancelPreview, handleConfirmPreview]);
+
+  useEffect(() => {
+    if (gateOperator && !loading && !busy && !document.querySelector('dialog[open]')) {
+      omniInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [activePreview?.id, busy, currentGateDay?.id, gateOperator, loading]);
 
   // Grouped Grades + Sections for scalable `Por grados` accordion & dropdown
   const gradesSummary = useMemo(() => {
@@ -1318,8 +1365,437 @@ export function GateScreen({
       ? activePreview.student.photoUrl
       : null;
 
+  const operatorCanScan = Boolean(channels.gateEnabled && shiftOpen && gatePoints.length > 0);
+  const operatorRosterReady = Boolean(channels.gateEnabled && gateDayDetail &&
+    gateDayDetail.id === currentGateDay?.id && gateDayDetail.shiftId === currentShift?.id &&
+    gateDayDetail.schoolId === school.id && gateDayDetail.schoolDay === schoolDay);
+  const operatorPreview = channels.gateEnabled && currentGateDay &&
+    activeContext?.gateDayId === currentGateDay.id ? activePreview : null;
+  const operatorReceipt = channels.gateEnabled && currentGateDay &&
+    confirmedStamp?.gateDayId === currentGateDay.id ? confirmedStamp : null;
+  const feedback = (
+    <AnimatePresence>
+      {banner && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.18, ease: EASE_POP }}
+          role="alert"
+          className={`mt-5 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+            banner.tone === 'success'
+              ? 'border-[#CBEAD9] bg-[#EDF8F2] text-[#146341]'
+              : banner.tone === 'warning'
+                ? 'border-[#F3D7B6] bg-[#FEF6EC] text-[#8A4A0B]'
+                : 'border-[#E6DAD0] bg-[#FAF5F0] text-ink-secondary'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-semibold">{banner.title}</p>
+              {banner.desc && <p className="mt-0.5 opacity-90">{banner.desc}</p>}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {banner.retryConfirm && (
+              <button
+                type="button"
+                onClick={() => void handleConfirmPreview()}
+                className="rounded-lg bg-wine px-3 py-1 font-semibold text-white"
+              >
+                Reintentar confirmación
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              className="rounded-md p-1 opacity-70 hover:opacity-100"
+              aria-label="Cerrar aviso"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </motion.div>
+      )}
+
+      {!gateOperator && confirmedStamp && !activePreview && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.2, ease: EASE_POP }}
+          className="mt-5 flex items-center justify-between rounded-xl border border-[#CBEAD9] bg-[#EDF8F2] px-4 py-2.5 text-xs text-[#146341]"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1D8F5E] text-white">
+              <Check className="h-3.5 w-3.5" />
+            </span>
+            <span>
+              <strong>{confirmedStamp.name}</strong> ({confirmedStamp.section}) registrado correctamente
+            </span>
+          </div>
+          <span className="font-mono font-semibold">
+            {confirmedStamp.time} · {confirmedStamp.late ? 'Tardanza' : 'A tiempo'}
+          </span>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+  const cameraPanel = (
+    <AnimatePresence>
+      {cameraOpen && shiftOpen && (
+        <motion.section
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.24, ease: EASE_POP }}
+          className="mt-5 overflow-hidden"
+        >
+          <div className="rounded-2xl border border-[#E4D7CD] bg-[#1F1015] p-4 text-white shadow-[0_12px_30px_rgba(30,14,20,0.16)] sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    cameraLive ? 'bg-[#34D399] animate-pulse' : 'bg-amber-400'
+                  }`}
+                />
+                <span className="text-xs font-semibold tracking-wide">
+                  {cameraLive ? 'Lector QR activo · Enfoca el carnet escolar' : 'Preparando cámara…'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = facingMode === 'environment' ? 'user' : 'environment';
+                    setFacingMode(next);
+                    void startCameraStream(next);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-white/90 hover:bg-white/15"
+                >
+                  <SwitchCamera className="h-3.5 w-3.5" />
+                  <span>{facingMode === 'environment' ? 'Cámara trasera' : 'Cámara frontal'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopCameraStream();
+                    setCameraOpen(false);
+                  }}
+                  className="rounded-lg bg-white/10 p-1.5 text-white/80 hover:bg-white/20"
+                  aria-label="Cerrar cámara"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-[1fr_320px] md:items-center">
+              <div className="relative aspect-[16/10] max-h-[280px] w-full overflow-hidden rounded-xl bg-black/70">
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className="h-full w-full object-cover"
+                />
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="h-40 w-40 rounded-2xl border-2 border-white/60 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]" />
+                </div>
+              </div>
+
+              <div className="space-y-3 text-xs text-white/80">
+                <p className="leading-relaxed">
+                  <strong className="text-white">Verificación humana obligatoria:</strong> al detectar un QR, la
+                  ficha se congela 30 segundos con su foto privada antes de guardar el ingreso.
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const raw = hwTokenInput.trim();
+                    setHwTokenInput('');
+                    if (raw) void submitQrToken(raw, 'MANUAL_DESKTOP');
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="password"
+                    value={hwTokenInput}
+                    onChange={(e) => setHwTokenInput(e.target.value)}
+                    placeholder="Lector óptico directo (Enter)…"
+                    autoComplete="off"
+                    maxLength={256}
+                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs text-white placeholder:text-white/45 focus:border-[#E8B49A] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || hwTokenInput.trim().length < 16}
+                    className="rounded-lg bg-wine px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                  >
+                    <QrCode className="h-4 w-4" />
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </motion.section>
+      )}
+    </AnimatePresence>
+  );
+  const gateSearch = (
+    <div>
+      <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <Search className="h-[17px] w-[17px] shrink-0 text-wine" />
+          <input
+            ref={omniInputRef}
+            type={operatorReadsQr && !activePreview ? "password" : "text"}
+            readOnly={gateOperator && (busy || !!activePreview)}
+            autoComplete={gateOperator ? "off" : undefined}
+            autoCapitalize={gateOperator ? "none" : undefined}
+            spellCheck={gateOperator ? false : undefined}
+            aria-label={gateOperator ? "Escanea el carné o busca un estudiante" : "Buscar estudiante en puerta"}
+            value={gateOperator && activePreview ? "" : omniQuery}
+            onChange={(e) => setOmniQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (gateOperator && e.key === 'Enter') {
+                e.preventDefault();
+                if (busy || activePreview || e.repeat || e.nativeEvent.isComposing) return;
+                if (operatorReadsQr) {
+                  const token = omniQuery.trim();
+                  setOmniQuery('');
+                  void submitQrToken(token, 'MANUAL_DESKTOP');
+                  return;
+                }
+              }
+              if (!omniMatches.length) {
+                if (e.key === 'Escape' && omniQuery) setOmniQuery('');
+                return;
+              }
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setOmniActiveIdx((i) => (i + 1) % omniMatches.length);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setOmniActiveIdx((i) => (i - 1 + omniMatches.length) % omniMatches.length);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setOmniQuery('');
+              } else if (e.key === 'Enter') {
+                const chosen = omniMatches[omniActiveIdx];
+                if (chosen && chosen.status === 'NO_ENTRY' && shiftOpen) {
+                  e.preventDefault();
+                  void handleStartManualPreview(chosen);
+                }
+              }
+            }}
+            placeholder={
+              gateOperator && operatorCanScan ? "Escanea el carné o busca un estudiante…" : currentGateDay
+                ? 'Busca un alumno por apellido o código para ver su hora o registrar su ingreso sin carnet…'
+                : currentShift?.isSchoolDay === false
+                  ? 'Hoy es día no lectivo en el calendario escolar…'
+                  : 'Abre el turno para habilitar la búsqueda y registro rápido…'
+            }
+            disabled={gateOperator ? !operatorCanScan : !currentGateDay}
+            className="w-full bg-transparent text-[14px] font-medium text-ink placeholder:font-normal placeholder:text-[#9E8F88] focus:outline-none disabled:cursor-not-allowed"
+          />
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {omniQuery && !(gateOperator && activePreview) ? (
+            <button
+              type="button"
+              onClick={() => setOmniQuery('')}
+              className="rounded-md px-2 py-0.5 text-xs font-medium text-ink-muted hover:text-ink"
+            >
+              Limpiar
+            </button>
+          ) : (
+            <kbd className="hidden rounded-md bg-[#F5EEE8] px-2 py-1 font-mono text-[11px] font-bold text-ink-secondary sm:inline-block">
+              F2
+            </kbd>
+          )}
+        </div>
+      </div>
+
+      {/* Docked Instant Result Rows */}
+      <AnimatePresence initial={false}>
+        {omniQuery.trim().length > 0 && currentGateDay && (!gateOperator || (!activePreview && !operatorReadsQr && operatorCanScan && operatorRosterReady)) && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.18, ease: EASE_POP }}
+            className="overflow-hidden border-t border-[#EFE5DD] bg-[#FAF5F0]"
+          >
+            {omniMatches.length === 0 ? (
+              <div className="px-5 py-3 text-xs text-ink-muted">
+                Sin coincidencias en este turno.
+              </div>
+            ) : (
+              <div role="listbox" aria-label="Resultados rápidos de puerta" className="divide-y divide-[#EFE5DD]">
+                {omniMatches.map((m, idx) => {
+                  const isSelected = idx === omniActiveIdx;
+                  const canRegister = m.status === 'NO_ENTRY' && shiftOpen;
+                  return (
+                    <div
+                      key={m.studentId}
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setOmniActiveIdx(idx)}
+                      className={`flex flex-col justify-between gap-2.5 px-4 py-2.5 transition-colors sm:flex-row sm:items-center sm:px-5 ${
+                        isSelected ? 'bg-[#F5EDE5]' : ''
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#F2DFDF] text-[11px] font-bold text-wine">
+                          {m.initials}
+                        </span>
+                        <span className="text-[13.5px] font-semibold text-ink">{m.naturalName}</span>
+                        <span className="text-xs text-ink-secondary">{m.cleanSection}</span>
+                        {m.status === 'ENTRY' ? (
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              m.punctuality === 'LATE'
+                                ? 'bg-[#FEF0DB] text-[#9A520B]'
+                                : 'bg-[#E8F6EE] text-[#176B47]'
+                            }`}
+                          >
+                            ✓ Ingresó {formatLimaTime(m.arrivalTime)} ·{' '}
+                            {m.punctuality === 'LATE' ? 'Tardanza' : 'A tiempo'}
+                          </span>
+                        ) : m.status === 'EXEMPT' ? (
+                          <span className="rounded-full bg-[#EFE7E0] px-2.5 py-0.5 text-[11px] font-medium text-[#6B5D57]">
+                            Exento
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-[#EFE7E0] px-2.5 py-0.5 text-[11px] font-medium text-[#6B5D57]">
+                            Sin ingreso hoy
+                          </span>
+                        )}
+                      </div>
+
+                      {canRegister && (
+                        <div className="flex items-center gap-2 sm:shrink-0">
+                          <select
+                            value={manualReasonIdx}
+                            onChange={(e) => setManualReasonIdx(Number(e.target.value))}
+                            aria-label="Motivo de ingreso sin carnet"
+                            className="rounded-lg border border-[#E3D6CC] bg-white px-2.5 py-1.5 text-xs font-medium text-[#4A3F3B] focus:border-wine focus:outline-none"
+                          >
+                            {MANUAL_REASONS.map((r, rIdx) => (
+                              <option key={r.short} value={rIdx}>
+                                {r.short}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleStartManualPreview(m)}
+                            className="inline-flex items-center gap-1.5 rounded-[9px] bg-wine px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#651D30] disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Registrar ingreso</span>
+                            {isSelected && (
+                              <span className="font-mono text-[11px] text-[#F3CBD4]">↵</span>
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
   return (
-    <div className="mx-auto max-w-[1120px] pb-14 pt-1">
+    <div className={gateOperator ? "mx-auto w-full max-w-[1108px] pb-14 pt-1" : "mx-auto max-w-[1120px] pb-14 pt-1"}>
+      {gateOperator ? (
+        <GateOperatorConsole
+          key={currentGateDay?.id ?? currentShift?.id ?? school.id}
+          schoolDay={schoolDay}
+          shiftLabel={currentShift ? [currentShift.name, currentShift.levelName].filter(Boolean).join(' · ') : 'Turno escolar'}
+          shiftSelector={shifts.length > 1 ? (
+            <select aria-label="Turno escolar" className={workspaceButton} value={currentShift?.id ?? ''}
+              disabled={busy || entriesLoading || !!activePreview} onChange={event => {
+                setCameraOpen(false);
+                stopCameraStream();
+                setOmniQuery('');
+                void handleSelectShift(event.target.value);
+              }}>
+              {shifts.map(shift => <option key={shift.id} value={shift.id}>{shift.name} · {shift.levelName}</option>)}
+            </select>
+          ) : undefined}
+          status={!channels.gateEnabled ? { label: 'Control de puerta desactivado', tone: 'text-ink-secondary', dot: 'bg-ink-muted' }
+            : shiftOpen ? { label: 'Recepción abierta', tone: 'bg-[#e8f2ea] text-[#235438]', dot: 'bg-[#2b7a4b]' }
+            : { label: shiftClosed ? 'Turno cerrado' : currentShift?.isSchoolDay === false ? 'Día no lectivo' : 'Recepción sin abrir', tone: 'text-ink-secondary', dot: 'bg-ink-muted' }}
+          scheduleLabel={channels.gateEnabled && shiftOpen && currentShift?.schedule?.closeTime ? "Cierra a las " + formatShortTime(currentShift?.schedule.closeTime) : ""}
+          closeLabel={currentGateDay?.closedAt ? "Cerrado a las " + formatShortTime(formatLimaTime(currentGateDay.closedAt))
+            : currentShift?.schedule?.closeTime ? "Cierre automático a las " + formatShortTime(currentShift?.schedule.closeTime) : ""}
+          controls={<>
+            {gatePoints.length > 1 && operatorCanScan && (
+              <select value={selectedPointId} onChange={event => setSelectedPointId(event.target.value)}
+                disabled={busy || !!activePreview} aria-label="Punto de ingreso" className={workspaceButton}>
+                {gatePoints.map(point => <option key={point.id} value={point.id}>{point.name}</option>)}
+              </select>
+            )}
+            {operatorCanScan && <button type="button" className={workspaceButton} aria-pressed={cameraOpen}
+              onClick={() => {
+                setCameraOpen(!cameraOpen);
+                if (cameraOpen) stopCameraStream();
+                else void startCameraStream(facingMode);
+              }}>
+              <Camera size={16} aria-hidden="true" />{cameraOpen ? 'Ocultar cámara' : 'Usar cámara'}
+            </button>}
+            {channels.gateEnabled && shiftClosed && currentGateDay && (
+              <button type="button" className={workspaceButton} disabled={busy || gatePoints.length === 0}
+                onClick={() => setExceptionOpen(true)}>
+                <Plus size={16} aria-hidden="true" />Registrar ingreso
+              </button>
+            )}
+          </>}
+          feedback={feedback}
+          scanner={<div className="overflow-hidden rounded-[10px] border border-wine/60 focus-within:ring-2 focus-within:ring-wine/30">{gateSearch}</div>}
+          camera={cameraPanel}
+          verification={operatorPreview && <GateOperatorVerification
+            name={formatNaturalName(operatorPreview.student.displayName)}
+            section={parseSectionParts(operatorPreview.student.sectionLabel).cleanFull}
+            photo={safePhoto && !photoBroken ? <img src={safePhoto} alt="Foto privada de verificación"
+              referrerPolicy="no-referrer" onError={() => setPhotoBroken(true)} className="size-full object-cover" /> : null}
+            time={formatShortTime(formatLimaTime(operatorPreview.observedAt))}
+            punctuality={operatorPreview.suggestedPunctuality}
+            remaining={previewRemainingSec}
+            busy={busy}
+            onConfirm={() => void handleConfirmPreview()}
+            onCancel={() => void handleCancelPreview()}
+          />}
+          ready={operatorCanScan && !activePreview && !busy}
+          processing={busy && !activePreview}
+          hasDay={Boolean(channels.gateEnabled && currentGateDay)}
+          closed={shiftClosed}
+          loading={entriesLoading}
+          roster={operatorRosterReady ? enrichedRoster : null}
+          metrics={metrics}
+          grades={operatorRosterReady ? gradesSummary : []}
+          receipt={operatorReceipt}
+          formatTime={timestamp => formatShortTime(formatLimaTime(timestamp))}
+          onRefresh={() => { if (currentGateDay) void loadEntries(currentGateDay.id, false); }}
+          onVerify={studentId => {
+            if (!operatorCanScan || !operatorRosterReady || !currentGateDay) return;
+            const student = enrichedRoster.find(row => row.studentId === studentId && row.status === 'NO_ENTRY');
+            if (student) void handleStartManualPreview(student);
+          }}
+          beforeDetails={() => {
+            setCameraOpen(false);
+            stopCameraStream();
+          }}
+        />
+      ) : (<>
       {/* -------------------------------------------------------------------- */}
       {/* 1. PURE EDITORIAL HEADER (Figma 57:122 — Zero KPI Boxes!)            */}
       {/* -------------------------------------------------------------------- */}
@@ -1550,175 +2026,14 @@ export function GateScreen({
       {/* -------------------------------------------------------------------- */}
       {/* FEEDBACK BANNER OR CONFIRMED STAMP                                   */}
       {/* -------------------------------------------------------------------- */}
-      <AnimatePresence>
-        {banner && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: EASE_POP }}
-            role="alert"
-            className={`mt-5 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
-              banner.tone === 'success'
-                ? 'border-[#CBEAD9] bg-[#EDF8F2] text-[#146341]'
-                : banner.tone === 'warning'
-                  ? 'border-[#F3D7B6] bg-[#FEF6EC] text-[#8A4A0B]'
-                  : 'border-[#E6DAD0] bg-[#FAF5F0] text-ink-secondary'
-            }`}
-          >
-            <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div>
-                <p className="font-semibold">{banner.title}</p>
-                {banner.desc && <p className="mt-0.5 opacity-90">{banner.desc}</p>}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {banner.retryConfirm && (
-                <button
-                  type="button"
-                  onClick={() => void handleConfirmPreview()}
-                  className="rounded-lg bg-wine px-3 py-1 font-semibold text-white"
-                >
-                  Reintentar confirmación
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setBanner(null)}
-                className="rounded-md p-1 opacity-70 hover:opacity-100"
-                aria-label="Cerrar aviso"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </motion.div>
-        )}
+      {feedback}
 
-        {confirmedStamp && !activePreview && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2, ease: EASE_POP }}
-            className="mt-5 flex items-center justify-between rounded-xl border border-[#CBEAD9] bg-[#EDF8F2] px-4 py-2.5 text-xs text-[#146341]"
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1D8F5E] text-white">
-                <Check className="h-3.5 w-3.5" />
-              </span>
-              <span>
-                <strong>{confirmedStamp.name}</strong> ({confirmedStamp.section}) registrado correctamente
-              </span>
-            </div>
-            <span className="font-mono font-semibold">
-              {confirmedStamp.time} · {confirmedStamp.late ? 'Tardanza' : 'A tiempo'}
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* -------------------------------------------------------------------- */}
       {/* OPTIONAL LIVE OPTICAL QR CAMERA PANEL (Mobile One-Handed + Desktop)  */}
       {/* -------------------------------------------------------------------- */}
-      <AnimatePresence>
-        {cameraOpen && shiftOpen && (
-          <motion.section
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.24, ease: EASE_POP }}
-            className="mt-5 overflow-hidden"
-          >
-            <div className="rounded-2xl border border-[#E4D7CD] bg-[#1F1015] p-4 text-white shadow-[0_12px_30px_rgba(30,14,20,0.16)] sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      cameraLive ? 'bg-[#34D399] animate-pulse' : 'bg-amber-400'
-                    }`}
-                  />
-                  <span className="text-xs font-semibold tracking-wide">
-                    {cameraLive ? 'Lector QR activo · Enfoca el carnet escolar' : 'Preparando cámara…'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = facingMode === 'environment' ? 'user' : 'environment';
-                      setFacingMode(next);
-                      void startCameraStream(next);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-white/90 hover:bg-white/15"
-                  >
-                    <SwitchCamera className="h-3.5 w-3.5" />
-                    <span>{facingMode === 'environment' ? 'Cámara trasera' : 'Cámara frontal'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopCameraStream();
-                      setCameraOpen(false);
-                    }}
-                    className="rounded-lg bg-white/10 p-1.5 text-white/80 hover:bg-white/20"
-                    aria-label="Cerrar cámara"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+      {cameraPanel}
 
-              <div className="grid gap-4 md:grid-cols-[1fr_320px] md:items-center">
-                <div className="relative aspect-[16/10] max-h-[280px] w-full overflow-hidden rounded-xl bg-black/70">
-                  <video
-                    ref={videoRef}
-                    playsInline
-                    muted
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div className="h-40 w-40 rounded-2xl border-2 border-white/60 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]" />
-                  </div>
-                </div>
-
-                <div className="space-y-3 text-xs text-white/80">
-                  <p className="leading-relaxed">
-                    <strong className="text-white">Verificación humana obligatoria:</strong> al detectar un QR, la
-                    ficha se congela 30 segundos con su foto privada antes de guardar el ingreso.
-                  </p>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const raw = hwTokenInput.trim();
-                      setHwTokenInput('');
-                      if (raw) void submitQrToken(raw);
-                    }}
-                    className="flex gap-2"
-                  >
-                    <input
-                      type="password"
-                      value={hwTokenInput}
-                      onChange={(e) => setHwTokenInput(e.target.value)}
-                      placeholder="Lector óptico directo (Enter)…"
-                      autoComplete="off"
-                      maxLength={256}
-                      className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs text-white placeholder:text-white/45 focus:border-[#E8B49A] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={busy || hwTokenInput.trim().length < 16}
-                      className="rounded-lg bg-wine px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
-                    >
-                      <QrCode className="h-4 w-4" />
-                    </button>
-                  </form>
-                </div>
-              </div>
-            </div>
-          </motion.section>
-        )}
-      </AnimatePresence>
 
       {/* -------------------------------------------------------------------- */}
       {/* 2. SIGNATURE UNIVERSAL OMNI-BAR + 30s FROZEN IDENTITY PASS           */}
@@ -1819,161 +2134,7 @@ export function GateScreen({
             </div>
           </motion.div>
         ) : (
-          /* UNIVERSAL SEARCH & 1-CLICK REGISTRATION BAR */
-          <div>
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Search className="h-[17px] w-[17px] shrink-0 text-wine" />
-                <input
-                  ref={omniInputRef}
-                  type="text"
-                  value={omniQuery}
-                  onChange={(e) => setOmniQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (!omniMatches.length) {
-                      if (e.key === 'Escape' && omniQuery) setOmniQuery('');
-                      return;
-                    }
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      setOmniActiveIdx((i) => (i + 1) % omniMatches.length);
-                    } else if (e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      setOmniActiveIdx((i) => (i - 1 + omniMatches.length) % omniMatches.length);
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault();
-                      setOmniQuery('');
-                    } else if (e.key === 'Enter') {
-                      const chosen = omniMatches[omniActiveIdx];
-                      if (chosen && chosen.status === 'NO_ENTRY' && shiftOpen) {
-                        e.preventDefault();
-                        void handleStartManualPreview(chosen);
-                      }
-                    }
-                  }}
-                  placeholder={
-                    currentGateDay
-                      ? 'Busca un alumno por apellido o código para ver su hora o registrar su ingreso sin carnet…'
-                      : currentShift?.isSchoolDay === false
-                        ? 'Hoy es día no lectivo en el calendario escolar…'
-                        : 'Abre el turno para habilitar la búsqueda y registro rápido…'
-                  }
-                  disabled={!currentGateDay}
-                  className="w-full bg-transparent text-[14px] font-medium text-ink placeholder:font-normal placeholder:text-[#9E8F88] focus:outline-none disabled:cursor-not-allowed"
-                />
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                {omniQuery ? (
-                  <button
-                    type="button"
-                    onClick={() => setOmniQuery('')}
-                    className="rounded-md px-2 py-0.5 text-xs font-medium text-ink-muted hover:text-ink"
-                  >
-                    Limpiar
-                  </button>
-                ) : (
-                  <kbd className="hidden rounded-md bg-[#F5EEE8] px-2 py-1 font-mono text-[11px] font-bold text-ink-secondary sm:inline-block">
-                    F2
-                  </kbd>
-                )}
-              </div>
-            </div>
-
-            {/* Docked Instant Result Rows */}
-            <AnimatePresence initial={false}>
-              {omniQuery.trim().length > 0 && currentGateDay && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.18, ease: EASE_POP }}
-                  className="overflow-hidden border-t border-[#EFE5DD] bg-[#FAF5F0]"
-                >
-                  {omniMatches.length === 0 ? (
-                    <div className="px-5 py-3 text-xs text-ink-muted">
-                      Sin coincidencias para «{omniQuery.trim()}» en este turno.
-                    </div>
-                  ) : (
-                    <div role="listbox" aria-label="Resultados rápidos de puerta" className="divide-y divide-[#EFE5DD]">
-                      {omniMatches.map((m, idx) => {
-                        const isSelected = idx === omniActiveIdx;
-                        const canRegister = m.status === 'NO_ENTRY' && shiftOpen;
-                        return (
-                          <div
-                            key={m.studentId}
-                            role="option"
-                            aria-selected={isSelected}
-                            onMouseEnter={() => setOmniActiveIdx(idx)}
-                            className={`flex flex-col justify-between gap-2.5 px-4 py-2.5 transition-colors sm:flex-row sm:items-center sm:px-5 ${
-                              isSelected ? 'bg-[#F5EDE5]' : ''
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center gap-3">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#F2DFDF] text-[11px] font-bold text-wine">
-                                {m.initials}
-                              </span>
-                              <span className="text-[13.5px] font-semibold text-ink">{m.naturalName}</span>
-                              <span className="text-xs text-ink-secondary">{m.cleanSection}</span>
-                              {m.status === 'ENTRY' ? (
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                                    m.punctuality === 'LATE'
-                                      ? 'bg-[#FEF0DB] text-[#9A520B]'
-                                      : 'bg-[#E8F6EE] text-[#176B47]'
-                                  }`}
-                                >
-                                  ✓ Ingresó {formatLimaTime(m.arrivalTime)} ·{' '}
-                                  {m.punctuality === 'LATE' ? 'Tardanza' : 'A tiempo'}
-                                </span>
-                              ) : m.status === 'EXEMPT' ? (
-                                <span className="rounded-full bg-[#EFE7E0] px-2.5 py-0.5 text-[11px] font-medium text-[#6B5D57]">
-                                  Exento
-                                </span>
-                              ) : (
-                                <span className="rounded-full bg-[#EFE7E0] px-2.5 py-0.5 text-[11px] font-medium text-[#6B5D57]">
-                                  Sin ingreso hoy
-                                </span>
-                              )}
-                            </div>
-
-                            {canRegister && (
-                              <div className="flex items-center gap-2 sm:shrink-0">
-                                <select
-                                  value={manualReasonIdx}
-                                  onChange={(e) => setManualReasonIdx(Number(e.target.value))}
-                                  aria-label="Motivo de ingreso sin carnet"
-                                  className="rounded-lg border border-[#E3D6CC] bg-white px-2.5 py-1.5 text-xs font-medium text-[#4A3F3B] focus:border-wine focus:outline-none"
-                                >
-                                  {MANUAL_REASONS.map((r, rIdx) => (
-                                    <option key={r.short} value={rIdx}>
-                                      {r.short}
-                                    </option>
-                                  ))}
-                                </select>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void handleStartManualPreview(m)}
-                                  className="inline-flex items-center gap-1.5 rounded-[9px] bg-wine px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#651D30] disabled:opacity-50"
-                                >
-                                  <Check className="h-3.5 w-3.5" />
-                                  <span>Registrar ingreso</span>
-                                  {isSelected && (
-                                    <span className="font-mono text-[11px] text-[#F3CBD4]">↵</span>
-                                  )}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          gateSearch
         )}
       </div>
 
@@ -2415,6 +2576,8 @@ export function GateScreen({
           )}
         </div>
       </div>
+
+      </>)}
 
       {/* -------------------------------------------------------------------- */}
       {/* CLOSE SHIFT CONFIRMATION MODAL                                       */}

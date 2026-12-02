@@ -49,3 +49,12 @@
 - **Riesgo residual:** `Risk: items 1, 2, 4` (migración `049`, autorización/fotos/MFA y concurrencia de escaneo/idempotencia), mitigados mediante transacciones con bloqueos ordenados y verificación independiente `PASS`. Nota no bloqueante: al refrescar sesión, `schoolChannels` en memoria de cliente conserva overrides locales hasta recargar pestaña.
 - **Evaluación visual y UX integral:** diferida al cierre de las 6 pantallas `DEC-20` mediante simulación con dataset sintético realista.
 - **Próximo ID elegible (Pantalla 2 de 6 `DEC-20`):** `T-UX-15-D` — Diseñar y aprobar **Aula unificada (`ST-15` + `ST-16` + `ST-17` + `ST-18` + `ST-19`, descartando `ST-20` y `ST-22`)**.
+
+## Revisión del rol Control de puerta · 2026-12-01
+
+- **Aprobación y estado**. El propietario autorizó la integración con «integralo al sistema». E4 (S5) en `DONE`. [Prototipo de Figma](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=257-392).
+- **Aplicación**. `/workspace` muestra una entrada lateral para el operador. El carné y lector 2D de Figma se exportaron como PNG local de 248 × 149. La búsqueda y la lectura conducen a una ficha privada y una confirmación explícita. El check aparece al recibir la confirmación del servidor. Los cinco ingresos confirmados siguen visibles durante la siguiente lectura.
+- **Consultas y permisos**. Los registros y el avance por grado y sección se consultan en diálogos centrados. El operador consulta el resumen del cierre automático y puede registrar una llegada posterior según su alcance. Dirección puede ejecutar un cierre manual. El acceso a Aula sigue disponible únicamente cuando existe permiso vigente.
+- **Regresión focalizada**. `npm.cmd test -- tests/unit/gate-http.test.ts` pasó 7/7. La revisión reutiliza el contrato de puerta, por lo que no requirió pruebas nuevas. El tipado del árbol propuesto fue reejecutado tras ajustar la cámara y la fecha. `npm.cmd run typecheck` y el tipado del candidato aislado sobre `ca9e42e` pasaron.
+- **Verificación independiente**. PASS de fuente para S1, S2 y S5. Se comprobó el alcance por colegio y turno, la protección de la foto, el escaneo por POST, la confirmación y la continuidad al cerrar. La revisión visual y del lector físico corresponde a la simulación integral.
+- `Risk: items 2, 4` por acceso a la identidad y concurrencia de escaneo. El siguiente punto es E5, revisión de Aula docente (`ST-15`).
