@@ -74,3 +74,19 @@ El propietario aprobó la [revisión 06 de Calendario](../../design/ST-26/revisi
 - Verificación independiente de fuente `PASS` para Calendario. Se comprobó el alcance de las consultas, la navegación entre vistas, los controles habilitados y la conservación de Hoy al extraer las piezas compartidas. La comprobación visual corresponde a la simulación integral.
 
 **Punto de continuación** E6 sigue con Historial y Mis datos.
+
+## E6 · Historial en React
+
+El propietario aprobó la [revisión 07](../../design/ST-26/revision-07-historial.md) con «integralo».
+
+- El desplegable usa los meses disponibles del estudiante vinculado. Conserva el mes al cambiar de estudiante cuando está disponible y vuelve al mes actual del colegio cuando corresponde.
+- Los totales de Puerta y Aula resaltan las fechas según los mismos estados y restricciones del cálculo mensual. Cualquier fecha del mes abre su ficha centrada con las notas públicas que correspondan.
+- Las horas se presentan por separado con segundos y zona horaria escolar, desde `gate.recordedAt` y `classroom.recordedAt`. Los días sin horario mantienen el estado correspondiente. La carpeta local de 236 × 148 coincide con la exportación de Figma `316:166`.
+
+**Verificación**
+
+- `npm.cmd test -- tests/integration/portal-st26.test.ts` con PostgreSQL local y datos sintéticos, 4 de 4 casos aprobados.
+- `npm.cmd run typecheck -- --incremental false` en el árbol actual, 0 errores. El candidato aislado pasó con una configuración temporal que excluyó el prototipo histórico `design/ST-04/figma-preview/` por sus dependencias ausentes en la base `d8de711`. `node --check public/workspace/portal.js` pasó.
+- Verificación independiente de fuente `PASS`. Se revisaron el ámbito de las consultas, la correspondencia de los filtros, las horas exactas, el comportamiento de Hoy y Calendario y el puente de Mis datos. La comprobación visual corresponde a la simulación integral.
+
+**Punto de continuación** E6 sigue con Mis datos.

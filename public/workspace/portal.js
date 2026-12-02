@@ -169,7 +169,7 @@ var SchoolPortal = (function () {
     };
 
     function isNativeView(view = state.view) {
-      return typeof onStudentChange === 'function' && (view === 'hoy' || view === 'calendario');
+      return typeof onStudentChange === 'function' && (view === 'hoy' || view === 'calendario' || view === 'historial');
     }
 
     function prefersReducedMotion() {

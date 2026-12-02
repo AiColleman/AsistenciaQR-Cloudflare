@@ -7,10 +7,17 @@ const tone = {
   neutral: 'bg-tint text-ink-secondary',
 };
 
-function AttendanceRow({ label, detail, state, appearance }: {
+interface RecordedTime {
+  label: string;
+  value: string;
+}
+
+function AttendanceRow({ label, detail, state, appearance, recordedTime }: {
   label: 'Puerta' | 'Aula'; detail?: string; state: string; appearance: keyof typeof tone;
+  recordedTime?: RecordedTime;
 }) {
   const Icon = label === 'Puerta' ? DoorOpen : ClipboardCheck;
+  const description = recordedTime ? [state, detail].filter(Boolean).join(' · ') : detail;
   return (
     <div className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 sm:gap-4">
       <span className={'grid size-10 shrink-0 place-items-center rounded-[10px] text-wine ' + (label === 'Puerta' ? 'bg-wine-soft' : 'bg-tint')}>
@@ -18,19 +25,32 @@ function AttendanceRow({ label, detail, state, appearance }: {
       </span>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold text-ink">{label}</div>
-        {detail && <p className="mt-1 text-[13px] leading-snug text-ink-secondary">{detail}</p>}
+        {description && <p className="mt-1 text-[13px] leading-snug text-ink-secondary">{description}</p>}
       </div>
-      <span className={'inline-flex max-w-[45%] shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold ' + tone[appearance]}>
-        {appearance === 'good' && <Check size={14} aria-hidden="true" className="shrink-0" />}
-        {appearance === 'pending' && <Clock size={14} aria-hidden="true" className="shrink-0" />}
-        {state}
-      </span>
+      {recordedTime ? (
+        <div className="max-w-[44%] shrink-0 text-right">
+          <p className="text-[11px] font-medium text-ink-muted">{recordedTime.label}</p>
+          <p className="mt-1 text-sm font-semibold tabular-nums text-ink">{recordedTime.value}</p>
+        </div>
+      ) : (
+        <span className={'inline-flex max-w-[45%] shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold ' + tone[appearance]}>
+          {appearance === 'good' && <Check size={14} aria-hidden="true" className="shrink-0" />}
+          {appearance === 'pending' && <Clock size={14} aria-hidden="true" className="shrink-0" />}
+          {state}
+        </span>
+      )}
     </div>
   );
 }
 
-export function PortalDayAttendance({ day, school, calendar = false }: {
-  day: PortalDayDetail; school: PortalOverview['school']; calendar?: boolean;
+function formatRecording(formatter: Intl.DateTimeFormat, timestamp: string | null, empty: string) {
+  if (!timestamp) return empty;
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime()) ? empty : formatter.format(time);
+}
+
+export function PortalDayAttendance({ day, school, calendar = false, exactTimes = false }: {
+  day: PortalDayDetail; school: PortalOverview['school']; calendar?: boolean; exactTimes?: boolean;
 }) {
   const { gate, classroom } = day;
   const showGate = school.gateEnabled && gate.state !== 'DISABLED';
@@ -68,12 +88,25 @@ export function PortalDayAttendance({ day, school, calendar = false }: {
     : classroom.state === 'ABSENT' ? 'Lista cerrada' : classroom.localTime ?? undefined;
   const classTone = classroom.state === 'PENDING' || classroom.state === 'REQUIRES_REVIEW' || classroom.punctuality === 'LATE' ? 'pending'
     : classroom.state === 'PRESENT' ? 'good' : 'neutral';
+  const formatter = exactTimes ? new Intl.DateTimeFormat('es-PE', {
+    hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZone: school.timezone,
+  }) : null;
+  const gateRecordedTime = formatter ? {
+    label: 'Hora de ingreso',
+    value: formatRecording(formatter, gate.recordedAt, 'Sin hora de ingreso'),
+  } : undefined;
+  const classRecordedTime = formatter ? {
+    label: 'Hora de registro',
+    value: formatRecording(formatter, classroom.recordedAt, 'Sin hora de registro'),
+  } : undefined;
+  const gateDescription = exactTimes && entered ? undefined : gateDetail;
+  const classDescription = exactTimes && classroom.state === 'PRESENT' ? 'Lista cerrada' : classDetail;
   const notices = day.publicNotices.filter(notice => notice.context === 'GATE' ? showGate : showClass);
   return (
     <>
       <div className="divide-y divide-hairline">
-        {showGate && <AttendanceRow label="Puerta" state={gateState} detail={gateDetail} appearance={gateTone} />}
-        {showClass && <AttendanceRow label="Aula" state={classState} detail={classDetail} appearance={classTone} />}
+        {showGate && <AttendanceRow label="Puerta" state={gateState} detail={gateDescription} appearance={gateTone} recordedTime={gateRecordedTime} />}
+        {showClass && <AttendanceRow label="Aula" state={classState} detail={classDescription} appearance={classTone} recordedTime={classRecordedTime} />}
       </div>
       {notices.length > 0 && (
         <div className={calendar ? 'mt-3 rounded-lg bg-wine-soft p-3' : 'mt-3 border-t border-hairline pt-3'}>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { WorkspaceModuleHost, type PortalView } from '@/ui/components/WorkspaceModuleHost';
 import type { WorkspaceSchool } from '@/ui/lib/workspace-api';
 import { PortalCalendarScreen, type PortalCalendarSelection } from './PortalCalendarScreen';
+import { PortalHistoryScreen } from './PortalHistoryScreen';
 import { PortalTodayScreen } from './PortalTodayScreen';
 
 interface FamilyPortalWorkspaceProps {
@@ -18,7 +19,8 @@ interface FamilyPortalWorkspaceProps {
 export function FamilyPortalWorkspace({ school, view, refreshToken, onAccessFailure, onNavigate, onPendingBadge }: FamilyPortalWorkspaceProps) {
   const [studentId, setStudentId] = useState(() => school.contexts.find(context => context.role === 'GUARDIAN')?.id ?? '');
   const [calendarSelection, setCalendarSelection] = useState<PortalCalendarSelection>({});
-  const nativeView = view === 'hoy' || view === 'calendario';
+  const [historyMonth, setHistoryMonth] = useState<string>();
+  const nativeView = view !== 'perfil';
   const [visitedOtherView, setVisitedOtherView] = useState(!nativeView);
 
   useEffect(() => {
@@ -34,6 +36,11 @@ export function FamilyPortalWorkspace({ school, view, refreshToken, onAccessFail
       {view === 'calendario' && (
         <PortalCalendarScreen schoolId={school.id} studentId={studentId} refreshToken={refreshToken}
           selection={calendarSelection} onSelectionChange={setCalendarSelection}
+          onAccessFailure={onAccessFailure} onPendingBadge={onPendingBadge} onStudentChange={setStudentId} />
+      )}
+      {view === 'historial' && (
+        <PortalHistoryScreen schoolId={school.id} studentId={studentId} refreshToken={refreshToken}
+          month={historyMonth} onMonthChange={setHistoryMonth}
           onAccessFailure={onAccessFailure} onPendingBadge={onPendingBadge} onStudentChange={setStudentId} />
       )}
       {(!nativeView || visitedOtherView) && (
