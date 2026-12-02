@@ -138,3 +138,18 @@ El propietario aprobó [la propuesta de Figma](../../design/ST-00/landing-demo-p
 - Las dimensiones de los 22 usos de imágenes coinciden con los archivos locales. Se revisaron los 18 SVG exportados de Figma, incluido el icono que cambia en el botón al avanzar.
 - Verificación independiente de fuente `PASS` contra `c6edf87` en un candidato aislado. Se comprobó la continuidad de los dos ingresos, el regreso al escáner, el reinicio, el uso exclusivo de datos ficticios y la compatibilidad del cambio con el carné, el preloader y los módulos de la portada.
 - Pruebas de backend no aplicables a esta unidad estática. Se adaptaron las comprobaciones existentes del documento y del selector de turno. La comprobación de la interacción en navegador y la revisión visual corresponden a la simulación integral.
+
+## Revisión final de la landing · 2 de diciembre de 2026
+
+El propietario aprobó [el bloque por rol](../../design/ST-00/landing-enfoque-puerta.md) con «integralo asi nomas». La ruta pública `/` presenta Familias, Portería y Dirección sobre el fondo durazno. La ficha familiar se amplía para mostrar el registro. El carné de Portería se acerca al lector y aparece la confirmación. Dirección alterna Mañana y Tarde y abre sus secciones desde el detalle por grado. El cierre usa la foto original del portón y muestra el ingreso sin carné.
+
+La portada, la credencial 3D, la cinta animada y la demo del celular conservan su composición. El contenido público se centra en Puerta. Las interacciones del bloque utilizan valores locales de la propuesta y funcionan sin acceder a registros escolares.
+
+**Verificación**
+
+- `node node_modules/vitest/vitest.mjs run tests/unit/landing.test.ts -t "serves the approved document and local resources without collecting credentials" --reporter=dot` pasó, con 1 caso ejecutado y 5 omitidos por el filtro. Se observó RED por la ausencia del nuevo bloque antes de la integración. El caso revisa la respuesta HTTP, los recursos y los textos retirados.
+- `npm run typecheck` pasó. El análisis estático validó la sintaxis de los scripts, los enlaces y referencias ARIA, las dimensiones de los cinco recursos nuevos de Figma, la fotografía única del portón y los dos grupos equivalentes de la cinta.
+- La verificación independiente de fuente y seguridad contra `d3d5152` pasó. Su revisión focalizada confirmó la restauración del origen izquierdo de la barra de lectura. El simulacro integral conserva la comprobación de la interacción en navegador.
+- Se registró en Impeccable una excepción local de sombras para el encabezado y el escudo de carga de la portada aprobada. El detector pasó sobre el documento después del ajuste.
+
+El alcance entregado es la revisión local de la landing. El despliegue pertenece al paso de producción.

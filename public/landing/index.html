@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Sistema institucional de control de asistencia (portería y aula) y portal familiar de la I.E.P. María Parado de Bellido — Ayacucho." />
+  <meta name="description" content="Sistema institucional de control de asistencia por portería y Portal familiar de la I.E.P. María Parado de Bellido — Ayacucho." />
   <meta name="theme-color" content="#E8B49A" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230D1B3E' stroke='%23D97706' stroke-width='4'/%3E%3Cpath d='M32 6 L58 6 L58 58 L32 58 Z' fill='%23881337'/%3E%3Ctext x='32' y='40' font-size='20' font-weight='700' text-anchor='middle' fill='%23FDE68A' font-family='Georgia'%3EMPB%3C/text%3E%3C/svg%3E" />
   <title>I.E.P. María Parado de Bellido — Sistema Institucional de Asistencia y Portal Familiar</title>
@@ -20,7 +20,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 
   <script>
     tailwind.config = {
@@ -75,43 +75,6 @@
       box-shadow: 0 18px 40px -14px rgba(13, 27, 62, 0.18);
     }
 
-    .institutional-card {
-      position: relative;
-      background: #FFFFFF;
-      border: 1px solid #E2D9C8;
-      box-shadow: 0 20px 50px -15px rgba(13, 27, 62, 0.08);
-      transition: transform 0.5s cubic-bezier(0.22, 0.8, 0.24, 1), box-shadow 0.5s;
-    }
-
-    .institutional-card::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 0.4s;
-      background: radial-gradient(
-        520px circle at var(--mx, 50%) var(--my, 50%),
-        rgba(136, 19, 55, 0.07),
-        transparent 45%
-      );
-    }
-
-    .institutional-card:hover::before {
-      opacity: 1;
-    }
-
-    #scroll-progress {
-      transform-origin: 0% 50%;
-    }
-
-    :focus-visible {
-      outline: 3px solid #D97706;
-      outline-offset: 3px;
-      border-radius: 10px;
-    }
-
     .btn-shine {
       position: relative;
       overflow: hidden;
@@ -132,31 +95,6 @@
       transform: translateX(120%) skewX(-20deg);
     }
 
-    .bar {
-      height: 6px;
-      border-radius: 9999px;
-      background: rgba(13, 27, 62, 0.08);
-      overflow: hidden;
-      margin-top: 8px;
-    }
-
-    .bar > span {
-      display: block;
-      height: 100%;
-      width: 0;
-      border-radius: inherit;
-      background: linear-gradient(90deg, #881337, #1E3A8A);
-    }
-
-    .swap {
-      transition: opacity 0.28s ease, transform 0.28s ease;
-    }
-
-    .swap.out {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-
     .pulse-dot {
       animation: pulse 2s infinite;
     }
@@ -165,15 +103,6 @@
       0% { box-shadow: 0 0 0 0 rgba(136, 19, 55, 0.55); }
       70% { box-shadow: 0 0 0 9px rgba(136, 19, 55, 0); }
       100% { box-shadow: 0 0 0 0 rgba(136, 19, 55, 0); }
-    }
-
-    #auth-modal .modal-box {
-      animation: pop 0.35s cubic-bezier(0.22, 0.8, 0.24, 1);
-    }
-
-    @keyframes pop {
-      from { opacity: 0; transform: translateY(16px) scale(0.97); }
-      to { opacity: 1; transform: none; }
     }
 
     #preloader {
@@ -305,21 +234,6 @@
     }
 
 
-    .live-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 9px;
-      background: #10B981;
-      display: inline-block;
-      animation: pulse2 1.6s infinite;
-    }
-
-    @keyframes pulse2 {
-      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-    }
-
     #cursor-glow {
       position: fixed;
       left: 0;
@@ -341,43 +255,15 @@
 
     /* Local adjustments to the retained layout. */
     section[id] { scroll-margin-top: 120px; }
+    #scroll-progress { transform-origin: 0% 50%; }
     #site-header #glass-bar { gap: 18px; }
     #site-header > div > a > div:first-child { flex-shrink: 0; }
-    #mod-dashboard #dash-shift-badge { font-size: 9px; }
     @media (max-width: 640px) {
       #site-header .font-serif.block { font-size: 13px; }
       #site-header #glass-bar { gap: 8px; padding-left: 12px; padding-right: 12px; }
       #site-header button { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
     }
 
-    /* Equal image frames, without stretching the supplied photographs. */
-    #vida-escolar > .grid { grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; }
-    #vida-escolar > .grid > div:first-child { grid-column: auto; min-height: 0; aspect-ratio: 4 / 3; }
-    #vida-escolar > .grid > div:last-child { display: contents; }
-    #vida-escolar > .grid > div:last-child > div { flex: none; min-height: 0; aspect-ratio: 4 / 3; }
-    #vida-escolar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: none !important; }
-    #vida-escolar > .grid h3 { font-size: 20px; line-height: 1.25; }
-    #vida-escolar > .grid p { font-size: 11px; line-height: 1.5; }
-    #vida-escolar > .grid .absolute.bottom-6, #vida-escolar > .grid .absolute.bottom-5 { left: 18px; right: 18px; bottom: 18px; }
-    #mod-image { width: 100%; height: auto !important; aspect-ratio: 4 / 3; object-fit: cover; }
-    #mod-dashboard { aspect-ratio: 4 / 3; overflow-y: auto; }
-    #mod-media > .p-5 { min-height: 110px; }
-    @media (max-width: 1023px) { #vida-escolar > .grid { grid-template-columns: 1fr; } }
-
-    /* Whole photos share a frame; captions never cover the image. */
-    #vida-escolar .institution-gallery { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 28px; }
-    #vida-escolar .institution-photo-card { background: #FFFFFF; }
-    #vida-escolar .photo-frame { aspect-ratio: 4 / 3; background: #FFFAF7; overflow: hidden; }
-    #vida-escolar .photo-frame img { position: static; width: 100%; height: 100%; object-fit: contain; object-position: center; transform: none !important; }
-    #vida-escolar .photo-caption h3 { font-size: 20px; line-height: 1.3; }
-    #vida-escolar .photo-caption p { font-size: 13px; line-height: 1.7; }
-    #mod-image { object-fit: contain; background: #FFFAF7; }
-    .institutional-card:hover { transform: translateY(-4px); box-shadow: 0 24px 50px -18px rgba(13,27,62,.22); }
-    .screen-enter { animation-duration: .28s; }
-    #modulos-sistema [role="tablist"] { position: relative; }
-    #modulos-sistema [role="tab"] { position: relative; z-index: 1; background: transparent !important; }
-    #module-tab-indicator { position: absolute; top: 0; left: 0; border-radius: 12px; background: #0D1B3E; pointer-events: none; transition: transform .3s ease, width .3s ease, height .3s ease; }
-    @media (max-width: 1023px) { #vida-escolar .institution-gallery { grid-template-columns: 1fr; } }
   </style>
 
   <style id="review-palette-motion">
@@ -391,25 +277,16 @@
     body .text-gold { color: #753A23; }
     body .bg-white { background-color: var(--page-surface); }
     body .bg-ivory { background-color: #FFF7F1; }
-    .institutional-card { border-color: var(--page-border); background-color: var(--page-surface); }
     .glass-header { background: rgba(255,252,249,.95); border-color: #D8B3A0; }
     .glass-header.is-scrolled { background: rgba(255,252,249,.98); }
     #site-header button { background-color: var(--page-accent); color: white; }
     #site-header button:hover { background-color: #642033; }
-    #module-tab-indicator { background: var(--page-accent); }
-    #vida-escolar .photo-frame, #mod-image { background-color: #FFF7F1; }
-    #mod-media .text-emerald-700 { color: #285C40; }
-    #modulos-sistema .bg-rose-50 { background-color: #F6E8E6; }
     .bg-institutional-pattern { background-image: linear-gradient(to right,rgba(70,41,27,.035) 1px,transparent 1px),linear-gradient(to bottom,rgba(70,41,27,.025) 1px,transparent 1px); }
     .aurora i:nth-child(1) { background: rgba(122,36,58,.12); }
     .aurora { left: 0; right: 0; width: 100%; }
     .aurora i:nth-child(2) { background: rgba(128,65,39,.12); }
     .aurora i:nth-child(3) { background: rgba(255,238,215,.25); }
     .marquee { animation-duration: 29s; }
-    .motion-title { position: relative; }
-    .motion-title::after { content: ''; position: absolute; left: 0; bottom: -8px; width: 66px; height: 3px; background: var(--page-accent); transform: scaleX(0); transform-origin: left; transition: transform .85s cubic-bezier(.22,.8,.24,1); }
-    .motion-title.is-in-view::after { transform: scaleX(1); }
-    .institution-photo-card { transform-origin: center bottom; }
     @media (max-width: 639px) {
       #site-header #glass-bar { padding: 11px 12px; gap: 8px; }
       #site-header #glass-bar > a { flex: 1; gap: 8px; }
@@ -421,9 +298,9 @@
       #pill-shift-0, #pill-shift-1 { white-space: normal; font-size: 9px; padding: 8px 10px; }
       .hero-anim-right .pointer-events-none.absolute.bottom-5 { max-width: 100%; }
     }
-    @media (prefers-reduced-motion: reduce) { .motion-title::after { transform: scaleX(1); transition: none; } }
   </style>
   <link rel="stylesheet" href="/landing/gate-demo.css">
+  <link rel="stylesheet" href="/landing/arrival-roles.css">
 </head>
 <body class="font-sans antialiased selection:bg-crimson selection:text-white">
 
@@ -469,9 +346,9 @@
 
         <nav class="hidden lg:flex items-center gap-5 text-xs font-medium whitespace-nowrap text-slate-700">
           <a href="#como-funciona" class="hover:text-crimson transition font-semibold">Cómo funciona</a>
-          <a href="#vida-escolar" class="hover:text-crimson transition">Nuestra Institución</a>
-          <a href="#modulos-sistema" class="hover:text-crimson transition">Módulos</a>
-          <a href="#preguntas" class="hover:text-crimson transition">Preguntas frecuentes</a>
+          <a href="#ingreso-por-rol" class="hover:text-crimson transition">Ingreso por rol</a>
+          <a href="#vida-escolar" class="hover:text-crimson transition">Nuestra institución</a>
+          <a href="#sin-carne" class="hover:text-crimson transition">Ingreso sin carné</a>
         </nav>
 
         <div class="flex items-center gap-3">
@@ -502,7 +379,7 @@
           </h1>
 
           <p class="text-base sm:text-lg text-slate-700 max-w-xl leading-relaxed">
-            La plataforma institucional de la <strong>I.E.P. María Parado de Bellido</strong> integra el registro de ingreso en portería y la asistencia diaria en cada aula de forma autónoma, segura y verificable en tiempo real.
+            La plataforma institucional de la <strong>I.E.P. María Parado de Bellido</strong> registra el ingreso por portería y permite a las familias consultar la hora y el estado de la llegada.
           </p>
 
           <div class="flex flex-wrap items-center gap-3.5 pt-1">
@@ -531,7 +408,7 @@
             </div>
             <div>
               <p class="font-serif text-2xl sm:text-3xl font-bold text-royal"><span data-count="100">100</span>%</p>
-              <p class="text-xs text-slate-600 mt-0.5">Control de puerta y aula</p>
+              <p class="text-xs text-slate-600 mt-0.5">Control de puerta</p>
             </div>
           </div>
         </div>
@@ -562,7 +439,6 @@
     <section class="border-y border-stoneBorder bg-ivory/90 py-5 overflow-hidden" aria-label="Capacidades del sistema">
       <div class="marquee">
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-crimson"></span>Registro de portería en tiempo real</span>
-        <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-gold"></span>Asistencia por aula y sección</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-navy"></span>Portal familiar desde el celular</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-crimson"></span>Justificaciones con documentos adjuntos</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-gold"></span>Carnets oficiales con código QR</span>
@@ -570,7 +446,6 @@
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-crimson"></span>Ley N.º 29733 de Protección de Datos</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-gold"></span>Horarios por turno: Primaria y Secundaria</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-crimson"></span>Registro de portería en tiempo real</span>
-        <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-gold"></span>Asistencia por aula y sección</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-navy"></span>Portal familiar desde el celular</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-crimson"></span>Justificaciones con documentos adjuntos</span>
         <span class="flex items-center gap-3 text-sm font-semibold text-slate-600 whitespace-nowrap"><span class="w-1.5 h-1.5 rounded-full bg-gold"></span>Carnets oficiales con código QR</span>
@@ -613,7 +488,6 @@
               <span data-gate-demo-label>Probar un ingreso</span>
               <img src="/landing/gate-demo/arrow-light.svg" width="16" height="16" alt="">
             </button>
-            <p class="gate-demo__note">Demostración con datos ficticios.</p>
           </div>
         </div>
 
@@ -758,265 +632,142 @@
       </template>
     </section>
 
-    <!-- =================================================================== -->
-    <!-- 4. NUESTRA INSTITUCIÓN (RESTAURADA AL 100% CON FOTO REAL AYACUCHO)  -->
-    <!-- =================================================================== -->
-    <section id="vida-escolar" class="max-w-7xl mx-auto px-4 sm:px-8 py-24 space-y-14">
-      <div class="text-center max-w-3xl mx-auto space-y-3 reveal-up">
-        <span class="font-mono text-xs uppercase tracking-widest text-crimson font-semibold">Identidad y Compromiso · Ayacucho</span>
-        <h2 class="font-serif text-3xl sm:text-5xl font-bold text-navy tracking-tight">
-          Al servicio de la comunidad bellidina
-        </h2>
-        <p class="text-slate-700 text-base sm:text-lg">
-          Nuestra institución educativa en Huamanga reúne a estudiantes de primaria y secundaria, docentes y familias que comparten el compromiso con la educación.
-        </p>
-      </div>
 
-      <div class="institution-gallery">
-<article class="institution-photo-card institutional-card rounded-3xl overflow-hidden">
-<div class="photo-frame"><img
-            loading="lazy"
-            decoding="async"
-            src="/landing/unnamed.webp"
-            alt="Fachada y portón oficial de la I.E.P. María Parado de Bellido — Ayacucho" class="institution-photo"
-          /></div>
-<div class="photo-caption p-5 space-y-2 text-navy">
-            <span class="px-3 py-1 rounded-full bg-ivory text-crimson text-xs font-mono uppercase tracking-wider">
-              Nuestra institución
-            </span>
-            <h3 class="font-serif text-2xl sm:text-3xl font-bold pt-1">
-              Un punto de encuentro para la comunidad bellidina
-            </h3>
-            <p class="text-sm text-slate-600 leading-relaxed">
-              La fachada de nuestra institución forma parte de la vida cotidiana de estudiantes, docentes y familias de Ayacucho.
-            </p>
-          </div>
-</article>
-<article class="institution-photo-card institutional-card rounded-3xl overflow-hidden">
-<div class="photo-frame"><img
-              loading="lazy"
-              decoding="async"
-              src="https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=1000&q=80"
-              alt="Imagen ilustrativa de referencia" class="institution-photo"
-            /></div>
-<div class="photo-caption p-5 space-y-2 text-navy">
-              <span class="font-mono text-[11px] uppercase tracking-wider text-crimson font-semibold">Vida en el aula</span>
-              <h3 class="font-serif text-xl font-bold">Un espacio para aprender y compartir</h3>
-              <p class="text-xs text-slate-600">Cada jornada reúne a docentes y estudiantes alrededor del aprendizaje y la convivencia.</p>
-            </div>
-</article>
-<article class="institution-photo-card institutional-card rounded-3xl overflow-hidden">
-<div class="photo-frame"><img
-              loading="lazy"
-              decoding="async"
-              src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1000&q=80"
-              alt="Imagen ilustrativa de referencia" class="institution-photo"
-            /></div>
-<div class="photo-caption p-5 space-y-2 text-navy">
-              <span class="font-mono text-[11px] uppercase tracking-wider text-crimson font-semibold">Comunidad educativa</span>
-              <h3 class="font-serif text-xl font-bold">El vínculo entre la escuela y las familias</h3>
-              <p class="text-xs text-slate-600">La participación de las familias acompaña el trabajo cotidiano de nuestra comunidad escolar.</p>
-            </div>
-</article>
-</div>
-    </section>
+    <section id="ingreso-por-rol" class="arrival-roles max-w-7xl mx-auto px-4 sm:px-8" aria-labelledby="arrival-heading" data-arrival-roles>
+      <h2 id="arrival-heading" class="arrival-heading">El ingreso desde cada rol</h2>
+      <p class="arrival-lead">El estudiante presenta su carné. Una vez confirmado, el ingreso queda disponible para su familia.</p>
 
-    <!-- =================================================================== -->
-    <!-- 5. MÓDULOS DE LA PLATAFORMA (CONMUTADOR INTERACTIVO POR ROL)        -->
-    <!-- =================================================================== -->
-    <section id="modulos-sistema" class="max-w-7xl mx-auto px-4 sm:px-8 py-20 border-t border-stoneBorder space-y-10">
-      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 reveal-up">
-        <div class="space-y-2 max-w-2xl">
-          <span class="font-mono text-xs uppercase tracking-widest text-crimson font-semibold">Arquitectura Funcional</span>
-          <h2 class="font-serif text-3xl sm:text-4xl font-bold text-navy">
-            Un entorno dedicado para cada responsabilidad
-          </h2>
-        </div>
-
-        <div role="tablist" aria-label="Módulos del sistema" class="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-ivory border border-stoneBorder">
-          <span id="module-tab-indicator" aria-hidden="true"></span>
-          <button onclick="switchModuleTab(0)" id="mod-tab-0" role="tab" aria-selected="true" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-navy text-white shadow-sm transition">
-            1. Portería e Ingreso
-          </button>
-          <button onclick="switchModuleTab(1)" id="mod-tab-1" role="tab" aria-selected="false" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:text-navy transition">
-            2. Asistencia en Aula
-          </button>
-          <button onclick="switchModuleTab(2)" id="mod-tab-2" role="tab" aria-selected="false" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:text-navy transition">
-            3. Tutoría y Supervisión
-          </button>
-          <button onclick="switchModuleTab(3)" id="mod-tab-3" role="tab" aria-selected="false" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:text-navy transition">
-            4. Carnets y Reportes
-          </button>
+      <div class="arrival-roles__navigation">
+        <div class="arrival-roles__tabs" role="tablist" aria-label="Vistas del control de puerta">
+          <button type="button" id="arrival-tab-gate" role="tab" aria-selected="false" aria-controls="arrival-panel-gate" tabindex="-1">Portería</button>
+          <button type="button" id="arrival-tab-family" role="tab" aria-selected="true" aria-controls="arrival-panel-family">Familias</button>
+          <button type="button" id="arrival-tab-direction" role="tab" aria-selected="false" aria-controls="arrival-panel-direction" tabindex="-1">Dirección</button>
         </div>
       </div>
 
-      <div id="module-showcase-card" class="institutional-card rounded-3xl p-6 sm:p-10 lg:p-12 reveal-up">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div class="lg:col-span-5 space-y-5 swap" id="mod-text">
-            <span id="mod-badge" class="inline-block font-mono text-xs uppercase px-3 py-1 rounded-full bg-rose-50 text-crimson border border-rose-200 font-semibold">
-              MÓDULO 01 · RECEPCIÓN Y PORTERÍA
-            </span>
-            <h3 id="mod-title" class="font-serif text-2xl sm:text-3xl font-bold text-navy leading-snug">
-              Control de llegada ágil y verificado según el turno escolar
-            </h3>
-            <p id="mod-desc" class="text-slate-600 text-sm sm:text-base leading-relaxed">
-              Al presentar el carnet estudiantil, el operador verifica en pantalla la identidad del alumno y confirma su ingreso. Si el estudiante olvidó su fotocheck físico, permite un registro manual asistido dejando constancia del motivo.
-            </p>
-            <ul id="mod-bullets" class="space-y-2.5 text-sm text-slate-700">
-              <li class="flex items-center gap-3">
-                <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs font-bold">✓</span>
-                <span>Horarios diferenciados para Primaria (Mañana) y Secundaria (Tarde).</span>
-              </li>
-              <li class="flex items-center gap-3">
-                <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs font-bold">✓</span>
-                <span>Cálculo automático de puntualidad o tardanza según el horario vigente.</span>
-              </li>
-              <li class="flex items-center gap-3">
-                <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs font-bold">✓</span>
-                <span>Independiente del aula: entrar por portería no inventa presencia en el salón.</span>
-              </li>
-            </ul>
+      <div id="arrival-panel-gate" class="arrival-role" role="tabpanel" aria-labelledby="arrival-tab-gate" hidden>
+        <div class="arrival-role__copy">
+          <h3>Verificar y registrar</h3>
+          <p>Portería revisa que el carné corresponda al estudiante y confirma el ingreso. El registro aparece en la lista de ingresos recientes.</p>
+          <button type="button" class="arrival-action" data-arrival-confirm aria-controls="arrival-gate-result">Ver ingreso confirmado</button>
+          <p class="arrival-role__note">Los docentes autorizados también pueden operar Puerta.</p>
+        </div>
+        <div class="arrival-gate" data-arrival-gate>
+          <div class="arrival-gate__scene" aria-hidden="true">
+            <img class="arrival-gate__entrance" src="/landing/arrival/gate.png" width="373" height="222" alt="">
+            <img class="arrival-gate__credential" src="/landing/arrival/credential.png" width="189" height="139" alt="">
           </div>
+          <div id="arrival-gate-result" class="arrival-gate__record">
+            <img src="/landing/arrival/confirmed.svg" width="30" height="30" alt="">
+            <strong>Valeria Ramos · 3.º A</strong>
+            <span data-arrival-gate-status aria-live="polite">Identidad por verificar</span>
+          </div>
+        </div>
+      </div>
 
-          <div class="lg:col-span-7">
-            <div id="mod-media" class="swap rounded-2xl overflow-hidden border border-stoneBorder bg-ivory shadow-md">
-              <img id="mod-image" loading="lazy" decoding="async" src="/landing/unnamed.webp" alt="Fachada de la institución" class="w-full h-64 sm:h-72 object-cover transition-all duration-500" />
-<div id="mod-dashboard" class="hidden p-5 sm:p-6 space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-2"><span class="font-serif font-bold text-navy">Supervisión diaria</span><span id="dash-shift-badge" class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-              ● Turno Mañana · Nivel Primaria
-            </span></div>
-  <div class="grid grid-cols-2 gap-3 text-xs">
-    <div class="rounded-xl border border-stoneBorder bg-white p-3"><p class="text-slate-600">Control de portería</p><p class="font-serif text-xl font-bold text-navy mt-1">400 / 400</p></div>
-    <div class="rounded-xl border border-stoneBorder bg-white p-3"><p class="text-slate-600">Sesiones de aula cerradas</p><p class="font-serif text-xl font-bold text-navy mt-1">19 / 20</p></div>
-  </div>
-  <div class="rounded-xl border border-stoneBorder bg-white divide-y divide-stoneBorder text-xs">
-    <div class="p-3 flex justify-between gap-3"><span>4.° Primaria · Sección B</span><strong class="text-emerald-700">Cerrada</strong></div>
-    <div class="p-3 flex justify-between gap-3"><span>6.° Primaria · Sección C</span><strong class="text-amber-700">En curso</strong></div>
-  </div>
-  <p class="font-mono text-[10px] text-slate-500">Vista de ejemplo · Sin faltas automáticas en sesiones abiertas.</p>
-</div>
-              <div class="p-5 bg-white border-t border-stoneBorder flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p id="mod-ui-title" class="font-serif font-bold text-navy text-base sm:text-lg">Portón Principal — Turno Mañana (Primaria)</p>
-                  <p id="mod-ui-sub" class="font-mono text-xs text-emerald-700 mt-0.5">✓ Verificación fotográfica activa antes de cada confirmación</p>
-                </div>
-                <a href="/login" class="px-4 py-2 rounded-xl bg-navy text-white text-xs font-semibold hover:bg-crimson transition">
-                  Acceder al Módulo →
-                </a>
+      <div id="arrival-panel-family" class="arrival-role" role="tabpanel" aria-labelledby="arrival-tab-family">
+        <div class="arrival-role__copy">
+          <h3>Consultar la llegada</h3>
+          <p>En Hoy del Portal familiar, el apoderado puede consultar la hora y el estado del ingreso del estudiante vinculado.</p>
+          <button type="button" class="arrival-action" data-arrival-family-toggle aria-expanded="false" aria-controls="arrival-family-detail">Ver detalle del ingreso</button>
+        </div>
+        <div class="arrival-family" data-arrival-family>
+          <img class="arrival-family__clock" src="/landing/arrival/clock.svg" width="172" height="172" alt="">
+          <div class="arrival-family__sheet">
+            <p class="arrival-family__portal">Hoy · Portal familiar</p>
+            <p class="arrival-family__name">Valeria Ramos</p>
+            <p class="arrival-family__section">3.º A · Primaria</p>
+            <div class="arrival-family__record">
+              <time datetime="07:21" aria-label="Hora de ingreso: 07:21">07:21</time>
+              <span><img src="/landing/arrival/confirmed.svg" width="30" height="30" alt=""> A tiempo</span>
+            </div>
+            <div id="arrival-family-detail" class="arrival-family__detail" aria-hidden="true">
+              <div>
+                <p><strong>Ingreso por Puerta</strong></p>
+                <time datetime="2026-12-01">Martes 1 de diciembre de 2026</time>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- =================================================================== -->
-    <!-- 6. LÍNEA DE TIEMPO: UN DÍA CON EL SISTEMA                           -->
-    <!-- =================================================================== -->
-
-
-    <!-- =================================================================== -->
-    <!-- 7. PORTAL FAMILIAR MÓVIL (CON SELECTOR DE HIJOS Y ESTADOS)          -->
-    <!-- =================================================================== -->
-
-
-    <!-- =================================================================== -->
-    <!-- 8. PREGUNTAS FRECUENTES + BANNER FINAL + FOOTER + MODAL             -->
-    <!-- =================================================================== -->
-    <section id="preguntas" class="max-w-4xl mx-auto px-4 sm:px-8 py-20 border-t border-stoneBorder space-y-8">
-      <div class="text-center space-y-2 reveal-up">
-        <span class="font-mono text-xs uppercase tracking-widest text-crimson font-semibold">Orientación a las Familias</span>
-        <h2 class="font-serif text-3xl sm:text-4xl font-bold text-navy">
-          Preguntas frecuentes sobre el control de asistencia
-        </h2>
-      </div>
-
-      <div class="space-y-4 reveal-up">
-        <details class="group institutional-card rounded-2xl p-6 cursor-pointer">
-          <summary class="flex items-center justify-between font-serif font-bold text-navy text-base sm:text-lg list-none">
-            <span>¿Qué sucede si el estudiante olvida su carnet físico al llegar al colegio?</span>
-            <span class="text-crimson group-open:rotate-45 transition-transform text-xl">+</span>
-          </summary>
-          <p class="text-sm text-slate-600 mt-3 leading-relaxed">
-            Su ingreso se registra con normalidad. El personal autorizado en portería o el docente en el aula realiza la búsqueda verificada dentro del padrón de su sección y registra la asistencia manual dejando constancia del motivo.
-          </p>
-        </details>
-
-        <details class="group institutional-card rounded-2xl p-6 cursor-pointer">
-          <summary class="flex items-center justify-between font-serif font-bold text-navy text-base sm:text-lg list-none">
-            <span>¿Por qué se muestran por separado el ingreso en puerta y la asistencia en el aula?</span>
-            <span class="text-crimson group-open:rotate-45 transition-transform text-xl">+</span>
-          </summary>
-          <p class="text-sm text-slate-600 mt-3 leading-relaxed">
-            Porque ambos registros cumplen funciones distintas y complementarias: la portería acredita la hora de llegada al local institucional en su turno, mientras que el registro de aula confirma que el estudiante se encuentra presente dentro de su sección de clases.
-          </p>
-        </details>
-
-        <details class="group institutional-card rounded-2xl p-6 cursor-pointer">
-          <summary class="flex items-center justify-between font-serif font-bold text-navy text-base sm:text-lg list-none">
-            <span>¿Cómo están protegidos los datos y fotografías de los estudiantes?</span>
-            <span class="text-crimson group-open:rotate-45 transition-transform text-xl">+</span>
-          </summary>
-          <p class="text-sm text-slate-600 mt-3 leading-relaxed">
-            En cumplimiento de la Ley N.º 29733 de Protección de Datos Personales, el acceso al portal familiar exige invitación institucional y vínculo verificado por Dirección. Conocer el número de DNI o código del estudiante nunca permite consultar información sin autorización.
-          </p>
-        </details>
+      <div id="arrival-panel-direction" class="arrival-role" role="tabpanel" aria-labelledby="arrival-tab-direction" hidden>
+        <div class="arrival-role__copy">
+          <h3>Seguir el turno</h3>
+          <p>Consulta cuántos estudiantes ingresaron a tiempo, cuántos llegaron tarde y cuántos están por registrar.</p>
+          <button type="button" class="arrival-action" data-arrival-grades-toggle aria-expanded="false" aria-controls="arrival-grade-detail">Ver detalle por grado</button>
+        </div>
+        <div class="arrival-direction">
+          <div class="arrival-direction__top">
+            <strong data-arrival-level>Primaria</strong>
+            <div class="arrival-shifts" role="group" aria-label="Turno escolar">
+              <button type="button" data-arrival-shift="morning" aria-pressed="true">Mañana</button>
+              <button type="button" data-arrival-shift="afternoon" aria-pressed="false">Tarde</button>
+            </div>
+          </div>
+          <div class="arrival-direction__total" aria-live="polite" aria-atomic="true">
+            <strong data-arrival-total>164 de 178</strong>
+            <span>ingresos registrados</span>
+          </div>
+          <dl class="arrival-chart">
+            <div class="arrival-chart__row" data-arrival-metric="onTime" style="--bar-width:88.202%">
+              <dt>A tiempo</dt>
+              <dd><span class="arrival-chart__track" aria-hidden="true"></span><span data-arrival-count>157</span></dd>
+            </div>
+            <div class="arrival-chart__row" data-arrival-metric="late" style="--bar-width:3.933%">
+              <dt>Tardanzas</dt>
+              <dd><span class="arrival-chart__track" aria-hidden="true"></span><span data-arrival-count>7</span></dd>
+            </div>
+            <div class="arrival-chart__row" data-arrival-metric="pending" style="--bar-width:7.865%">
+              <dt>Por registrar</dt>
+              <dd><span class="arrival-chart__track" aria-hidden="true"></span><span data-arrival-count>14</span></dd>
+            </div>
+          </dl>
+        </div>
+        <div id="arrival-grade-detail" class="arrival-grades" hidden>
+          <h4 data-arrival-grades-title>Ingresos por grado · Mañana</h4>
+          <div class="arrival-grades__row arrival-grades__columns" aria-hidden="true">
+            <span>Grado</span><span>Ingresos</span><span>Tardanzas</span><span>Por registrar</span>
+          </div>
+          <div data-arrival-grades></div>
+        </div>
       </div>
     </section>
 
-
-
-    <!-- PIE DE PÁGINA INSTITUCIONAL -->
-    <footer class="border-t border-stoneBorder bg-ivory py-10 px-4 sm:px-8 text-xs text-slate-600">
-      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <span class="font-serif font-bold text-navy text-sm">I.E.P. María Parado de Bellido — Ayacucho</span>
-          <span>•</span>
-          <span>Sistema Institucional de Control de Asistencia · Año Escolar 2026</span>
+    <section id="vida-escolar" class="arrival-entrance max-w-7xl mx-auto px-4 sm:px-8" aria-labelledby="arrival-entrance-heading">
+      <div class="arrival-entrance__layout">
+        <figure class="arrival-entrance__photo">
+          <img src="/landing/unnamed.webp" width="287" height="510" loading="lazy" decoding="async" alt="Portón principal de la I.E.P. María Parado de Bellido">
+          <figcaption>Puerta principal · Ayacucho</figcaption>
+        </figure>
+        <div class="arrival-entrance__copy">
+          <h2 id="arrival-entrance-heading" class="arrival-heading">Entrada del colegio</h2>
+          <p>I.E.P. María Parado de Bellido · Ayacucho</p>
+          <div id="sin-carne" class="arrival-lookup">
+            <div>
+              <h3>¿Olvidó su carné?</h3>
+              <p>El personal busca al estudiante en el padrón, verifica sus datos y confirma el ingreso.</p>
+            </div>
+            <img src="/landing/arrival/lookup.png" width="266" height="186" loading="lazy" decoding="async" alt="">
+          </div>
         </div>
-        <div class="flex items-center gap-6">
-          <a href="#como-funciona" class="hover:text-navy transition">Cómo funciona</a>
-          <a href="#vida-escolar" class="hover:text-navy transition">Nuestra Institución</a>
-          <a href="/login" class="text-crimson font-semibold hover:underline">Iniciar Sesión</a>
-        </div>
+      </div>
+    </section>
+
+    <footer class="arrival-footer max-w-7xl mx-auto px-4 sm:px-8">
+      <div>
+        <span>I.E.P. María Parado de Bellido</span>
+        <a href="/login">Iniciar sesión</a>
       </div>
     </footer>
 
   </div>
 
-  <!-- MODAL DE INICIO DE SESIÓN INSTITUCIONAL -->
-  <div id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" class="fixed inset-0 z-[90] bg-navy/65 backdrop-blur-sm hidden items-center justify-center p-4">
-    <div class="modal-box bg-white rounded-3xl w-full max-w-md p-6 sm:p-8 space-y-6 border border-stoneBorder shadow-2xl">
-      <div class="flex items-center justify-between">
-        <div>
-          <span id="auth-role-badge" class="font-mono text-[11px] uppercase tracking-wider text-crimson font-semibold block">
-            I.E.P. María Parado de Bellido · Ayacucho
-          </span>
-          <h3 id="auth-title" class="font-serif text-2xl font-bold text-navy mt-0.5">Acceso al Sistema</h3>
-        </div>
-        <button onclick="closeAuthModal()" aria-label="Cerrar" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">✕</button>
-      </div>
-
-      <div class="grid grid-cols-2 gap-1.5 p-1 bg-ivory rounded-xl border border-stoneBorder text-xs font-semibold">
-        <button type="button" id="auth-tab-staff" onclick="switchAuthRole('PERSONAL')" class="py-2.5 rounded-lg bg-navy text-white transition">
-          Docentes y Personal
-        </button>
-        <button type="button" id="auth-tab-family" onclick="switchAuthRole('FAMILIA')" class="py-2.5 rounded-lg text-slate-600 hover:text-navy transition">
-          Padres de Familia
-        </button>
-      </div>
-
-      <div class="space-y-4">
-        <p class="text-sm text-slate-600 leading-relaxed">El acceso institucional todavía no está habilitado. Esta portada permite conocer el sistema sin ingresar datos personales.</p>
-        <div class="rounded-xl bg-ivory border border-stoneBorder p-4 text-sm text-navy">La demostración utiliza datos ficticios y no inicia sesión ni guarda asistencia.</div>
-        <button type="button" onclick="closeAuthModal()" class="w-full py-3.5 rounded-xl bg-crimson hover:bg-crimsonLight text-white font-bold text-sm transition">Entendido</button>
-      </div>
-    </div>
-  </div>
   <!-- =================================================================== -->
   <!-- SCRIPTS COMPLETOS: CARNET 3D CON LÁSER QR + CÓMO FUNCIONA + GSAP    -->
   <!-- =================================================================== -->
   <script src="/landing/gate-demo.js" defer></script>
+  <script src="/landing/arrival-roles.js" defer></script>
   <script>
     // 1. Inicialización de Scroll Suave con Lenis + GSAP Ticker
     const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1353,9 +1104,9 @@
         ctx.fillText(data.code, 600, 750);
         ctx.fillText(data.dni, 1020, 750);
 
-        // Recuadro de Validez Dual (Portería y Aula)
+        // Recuadro de validez para Portería
         ctx.fillStyle = '#FAF7F0';
-        rRect(ctx, 600, 810, 760, 160, 26);
+        rRect(ctx, 600, 810, 760, 96, 26);
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#E2D9C8';
@@ -1364,8 +1115,6 @@
         ctx.fillStyle = '#0D1B3E';
         ctx.font = 'bold 26px Inter, sans-serif';
         ctx.fillText('✓ Habilitado para Control de Ingreso en Portería', 636, 868);
-        ctx.fillStyle = data.accentColor;
-        ctx.fillText('✓ Habilitado para Asistencia Diaria en Aula', 636, 926);
 
         // 5. Código QR Institucional a la Derecha con Esquinas de Enfoque Óptico
         ctx.fillStyle = '#FFFFFF';
@@ -1570,119 +1319,15 @@
       window.__shiftIdx = idx;
       const p0 = document.getElementById('pill-shift-0');
       const p1 = document.getElementById('pill-shift-1');
-      const dashBadge = document.getElementById('dash-shift-badge');
 
       if (idx === 0) {
         p0.className = 'px-4 py-2 rounded-full bg-navy text-white font-semibold transition';
         p1.className = 'px-4 py-2 rounded-full text-slate-700 hover:text-navy font-medium transition';
-        dashBadge.textContent = '● Turno Mañana · Nivel Primaria';
       } else {
         p1.className = 'px-4 py-2 rounded-full bg-navy text-white font-semibold transition';
         p0.className = 'px-4 py-2 rounded-full text-slate-700 hover:text-navy font-medium transition';
-        dashBadge.textContent = '● Turno Tarde · Nivel Secundaria';
       }
       if (updateCardShift) updateCardShift(idx);
-    }
-
-    // 5. Conmutador de Módulos
-    const modulesData = [
-      {
-        badge: 'MÓDULO 01 · RECEPCIÓN Y PORTERÍA',
-        title: 'Control de llegada ágil y verificado según el turno escolar',
-        desc: 'Al presentar el carnet estudiantil, el operador verifica en pantalla la identidad del alumno y confirma su ingreso. Si el estudiante olvidó su fotocheck físico, permite un registro manual asistido dejando constancia del motivo.',
-        bullets: [
-          'Horarios diferenciados para Primaria (Mañana) y Secundaria (Tarde).',
-          'Cálculo automático de puntualidad o tardanza según el horario vigente.',
-          'Independiente del aula: entrar por portería no inventa presencia en el salón.'
-        ],
-        image: '/landing/unnamed.webp',
-        uiTitle: 'Portón Principal — Turno Mañana (Primaria)',
-        uiSub: '✓ Verificación fotográfica activa antes de cada confirmación'
-      },
-      {
-        badge: 'MÓDULO 02 · ASISTENCIA EN AULA',
-        title: 'Sesión diaria por sección a cargo del docente responsable',
-        desc: 'Cada sección anual cuenta con un registro diario único. El docente confirma la presencia de sus estudiantes y revisa la vista previa de quiénes quedarán ausentes antes de finalizar el acta del día.',
-        bullets: [
-          'Una sesión no iniciada o aún abierta jamás genera faltas automáticas.',
-          'Permite rectificar un registro antes del cierre de la sesión.',
-          'Soporta transferencia de responsable o suplencia docente autorizada.'
-        ],
-        image: 'https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=1200&q=80',
-        uiTitle: 'Sesión de Aula · 4.° Grado Primaria "B"',
-        uiSub: '● 19 Presentes · 1 Exento · Acta verificada por docente'
-      },
-      {
-        badge: 'MÓDULO 03 · TUTORÍA Y SUPERVISIÓN',
-        title: 'Seguimiento oportuno de discrepancias y justificaciones',
-        desc: 'Los tutores y el equipo directivo visualizan el avance de cada sección, detectando si algún alumno ingresó por portería pero no llegó a su salón, y resolviendo las justificaciones enviadas por las familias.',
-        bullets: [
-          'Alertas claras para el tutor cuando hay diferencia entre puerta y salón.',
-          'Revisión y aprobación auditada de justificaciones médicas o familiares.',
-          'Historial completo de responsables por cada fecha y sección.'
-        ],
-        image: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1200&q=80',
-        uiTitle: 'Panel de Tutoría y Supervisión Académica',
-        uiSub: '✓ 40 secciones monitoreadas en ambos turnos'
-      },
-      {
-        badge: 'MÓDULO 04 · CARNETS Y REPORTES',
-        title: 'Emisión de fotochecks oficiales e indicadores exactos',
-        desc: 'Genera carnets estudiantiles individuales o por salón listos para imprimir, y permite exportar reportes oficiales en PDF y CSV donde los feriados ni las exenciones alteran las estadísticas.',
-        bullets: [
-          'Reposición inmediata de carnet por extravío anulando el QR anterior.',
-          'Porcentajes transparentes de asistencia y cobertura por período.',
-          'Descarga de constancias oficiales de asistencia para apoderados.'
-        ],
-        image: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1200&q=80',
-        uiTitle: 'Emisión de Credenciales y Reportes Oficiales',
-        uiSub: '✓ Plantillas institucionales de la I.E.P. María Parado de Bellido'
-      }
-    ];
-
-    function updateModuleIndicator() {
-      const active = document.querySelector('#modulos-sistema [role="tab"][aria-selected="true"]');
-      const indicator = document.getElementById('module-tab-indicator');
-      indicator.style.width = active.offsetWidth + 'px';
-      indicator.style.height = active.offsetHeight + 'px';
-      indicator.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
-    }
-    document.addEventListener('DOMContentLoaded', () => {
-      const tabs = document.querySelector('#modulos-sistema [role="tablist"]');
-      new ResizeObserver(updateModuleIndicator).observe(tabs);
-      updateModuleIndicator();
-      if (document.fonts) document.fonts.ready.then(updateModuleIndicator);
-    });
-
-    function switchModuleTab(idx) {
-      const m = modulesData[idx];
-      [0, 1, 2, 3].forEach((i) => {
-        const btn = document.getElementById('mod-tab-' + i);
-        btn.setAttribute('aria-selected', i === idx ? 'true' : 'false');
-        btn.className = i === idx
-          ? 'px-4 py-2.5 rounded-xl text-xs font-bold bg-navy text-white shadow-sm transition'
-          : 'px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:text-navy transition';
-      });
-      updateModuleIndicator();
-      const blocks = [document.getElementById('mod-text'), document.getElementById('mod-media')];
-      blocks.forEach((b) => b && b.classList.add('out'));
-      setTimeout(() => {
-        document.getElementById('mod-badge').textContent = m.badge;
-        document.getElementById('mod-title').textContent = m.title;
-        document.getElementById('mod-desc').textContent = m.desc;
-        document.getElementById('mod-image').src = m.image;
-        document.getElementById('mod-image').alt = idx === 0 ? 'Fachada de la institución' : 'Vista del módulo';
-        document.getElementById('mod-image').classList.toggle('hidden', idx === 2);
-        document.getElementById('mod-dashboard').classList.toggle('hidden', idx !== 2);
-        document.getElementById('mod-ui-title').textContent = m.uiTitle;
-        document.getElementById('mod-ui-sub').textContent = m.uiSub;
-        document.getElementById('mod-bullets').innerHTML = m.bullets.map((b) => `
-          <li class="flex items-center gap-3">
-            <span class="w-5 h-5 shrink-0 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs font-bold">✓</span>
-            <span>${b}</span>
-          </li>`).join('');
-        blocks.forEach((b) => b && b.classList.remove('out'));
-      }, REDUCED ? 0 : 260);
     }
 
     // 7. Preloader Institucional
@@ -1715,10 +1360,7 @@
 
     // 8. Coreografía de Animaciones GSAP + ScrollTrigger
     document.addEventListener('DOMContentLoaded', () => {
-      if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') {
-        document.querySelectorAll('.bar > span').forEach((b) => (b.style.width = b.dataset.w));
-        return;
-      }
+      if (typeof gsap === 'undefined' || typeof ScrollTrigger === 'undefined') return;
       gsap.registerPlugin(ScrollTrigger);
 
       function playHeroEntrance() {
@@ -1792,39 +1434,7 @@
       });
 
 
-      if (!REDUCED) {
-        const replay = (target, animated = target) => {
-          const prepare = () => gsap.set(animated, { transition: 'box-shadow .3s, border-color .3s' });
-          return { trigger: target, start: 'top 89%', end: 'bottom 8%', toggleActions: 'play reverse play reverse', onEnter: prepare, onLeave: prepare, onEnterBack: prepare, onLeaveBack: prepare };
-        };
-        document.querySelectorAll('section[id]:not([data-gate-demo]) h2').forEach((heading) => {
-          heading.classList.add('motion-title');
-          gsap.fromTo(heading, { x: -52, clipPath: 'inset(0 100% 0 0)' }, {
-            x: 0, clipPath: 'inset(-6px -8px -14px -8px)', duration: 1.05, ease: 'power3.inOut',
-            scrollTrigger: { ...replay(heading), toggleClass: { targets: heading, className: 'is-in-view' } }
-          });
-        });
-        const photos = document.querySelectorAll('.institution-photo-card');
-        gsap.fromTo(photos, { x: i => (i - 1) * 64, y: 78, rotation: i => i === 1 ? 0 : (i - 1) * 2.5, opacity: 0 }, {
-          x: 0, y: 0, rotation: 0, opacity: 1, duration: 1.05, stagger: .17, ease: 'power3.out',
-          onComplete: () => gsap.set(photos, { clearProps: 'transform,transition' }),
-          scrollTrigger: replay('.institution-gallery', photos)
-        });
-        gsap.fromTo('#module-showcase-card', { y: 86, scale: .95, rotationX: 6, transformPerspective: 1100, opacity: 0 }, {
-          y: 0, scale: 1, rotationX: 0, opacity: 1, duration: 1.05, ease: 'power3.out',
-          onComplete: () => gsap.set('#module-showcase-card', { clearProps: 'transform,transition' }),
-          scrollTrigger: replay('#module-showcase-card')
-        });
-        const questions = document.querySelectorAll('#preguntas details');
-        gsap.fromTo(questions, { x: i => i % 2 ? 58 : -58, opacity: 0 }, {
-          x: 0, opacity: 1, duration: .85, stagger: .14, ease: 'power3.out',
-          onComplete: () => gsap.set(questions, { clearProps: 'transform,transition' }),
-          scrollTrigger: replay(questions[0].parentElement, questions)
-        });
-      }
-
       // Contadores animados
-      let gateReady = REDUCED;
       document.querySelectorAll('[data-count]').forEach((el) => {
         const end = +el.dataset.count;
         const o = { v: 0 };
@@ -1842,37 +1452,14 @@
               delay: 0.2,
               onUpdate: () => {
                 el.textContent = Math.round(o.v);
-              },
-              onComplete: () => {
-                if (el.id === 'gate-count') gateReady = true;
               }
             })
         });
       });
 
-      document.querySelectorAll('.bar > span').forEach((b) => {
-        ScrollTrigger.create({
-          trigger: b,
-          start: 'top 95%',
-          once: true,
-          onEnter: () => gsap.to(b, { width: b.dataset.w, duration: 1.4, ease: 'power3.out' })
-        });
-      });
-
-
-
-
       ScrollTrigger.create({
         start: 40,
         onUpdate: (self) => document.getElementById('glass-bar').classList.toggle('is-scrolled', self.scroll() > 40)
-      });
-
-      document.querySelectorAll('.institutional-card').forEach((c) => {
-        c.addEventListener('pointermove', (e) => {
-          const r = c.getBoundingClientRect();
-          c.style.setProperty('--mx', e.clientX - r.left + 'px');
-          c.style.setProperty('--my', e.clientY - r.top + 'px');
-        });
       });
 
       if (window.matchMedia('(pointer: fine)').matches && !REDUCED) {
@@ -1902,54 +1489,6 @@
 
     });
 
-    // 9. Control accesible del Modal de Inicio de Sesión
-    let lastFocus = null;
-    function openAuthModal(role) {
-      const m = document.getElementById('auth-modal');
-      lastFocus = document.activeElement;
-      m.classList.remove('hidden');
-      m.classList.add('flex');
-      switchAuthRole(role);
-      setTimeout(() => {
-        const i = m.querySelector('button');
-        if (i) i.focus();
-      }, 50);
-    }
-
-    document.addEventListener('keydown', (e) => {
-      const modal = document.getElementById('auth-modal');
-      if (modal.classList.contains('hidden')) return;
-      if (e.key === 'Escape') closeAuthModal();
-      if (e.key === 'Tab') {
-        const buttons = [...modal.querySelectorAll('button')];
-        const first = buttons[0], last = buttons[buttons.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-    });
-
-    document.getElementById('auth-modal').addEventListener('click', (e) => {
-      if (e.target.id === 'auth-modal') closeAuthModal();
-    });
-
-    function closeAuthModal() {
-      const m = document.getElementById('auth-modal');
-      m.classList.add('hidden');
-      m.classList.remove('flex');
-      if (lastFocus && lastFocus.focus) lastFocus.focus();
-    }
-
-    function switchAuthRole(role) {
-      const s = document.getElementById('auth-tab-staff');
-      const f = document.getElementById('auth-tab-family');
-      if (role === 'FAMILIA') {
-        f.className = 'py-2.5 rounded-lg bg-navy text-white transition';
-        s.className = 'py-2.5 rounded-lg text-slate-600 hover:text-navy transition';
-      } else {
-        s.className = 'py-2.5 rounded-lg bg-navy text-white transition';
-        f.className = 'py-2.5 rounded-lg text-slate-600 hover:text-navy transition';
-      }
-    }
   </script>
 </body>
 </html>

@@ -19,7 +19,11 @@ describe('approved public landing', () => {
     expect(html).toContain('/landing/unnamed.webp');
     expect(html).toContain('/landing/gate-demo.css');
     expect(html).toContain('/landing/gate-demo.js');
-    expect(html).toContain('Demostración con datos ficticios.');
+    expect(html).toContain('id="ingreso-por-rol"');
+    expect(html).toContain('El ingreso desde cada rol');
+    expect(html).toContain('/landing/arrival-roles.css');
+    expect(html).toContain('/landing/arrival-roles.js');
+    expect(html).not.toMatch(/\baula\b|datos\s+(?:de\s+prueba|ficticios)/iu);
     expect(html).not.toMatch(/<iframe|type="password"|Sesión institucional verificada correctamente/);
     expect((await readFile('public/landing/unnamed.webp')).length).toBeGreaterThan(0);
   });
@@ -88,8 +92,8 @@ describe('approved public landing', () => {
     for (const shift of [1, 0]) {
       context.switchCredentialShift(shift);
       expect(context.window.__shiftIdx).toBe(shift);
-      expect(element('dash-shift-badge').textContent).toContain(shift ? 'Turno Tarde · Nivel Secundaria' : 'Turno Mañana · Nivel Primaria');
       expect(element('pill-shift-' + shift).className).toContain('bg-navy');
+      expect(element('pill-shift-' + (1 - shift)).className).not.toContain('bg-navy');
     }
   });
 
