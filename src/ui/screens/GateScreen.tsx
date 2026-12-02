@@ -346,6 +346,9 @@ export function GateScreen({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const detectorRef = useRef<BarcodeDetectorLike | null>(null);
+  const lastOperatorQr = useRef<string | null>(null);
+  const cameraAutoOpenBlocked = useRef(false);
+  const resumeCameraAfterConfirmation = useRef<{ gateDayId: string; version: number } | null>(null);
 
   // Modals / Popovers: Close Shift, Post-Close Exception, Admin Channel Settings
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
@@ -745,6 +748,19 @@ export function GateScreen({
     setCameraLive(false);
   }, []);
 
+  const attachCameraVideo = useCallback((video: HTMLVideoElement | null) => {
+    videoRef.current = video;
+    if (video && streamRef.current) video.srcObject = streamRef.current;
+  }, []);
+
+
+  useEffect(() => {
+    if (gateOperator && cameraOpen && (!channels.gateEnabled || currentGateDay?.state !== 'OPEN')) {
+      stopCameraStream();
+      setCameraOpen(false);
+    }
+  }, [cameraOpen, channels.gateEnabled, currentGateDay?.state, gateOperator, stopCameraStream]);
+
   useEffect(() => {
     return () => {
       stopCameraStream();
@@ -756,6 +772,7 @@ export function GateScreen({
       const clean = rawToken.trim();
       if (busy || clean.length < 16 || activePreview || previewRequestInFlight.current) return;
       previewRequestInFlight.current = true;
+      if (gateOperator) lastOperatorQr.current = clean;
       setBusy(true);
       setBanner(null);
       try {
@@ -802,7 +819,7 @@ export function GateScreen({
         setBusy(false);
       }
     },
-    [activePreview, busy, ensureScanContext, gateApi, school.id]
+    [activePreview, busy, ensureScanContext, gateApi, gateOperator, school.id]
   );
 
   const startCameraStream = useCallback(
@@ -818,6 +835,10 @@ export function GateScreen({
       stopCameraStream();
       const requestVersion = cameraRequestVersion.current;
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        if (gateOperator) {
+          cameraAutoOpenBlocked.current = true;
+          setCameraOpen(false);
+        }
         setBanner({
           tone: 'warning',
           title: 'Cámara no disponible en este navegador',
@@ -841,12 +862,19 @@ export function GateScreen({
         }
         if (requestVersion !== cameraRequestVersion.current) return;
         await ensureScanContext('CAMERA');
-        if (requestVersion === cameraRequestVersion.current) setCameraLive(true);
+        if (requestVersion === cameraRequestVersion.current) {
+          cameraAutoOpenBlocked.current = false;
+          setCameraLive(true);
+        }
       } catch (camErr) {
         if (requestVersion !== cameraRequestVersion.current) return;
         stopCameraStream();
         const denied =
           camErr instanceof Error && (camErr.name === 'NotAllowedError' || camErr.name === 'SecurityError');
+        if (gateOperator) {
+          cameraAutoOpenBlocked.current = denied || (camErr instanceof Error && camErr.name === 'NotFoundError');
+          setCameraOpen(false);
+        }
         setBanner({
           tone: 'warning',
           title: denied ? 'Permiso de cámara denegado' : 'No se pudo iniciar la cámara',
@@ -856,7 +884,7 @@ export function GateScreen({
         });
       }
     },
-    [currentGateDay, ensureScanContext, facingMode, stopCameraStream]
+    [currentGateDay, ensureScanContext, facingMode, gateOperator, stopCameraStream]
   );
 
   // Continuous QR detection loop when camera is live and no preview is frozen
@@ -867,25 +895,31 @@ export function GateScreen({
 
     const requestVersion = cameraRequestVersion.current;
     let cancelled = false;
+    let detecting = false;
     const id = window.setInterval(async () => {
       const video = videoRef.current;
-      if (!video || video.readyState < 2 || busy || activePreview) return;
+      if (!video || video.readyState < 2 || busy || detecting) return;
+      detecting = true;
       try {
         const codes = await detector.detect(video);
         if (cancelled || requestVersion !== cameraRequestVersion.current) return;
         const raw = codes?.[0]?.rawValue?.trim();
-        if (raw && raw.length >= 16) {
+        if (!raw || raw.length < 16) {
+          lastOperatorQr.current = null;
+        } else if (!gateOperator || raw !== lastOperatorQr.current) {
           await submitQrToken(raw);
         }
       } catch {
         // ignore transient frame decode error
+      } finally {
+        detecting = false;
       }
     }, 250);
     return () => {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [cameraLive, cameraOpen, activePreview, busy, submitQrToken]);
+  }, [cameraLive, cameraOpen, activePreview, busy, gateOperator, submitQrToken]);
 
   /* ------------------------------------------------------------------------ */
   /* Manual Preview, Confirm, Cancel, Shift Open/Close & Exceptions           */
@@ -933,6 +967,7 @@ export function GateScreen({
     setBusy(true);
     setBanner(null);
     const pv = activePreview;
+    const cameraVersionAtConfirmation = cameraRequestVersion.current;
     const idemKey = pendingConfirmKeyRef.current || newUuid();
     pendingConfirmKeyRef.current = idemKey;
     try {
@@ -949,6 +984,13 @@ export function GateScreen({
       pendingConfirmKeyRef.current = null;
       setActivePreview(null);
       setOmniQuery('');
+      if (gateOperator && activeContext?.gateDayId) {
+        setHwTokenInput('');
+        resumeCameraAfterConfirmation.current = {
+          gateDayId: activeContext.gateDayId,
+          version: cameraVersionAtConfirmation,
+        };
+      }
 
       const finalPunctuality = confirmed.punctuality ?? pv.suggestedPunctuality ?? 'UNDETERMINED';
       const isLate = finalPunctuality === 'LATE';
@@ -997,6 +1039,18 @@ export function GateScreen({
       setBusy(false);
     }
   }, [activeContext?.gateDayId, activePreview, busy, currentGateDay?.id, gateApi, gateOperator, loadEntries, school.id]);
+
+  useEffect(() => {
+    if (!gateOperator || loading || busy || activePreview) return;
+    const resume = resumeCameraAfterConfirmation.current;
+    resumeCameraAfterConfirmation.current = null;
+    if (!resume || cameraOpen || cameraAutoOpenBlocked.current || !channels.gateEnabled ||
+      currentGateDay?.id !== resume.gateDayId || currentGateDay.state !== 'OPEN' ||
+      cameraRequestVersion.current !== resume.version || document.querySelector('dialog[open]')) return;
+
+    setCameraOpen(true);
+    void startCameraStream();
+  }, [activePreview, busy, cameraOpen, channels.gateEnabled, currentGateDay, gateOperator, loading, startCameraStream]);
 
   // Auto-dismiss confirmed stamp after 4.5s
   useEffect(() => {
@@ -1226,7 +1280,7 @@ export function GateScreen({
     if (gateOperator && !loading && !busy && !document.querySelector('dialog[open]')) {
       omniInputRef.current?.focus({ preventScroll: true });
     }
-  }, [activePreview?.id, busy, currentGateDay?.id, gateOperator, loading]);
+  }, [activePreview?.id, busy, cameraOpen, currentGateDay?.id, gateOperator, loading]);
 
   // Grouped Grades + Sections for scalable `Por grados` accordion & dropdown
   const gradesSummary = useMemo(() => {
@@ -1461,7 +1515,11 @@ export function GateScreen({
                   }`}
                 />
                 <span className="text-xs font-semibold tracking-wide">
-                  {cameraLive ? 'Lector QR activo · Enfoca el carnet escolar' : 'Preparando cámara…'}
+                  {cameraLive
+                    ? gateOperator && !detectorRef.current
+                      ? 'Cámara activa · Usa el lector óptico o la búsqueda'
+                      : 'Lector QR activo · Enfoca el carnet escolar'
+                    : 'Preparando cámara…'}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -1494,7 +1552,8 @@ export function GateScreen({
             <div className="grid gap-4 md:grid-cols-[1fr_320px] md:items-center">
               <div className="relative aspect-[16/10] max-h-[280px] w-full overflow-hidden rounded-xl bg-black/70">
                 <video
-                  ref={videoRef}
+                  ref={attachCameraVideo}
+                  autoPlay
                   playsInline
                   muted
                   className="h-full w-full object-cover"

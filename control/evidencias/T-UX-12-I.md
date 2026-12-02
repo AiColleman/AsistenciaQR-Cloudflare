@@ -58,3 +58,9 @@
 - **Regresión focalizada**. `npm.cmd test -- tests/unit/gate-http.test.ts` pasó 7/7. La revisión reutiliza el contrato de puerta, por lo que no requirió pruebas nuevas. El tipado del árbol propuesto fue reejecutado tras ajustar la cámara y la fecha. `npm.cmd run typecheck` y el tipado del candidato aislado sobre `ca9e42e` pasaron.
 - **Verificación independiente**. PASS de fuente para S1, S2 y S5. Se comprobó el alcance por colegio y turno, la protección de la foto, el escaneo por POST, la confirmación y la continuidad al cerrar. La revisión visual y del lector físico corresponde a la simulación integral.
 - `Risk: items 2, 4` por acceso a la identidad y concurrencia de escaneo. El siguiente punto es E5, revisión de Aula docente (`ST-15`).
+
+### Cámara al confirmar el ingreso
+
+- El propietario pidió que la cámara vuelva a quedar lista al validar, sin pulsar F2. Al guardar el ingreso, Control de puerta reanuda la lectura o abre la cámara si el mismo turno continúa abierto. El campo de escaneo recupera el foco.
+- La lectura omite las detecciones consecutivas del carné anterior. Cuando el navegador deniega el permiso o falta la cámara, el lector óptico y la búsqueda siguen disponibles.
+- Regresión HTTP 7/7 PASS. Pasaron el tipado del árbol actual y del candidato aislado y la verificación independiente de fuente. Validación con cámara física pendiente de la simulación integral. `Risk: items 2, 4` por permiso de cámara y concurrencia de lecturas.
