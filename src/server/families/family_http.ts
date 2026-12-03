@@ -1,4 +1,3 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z, ZodError } from 'zod';
 import { AuthService } from '../auth/auth_service.js';
@@ -6,18 +5,13 @@ import { configuredSecret, readJson, requireJsonOrigin, sessionToken } from '../
 import type { SessionView } from '../contracts/dtos/auth.js';
 import {
   EditGuardianContactInputSchema,
-  GuardianImportCommitInputSchema,
-  GuardianImportFileInputSchema,
   IssueFamilyFlyersInputSchema,
-  ManualGuardianLinkInputSchema,
   RevokeFamilyCodeInputSchema,
   RevokeGuardianLinkBodySchema,
-  type GuardianImportFileInput,
 } from '../contracts/dtos/guardian.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import {
   AppError,
-  ConflictError,
   DependencyUnavailableError,
   ForbiddenError,
   ValidationError,
@@ -33,36 +27,10 @@ export interface FamilyHttpDependencies {
   authorizeAdmin: (actorId: string, schoolId: string) => Promise<void>;
   familyService: () => FamilyService;
   runIdempotent: <T>(ctx: FamilyIdempotencyContext, work: (client?: PoolClient) => Promise<T>) => Promise<T>;
-  previewSecret: () => string;
 }
 
 const uuid = z.string().uuid();
 const schoolQuerySchema = z.object({ schoolId: uuid }).strict();
-const previewTtlMs = 15 * 60_000;
-
-function importRequestHash(schoolId: string, input: GuardianImportFileInput): string {
-  return computeCanonicalRequestHash({
-    op: 'families.commitImport',
-    schoolId,
-    fileName: input.fileName,
-    fileHash: createHash('sha256').update(input.fileBase64).digest('hex'),
-    columnMapping: input.columnMapping ?? {},
-  });
-}
-
-function previewSignature(secret: string, actorId: string, requestHash: string, expiresAt: string, fingerprint: string): Buffer {
-  return createHmac('sha256', secret)
-    .update(JSON.stringify(['family-import-preview/v1', actorId, requestHash, expiresAt, fingerprint])).digest();
-}
-
-function confirmedFingerprint(secret: string, actorId: string, requestHash: string, token: string): string {
-  const match = token.match(/^(\d{13})\.([a-f0-9]{64})\.([a-f0-9]{64})$/);
-  if (match && Number(match[1]) > Date.now() &&
-    timingSafeEqual(previewSignature(secret, actorId, requestHash, match[1], match[2]), Buffer.from(match[3], 'hex'))) {
-    return match[2];
-  }
-  throw new ConflictError('Revisa una vista previa vigente del archivo y sus columnas antes de confirmar.', 'IMPORT_PREVIEW_STALE');
-}
 
 function parseQuery<T extends z.ZodTypeAny>(request: Request, schema: T): z.infer<T> {
   const url = new URL(request.url);
@@ -124,6 +92,23 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
     const { schoolId } = parseQuery(request, schoolQuerySchema);
     await deps.authorizeAdmin(session.accountId, schoolId);
     return { session, schoolId, token };
+  }
+
+  async function requireFamilyFlyer(request: Request, requireMfa: boolean): Promise<Response> {
+    const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+    try {
+      requireJsonOrigin(request);
+      await authenticateAdmin(request, requireMfa);
+      return jsonResponse({
+        error: {
+          code: 'FAMILY_FLYER_REQUIRED',
+          message: 'Los vínculos nuevos se activan con el código del volante familiar.',
+          correlationId,
+        },
+      }, 410, correlationId);
+    } catch (err) {
+      return handleError(err, correlationId);
+    }
   }
 
   async function mutateFamilyObject<Input, Result>(
@@ -222,32 +207,7 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
       }
     },
 
-    async createManualLinks(request: Request): Promise<Response> {
-      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
-      try {
-        requireJsonOrigin(request);
-        const { session, schoolId, token } = await authenticateAdmin(request, true);
-        const idemKey = readIdempotencyKey(request);
-        const body = ManualGuardianLinkInputSchema.parse(await readJson(request));
-        const requestHash = computeCanonicalRequestHash({ op: 'families.createManualLinks', schoolId, body });
-
-        const result = await deps.runIdempotent(
-          {
-            actorId: session.accountId,
-            schoolId,
-            operationName: 'families.createManualLinks',
-            idempotencyKey: idemKey,
-            requestHash,
-            httpStatus: 201,
-            revalidateAccess: (client) => deps.familyService().assertAdminMutationSession(client, session.accountId, schoolId, token),
-          },
-          (client) => deps.familyService().registerManualGuardianWithLinks(session.accountId, schoolId, body, correlationId, client)
-        );
-        return jsonResponse(result, 201, correlationId);
-      } catch (err) {
-        return handleError(err, correlationId);
-      }
-    },
+    createManualLinks: (request: Request) => requireFamilyFlyer(request, true),
 
     async revokeLink(request: Request): Promise<Response> {
       const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
@@ -374,62 +334,9 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
           service.revokeFamilyCode(actorId, schoolId, id, input, correlationId, client));
     },
 
-    async inspectImport(request: Request): Promise<Response> {
-      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
-      try {
-        requireJsonOrigin(request);
-        const { session, schoolId } = await authenticateAdmin(request, false);
-        const body = GuardianImportFileInputSchema.parse(await readJson(request));
-        return jsonResponse(await deps.familyService().inspectGuardianImport(session.accountId, schoolId, body), 200, correlationId);
-      } catch (err) {
-        return handleError(err, correlationId);
-      }
-    },
-
-    async previewImport(request: Request): Promise<Response> {
-      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
-      try {
-        requireJsonOrigin(request);
-        const { session, schoolId } = await authenticateAdmin(request, false);
-        const body = GuardianImportFileInputSchema.parse(await readJson(request));
-        const { fingerprint, ...preview } = await deps.familyService().previewGuardianImport(session.accountId, schoolId, body);
-        const expiresAt = String(Date.now() + previewTtlMs);
-        const signature = previewSignature(deps.previewSecret(), session.accountId, importRequestHash(schoolId, body), expiresAt, fingerprint);
-        return jsonResponse({ ...preview, previewToken: `${expiresAt}.${fingerprint}.${signature.toString('hex')}` }, 200, correlationId);
-      } catch (err) {
-        return handleError(err, correlationId);
-      }
-    },
-
-    async commitImport(request: Request): Promise<Response> {
-      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
-      try {
-        requireJsonOrigin(request);
-        const { session, schoolId, token } = await authenticateAdmin(request, true);
-        const idemKey = readIdempotencyKey(request);
-        const { previewToken, ...body } = GuardianImportCommitInputSchema.parse(await readJson(request));
-        const requestHash = importRequestHash(schoolId, body);
-
-        const result = await deps.runIdempotent(
-          {
-            actorId: session.accountId,
-            schoolId,
-            operationName: 'families.commitImport',
-            idempotencyKey: idemKey,
-            requestHash,
-            httpStatus: 200,
-            revalidateAccess: (client) => deps.familyService().assertAdminMutationSession(client, session.accountId, schoolId, token),
-          },
-          (client) => {
-            const fingerprint = confirmedFingerprint(deps.previewSecret(), session.accountId, requestHash, previewToken);
-            return deps.familyService().commitGuardianImport(session.accountId, schoolId, body, correlationId, client, fingerprint);
-          }
-        );
-        return jsonResponse(result, 200, correlationId);
-      } catch (err) {
-        return handleError(err, correlationId);
-      }
-    },
+    inspectImport: (request: Request) => requireFamilyFlyer(request, false),
+    previewImport: (request: Request) => requireFamilyFlyer(request, false),
+    commitImport: (request: Request) => requireFamilyFlyer(request, true),
   };
 }
 
@@ -455,5 +362,4 @@ export const familyHttp = createFamilyHandlers({
   authorizeAdmin: (actorId, schoolId) => getRuntimeFamily().assertAdminAccess(actorId, schoolId),
   familyService: getRuntimeFamily,
   runIdempotent: (context, work) => runFamilyIdempotent(getAppPool(), context, work),
-  previewSecret: configuredSecret,
 });

@@ -60,6 +60,7 @@ function buildFamilyDeps(overrides?: { mfaVerified?: boolean; adminAllowed?: boo
       pdfBuffer: mockPdf,
     })),
     readFamilyFlyerBatch: vi.fn(async () => ({ fileName: 'volantes-familiares.pdf', pdfBuffer: mockPdf })),
+    inspectGuardianImport: vi.fn(async () => ({ headers: ['Matrícula'] })),
     previewGuardianImport: vi.fn(async () => ({
       fileName: 'apoderados.csv',
       summary: { totalRows: 2, validLinks: 2, groupedGuardians: 1, siblingsDetected: 1, rejectedRows: 0 },
@@ -94,7 +95,6 @@ function buildFamilyDeps(overrides?: { mfaVerified?: boolean; adminAllowed?: boo
       if (!adminAllowed) throw new ForbiddenError('Solo administradores');
     },
     familyService: () => mockFamily,
-    previewSecret: () => 'synthetic-family-preview-secret-32-characters',
     runIdempotent: async (ctx, work) => {
       if (ctx.revalidateAccess) transactionRevalidations.add(ctx.operationName);
       const key = `${ctx.actorId}:${ctx.operationName}:${ctx.idempotencyKey}`;
@@ -317,33 +317,49 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
     expect((await handlers.revokeCode(request(code, 'POST', revoke, key))).status).toBe(200);
     expect((await handlers.revokeCode(request(code, 'POST', revoke, key))).status).toBe(200);
     expect(mockFamily.revokeFamilyCode).toHaveBeenCalledTimes(1);
-    const manual = { givenNames: 'Contacto', familyNames: 'Prueba', relationship: 'Madre',
-      phone: '900123456', studentIds: [studentId] };
-    expect((await handlers.createManualLinks(request('links', 'POST', manual))).status).toBe(201);
     expect((await handlers.revokeLink(request(`links/${linkId}/revoke`, 'POST', { expectedVersion: 1, ...revoke }))).status).toBe(200);
-    expect(transactionRevalidations).toEqual(new Set(['families.editContact', 'families.revokeCode', 'families.createManualLinks', 'families.revokeLink']));
+    expect(transactionRevalidations).toEqual(new Set(['families.editContact', 'families.revokeCode', 'families.revokeLink']));
   });
 
-  it('authorizes import commit only with a signed preview for the exact spreadsheet and mapping', async () => {
-    const { handlers, mockFamily } = buildFamilyDeps();
-    const request = (action: string, body: object) => new Request(
-      `http://localhost:3000/api/v1/families/imports/${action}?schoolId=${schoolId}`,
-      {
-        method: 'POST', body: JSON.stringify(body),
-        headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', cookie: 'school_session=tok', 'idempotency-key': randomUUID() },
-      }
-    );
-    const body = { fileName: 'familias.csv', fileBase64: 'YWJjZA==', columnMapping: { studentCode: 'Matrícula' } };
-    const preview = await handlers.previewImport(request('preview', body));
-    expect(preview.status).toBe(200);
-    const { previewToken } = await preview.json();
-    expect(typeof previewToken).toBe('string');
-    expect((await handlers.commitImport(request('commit', body))).status).toBe(422);
-    expect((await handlers.commitImport(request('commit', {
-      ...body, columnMapping: { studentCode: 'Otro campo' }, previewToken,
-    }))).status).toBe(409);
+  it.each([
+    ['createManualLinks', 'links'],
+    ['inspectImport', 'imports/inspect'],
+    ['previewImport', 'imports/preview'],
+    ['commitImport', 'imports/commit'],
+  ] as const)('requires a family flyer instead of %s, including stale retries', async (handler, path) => {
+    const { handlers, mockFamily, persistedStore, transactionRevalidations } = buildFamilyDeps();
+    const key = randomUUID();
+    const priorResult = { status: 'OK', resourceId: linkId };
+    const priorManualKey = `${adminId}:families.createManualLinks:${key}`;
+    const priorImportKey = `${adminId}:families.commitImport:${key}`;
+    persistedStore.set(priorManualKey, priorResult);
+    persistedStore.set(priorImportKey, priorResult);
+
+    const manualBody = { givenNames: 'Ana', familyNames: 'Prueba', relationship: 'Madre', phone: '987412309', studentIds: [studentId] };
+    const importBody = { fileName: 'familias.csv', fileBase64: 'YWJjZA==' };
+    const request = new Request(`http://localhost:3000/api/v1/families/${path}?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost:3000',
+        cookie: 'school_session=tok',
+        'idempotency-key': key,
+      },
+      body: JSON.stringify(handler === 'createManualLinks' ? manualBody : {
+        ...importBody,
+        ...(handler === 'commitImport' ? { previewToken: 'previous-preview' } : {}),
+      }),
+    });
+    const response = await handlers[handler](request);
+
+    expect(response.status).toBe(410);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'FAMILY_FLYER_REQUIRED' } });
+    expect(request.bodyUsed).toBe(false);
+    expect(mockFamily.registerManualGuardianWithLinks).not.toHaveBeenCalled();
+    expect(mockFamily.inspectGuardianImport).not.toHaveBeenCalled();
+    expect(mockFamily.previewGuardianImport).not.toHaveBeenCalled();
     expect(mockFamily.commitGuardianImport).not.toHaveBeenCalled();
-    expect((await handlers.commitImport(request('commit', { ...body, previewToken }))).status).toBe(200);
-    expect(mockFamily.commitGuardianImport).toHaveBeenCalledTimes(1);
+    expect(transactionRevalidations.size).toBe(0);
+    expect([...persistedStore]).toEqual([[priorManualKey, priorResult], [priorImportKey, priorResult]]);
   });
 });

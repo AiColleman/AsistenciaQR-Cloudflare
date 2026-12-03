@@ -104,8 +104,8 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
     globalName: 'SchoolCredentials',
   },
   families: {
-    styles: ['/workspace/import_kit.css?v=1', '/workspace/families.css?v=4', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/import_kit.js?v=1', '/workspace/families.js?v=4'],
+    styles: ['/workspace/families.css?v=5', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/families.js?v=5'],
     globalName: 'SchoolFamilies',
   },
   portal: {

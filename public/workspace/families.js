@@ -91,54 +91,11 @@ var SchoolFamilies = (function () {
     });
   }
 
-  function downloadSampleCsv(doc) {
-    const csv = [
-      'codigo_estudiante,nombres_apoderado,apellidos_apoderado,parentesco,celular,correo,dni_apoderado',
-      'EST-2026-0101,Carmen,Rojas Quispe,Madre,+51 987 412 309,carmen.rojas@ejemplo.pe,42819304',
-      'EST-2026-0301,Carmen,Rojas Quispe,Madre,+51 987 412 309,carmen.rojas@ejemplo.pe,42819304',
-    ].join('\r\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = doc.createElement('a');
-    a.href = url;
-    a.download = 'plantilla-apoderados-hermanos.csv';
-    doc.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
-
-  function readFileAsBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const str = String(reader.result || '');
-        const comma = str.indexOf(',');
-        resolve(comma >= 0 ? str.slice(comma + 1) : str);
-      };
-      reader.onerror = () => reject(new Error('No se pudo leer el archivo seleccionado.'));
-      reader.readAsDataURL(file);
-    });
-  }
-
-  const importMappingFields = [
-    ['studentCode', 'Código del estudiante'],
-    ['studentDocument', 'Documento del estudiante'],
-    ['guardianGivenNames', 'Nombres del apoderado'],
-    ['guardianFamilyNames', 'Apellidos del apoderado'],
-    ['guardianPhone', 'Celular del apoderado'],
-    ['guardianEmail', 'Correo del apoderado'],
-    ['guardianDocument', 'DNI del apoderado'],
-    ['relationship', 'Parentesco'],
-    ['isPrimaryContact', 'Contacto principal'],
-  ];
-
   function mount(options) {
     const { root, doc, schoolId, fetcher, onAccessFailure } = options;
     let disposed = false;
     let busy = false;
     let loadSeq = 0;
-    let importPreviewSeq = 0;
     const abortCtrl = new AbortController();
 
     const state = {
@@ -160,17 +117,13 @@ var SchoolFamilies = (function () {
       sectionFilter: 'ALL',
       coverageFilter: 'ALL',
       deferredRender: false,
-      pendingManualKey: null,
       pendingFlyerKey: null,
       flyerReview: null,
       pendingRevokeKey: null,
-      pendingCommitKey: null,
       revokeTargetLinkId: null,
       contactTarget: null,
       codeTarget: null,
       pendingSingleFlyerKeys: new Map(),
-      importFile: null, // { fileName, fileBase64 }
-      importCommit: null,
     };
 
     async function api(path, opts) {
@@ -371,7 +324,7 @@ var SchoolFamilies = (function () {
               </li>`
             )
             .join('')}</ul>`
-        : `<p class="st-fam-note">Este estudiante aún no tiene apoderado vinculado. Descarga su volante QR o regístralo manualmente.</p>`;
+        : `<p class="st-fam-note">Descarga el volante familiar para que el apoderado active su vínculo.</p>`;
 
       return `
         <div class="st-fam-insp-head">
@@ -394,9 +347,6 @@ var SchoolFamilies = (function () {
           <div class="st-fam-qr-actions">
             <button class="st-fam-btn is-sm" type="button" data-fam-single-flyer="${escapeHtml(stu.id)}" ${!state.mfaVerified ? 'disabled title="Verifica MFA primero"' : ''}>
               ${stu.codeHint ? 'Reemitir volante PDF' : 'Descargar volante PDF'}
-            </button>
-            <button class="st-fam-btn is-sm" type="button" data-fam-manual-stu="${escapeHtml(stu.id)}" ${!state.mfaVerified ? 'disabled title="Verifica MFA primero"' : ''}>
-              + Vincular manual
             </button>
             ${stu.pendingCodeId && stu.codeHint ? `
               <button class="st-fam-link-btn is-danger" type="button" data-fam-revoke-code="${escapeHtml(stu.id)}" ${state.mfaVerified ? '' : 'disabled'}>Revocar código</button>
@@ -455,7 +405,6 @@ var SchoolFamilies = (function () {
         <section class="st-fam-insp-sec" style="border-top:0; margin-top:12px; padding-top:0;">
           <div class="st-fam-insp-sec-head">
             <h4>Hijos vinculados (${links.length})</h4>
-            <button class="st-fam-link-btn" type="button" data-fam-add-sibling="${escapeHtml(gua.id)}">+ Sumar hermano</button>
           </div>
           <ul class="st-fam-cards">${cardsHtml}</ul>
         </section>
@@ -657,8 +606,8 @@ var SchoolFamilies = (function () {
         ? `
           <div class="st-fam-banner is-warning" role="status">
             <div class="st-fam-banner-copy">
-              <strong>Verificación de segundo factor (MFA) requerida para emitir volantes, importar o modificar vínculos</strong>
-              <p>Puedes revisar toda la cobertura familiar en modo lectura. Para generar PDFs QR, cargar Excel o registrar cambios, confirma tu código de 6 dígitos.</p>
+              <strong>Se requiere verificación de segundo factor para emitir volantes o modificar vínculos</strong>
+              <p>Confirma tu código de 6 dígitos para realizar estas acciones.</p>
             </div>
             <a class="st-fam-btn is-sm is-primary" href="/access?flow=mfa">Verificar MFA</a>
           </div>`
@@ -688,12 +637,6 @@ var SchoolFamilies = (function () {
             <div class="st-fam-actions">
               <button class="st-fam-btn is-primary" type="button" data-fam-open-flyers ${!state.mfaVerified || !state.academicYearId ? 'disabled' : ''}>
                 Volantes QR por lote
-              </button>
-              <button class="st-fam-btn" type="button" data-fam-open-import ${!state.mfaVerified ? 'disabled' : ''}>
-                Importar desde Excel / CSV
-              </button>
-              <button class="st-fam-btn" type="button" data-fam-open-manual ${!state.mfaVerified ? 'disabled' : ''}>
-                Registrar apoderado
               </button>
             </div>
           </div>
@@ -767,10 +710,9 @@ var SchoolFamilies = (function () {
           ` : ''}
 
           <div class="st-fam-note">
-            <strong>Regla institucional (DEC-23):</strong> El Portal Familiar es 100 % de solo lectura sobre la asistencia detallada de los hijos vinculados. Cero autovinculación adivinando DNI o apellidos: únicamente volante QR criptográfico de un solo uso o alta autorizada por Administración.
+            Cada nuevo vínculo se activa con el código de un volante familiar de un solo uso. El Portal familiar permite consultar la asistencia de los estudiantes vinculados.
           </div>
 
-          <!-- DIÁLOGO 1: VOLANTES QR EN LOTE PDF -->
           <dialog class="st-fam-dialog is-wide st-fam-flyer-dialog" id="stFamFlyerDialog" aria-labelledby="stFamFlyerTitle">
             <form method="dialog" id="stFamFlyerForm">
               <div class="st-fam-dialog-head">
@@ -816,113 +758,11 @@ var SchoolFamilies = (function () {
             </form>
           </dialog>
 
-          <!-- DIÁLOGO 2: IMPORTACIÓN EXCEL / CSV -->
-          <dialog class="st-fam-dialog is-wide" id="stFamImportDialog">
-            <form method="dialog" id="stFamImportForm">
-              <div class="st-fam-dialog-head">
-                <div>
-                  <h3>Importar apoderados desde Excel o CSV</h3>
-                  <p>Vincula por código o documento exacto del estudiante y agrupa automáticamente a los hermanos bajo un mismo apoderado.</p>
-                </div>
-                <button class="st-fam-btn is-sm" type="button" data-fam-close="stFamImportDialog">Cerrar</button>
-              </div>
-              <div class="st-fam-dialog-body">
-                <div class="st-fam-alert" id="stFamImportAlert" role="alert" hidden></div>
-                <div class="st-fam-subbar">
-                  <input type="file" id="stFamImportFile" accept=".xlsx,.csv" aria-label="Seleccionar archivo Excel o CSV">
-                  <button class="st-fam-btn is-sm" type="button" data-fam-sample-xlsx>Descargar plantilla Excel (.xlsx)</button>
-                </div>
-                <div id="stFamImportLoader" hidden></div>
-                <details class="st-fam-import-mapping" id="stFamImportMapping" hidden>
-                  <summary>Asignar columnas</summary>
-                  <p id="stFamMappingStatus" role="status">Asigna los encabezados del archivo a estos campos.</p>
-                  <fieldset class="st-fam-mapping-fields" id="stFamMappingFields" aria-describedby="stFamMappingStatus" disabled>
-                    <legend>Columnas del archivo</legend>
-                    <div class="st-fam-grid-2">
-                      ${importMappingFields.map(([field, label]) => `
-                        <div class="st-fam-field">
-                          <label for="stFamMap-${field}">${label}</label>
-                          <select class="st-fam-select" id="stFamMap-${field}" name="${field}">
-                            <option value="">Sin asignar</option>
-                          </select>
-                          <span class="ik-sample-hint" data-fam-sample-for="${field}" hidden></span>
-                        </div>
-                      `).join('')}
-                    </div>
-                    <button class="st-fam-btn is-sm st-fam-mapping-review" type="button" id="stFamMappingReview">Revisar coincidencias</button>
-                  </fieldset>
-                </details>
-                <div id="stFamImportPreviewBox" hidden></div>
-              </div>
-              <div class="st-fam-dialog-foot">
-                <button class="st-fam-btn" type="button" data-fam-close="stFamImportDialog">Cancelar</button>
-                <button class="st-fam-btn is-primary" type="submit" id="stFamImportSubmit" disabled>Confirmar importación</button>
-              </div>
-            </form>
-          </dialog>
-
-          <!-- DIÁLOGO 3: ALTA PUNTUAL MANUAL -->
-          <dialog class="st-fam-dialog" id="stFamManualDialog">
-            <form method="dialog" id="stFamManualForm">
-              <div class="st-fam-dialog-head">
-                <div>
-                  <h3>Registrar y vincular apoderado</h3>
-                  <p>Para traslados o atención en secretaría. Puedes marcar varios hermanos en una sola operación.</p>
-                </div>
-                <button class="st-fam-btn is-sm" type="button" data-fam-close="stFamManualDialog">Cerrar</button>
-              </div>
-              <div class="st-fam-dialog-body">
-                <div class="st-fam-alert" id="stFamManualAlert" hidden></div>
-                <div class="st-fam-grid-2">
-                  <div class="st-fam-field">
-                    <label for="stFamManGiven">Nombres del apoderado</label>
-                    <input class="st-fam-input" id="stFamManGiven" required maxlength="100" placeholder="Ej. Carmen Rosa">
-                  </div>
-                  <div class="st-fam-field">
-                    <label for="stFamManFamily">Apellidos del apoderado</label>
-                    <input class="st-fam-input" id="stFamManFamily" required maxlength="100" placeholder="Ej. Rojas Quispe">
-                  </div>
-                </div>
-                <div class="st-fam-grid-2">
-                  <div class="st-fam-field">
-                    <label for="stFamManRel">Parentesco</label>
-                    <select class="st-fam-select" id="stFamManRel">
-                      <option value="Madre">Madre</option>
-                      <option value="Padre">Padre</option>
-                      <option value="Apoderado legal">Apoderado legal</option>
-                    </select>
-                  </div>
-                  <div class="st-fam-field">
-                    <label for="stFamManPhone">Celular (+51)</label>
-                    <input class="st-fam-input" id="stFamManPhone" required maxlength="25" placeholder="+51 987 654 321">
-                  </div>
-                </div>
-                <div class="st-fam-field">
-                  <label for="stFamManEmail">Correo electrónico (opcional si activará por QR)</label>
-                  <input class="st-fam-input" id="stFamManEmail" type="email" maxlength="255" placeholder="apoderado@ejemplo.pe">
-                </div>
-                <div class="st-fam-field">
-                  <label>Estudiantes a vincular (selecciona uno o más hermanos)</label>
-                  <div class="st-fam-checklist" id="stFamManChecklist"></div>
-                </div>
-                <label class="st-fam-inline-check">
-                  <input type="checkbox" id="stFamManPrimary" checked>
-                  <span>Designar como contacto principal</span>
-                </label>
-              </div>
-              <div class="st-fam-dialog-foot">
-                <button class="st-fam-btn" type="button" data-fam-close="stFamManualDialog">Cancelar</button>
-                <button class="st-fam-btn is-primary" type="submit" id="stFamManualSubmit">Guardar vínculo</button>
-              </div>
-            </form>
-          </dialog>
-
-          <!-- DIÁLOGO 4: REVOCAR VÍNCULO -->
-          <dialog class="st-fam-dialog" id="stFamRevokeDialog">
+          <dialog class="st-fam-dialog" id="stFamRevokeDialog" aria-labelledby="stFamRevokeTitle">
             <form method="dialog" id="stFamRevokeForm">
               <div class="st-fam-dialog-head">
                 <div>
-                  <h3>Revocar vínculo familiar</h3>
+                  <h3 id="stFamRevokeTitle">Revocar vínculo familiar</h3>
                   <p>El apoderado dejará de visualizar inmediatamente a este estudiante en su Portal Familiar.</p>
                 </div>
                 <button class="st-fam-btn is-sm" type="button" data-fam-close="stFamRevokeDialog">Cerrar</button>
@@ -1166,38 +1006,6 @@ var SchoolFamilies = (function () {
       await loadDirectory();
     }
 
-    function openManualDialog(preselectedStudentId, prefillGuardian) {
-      const dlg = root.querySelector('#stFamManualDialog');
-      const form = root.querySelector('#stFamManualForm');
-      const checklist = root.querySelector('#stFamManChecklist');
-      const alertEl = root.querySelector('#stFamManualAlert');
-      if (!dlg || !form || !checklist) return;
-
-      form.reset();
-      if (alertEl) alertEl.hidden = true;
-      state.pendingManualKey = newUuid();
-
-      if (prefillGuardian) {
-        root.querySelector('#stFamManGiven').value = prefillGuardian.givenNames || '';
-        root.querySelector('#stFamManFamily').value = prefillGuardian.familyNames || '';
-        root.querySelector('#stFamManPhone').value = prefillGuardian.phone || '';
-        root.querySelector('#stFamManEmail').value = prefillGuardian.email || '';
-      }
-
-      const defaultId = preselectedStudentId || (state.viewMode === 'students' ? state.selectedId : '');
-      checklist.innerHTML = state.students
-        .map(
-          (s) => `
-          <label class="st-fam-check-item">
-            <input type="checkbox" name="stFamStuPick" value="${escapeHtml(s.id)}" ${s.id === defaultId ? 'checked' : ''}>
-            <span><strong>${escapeHtml(s.label)}</strong> · ${escapeHtml(s.code)} (${escapeHtml(s.sectionLabel.split('·')[0].trim())})</span>
-          </label>`
-        )
-        .join('');
-
-      dlg.showModal();
-    }
-
     function openRevokeDialog(linkId) {
       const link = state.links.find((l) => l.id === linkId);
       const dlg = root.querySelector('#stFamRevokeDialog');
@@ -1313,186 +1121,6 @@ var SchoolFamilies = (function () {
       await loadDirectory();
     }
 
-    let famActiveLoader = null;
-    let famImportSamples = {};
-    let famLastPreview = null;
-    const famMapStorageKey = `asistencia_v3_family_map_${schoolId}`;
-
-    function clearFamLoader() {
-      if (famActiveLoader) { famActiveLoader.stop(); famActiveLoader = null; }
-      const slot = root.querySelector('#stFamImportLoader');
-      if (slot) { slot.innerHTML = ''; slot.hidden = true; }
-    }
-
-    function showFamLoader(opts) {
-      clearFamLoader();
-      const slot = root.querySelector('#stFamImportLoader');
-      if (!slot || typeof ImportKit === 'undefined') return;
-      slot.hidden = false;
-      famActiveLoader = ImportKit.createLoader(slot, opts);
-    }
-
-    function updateFamSampleHints() {
-      const fields = root.querySelector('#stFamMappingFields');
-      if (!fields) return;
-      for (const select of fields.querySelectorAll('select')) {
-        const hintEl = fields.querySelector(`[data-fam-sample-for="${select.name}"]`);
-        if (!hintEl) continue;
-        const hint = typeof ImportKit !== 'undefined' ? ImportKit.formatSampleHint(famImportSamples, select.value) : '';
-        hintEl.textContent = hint;
-        hintEl.hidden = !hint;
-      }
-    }
-
-    function clearImportPreview() {
-      const seq = ++importPreviewSeq;
-      state.importCommit = null;
-      state.pendingCommitKey = null;
-      famLastPreview = null;
-      clearFamLoader();
-      renderImportPreview(null);
-      return seq;
-    }
-
-    function resetImportSelection(hasFile = false) {
-      state.importFile = null;
-      famImportSamples = {};
-      const alertEl = root.querySelector('#stFamImportAlert');
-      if (alertEl) alertEl.hidden = true;
-      const mapping = root.querySelector('#stFamImportMapping');
-      if (mapping) {
-        mapping.open = false;
-        mapping.hidden = !hasFile;
-        mapping.querySelector('fieldset').disabled = true;
-        mapping.querySelector('#stFamMappingStatus').textContent = 'Leyendo los encabezados del archivo…';
-      }
-      return clearImportPreview();
-    }
-
-    function isCurrentImport(seq, dialog) {
-      return !disposed && seq === importPreviewSeq && dialog?.isConnected && dialog.open;
-    }
-
-    function showImportHeaders(headers, suggestedMapping, samples) {
-      famImportSamples = samples && typeof samples === 'object' ? samples : {};
-      const saved = typeof ImportKit !== 'undefined' ? ImportKit.loadSavedMapping(famMapStorageKey, headers) : {};
-      const merged = { ...suggestedMapping };
-      for (const [k, v] of Object.entries(saved)) {
-        if (!merged[k] && v) merged[k] = v;
-      }
-      const mapping = root.querySelector('#stFamImportMapping');
-      const fields = mapping.querySelector('fieldset');
-      let matchedTotal = 0;
-      for (const select of fields.querySelectorAll('select')) {
-        select.replaceChildren(new Option('Sin asignar', ''), ...headers.map((header) => new Option(header, header)));
-        select.value = merged[select.name] || '';
-        if (select.value) matchedTotal++;
-      }
-      fields.disabled = false;
-      updateFamSampleHints();
-      const automatic =
-        (merged.studentCode || merged.studentDocument) &&
-        (merged.guardianFullName || (merged.guardianGivenNames && merged.guardianFamilyNames)) &&
-        (merged.guardianPhone || merged.guardianEmail || merged.guardianDocument);
-      mapping.querySelector('#stFamMappingStatus').textContent = automatic
-        ? `Se detectaron ${matchedTotal} columnas automáticamente. Puedes abrir «Asignar columnas» solo si deseas ajustar alguna.`
-        : 'Asigna los encabezados del archivo a estos campos usando los ejemplos mostrados.';
-      mapping.open = !automatic;
-      return { automatic, effectiveMapping: merged };
-    }
-
-    async function requestImportPreview(columnMapping) {
-      const form = root.querySelector('#stFamImportForm');
-      const dialog = form?.closest('dialog');
-      if (busy || !state.importFile || !dialog?.open) return;
-      const seq = clearImportPreview();
-      showFormError(form, '');
-      const status = form.querySelector('#stFamMappingStatus');
-      status.textContent = 'Revisando las coincidencias del archivo…';
-      showFamLoader({
-        title: 'Validando familias y detectando hermanos',
-        subtitle: 'Cotejando códigos de estudiantes, agrupando hermanos y verificando contactos.',
-        fileName: state.importFile.fileName,
-        steps: ['Verificando códigos de alumnos', 'Agrupando hermanos por apoderado', 'Preparando vista previa'],
-      });
-      const body = columnMapping ? { ...state.importFile, columnMapping } : state.importFile;
-      if (columnMapping && typeof ImportKit !== 'undefined') {
-        const cleanToSave = {};
-        for (const [k, v] of Object.entries(columnMapping)) if (v) cleanToSave[k] = v;
-        if (Object.keys(cleanToSave).length) ImportKit.saveMapping(famMapStorageKey, cleanToSave);
-      }
-      const res = await api(`/api/v1/families/imports/preview?schoolId=${encodeURIComponent(schoolId)}`, { method: 'POST', body });
-      clearFamLoader();
-      if (!isCurrentImport(seq, dialog) || res.aborted) return;
-      if (!res.ok || typeof res.data?.previewToken !== 'string') {
-        status.textContent = 'Revisa la asignación de columnas.';
-        dialog.querySelector('#stFamImportMapping').open = true;
-        showFormError(form, res.message || 'No pudimos revisar el archivo.');
-        return;
-      }
-      if (res.data.summary?.validLinks > 0) {
-        state.importCommit = { ...body, previewToken: res.data.previewToken };
-        state.pendingCommitKey = newUuid();
-      }
-      status.textContent = 'Vista previa actualizada.';
-      famLastPreview = res.data;
-      renderImportPreview(res.data);
-    }
-
-    function renderImportPreview(preview) {
-      const box = root.querySelector('#stFamImportPreviewBox');
-      const submitBtn = root.querySelector('#stFamImportSubmit');
-      if (!box || !submitBtn) return;
-
-      if (!preview) {
-        box.hidden = true;
-        box.innerHTML = '';
-        submitBtn.disabled = true;
-        return;
-      }
-
-      const s = preview.summary || { totalRows: 0, validLinks: 0, groupedGuardians: 0, siblingsDetected: 0, rejectedRows: 0 };
-      const rows = Array.isArray(preview.rows) ? preview.rows : [];
-      submitBtn.disabled = s.validLinks < 1;
-
-      const rowsHtml = rows.map((r) => {
-          const pillCls =
-            r.status === 'REJECTED' ? 'is-err' : r.status === 'SIBLING_GROUP' ? 'is-sibling' : 'is-ok';
-          return `
-            <tr>
-              <td>${Number(r.rowNumber)}</td>
-              <td><strong>${escapeHtml(r.studentLabel)}</strong><br><span>${escapeHtml(r.studentCode)}</span></td>
-              <td><strong>${escapeHtml(r.guardianDisplayName)}</strong><br><span>${escapeHtml(r.relationship)}${r.phone ? ` · ${escapeHtml(r.phone)}` : ''}</span></td>
-              <td><span class="st-fam-imp-pill ${pillCls}">${escapeHtml(r.message)}</span></td>
-            </tr>
-          `;
-        })
-        .join('');
-
-      const downloadRejectedHtml = Number(s.rejectedRows || 0) > 0
-        ? `<div class="ik-review-tools" style="margin-top:10px;"><span class="ik-sample-hint" style="margin:0;">Las filas observadas no se guardarán; puedes descargarlas aparte para corregirlas luego.</span><button class="st-fam-btn is-sm" type="button" data-fam-download-rejected>Descargar observadas (.xlsx)</button></div>`
-        : '';
-
-      box.hidden = false;
-      box.innerHTML = `
-        <div class="st-fam-import-kpis">
-          <div class="st-fam-import-kpi"><span>Vínculos listos</span><strong>${Number(s.validLinks)}</strong></div>
-          <div class="st-fam-import-kpi"><span>Apoderados únicos</span><strong>${Number(s.groupedGuardians)}</strong></div>
-          <div class="st-fam-import-kpi"><span>Familias con hermanos</span><strong>${Number(s.siblingsDetected)}</strong></div>
-          <div class="st-fam-import-kpi"><span>Filas observadas</span><strong>${Number(s.rejectedRows)}</strong></div>
-        </div>
-        ${downloadRejectedHtml}
-        <div class="st-fam-import-scroll" style="margin-top:12px;">
-          <table class="st-fam-import-table">
-            <thead>
-              <tr><th>Fila</th><th>Estudiante</th><th>Apoderado</th><th>Resultado</th></tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
-      `;
-    }
-
     function bindRenderedControls() {
       root.querySelectorAll('dialog').forEach((dlg) => {
         dlg.addEventListener('close', flushDeferredRender);
@@ -1500,15 +1128,13 @@ var SchoolFamilies = (function () {
       root.querySelector('#stFamContactLink')?.addEventListener('change', updateContactPrimary);
       const contactForm = root.querySelector('#stFamContactForm');
       const revokeCodeForm = root.querySelector('#stFamRevokeCodeForm');
-      const importForm = root.querySelector('#stFamImportForm');
-      for (const form of [contactForm, revokeCodeForm, importForm]) {
+      for (const form of [contactForm, revokeCodeForm]) {
         form?.closest('dialog').addEventListener('cancel', (event) => {
           if (busy) event.preventDefault();
         });
       }
       contactForm?.closest('dialog').addEventListener('close', () => { state.contactTarget = null; });
       revokeCodeForm?.closest('dialog').addEventListener('close', () => { state.codeTarget = null; });
-      importForm?.closest('dialog').addEventListener('close', () => resetImportSelection());
 
       contactForm?.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -1584,173 +1210,7 @@ var SchoolFamilies = (function () {
         if (busy) event.preventDefault();
       });
 
-      const fileInput = root.querySelector('#stFamImportFile');
-      const mappingFields = root.querySelector('#stFamMappingFields');
-      const mappingStatus = root.querySelector('#stFamMappingStatus');
-      mappingFields?.addEventListener('change', () => {
-        if (busy || !state.importFile) return;
-        updateFamSampleHints();
-        clearImportPreview();
-        showFormError(importForm, '');
-        mappingStatus.textContent = 'Revisa las coincidencias con las columnas seleccionadas.';
-      });
-      root.querySelector('#stFamMappingReview')?.addEventListener('click', () => {
-        const mapping = Object.fromEntries(
-          [...mappingFields.querySelectorAll('select')].map((select) => [select.name, select.value || null])
-        );
-        void requestImportPreview(mapping);
-      });
-
-      if (fileInput) {
-        fileInput.addEventListener('change', async () => {
-          const file = fileInput.files && fileInput.files[0];
-          const dialog = fileInput.closest('dialog');
-          const seq = resetImportSelection(Boolean(file));
-          if (!file) return;
-
-          try {
-            showFamLoader({
-              title: 'Analizando archivo de familias',
-              subtitle: 'Verificando estructura segura y detectando columnas automáticamente.',
-              fileName: file.name,
-              steps: ['Leyendo archivo sin macros', 'Detectando columnas compatibles', 'Extrayendo muestras reales'],
-            });
-            const fileBase64 = await readFileAsBase64(file);
-            if (!isCurrentImport(seq, dialog)) { clearFamLoader(); return; }
-            const importFile = { fileName: file.name, fileBase64 };
-            const res = await api(`/api/v1/families/imports/inspect?schoolId=${encodeURIComponent(schoolId)}`, {
-              method: 'POST',
-              body: importFile,
-            });
-            clearFamLoader();
-            if (!isCurrentImport(seq, dialog) || res.aborted) return;
-            if (!res.ok || !Array.isArray(res.data?.headers)) {
-              mappingStatus.textContent = 'Selecciona otro archivo para leer sus columnas.';
-              showFormError(importForm, res.message || 'No pudimos leer los encabezados del archivo.');
-              return;
-            }
-            state.importFile = importFile;
-            const { automatic, effectiveMapping } = showImportHeaders(res.data.headers, res.data.suggestedMapping || {}, res.data.samples || {});
-            if (automatic) {
-              await requestImportPreview(effectiveMapping);
-            }
-          } catch (err) {
-            clearFamLoader();
-            if (isCurrentImport(seq, dialog)) {
-              mappingStatus.textContent = 'Selecciona otro archivo para leer sus columnas.';
-              showFormError(importForm, err?.message || 'Error al leer el archivo.');
-            }
-          }
-        });
-      }
-
       root.querySelector('#stFamFlyerForm')?.addEventListener('submit', submitFlyers);
-
-      if (importForm) {
-        importForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          if (busy || !state.importCommit) return;
-          busy = true;
-          const btn = root.querySelector('#stFamImportSubmit');
-          if (fileInput) fileInput.disabled = true;
-          mappingFields.disabled = true;
-          if (btn) btn.disabled = true;
-          showFormError(importForm, '');
-          showFamLoader({
-            title: 'Confirmando vínculos familiares',
-            subtitle: 'Agrupando hermanos, guardando contactos verificados y registrando auditoría.',
-            fileName: state.importFile ? state.importFile.fileName : '',
-            steps: ['Creando fichas de apoderados', 'Vinculando hermanos', 'Registrando auditoría'],
-          });
-
-          const res = await api(`/api/v1/families/imports/commit?schoolId=${encodeURIComponent(schoolId)}`, {
-            method: 'POST',
-            idempotencyKey: state.pendingCommitKey || newUuid(),
-            body: state.importCommit,
-          });
-          clearFamLoader();
-          busy = false;
-          if (disposed || res.aborted) return;
-          if (fileInput) fileInput.disabled = false;
-          mappingFields.disabled = false;
-          if (btn) btn.disabled = false;
-
-          if (!res.ok || res.data?.status !== 'COMMITTED') {
-            if (res.code === 'IDEMPOTENCY_CONFLICT') state.pendingCommitKey = newUuid();
-            if (res.code === 'IMPORT_PREVIEW_STALE') {
-              clearImportPreview();
-              root.querySelector('#stFamImportMapping').open = true;
-              mappingStatus.textContent = 'Vuelve a revisar las coincidencias para confirmar.';
-            }
-            showFormError(importForm, res.message || 'No pudimos confirmar la importación.');
-            return;
-          }
-
-          const dlg = root.querySelector('#stFamImportDialog');
-          if (dlg && dlg.open) dlg.close();
-          resetImportSelection();
-          state.banner = {
-            tone: 'success',
-            title: `Importación confirmada (${Number(res.data.importedLinks || 0)} vínculos procesados)`,
-            body: 'Los hermanos del archivo quedaron agrupados automáticamente bajo la ficha de su apoderado.',
-          };
-          await loadDirectory();
-        });
-      }
-
-      const manualForm = root.querySelector('#stFamManualForm');
-      if (manualForm) {
-        manualForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          const alertEl = root.querySelector('#stFamManualAlert');
-          const checked = [...root.querySelectorAll('input[name="stFamStuPick"]:checked')].map((i) => i.value);
-          if (!checked.length) {
-            alertEl.textContent = 'Selecciona al menos un estudiante para vincular.';
-            alertEl.hidden = false;
-            return;
-          }
-
-          busy = true;
-          const btn = root.querySelector('#stFamManualSubmit');
-          if (btn) btn.disabled = true;
-          alertEl.hidden = true;
-
-          const body = {
-            givenNames: root.querySelector('#stFamManGiven').value.trim(),
-            familyNames: root.querySelector('#stFamManFamily').value.trim(),
-            relationship: root.querySelector('#stFamManRel').value,
-            phone: root.querySelector('#stFamManPhone').value.trim(),
-            email: root.querySelector('#stFamManEmail').value.trim(),
-            isPrimaryContact: root.querySelector('#stFamManPrimary').checked,
-            studentIds: checked,
-          };
-
-          const res = await api(`/api/v1/families/links?schoolId=${encodeURIComponent(schoolId)}`, {
-            method: 'POST',
-            idempotencyKey: state.pendingManualKey || newUuid(),
-            body,
-          });
-          busy = false;
-          if (btn) btn.disabled = false;
-
-          if (!res.ok) {
-            if (res.code === 'IDEMPOTENCY_CONFLICT') state.pendingManualKey = newUuid();
-            alertEl.textContent = res.message;
-            alertEl.hidden = false;
-            return;
-          }
-
-          const dlg = root.querySelector('#stFamManualDialog');
-          if (dlg && dlg.open) dlg.close();
-          state.banner = {
-            tone: 'success',
-            title: 'Apoderado vinculado correctamente',
-            body: `Se registraron ${Number(res.data.linkedCount || checked.length)} vínculo(s) verificados en la institución.`,
-          };
-          await loadDirectory();
-        });
-      }
 
       const revokeForm = root.querySelector('#stFamRevokeForm');
       if (revokeForm) {
@@ -1822,7 +1282,7 @@ var SchoolFamilies = (function () {
       if (closeBtn) {
         if (busy && closeBtn.dataset.famClose === 'stFamFlyerDialog') return;
         const dialogId = closeBtn.dataset.famClose;
-        if (busy && ['stFamContactDialog', 'stFamRevokeCodeDialog', 'stFamImportDialog'].includes(dialogId)) return;
+        if (busy && ['stFamContactDialog', 'stFamRevokeCodeDialog'].includes(dialogId)) return;
         const dlg = root.querySelector(`#${dialogId}`);
         if (dlg && dlg.open) dlg.close();
         return;
@@ -1860,77 +1320,6 @@ var SchoolFamilies = (function () {
       const openFlyers = event.target.closest('[data-fam-open-flyers]');
       if (openFlyers) {
         openFlyersDialog();
-        return;
-      }
-
-      const openImp = event.target.closest('[data-fam-open-import]');
-      if (openImp) {
-        if (busy) return;
-        const dlg = root.querySelector('#stFamImportDialog');
-        const fileEl = root.querySelector('#stFamImportFile');
-        if (fileEl) fileEl.value = '';
-        resetImportSelection();
-        if (dlg) dlg.showModal();
-        return;
-      }
-
-      const sampleXlsxBtn = event.target.closest('[data-fam-sample-xlsx]');
-      if (sampleXlsxBtn) {
-        if (typeof ImportKit !== 'undefined') {
-          ImportKit.downloadXlsx(
-            doc,
-            'plantilla_familias_apoderados_2026.xlsx',
-            'Familias2026',
-            ['codigo_estudiante', 'nombres_apoderado', 'apellidos_apoderado', 'celular', 'correo', 'dni_apoderado', 'parentesco', 'principal'],
-            [
-              ['EST-2026-001', 'Rosa Elena', 'Quispe Huamán', '+51 987654321', 'rosa.quispe@correo.pe', '40112233', 'Madre', 'Sí'],
-              ['EST-2026-002', 'Rosa Elena', 'Quispe Huamán', '+51 987654321', 'rosa.quispe@correo.pe', '40112233', 'Madre', 'Sí'],
-            ]
-          );
-        } else {
-          downloadSampleCsv(doc);
-        }
-        return;
-      }
-
-      const dlFamRejected = event.target.closest('[data-fam-download-rejected]');
-      if (dlFamRejected && famLastPreview && typeof ImportKit !== 'undefined') {
-        const badRows = (famLastPreview.rows || []).filter((r) => r.status === 'REJECTED');
-        if (badRows.length) {
-          ImportKit.downloadXlsx(
-            doc,
-            'filas_observadas_familias.xlsx',
-            'Observadas',
-            ['fila', 'codigo_estudiante', 'apoderado', 'parentesco', 'celular', 'motivo_observacion'],
-            badRows.map((r) => [
-              String(r.rowNumber || ''),
-              r.studentCode || '',
-              r.guardianDisplayName || '',
-              r.relationship || '',
-              r.phone || '',
-              r.message || 'Fila observada',
-            ])
-          );
-        }
-        return;
-      }
-
-      const openMan = event.target.closest('[data-fam-open-manual]');
-      if (openMan) {
-        openManualDialog();
-        return;
-      }
-
-      const manStu = event.target.closest('[data-fam-manual-stu]');
-      if (manStu) {
-        openManualDialog(manStu.dataset.famManualStu);
-        return;
-      }
-
-      const addSib = event.target.closest('[data-fam-add-sibling]');
-      if (addSib) {
-        const gua = getGuardian(addSib.dataset.famAddSibling);
-        if (gua) openManualDialog('', gua);
         return;
       }
 
