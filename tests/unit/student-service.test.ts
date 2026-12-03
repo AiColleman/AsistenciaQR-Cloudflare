@@ -41,4 +41,45 @@ describe('ST-05 student service', () => {
     expect(query.values).toContain('PREV');
     expect(query.values).toContain(11);
   });
+
+  it('searches the annual roster by exact DNI, retaining leading zeros and the name/code search', async () => {
+    const queries: { sql: string; args: unknown[] }[] = [];
+    const pool = { query: async (sql: string, args: unknown[]) => {
+      queries.push({ sql, args });
+      if (sql.includes('account_roles')) return { rows: [{}] };
+      if (sql.includes('FROM app.academic_years')) {
+        return { rows: [{ id: 'year', name: '2026', status: 'OPEN', start_date: '2026-03-16', end_date: '2026-12-18' }] };
+      }
+      return { rows: [] };
+    } };
+    const service = new StudentService(pool as never, new ControlledTestClock('2026-11-08T03:00:00Z'), {} as never);
+    await service.listRoster('actor', 'school', { search: '00000023' });
+    const rosterQueries = queries.filter(({ sql }) => sql.includes('FROM app.enrollments e'));
+    expect(rosterQueries).toHaveLength(2);
+    for (const { sql, args } of rosterQueries) {
+      expect(sql).toMatch(/stu\.document_type = 'DNI' AND stu\.document_number = \$\d+/);
+      expect(sql).toContain('stu.given_names ILIKE');
+      expect(sql).toContain('stu.code ILIKE');
+      expect(args).toContain('00000023');
+      expect(args).toContain('%00000023%');
+    }
+  });
+
+  it('retrieves an exact school student with current private-photo availability', async () => {
+    const date = new Date('2026-11-08T03:00:00Z');
+    const row = {
+      id: 'student', school_id: 'school', code: 'SIM-0001', given_names: 'Registro',
+      family_names: 'Sintético', status: 'ACTIVE', version: 1, created_at: date, updated_at: date,
+    };
+    const pool = { query: async (sql: string, args: unknown[]) => {
+      if (sql.includes('account_roles')) return { rows: [{}] };
+      expect(args).toEqual(['school', 'student']);
+      const photoAvailable = sql.includes("p.status='ACTIVE'") && sql.includes('p.school_id=s.school_id');
+      return { rows: [{ ...row, photo_available: photoAvailable }] };
+    } };
+    const service = new StudentService(pool as never, new ControlledTestClock(date.toISOString()), {} as never);
+    await expect(service.getStudent('actor', 'school', 'student')).resolves.toMatchObject({
+      id: 'student', schoolId: 'school', photoAvailable: true,
+    });
+  });
 });

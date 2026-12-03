@@ -32,7 +32,7 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   schoolId: string;
-  onNavigate: (target: string, extra?: { search?: string }) => void;
+  onNavigate: (target: string, extra?: { studentId?: string }) => void;
 }
 
 export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandPaletteProps) {
@@ -240,7 +240,7 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
                           key={st.id}
                           type="button"
                           onClick={() => {
-                            onNavigate('estudiantes', { search: st.code });
+                            onNavigate('estudiantes', { studentId: st.id });
                             onClose();
                           }}
                           className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-wine-soft/75"

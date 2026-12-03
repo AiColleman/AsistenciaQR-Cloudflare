@@ -163,6 +163,7 @@ var SchoolImports = (function () {
     let currentStep = 1;
     let previewData = null;
     let commitData = null;
+    let committedYearId = '';
     let currentFilter = 'all';
     let selectedKeys = new Set();
     let pendingCommitKey = null;
@@ -693,6 +694,7 @@ var SchoolImports = (function () {
     function renderPreview(data) {
       previewData = data;
       commitData = null;
+      committedYearId = '';
       pendingCommitKey = newUuid();
       currentFilter = 'all';
       selectedKeys = new Set(validPreviewRows().map(r => r.rowKey));
@@ -955,6 +957,7 @@ var SchoolImports = (function () {
       if (disposed || busy || blocked || !previewData) return;
       hideBanner();
 
+      const academicYearId = yearSelect.value;
       const partial = partialToggle.checked;
       const keysToSend = partial ? [...selectedKeys] : undefined;
       if (!pendingCommitKey) pendingCommitKey = newUuid();
@@ -976,6 +979,7 @@ var SchoolImports = (function () {
         const result = await api.commitImport(previewData.id, keysToSend, pendingCommitKey, controller.signal);
         if (disposed || version !== generation) return;
         clearLoader();
+        committedYearId = academicYearId;
         renderCommitResult(result);
       } catch (err) {
         clearLoader();
@@ -1108,9 +1112,10 @@ var SchoolImports = (function () {
     }
 
     // Event bindings
-    node('impBackToRoster').addEventListener('click', () => { if (onBackToRoster) onBackToRoster(Boolean(commitData)); });
+    const returnToRoster = () => onBackToRoster?.(Boolean(commitData), committedYearId || undefined);
+    node('impBackToRoster').addEventListener('click', returnToRoster);
     node('impCancelBtn').addEventListener('click', () => { if (onBackToRoster) onBackToRoster(false); });
-    node('impGoRosterBtn').addEventListener('click', () => { if (onBackToRoster) onBackToRoster(true); });
+    node('impGoRosterBtn').addEventListener('click', returnToRoster);
     bannerAction.addEventListener('click', () => { if (bannerActionHandler) bannerActionHandler(); });
 
     yearSelect.addEventListener('change', () => {

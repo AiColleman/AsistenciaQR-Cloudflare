@@ -71,7 +71,7 @@ var SchoolRoster = (function () {
   }
 
   function mount(options) {
-    const { root, schoolId, onAccessFailure, onOpenStudent, onOpenImport } = options;
+    const { root, schoolId, day, initialYearId, onAccessFailure, onOpenStudent, onOpenImport } = options;
     const api = createClient(options.fetcher || window.fetch.bind(window), schoolId);
     const node = id => root.querySelector(`#${id}`);
 
@@ -107,7 +107,7 @@ var SchoolRoster = (function () {
             <label class="search-field" for="rosterQuery">
               ${icon('search')}
               <span class="sr-only">Nombre o código del estudiante</span>
-              <input id="rosterQuery" name="q" type="search" placeholder="Buscar por nombre o código" autocomplete="off" maxlength="100">
+              <input id="rosterQuery" name="q" type="search" placeholder="Buscar por nombre, código o DNI" autocomplete="off" maxlength="100">
             </label>
             <button class="button button-secondary" type="submit">Buscar</button>
           </div>
@@ -230,7 +230,11 @@ var SchoolRoster = (function () {
       if (prevYear && catalogs.years.some(y => y.id === prevYear)) {
         yearSelect.value = prevYear;
       } else if (catalogs.years.length > 0) {
-        const preferred = catalogs.years.find(y => y.status === 'OPEN' || y.status === 'ACTIVE') || catalogs.years[0];
+        const openYears = catalogs.years.filter(y => y.status === 'OPEN' || y.status === 'ACTIVE');
+        const preferred = catalogs.years.find(y => y.id === initialYearId)
+          || openYears.find(y => day && y.startDate <= day && y.endDate >= day)
+          || openYears[0]
+          || catalogs.years[0];
         yearSelect.value = preferred.id;
       }
 
@@ -258,7 +262,7 @@ var SchoolRoster = (function () {
         const name = `${item.familyNames}, ${item.givenNames}`.trim();
         const groupLabel = `${item.gradeName} · ${item.sectionName}`;
         const inactiveNote = item.studentStatus === 'INACTIVE' ? '<span class="roster-student-meta">Desactivado (histórico)</span>' : '';
-        return `<tr class="roster-data-row" data-student-code="${escape(item.studentCode)}">
+        return `<tr class="roster-data-row" data-student-code="${escape(item.studentCode)}" data-student-id="${escape(item.studentId)}">
           <td>
             <button class="roster-student-btn" type="button" data-open-student="${escape(item.studentCode)}">
               <span>${escape(name)}</span>
@@ -390,7 +394,7 @@ var SchoolRoster = (function () {
       const openBtn = event.target.closest('[data-open-student]');
       const row = event.target.closest('[data-student-code]');
       const code = openBtn ? openBtn.dataset.openStudent : (row ? row.dataset.studentCode : '');
-      if (code && onOpenStudent) onOpenStudent(code);
+      if (code && onOpenStudent) onOpenStudent(code, row?.dataset.studentId || '');
     });
 
     loadAll();

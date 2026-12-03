@@ -8,6 +8,8 @@ Configurar año, niveles/turnos/secciones y horarios; validar calendario; import
 
 En **Estudiantes → Carnets QR → Lotes de impresión por sección**, **Descargar para imprenta** entrega un PDF de la sección con una página CR-80 de 85,60 × 53,98 mm por estudiante. Usa las credenciales vigentes al descargar, incluidas las repuestas. **Descargar PDF A4** ofrece el archivo de ocho carnets por hoja. Antes de imprimir en PVC, confirma la plantilla con la imprenta y comprueba el nombre y la lectura del QR en una muestra física.
 
+**Estudiantes** abre el **Padrón anual** en el año lectivo vigente. Busca por nombre, código o DNI y abre la ficha desde la fila para editar datos, gestionar la foto o registrar una baja. **Agregar estudiante** abre la ficha recién creada. Las fichas sin matrícula se pueden encontrar desde el buscador general. Al terminar una importación, puedes descargar su informe y abrir el año de la carga con **Ver padrón actualizado**.
+
 ## Personal de control
 
 Ingresar con cuenta propia; elegir turno/punto autorizado; permitir cámara; leer QR, verificar foto/persona y confirmar. Detección no es registro. Revisar éxito del servidor; ante timeout consultar resultado. Sin carnet usar búsqueda autorizada y motivo; identidad dudosa va a revisión. Sin internet aplicar contingencia institucional protegida; no inventar horas online al reconciliar.

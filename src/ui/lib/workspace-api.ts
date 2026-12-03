@@ -511,24 +511,19 @@ export async function searchStudentsQuick(
   return body?.items || [];
 }
 
-export async function fetchStudentsList(
+export async function fetchStudentRecord(
   schoolId: string,
-  filters: { q?: string; dni?: string; shift?: string; status?: string; cursor?: string } = {},
+  studentId: string,
   signal?: AbortSignal
-): Promise<{ items: StudentRecord[]; nextCursor: string | null }> {
-  const params = new URLSearchParams({ schoolId, limit: '50' });
-  if (filters.q) params.set('q', filters.q);
-  if (filters.dni) params.set('dni', filters.dni);
-  if (filters.shift) params.set('shift', filters.shift);
-  if (filters.status) params.set('status', filters.status);
-  if (filters.cursor) params.set('cursor', filters.cursor);
-  const res = await fetch(`/api/v1/students?${params}`, {
+): Promise<StudentRecord> {
+  const params = new URLSearchParams({ schoolId });
+  const res = await fetch(`/api/v1/students/${encodeURIComponent(studentId)}?${params}`, {
     credentials: 'same-origin',
     cache: 'no-store',
     signal,
   });
-  if (!res.ok) throw new Error('No se pudo cargar el listado de estudiantes.');
-  return (await res.json()) as { items: StudentRecord[]; nextCursor: string | null };
+  if (!res.ok) throw new Error('No se pudo abrir la ficha del estudiante.');
+  return (await res.json()) as StudentRecord;
 }
 
 export async function fetchStudentPhoto(

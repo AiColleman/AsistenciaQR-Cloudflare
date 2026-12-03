@@ -243,9 +243,12 @@ export class StudentService {
     await this.assertSchoolAccess(actorId, schoolId);
 
     const res = await this.pool.query(
-      `SELECT id, school_id, code, given_names, family_names, document_type, document_number, status, version, created_at, updated_at
-       FROM app.students
-       WHERE school_id = $1 AND id = $2`,
+      `SELECT s.id, s.school_id, s.code, s.given_names, s.family_names, s.document_type, s.document_number,
+              s.status, s.version, s.created_at, s.updated_at,
+              EXISTS(SELECT 1 FROM app.student_photos p
+                     WHERE p.school_id=s.school_id AND p.student_id=s.id AND p.status='ACTIVE') AS photo_available
+       FROM app.students s
+       WHERE s.school_id = $1 AND s.id = $2`,
       [schoolId, studentId]
     );
 
@@ -1391,14 +1394,17 @@ export class StudentService {
     }
 
     if (query.search && query.search.trim().length > 0) {
-      params.push(`%${query.search.trim()}%`);
+      const search = query.search.trim();
+      params.push(`%${search}%`);
       const idx = params.length;
+      params.push(search);
       whereSql += ` AND (
         stu.code ILIKE $${idx}
         OR stu.given_names ILIKE $${idx}
         OR stu.family_names ILIKE $${idx}
         OR (stu.given_names || ' ' || stu.family_names) ILIKE $${idx}
         OR (stu.family_names || ' ' || stu.given_names) ILIKE $${idx}
+        OR (stu.document_type = 'DNI' AND stu.document_number = $${params.length})
       )`;
     }
 

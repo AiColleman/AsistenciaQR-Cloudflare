@@ -1,27 +1,24 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Camera,
-  ChevronRight,
   Edit3,
   FileSpreadsheet,
   IdCard,
   Lock,
   Plus,
-  Search,
   User,
   UserCheck,
   UserX,
-  Users,
   X,
 } from 'lucide-react';
 import {
   createStudentRecord,
   deactivateStudentRecord,
   fetchStudentPhoto,
-  fetchStudentsList,
+  fetchStudentRecord,
   updateStudentRecord,
   uploadStudentPhoto,
   type StudentRecord,
@@ -29,12 +26,12 @@ import {
 } from '@/ui/lib/workspace-api';
 import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 
-export type StudentsTab = 'directory' | 'roster' | 'import' | 'credentials' | 'guardians';
+export type StudentsTab = 'roster' | 'import' | 'credentials' | 'guardians';
 
 interface StudentsScreenProps {
   school: WorkspaceSchool;
   activeTab: StudentsTab;
-  initialSearch?: string;
+  pendingStudent?: { id: string } | null;
   refreshToken: number;
   onChangeTab: (tab: StudentsTab) => void;
   onAccessFailure: (status: 'expired' | 'forbidden') => void;
@@ -43,17 +40,11 @@ interface StudentsScreenProps {
 export function StudentsScreen({
   school,
   activeTab,
-  initialSearch = '',
+  pendingStudent,
   refreshToken,
   onChangeTab,
   onAccessFailure,
 }: StudentsScreenProps) {
-  const [query, setQuery] = useState(initialSearch);
-  const [dni, setDni] = useState('');
-  const [shift, setShift] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [students, setStudents] = useState<StudentRecord[]>([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<StudentRecord | null>(null);
@@ -61,6 +52,11 @@ export function StudentsScreen({
   const [drawerMode, setDrawerMode] = useState<'view' | 'create' | 'edit' | 'deactivate'>('view');
   const [saving, setSaving] = useState(false);
   const [importYearId, setImportYearId] = useState<string>('');
+  const [rosterYearId, setRosterYearId] = useState('');
+  const [rosterRevision, setRosterRevision] = useState(0);
+  const detailRequest = useRef<AbortController | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const drawerOpen = activeTab === 'roster' && (drawerMode === 'create' || selected !== null);
 
   // Form state for create / edit / deactivate
   const [formCode, setFormCode] = useState('');
@@ -71,38 +67,34 @@ export function StudentsScreen({
   const [deactivateReason, setDeactivateReason] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (initialSearch) {
-      setQuery(initialSearch);
-    }
-  }, [initialSearch]);
-
-  const loadDirectory = useCallback(async () => {
-    if (activeTab !== 'directory') return;
-    setLoading(true);
+  const openStudent = useCallback(async (studentId: string) => {
+    if (!studentId) return;
+    detailRequest.current?.abort();
+    const request = new AbortController();
+    detailRequest.current = request;
     setError(null);
     try {
-      const res = await fetchStudentsList(school.id, {
-        q: query.trim() || undefined,
-        dni: dni.trim() || undefined,
-        shift: shift || undefined,
-        status: statusFilter || undefined,
-      });
-      setStudents(res.items);
+      const student = await fetchStudentRecord(school.id, studentId, request.signal);
+      if (request.signal.aborted) return;
+      setPhotoUrl(null);
+      setFormError(null);
+      setSelected(student);
+      setDrawerMode('view');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo cargar el listado.');
-    } finally {
-      setLoading(false);
+      if (!request.signal.aborted) {
+        setError(err instanceof Error ? err.message : 'No se pudo abrir la ficha.');
+      }
     }
-  }, [school.id, activeTab, query, dni, shift, statusFilter]);
+  }, [school.id]);
+
+  useEffect(() => () => detailRequest.current?.abort(), [school.id, activeTab]);
+  useEffect(() => {
+    if (activeTab === 'roster' && pendingStudent) void openStudent(pendingStudent.id);
+  }, [activeTab, pendingStudent, openStudent]);
 
   useEffect(() => {
-    if (activeTab !== 'directory') return;
-    const t = window.setTimeout(() => {
-      void loadDirectory();
-    }, 180);
-    return () => window.clearTimeout(t);
-  }, [activeTab, loadDirectory, refreshToken]);
+    if (drawerOpen && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [drawerOpen]);
 
   // Load selected student's private photo
   useEffect(() => {
@@ -122,6 +114,8 @@ export function StudentsScreen({
   }, [school.id, selected]);
 
   function openCreateDrawer() {
+    detailRequest.current?.abort();
+    setError(null);
     setSelected(null);
     setFormCode('');
     setFormGiven('');
@@ -156,7 +150,7 @@ export function StudentsScreen({
       setNotice(`Se registró a ${created.givenNames} ${created.familyNames}.`);
       setSelected(created);
       setDrawerMode('view');
-      await loadDirectory();
+      setRosterRevision((revision) => revision + 1);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Error al registrar estudiante.');
     } finally {
@@ -178,9 +172,9 @@ export function StudentsScreen({
         expectedVersion: selected.version,
       });
       setNotice(`Datos actualizados para ${updated.givenNames} ${updated.familyNames}.`);
-      setSelected(updated);
+      setSelected({ ...updated, photoAvailable: selected.photoAvailable });
       setDrawerMode('view');
-      await loadDirectory();
+      setRosterRevision((revision) => revision + 1);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Error al guardar cambios.');
     } finally {
@@ -198,7 +192,7 @@ export function StudentsScreen({
       setPhotoUrl(res.url);
       setSelected({ ...selected, photoAvailable: true });
       setNotice('Fotografía actualizada correctamente.');
-      await loadDirectory();
+      setRosterRevision((revision) => revision + 1);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Error al subir fotografía.');
     } finally {
@@ -215,10 +209,11 @@ export function StudentsScreen({
     try {
       await deactivateStudentRecord(school.id, selected.id, deactivateReason.trim(), selected.version);
       setNotice(`Se desactivó a ${selected.givenNames} ${selected.familyNames} conservando su historial.`);
+      dialog.current?.close();
       setSelected(null);
       setDrawerMode('view');
       setDeactivateReason('');
-      await loadDirectory();
+      setRosterRevision((revision) => revision + 1);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'No se pudo desactivar al estudiante.');
     } finally {
@@ -227,14 +222,18 @@ export function StudentsScreen({
   }
 
   const tabs: Array<{ id: StudentsTab; label: string; icon: React.ReactNode }> = [
-    { id: 'directory', label: 'Listado y fichas', icon: <Users className="h-3.5 w-3.5" /> },
     { id: 'roster', label: 'Padrón anual', icon: <UserCheck className="h-3.5 w-3.5" /> },
     { id: 'import', label: 'Importar Excel', icon: <FileSpreadsheet className="h-3.5 w-3.5" /> },
     { id: 'credentials', label: 'Carnets QR', icon: <IdCard className="h-3.5 w-3.5" /> },
     { id: 'guardians', label: 'Apoderados y vínculos', icon: <User className="h-3.5 w-3.5" /> },
   ];
 
-  const drawerOpen = drawerMode === 'create' || selected !== null;
+  function closeStudentDialog() {
+    if (saving) return;
+    dialog.current?.close();
+    setSelected(null);
+    setDrawerMode('view');
+  }
 
   return (
     <div className="mx-auto max-w-[1220px] space-y-6 pb-12">
@@ -245,11 +244,11 @@ export function StudentsScreen({
             Estudiantes
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Directorio, padrón anual, importación Excel, carnets QR y vínculos familiares.
+            Padrón anual, importación Excel, carnets QR y vínculos familiares.
           </p>
         </div>
 
-        {activeTab === 'directory' && (
+        {activeTab === 'roster' && (
           <button
             type="button"
             onClick={openCreateDrawer}
@@ -290,7 +289,7 @@ export function StudentsScreen({
         })}
       </div>
 
-      {notice && activeTab === 'directory' && (
+      {notice && activeTab === 'roster' && (
         <div
           role="status"
           className="glass-sheet flex items-center justify-between rounded-2xl px-5 py-3 text-xs font-medium text-emerald-900"
@@ -302,163 +301,24 @@ export function StudentsScreen({
         </div>
       )}
 
-      {/* TAB 1: Pure Native React Luminous Glass Directory */}
-      {activeTab === 'directory' && (
-        <motion.section
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="glass-sheet overflow-hidden rounded-[24px]"
-        >
-          {/* Clean inline filter bar */}
-          <div className="grid grid-cols-1 gap-3 border-b border-wine/[0.08] px-6 py-5 sm:grid-cols-2 lg:grid-cols-[1.6fr_1.1fr_0.9fr_0.9fr]">
-            <label className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-muted" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar por nombre o código…"
-                className="w-full rounded-xl border border-wine/12 bg-white/85 py-2.5 pr-3 pl-10 text-xs text-ink placeholder:text-ink-muted focus:border-wine focus:outline-none"
-              />
-            </label>
-            <label className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-ink-muted" />
-              <input
-                type="search"
-                inputMode="numeric"
-                maxLength={8}
-                value={dni}
-                onChange={(e) => setDni(e.target.value)}
-                placeholder="Buscar por DNI…"
-                className="w-full rounded-xl border border-wine/12 bg-white/85 py-2.5 pr-3 pl-10 text-xs text-ink placeholder:text-ink-muted focus:border-wine focus:outline-none"
-              />
-            </label>
-            <select
-              value={shift}
-              onChange={(e) => setShift(e.target.value)}
-              aria-label="Filtrar por turno"
-              className="rounded-xl border border-wine/12 bg-white/85 px-3 py-2.5 text-xs font-medium text-ink focus:border-wine focus:outline-none"
-            >
-              <option value="">Todos los turnos</option>
-              <option value="morning">Mañana</option>
-              <option value="afternoon">Tarde</option>
-            </select>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filtrar por estado"
-              className="rounded-xl border border-wine/12 bg-white/85 px-3 py-2.5 text-xs font-medium text-ink focus:border-wine focus:outline-none"
-            >
-              <option value="">Todos los estados</option>
-              <option value="ACTIVE">Solo activos</option>
-              <option value="INACTIVE">Solo inactivos</option>
-            </select>
-          </div>
-
-          <div className="flex items-center justify-between border-b border-wine/[0.06] bg-white/40 px-6 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            <span>Estudiante</span>
-            <span className="tabular-nums">{students.length} registros</span>
-          </div>
-
-          {error ? (
-            <div className="p-8 text-center text-sm text-rose-800">{error}</div>
-          ) : loading ? (
-            <div className="space-y-2.5 p-6">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-14 animate-pulse rounded-2xl bg-white/60" />
-              ))}
-            </div>
-          ) : students.length === 0 ? (
-            <div className="px-6 py-14 text-center">
-              <p className="font-serif text-lg text-ink">No se encontraron estudiantes</p>
-              <p className="mt-1 text-xs text-ink-muted">
-                Ajusta los filtros o importa el padrón anual desde la pestaña Importar Excel.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-wine/[0.06]">
-              {students.map((st) => {
-                const isSelected = selected?.id === st.id && drawerMode !== 'create';
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      setSelected(st);
-                      setDrawerMode('view');
-                      setFormError(null);
-                    }}
-                    className={`group grid w-full grid-cols-1 items-center gap-3 px-6 py-3.5 text-left transition-colors sm:grid-cols-[1.6fr_0.9fr_0.7fr_auto] ${
-                      isSelected ? 'bg-wine-soft/75' : 'hover:bg-white/75'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-wine-soft text-xs font-bold text-wine">
-                        {(st.givenNames[0] || '') + (st.familyNames[0] || '')}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink group-hover:text-wine">
-                          {st.familyNames}, {st.givenNames}
-                        </p>
-                        <p className="mt-0.5 text-xs text-ink-muted">
-                          {st.documentNumber
-                            ? `${st.documentType || 'DNI'} ${st.documentNumber}`
-                            : 'Sin documento registrado'}
-                          {st.photoAvailable ? ' · Foto verificada' : ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    <span className="font-mono text-xs font-medium text-ink-secondary tabular-nums">
-                      {st.code}
-                    </span>
-
-                    <div>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          st.active
-                            ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80'
-                            : 'bg-subtle text-ink-muted'
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            st.active ? 'bg-emerald-500' : 'bg-ink-muted'
-                          }`}
-                        />
-                        {st.active ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </div>
-
-                    <ChevronRight className="hidden h-4 w-4 text-ink-muted/70 transition-transform group-hover:translate-x-1 group-hover:text-wine sm:block" />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 border-t border-wine/[0.06] bg-white/40 px-6 py-3 text-[11.5px] text-ink-muted">
-            <Lock className="h-3.5 w-3.5 text-wine/70" />
-            Las fotografías privadas se muestran únicamente a las personas autorizadas.
-          </div>
-        </motion.section>
+      {activeTab === 'roster' && error && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          {error}
+        </div>
       )}
 
-      {/* TAB 2..5: Seamlessly mounted inside the exact same React Luminous Glass shell */}
       {activeTab === 'roster' && (
         <WorkspaceModuleHost
           moduleKey="roster"
           school={school}
           role="ADMIN"
-          refreshToken={refreshToken}
+          refreshToken={refreshToken + rosterRevision}
+          initialYearId={rosterYearId}
           onAccessFailure={onAccessFailure}
-          onOpenStudent={(code) => {
-            setQuery(code);
-            onChangeTab('directory');
-          }}
+          onOpenStudent={(_code, studentId) => void openStudent(studentId)}
           onOpenImport={(yearId) => {
             setImportYearId(yearId || '');
+            if (yearId) setRosterYearId(yearId);
             onChangeTab('import');
           }}
         />
@@ -471,7 +331,13 @@ export function StudentsScreen({
           refreshToken={refreshToken}
           initialYearId={importYearId}
           onAccessFailure={onAccessFailure}
-          onBackToRoster={() => onChangeTab('roster')}
+          onBackToRoster={(confirmed, yearId) => {
+            if (confirmed && yearId) {
+              setRosterYearId(yearId);
+              setImportYearId(yearId);
+            }
+            onChangeTab('roster');
+          }}
         />
       )}
       {activeTab === 'credentials' && (
@@ -493,33 +359,24 @@ export function StudentsScreen({
         />
       )}
 
-      {/* Frosted Slide-Over Student Detail / Create / Edit Drawer */}
-      <AnimatePresence>
-        {drawerOpen && activeTab === 'directory' && (
-          <div className="fixed inset-0 z-50 flex justify-end">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                if (!saving) {
-                  setSelected(null);
-                  setDrawerMode('view');
-                }
-              }}
-              className="fixed inset-0 bg-[#1e1216]/35 backdrop-blur-[3px]"
-            />
-            <motion.aside
-              role="dialog"
-              aria-modal="true"
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-              className="glass-drawer relative z-10 flex h-full w-full max-w-[440px] flex-col border-l border-white/85 shadow-[-20px_0_60px_-15px_rgba(52,11,23,0.2)]"
-            >
-              <div className="flex items-center justify-between border-b border-wine/10 px-6 py-5">
-                <h2 className="font-serif text-xl font-medium text-ink">
+      {drawerOpen && (
+        <dialog
+          ref={dialog}
+          aria-labelledby="student-ficha-title"
+          aria-busy={saving}
+          onCancel={(event) => {
+            event.preventDefault();
+            closeStudentDialog();
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeStudentDialog();
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="fixed inset-0 m-auto h-fit max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[43rem] overflow-hidden rounded-[19px] border border-hairline bg-surface p-0 text-ink shadow-[0_10px_35px_rgba(25,25,25,0.16)] backdrop:bg-[#2c2020]/36 backdrop:backdrop-blur-[5px]"
+        >
+          <div className="flex max-h-[calc(100dvh_-_2rem_-_2px)] flex-col">
+              <div className="flex shrink-0 items-center justify-between border-b border-wine/10 px-6 py-5">
+                <h2 id="student-ficha-title" className="font-serif text-xl font-medium text-ink">
                   {drawerMode === 'create'
                     ? 'Nuevo estudiante'
                     : drawerMode === 'edit'
@@ -530,14 +387,10 @@ export function StudentsScreen({
                 </h2>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!saving) {
-                      setSelected(null);
-                      setDrawerMode('view');
-                    }
-                  }}
+                  onClick={closeStudentDialog}
+                  disabled={saving}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-ink-muted hover:bg-wine-soft hover:text-wine"
-                  aria-label="Cerrar panel"
+                  aria-label="Cerrar ficha"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -703,7 +556,8 @@ export function StudentsScreen({
                     <div className="flex gap-2.5 pt-4">
                       <button
                         type="button"
-                        onClick={() => (selected ? setDrawerMode('view') : setSelected(null))}
+                        onClick={selected ? () => setDrawerMode('view') : closeStudentDialog}
+                        disabled={saving}
                         className="flex-1 rounded-xl border border-wine/15 bg-white py-2.5 text-xs font-semibold text-ink"
                       >
                         Cancelar
@@ -755,10 +609,9 @@ export function StudentsScreen({
                   </form>
                 )}
               </div>
-            </motion.aside>
           </div>
-        )}
-      </AnimatePresence>
+        </dialog>
+      )}
     </div>
   );
 }

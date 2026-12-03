@@ -55,12 +55,12 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
   },
   roster: {
     styles: ['/workspace/roster.css?v=3', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/roster.js?v=2'],
+    scripts: ['/workspace/roster.js?v=4'],
     globalName: 'SchoolRoster',
   },
   imports: {
     styles: ['/workspace/import_kit.css?v=1', '/workspace/imports.css?v=2', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/import_kit.js?v=1', '/workspace/imports.js?v=2'],
+    scripts: ['/workspace/import_kit.js?v=1', '/workspace/imports.js?v=3'],
     globalName: 'SchoolImports',
   },
   credentials: {
@@ -138,9 +138,9 @@ interface WorkspaceModuleHostProps {
   portalStudentId?: string;
   initialYearId?: string;
   onAccessFailure: (status: 'expired' | 'forbidden') => void;
-  onOpenStudent?: (code: string) => void;
+  onOpenStudent?: (code: string, studentId: string) => void;
   onOpenImport?: (yearId?: string) => void;
-  onBackToRoster?: () => void;
+  onBackToRoster?: (confirmed: boolean, yearId?: string) => void;
   onNavigatePortal?: (view: PortalView) => void;
   onPortalPendingBadge?: (count: number) => void;
   onPortalStudentChange?: (studentId: string) => void;
@@ -217,7 +217,7 @@ export function WorkspaceModuleHost({
         } else if (moduleKey === 'gate' || moduleKey === 'classroom') {
           ctrl = mod.mount({ ...common, onChannelsUpdated });
         } else if (moduleKey === 'roster') {
-          ctrl = mod.mount({ ...common, onOpenStudent, onOpenImport });
+          ctrl = mod.mount({ ...common, initialYearId, onOpenStudent, onOpenImport });
         } else if (moduleKey === 'imports') {
           ctrl = mod.mount({ ...common, initialYearId: initialYearId || '', onBackToRoster });
         } else if (moduleKey === 'portal') {

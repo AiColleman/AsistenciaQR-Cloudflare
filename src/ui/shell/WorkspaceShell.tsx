@@ -94,8 +94,8 @@ export function WorkspaceShell() {
   const [payload, setPayload] = useState<WorkspacePayload | null>(null);
   const [activeRole, setActiveRole] = useState<WorkspaceRole | null>(null);
   const [activeSection, setActiveSection] = useState<ActiveSection>('inicio');
-  const [studentsTab, setStudentsTab] = useState<StudentsTab>('directory');
-  const [pendingStudentSearch, setPendingStudentSearch] = useState('');
+  const [studentsTab, setStudentsTab] = useState<StudentsTab>('roster');
+  const [pendingStudent, setPendingStudent] = useState<{ id: string } | null>(null);
   const [portalBadge, setPortalBadge] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -198,9 +198,9 @@ export function WorkspaceShell() {
       .toUpperCase();
   }, [payload?.displayName]);
 
-  const handleNavigate = (target: string, extra?: { search?: string }) => {
+  const handleNavigate = (target: string, extra?: { studentId?: string }) => {
     setMobileMenuOpen(false);
-    if (extra?.search) setPendingStudentSearch(extra.search);
+    setPendingStudent(extra?.studentId ? { id: extra.studentId } : null);
 
     if (target === 'importar') {
       setStudentsTab('import');
@@ -212,7 +212,7 @@ export function WorkspaceShell() {
       setStudentsTab('guardians');
       setActiveSection('estudiantes');
     } else if (target === 'estudiantes') {
-      setStudentsTab('directory');
+      setStudentsTab('roster');
       setActiveSection('estudiantes');
     } else {
       setActiveSection(target as ActiveSection);
@@ -561,15 +561,16 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               >
                 <StudentsScreen
+                  key={school.id}
                   school={school}
                   activeTab={studentsTab}
-                  initialSearch={pendingStudentSearch}
+                  pendingStudent={pendingStudent}
                   refreshToken={refreshToken}
                   onChangeTab={(nextTab) => {
-                    setPendingStudentSearch('');
+                    setPendingStudent(null);
                     setStudentsTab(nextTab);
                   }}
-                  onAccessFailure={(st) => setStatus(st)}
+                  onAccessFailure={setStatus}
                 />
               </motion.div>
             ) : activeSection === 'puerta' && role !== 'GUARDIAN' ? (
