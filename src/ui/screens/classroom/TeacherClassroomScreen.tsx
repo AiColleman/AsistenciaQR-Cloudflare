@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, CalendarDays, Check, LockKeyhole, ScanQrCode, UserRound, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock, LockKeyhole, ScanQrCode, UserRound, X } from 'lucide-react';
 import type {
   ClassroomBoardSectionItem, ClassroomBoardView, ClassroomSessionDetailView, ClassRosterStudentItem,
 } from '@/server/contracts/dtos/classroom';
@@ -54,78 +54,171 @@ function openingNotice(board: ClassroomBoardView) {
   return [board.calendarInfo.reason, message].filter(Boolean).join(' ');
 }
 
+function classroomTime(value: string | null | undefined) {
+  if (!value || !Number.isFinite(Date.parse(value))) return '';
+  return new Date(value).toLocaleTimeString('es-PE', {
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Lima',
+  });
+}
+
+function gradeGroups(board: ClassroomBoardView) {
+  const groups = new Map<string, { key: string; label: string; sections: ClassroomBoardSectionItem[] }>();
+  const seen = new Set<string>();
+  const order = new Intl.Collator('es-PE', { numeric: true, sensitivity: 'base' });
+  for (const section of [...board.availableSections, ...board.lockedSections]) {
+    if (seen.has(section.sessionId)) continue;
+    seen.add(section.sessionId);
+    const key = JSON.stringify([section.levelName, section.shiftName, section.gradeName]);
+    let group = groups.get(key);
+    if (!group) {
+      const grade = section.gradeName.trim();
+      group = { key, label: /grado$/iu.test(grade) ? grade.replace(/grado$/iu, 'grado') : grade + ' grado', sections: [] };
+      groups.set(key, group);
+    }
+    group.sections.push(section);
+  }
+  return [...groups.values()].sort((a, b) => order.compare(a.key, b.key)).map(group => ({
+    ...group, sections: group.sections.sort((a, b) => order.compare(a.sectionName, b.sectionName)),
+  }));
+}
+
 function SectionRows({ board, locked, onStart, onConsult }: {
   board: ClassroomBoardView; locked: boolean;
   onStart: (section: ClassroomBoardSectionItem) => void; onConsult: (id: string) => void;
 }) {
-  const featured = board.availableSections.find(section => section.canStart) ?? board.availableSections[0];
-  const otherSections = [
-    ...board.availableSections.filter(section => section.sessionId !== featured?.sessionId),
-    ...board.lockedSections,
-  ];
+  const groups = gradeGroups(board);
+  const [expandedKey, setExpandedKey] = useState<string | null | undefined>(undefined);
+  const id = useId();
+  const preferred = groups.find(group => group.sections.some(section => section.isTutor && section.canStart)) ?? groups[0];
+  const expanded = expandedKey === null ? null : groups.find(group => group.key === expandedKey) ?? preferred;
+  const sections = groups.flatMap(group => group.sections);
+  const shiftLabels = [...new Set(sections.map(section => [section.levelName, section.shiftName].filter(Boolean).join(' · ')))];
+  const windows = [...new Set(sections.map(section => {
+    const start = classroomTime(section.windowStartsAt);
+    const end = classroomTime(section.windowEndsAt);
+    return start && end ? start + '–' + end : '';
+  }).filter(Boolean))];
+  const nextOpening = board.nextOpeningAt && Number.isFinite(Date.parse(board.nextOpeningAt)) ? new Date(board.nextOpeningAt) : null;
+
+  if (!board.classEnabled || sections.length === 0) return (
+    <section aria-labelledby="classroom-sections" className={workspaceSurface + ' px-5 py-12 text-center sm:py-14'}>
+      <img src="/workspace/cuaderno-asistencia-aula.png" alt="" width={242} height={154} className="mx-auto h-auto w-[189px] max-w-full" />
+      <h2 id="classroom-sections" className="mt-7 font-serif text-[25px] leading-tight sm:text-[27px]">
+        {board.classEnabled ? 'La asistencia aún no está disponible' : 'Asistencia en aula desactivada'}
+      </h2>
+      <p className="mx-auto mt-3 max-w-xl text-sm text-ink-secondary">
+        {board.classEnabled ? nextOpening ? 'Las secciones aparecerán al comenzar el horario de su turno.' : openingNotice(board)
+          : 'El colegio desactivó el registro de aula.'}
+      </p>
+      {board.classEnabled && nextOpening && <div className="mx-auto mt-8 flex max-w-[468px] items-center gap-4 rounded-[10px] bg-subtle px-5 py-5 text-left">
+        <Clock size={22} strokeWidth={1.7} className="shrink-0 text-wine" aria-hidden="true" />
+        <div>
+          <h3 className="text-sm font-semibold">Próxima apertura</h3>
+          <p className="mt-1 text-[13px] text-ink-secondary">
+            {nextOpening.toLocaleDateString('en-CA', { timeZone: 'America/Lima' }) === board.schoolDay ? 'Hoy' : nextOpening.toLocaleDateString('es-PE', {
+              weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Lima',
+            })}, {classroomTime(board.nextOpeningAt)}
+          </p>
+        </div>
+      </div>}
+      {board.classEnabled && <p className="mt-8 text-xs text-ink-muted">Esta pantalla se actualizará automáticamente.</p>}
+    </section>
+  );
+
   return (
-    <section aria-labelledby="classroom-sections" className={workspaceSurface}>
-      <h2 id="classroom-sections" className="border-b border-hairline px-5 py-4 font-serif text-[22px]">Secciones de hoy</h2>
-      {!board.classEnabled ? (
-        <p className="px-5 py-5 text-sm text-ink-secondary">El colegio desactivó el registro de aula.</p>
-      ) : (
-        <>
-          {featured && (
-            <div className="flex min-h-[194px] flex-wrap items-center justify-between gap-4 px-5 py-5">
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h3 className="font-serif text-[26px] leading-tight">{sectionName(featured)}</h3>
-                  <Status tone={featured.canStart ? 'bg-[#e8f2ea] text-[#286141]' : undefined}>
-                    {featured.canStart ? <><Check size={13} aria-hidden="true" />Disponible</> : featured.windowStatus === 'UNCONFIGURED' ? 'Horario sin configurar' : featured.windowStatus === 'BEFORE' ? 'Fuera de horario' : 'Por iniciar'}
-                  </Status>
-                </div>
-                <p className="text-sm text-ink-secondary">
-                  {featured.isTutor && 'Tutoría · '}{describedCount(featured.expectedCount, 'estudiante')}
-                </p>
-                {featured.canStart && (
-                  <button type="button" className={workspacePrimary} disabled={locked} onClick={() => onStart(featured)}>Iniciar lista</button>
-                )}
+    <section aria-labelledby="classroom-sections" className="space-y-7">
+      <div className={workspaceSurface + ' flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-3.5'}>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="size-[7px] shrink-0 rounded-full bg-[#2b7a4b]" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="wrap-anywhere text-[15px] font-semibold">{shiftLabels.join(' / ')}</p>
+            <p className="mt-1 text-[11px] text-ink-muted">{sections.some(section => section.canStart) ? 'Asistencia disponible' : 'Listas del turno'}</p>
+          </div>
+        </div>
+        {windows.length > 0 && <p className="flex items-center gap-3 text-[13px] text-ink-secondary tabular-nums">
+          <Clock size={18} strokeWidth={1.7} className="shrink-0 text-wine" aria-hidden="true" />{windows.join(' · ')}
+        </p>}
+        <div className="text-ink-secondary sm:border-l sm:border-hairline sm:pl-6">
+          <p className="text-xs font-semibold">{describedCount(groups.length, 'grado')}</p>
+          <p className="mt-1 text-[11px] text-ink-muted">{sections.length} {sections.length === 1 ? 'sección' : 'secciones'} · {describedCount(sections.reduce((total, section) => total + section.expectedCount, 0), 'estudiante')}</p>
+        </div>
+      </div>
+      <div>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="classroom-sections" className="font-serif text-[22px]">Grados y secciones</h2>
+          <p className="text-[11px] text-ink-muted">Una lista por sección y por día</p>
+        </div>
+        <div className={workspaceSurface + ' divide-y divide-hairline'}>
+          {groups.map((group, index) => {
+            const open = expanded?.key === group.key;
+            const panelId = id + '-grade-' + index;
+            const closedCount = group.sections.filter(section => section.state === 'CLOSED').length;
+            const summary = closedCount > 0 ? closedCount + ' de ' + group.sections.length + ' listas tomadas'
+              : group.sections.some(section => section.state === 'OPEN') ? 'En curso'
+              : group.sections.some(section => section.state === 'CLOSING') ? 'En cierre' : 'Sin iniciar';
+            return <div key={group.key}>
+              <h3>
+                <button type="button" aria-expanded={open} aria-controls={panelId} id={panelId + '-heading'}
+                  onClick={() => setExpandedKey(open ? null : group.key)}
+                  className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_20px] items-center gap-x-3 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wine motion-reduce:transition-none sm:grid-cols-[1fr_1.8fr_1fr_20px] sm:px-6">
+                  <span className="wrap-anywhere text-base font-semibold">{group.label}</span>
+                  <span className="col-start-1 row-start-2 text-xs font-normal text-ink-muted sm:col-auto sm:row-auto sm:text-[13px]">{group.sections.length} {group.sections.length === 1 ? 'sección' : 'secciones'} · {describedCount(group.sections.reduce((total, section) => total + section.expectedCount, 0), 'estudiante')}</span>
+                  <span className="hidden text-xs font-normal text-ink-muted sm:block">{open ? 'Selecciona una sección' : summary}</span>
+                  <ChevronDown size={20} strokeWidth={1.7} aria-hidden="true" className={'col-start-2 row-span-2 row-start-1 text-ink-muted transition-transform duration-150 motion-reduce:transition-none sm:col-auto sm:row-span-1 sm:row-auto ' + (open ? 'rotate-180' : '')} />
+                </button>
+              </h3>
+              <div id={panelId} aria-labelledby={panelId + '-heading'} hidden={!open}>
+                <table className="w-full table-fixed text-left text-[13px]">
+                  <caption className="sr-only">Secciones de {group.label} · {group.sections[0].levelName} · {group.sections[0].shiftName}</caption>
+                  <thead className="bg-subtle text-[10px] font-semibold text-ink-muted">
+                    <tr>
+                      <th scope="col" className="w-[45%] py-2 pl-5 sm:w-[23%] sm:pl-9">SECCIÓN</th>
+                      <th scope="col" className="hidden w-[39%] py-2 sm:table-cell">ESTUDIANTES</th>
+                      <th scope="col" className="hidden w-[18%] py-2 sm:table-cell">LISTA DE HOY</th>
+                      <th scope="col" className="pr-5 sm:w-[20%] sm:pr-6"><span className="sr-only">Acción</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline">
+                    {group.sections.map(section => {
+                      const expired = section.windowStatus === 'EXPIRED';
+                      const canConsult = (section.state === 'CLOSED' || expired) && section.isMine;
+                      const state = section.state === 'CLOSED' ? 'Lista tomada' : expired ? section.state === 'PLANNED' ? 'No se tomó' : 'No se cerró'
+                        : section.windowStatus === 'UNCONFIGURED' ? 'Horario sin configurar' : section.windowStatus === 'BEFORE' ? 'Fuera de horario'
+                        : section.state === 'CLOSING' ? 'En cierre' : section.state === 'OPEN' ? 'En curso' : 'Por iniciar';
+                      const tone = section.state === 'CLOSED' ? 'bg-[#e8f2ea] text-[#286141]'
+                        : expired || section.state === 'OPEN' || section.state === 'CLOSING' ? 'bg-[#f9efd9] text-[#76511b]' : 'bg-subtle text-ink-muted';
+                      const owner = section.state === 'OPEN' && section.ownerName && !expired ? 'A cargo de ' + section.ownerName : '';
+                      const shortName = section.sectionName.replace(/^\d+\s*[.º°ª]*\s*/u, '').trim();
+                      return <tr key={section.sessionId} className="transition-colors hover:bg-tint focus-within:bg-tint motion-reduce:transition-none">
+                        <th scope="row" className="wrap-anywhere py-3 pl-5 pr-2 font-medium sm:pl-9">
+                          {/^[\p{L}]{1,3}$/u.test(shortName) ? 'Sección ' + shortName : section.sectionName}
+                          {section.isTutor && <span className="mt-0.5 block text-[11px] text-wine">Tutoría</span>}
+                          <span className="mt-1 block text-xs font-normal text-ink-secondary sm:hidden">{describedCount(section.expectedCount, 'estudiante')} · {state}</span>
+                          {owner && <span className="mt-1 block text-[11px] font-normal text-ink-muted sm:hidden">{owner}</span>}
+                        </th>
+                        <td className="hidden py-2 pr-3 text-ink-secondary sm:table-cell">
+                          {section.state === 'PLANNED' ? describedCount(section.expectedCount, 'estudiante') : section.presentCount + ' de ' + section.expectedCount + ' registrados'}
+                          {owner && <span className="mt-0.5 block text-[11px] text-ink-muted">{owner}</span>}
+                        </td>
+                        <td className="hidden py-2 pr-2 sm:table-cell"><span className={'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ' + tone}>
+                          {section.state === 'CLOSED' && <Check size={12} aria-hidden="true" />}{state}
+                        </span></td>
+                        <td className="py-1.5 pr-5 text-right sm:pr-6">
+                          {section.canStart && <button type="button" className={workspaceButton + ' !min-h-9 !gap-2 !rounded-[7px] !px-3 !text-xs text-wine'} disabled={locked}
+                            aria-label={'Iniciar lista de ' + sectionName(section)} onClick={() => onStart(section)}>Iniciar lista<ArrowRight size={18} strokeWidth={1.7} aria-hidden="true" /></button>}
+                          {canConsult && <button type="button" className={workspaceButton + ' !min-h-9 !px-3 !text-xs'} disabled={locked}
+                            aria-label={'Consultar lista de ' + sectionName(section)} onClick={() => onConsult(section.sessionId)}>Consultar lista</button>}
+                        </td>
+                      </tr>;
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <img src="/workspace/cuaderno-asistencia-aula.png" alt="" width={242} height={154} className="h-auto max-w-full" />
-            </div>
-          )}
-          {otherSections.map(section => {
-            const expired = section.windowStatus === 'EXPIRED';
-            const canConsult = (section.state === 'CLOSED' || expired) && section.isMine;
-            const owner = section.state === 'OPEN' && section.ownerName && !expired ? 'A cargo de ' + section.ownerName + ' · ' : '';
-            const state = expired ? section.state === 'PLANNED' ? 'No se tomó' : 'No se cerró'
-              : section.windowStatus === 'UNCONFIGURED' ? 'Horario sin configurar'
-              : section.windowStatus === 'BEFORE' ? 'Fuera de horario'
-              : section.state === 'CLOSED' ? 'Lista tomada' : section.state === 'CLOSING'
-              ? 'En cierre' : section.state === 'OPEN' ? 'En curso' : section.canStart ? 'Disponible' : 'Por iniciar';
-            return (
-              <div key={section.sessionId} className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-3 hover:bg-tint">
-                <div className="min-w-0">
-                  <h3 className="wrap-anywhere text-sm font-semibold">{sectionName(section)}</h3>
-                  <p className="mt-0.5 text-xs text-ink-secondary">
-                    {section.isTutor && 'Tutoría · '}{owner}
-                    {section.state === 'PLANNED'
-                      ? describedCount(section.expectedCount, 'estudiante')
-                      : section.presentCount + ' de ' + section.expectedCount + ' registrados'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Status tone={section.state === 'CLOSED' ? 'bg-[#e8f2ea] text-[#286141]' : expired || section.state === 'OPEN' || section.state === 'CLOSING' ? 'bg-[#f9efd9] text-[#76511b]' : undefined}>
-                    {section.state === 'CLOSED' && <Check size={13} aria-hidden="true" />}{state}
-                  </Status>
-                  {section.canStart && <button type="button" className={workspaceButton} disabled={locked}
-                    onClick={() => onStart(section)}>Iniciar lista</button>}
-                  {canConsult && <button type="button" className={workspaceButton} disabled={locked}
-                    onClick={() => onConsult(section.sessionId)}>Consultar lista</button>}
-                </div>
-              </div>
-            );
+            </div>;
           })}
-          {!featured && otherSections.length === 0 && (
-            <p className="px-5 py-5 text-sm text-ink-secondary">{openingNotice(board)}</p>
-          )}
-        </>
-      )}
+        </div>
+      </div>
+      <p className="text-[11px] text-ink-muted">Las listas se habilitan y cierran automáticamente según el horario del turno.</p>
     </section>
   );
 }
@@ -358,26 +451,33 @@ export function TeacherClassroomScreen({ schoolId, accountId, refreshToken, onAc
   const closed = detail?.session.state === 'CLOSED';
   const hasDialog = Boolean(dialog || preview);
   const locked = busy || canRetry || stale || hasDialog;
+  const hasSectionChoices = Boolean(board?.classEnabled && (board.availableSections.length || board.lockedSections.length));
   const savedCount = detail?.roster.filter(row => row.attendanceState === 'PRESENT').length ?? 0;
   const outstanding = detail?.roster.filter(row => row.attendanceState === (closed ? 'NOT_REGISTERED' : 'PENDING')).length ?? 0;
 
   return (
-    <section className="mx-auto w-full max-w-[1108px] space-y-[18px] pb-12" aria-busy={busy}>
-      <header className="flex min-h-[62px] flex-wrap items-center justify-between gap-3">
+    <section className={'mx-auto w-full max-w-[1108px] pb-12 ' + (detail ? 'space-y-[18px]' : 'space-y-6')} aria-busy={busy}>
+      <header className={'flex flex-wrap items-center justify-between gap-3 ' + (detail ? 'min-h-[62px]' : 'min-h-[112px]')}>
         <div className="min-w-0">
+          {!detail && board?.schoolDay && <p className="mb-2 text-[11px] text-ink-muted">{schoolDate(board.schoolDay)}</p>}
           <h1 className="wrap-anywhere font-serif text-[32px] leading-tight tracking-[-0.025em] sm:text-[36px]">
             {section ? sectionName(section) : 'Asistencia en aula'}
           </h1>
           {section && <p className="mt-1 text-[13px] text-ink-secondary">Asistencia en aula</p>}
+          {!detail && board && <p className="mt-2 text-sm text-ink-secondary">
+            {hasSectionChoices ? 'Elige el grado y la sección para tomar la lista de hoy.' : 'Consulta cuándo vuelve a estar disponible la asistencia.'}
+          </p>}
         </div>
-        {snapshot?.board.schoolDay && <p className="flex items-center gap-2 text-[13px] text-ink-secondary">
-          <CalendarDays size={16} className="text-wine" aria-hidden="true" />{schoolDate(snapshot.board.schoolDay)}
+        {!detail && hasSectionChoices && <img src="/workspace/cuaderno-asistencia-aula.png" alt="" width={242} height={154}
+          className="hidden h-auto w-[145.2px] shrink-0 sm:block" />}
+        {detail && board?.schoolDay && <p className="flex items-center gap-2 text-[13px] text-ink-secondary">
+          <CalendarDays size={16} className="text-wine" aria-hidden="true" />{schoolDate(board.schoolDay)}
         </p>}
       </header>
 
       {!hasDialog && <ClassroomFeedback classroom={classroom} />}
       {!snapshot && (busy || !classroom.error) && <p className={workspaceSurface + ' px-5 py-4 text-sm text-ink-secondary'} role="status">Cargando Aula…</p>}
-      {snapshot && !detail && <SectionRows board={snapshot.board} locked={locked}
+      {snapshot && !detail && <SectionRows key={snapshot.board.schoolDay} board={snapshot.board} locked={locked}
         onStart={choice => classroom.setDialog({ type: 'start', section: choice })} onConsult={classroom.readSection} />}
 
       {detail && (

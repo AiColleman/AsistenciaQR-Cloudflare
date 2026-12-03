@@ -39,6 +39,14 @@
 - Revisión independiente S1/S2/S6 PASS. Se comprobaron alcance, primer registro manual, claves de reintento, foto privada, lectura QR por POST y cierre. La validación visual y con lector físico corresponde a la simulación integral.
 - `Risk: items 2, 4` por el alcance del padrón y la concurrencia de escaneo y cierre. Sigue E6, Portal familiar.
 
+## Revisión por grados · 2026-12-03
+
+- Revisión 04 de Figma aprobada con «adelante» e integrada en `src/ui/screens/classroom/TeacherClassroomScreen.tsx`. [Diseño y referencias 21st](../../design/ST-15/revision-04.md).
+- Un grado desplegado a la vez, filas compactas de sección, contadores del padrón de la jornada, horario recibido del servidor, cuaderno 2D local reducido y estado fuera de horario con próxima apertura real. No se incorporaron cantidades ni horarios sintéticos del prototipo al código.
+- Se conservaron inicio con confirmación, consulta propia, estados, responsables, límites de operación y el controlador de actualización automática. El agrupamiento es de presentación por nivel, turno y grado; la selección del año y la ventana operativa siguen en el servidor.
+- `npm.cmd run typecheck` PASS; `git diff --check` PASS. Sin pruebas de frontend, navegador automático ni pruebas de backend ajenas a esta modificación de presentación. Las operaciones de registro y cierre no cambiaron. `Risk: none`.
+- Ruta local `/workspace` HTTP 200 en la comprobación final; recurso del cuaderno PNG 242 × 154 no vacío. La instancia auxiliar de desarrollo se cerró, preservando el servidor original del puerto 3000.
+
 ## Riesgos y próximo ID elegible
 - `Risk: item 2, 3, 4 (control de roles/PII, contratos HTTP /api/v1/classroom/* y bloqueos de concurrencia — mitigado con verificación independiente PASS y 143/143 pruebas backend en verde)`
 - **Próximo ID elegible (`DEC-20`, Pantalla 3 de 6):** `T-UX-08-D` — Usuarios, docentes, asignaciones y permisos (`ST-08`).
