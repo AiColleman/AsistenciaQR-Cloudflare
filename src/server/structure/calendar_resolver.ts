@@ -1,10 +1,25 @@
 import type { Pool, PoolClient } from 'pg';
 import type { CalendarScopeType, CalendarView } from '../contracts/dtos/structure.js';
-import { NotFoundError, ValidationError } from '../contracts/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../contracts/errors.js';
 import { SchoolDateSchema } from '../contracts/dtos/calendar.js';
 import { PERU_NATIONAL_HOLIDAYS } from './national_holidays.js';
 
 export const dateString = (value: Date | string) => typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+
+export async function resolveOpenAcademicYear(db: Pool | PoolClient, schoolId: string, schoolDay?: string) {
+  const { rows } = await db.query<{ id: string; name: string; start_date: Date; end_date: Date }>(
+    `SELECT id, name, start_date, end_date FROM app.academic_years
+     WHERE school_id = $1 AND status IN ('OPEN', 'ACTIVE')
+       AND ($2::date IS NULL OR $2 BETWEEN start_date AND end_date)
+     LIMIT 2`,
+    [schoolId, schoolDay ?? null]
+  );
+  if (rows.length > 1) {
+    throw new ConflictError('Hay más de un año escolar abierto para esta fecha. Revisa Administrar años.', 'YEAR_AMBIGUOUS');
+  }
+  return rows[0] ?? null;
+}
+
 export async function resolveCalendar(db: Pool | PoolClient, schoolId: string, query: {
   academicYearId: string; startDate: string; endDate: string; scopeType?: CalendarScopeType; scopeId?: string;
 }): Promise<CalendarView> {

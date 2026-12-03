@@ -244,6 +244,57 @@ describe('T-GAT-01: Jornadas y padrón de puerta (RF-GAT-01, TC-GAT-01-P/N)', ()
   });
 
   describe('TC-GAT-01-P: Escenario Positivo — Jornadas independientes por turno y padrón fijado (Snapshot)', () => {
+    it('opens the shift with only the selected academic year roster', async () => {
+      const oldYear = await pool.query(
+        `INSERT INTO app.academic_years (school_id, name, start_date, end_date, status)
+         VALUES ($1, 'Prior year', '2025-03-01', '2026-03-02', 'CLOSED') RETURNING id`,
+        [schoolId]
+      );
+      const oldSection = await pool.query(
+        `INSERT INTO app.sections (school_id, academic_year_id, grade_id, shift_id, name, code)
+         SELECT school_id, $2, grade_id, shift_id, name, 'OLD-1PRI-A'
+         FROM app.sections WHERE id = $1 RETURNING id`,
+        [sectionPrimariaAId, oldYear.rows[0].id]
+      );
+      await pool.query(
+        `INSERT INTO app.enrollments (school_id, student_id, section_id, academic_year_id, valid_from, status)
+         VALUES ($1, $2, $3, $4, '2025-03-01', 'ACTIVE')`,
+        [schoolId, studentSecundariaId, oldSection.rows[0].id, oldYear.rows[0].id]
+      );
+
+      const gateDay = await gateService.createGateDay(adminAccountId, schoolId, {
+        shiftId: shiftMananaId, schoolDay: '2026-03-02',
+      });
+      const roster = await gateService.getGateExpectedRoster(adminAccountId, schoolId, gateDay.id);
+
+      expect(gateDay.totalExpected).toBe(1);
+      expect(roster.map((row) => row.studentId)).toEqual([studentPrimariaId]);
+    });
+
+    it('keeps a previously opened shift in history when its academic year changes', async () => {
+      const gateDay = await gateService.createGateDay(adminAccountId, schoolId, {
+        shiftId: shiftMananaId, schoolDay: '2026-03-02',
+      });
+      const point = await pool.query(
+        `INSERT INTO app.gate_points (school_id, code, name, active, version)
+         VALUES ($1, 'PILOT', 'Main gate', TRUE, 1) RETURNING id`, [schoolId]
+      );
+      await pool.query(`UPDATE app.academic_years SET status = 'CLOSED' WHERE id = $1`, [academicYearId]);
+      await pool.query(
+        `INSERT INTO app.academic_years (school_id, name, start_date, end_date, status)
+         VALUES ($1, 'Replacement year', '2026-03-02', '2026-12-20', 'OPEN')`, [schoolId]
+      );
+
+      const console = await gateService.getGateConsoleState(adminAccountId, schoolId);
+      expect(console.shifts.find((shift) => shift.id === shiftMananaId)?.gateDay).toBeNull();
+      await expect(gateService.createScanContext(adminAccountId, schoolId, {
+        gateDayId: gateDay.id, gatePointId: point.rows[0].id, cameraGranted: true,
+      })).rejects.toMatchObject({ code: 'ATTENDANCE_YEAR_MISMATCH' });
+
+      const historicalRoster = await gateService.getGateExpectedRoster(adminAccountId, schoolId, gateDay.id);
+      expect(historicalRoster.map((row) => row.studentId)).toEqual([studentPrimariaId]);
+    });
+
     it('debe crear jornadas independientes para turno mañana y turno tarde con su propio padrón esperado', async () => {
       // 1. Abrir jornada de puerta para el Turno Mañana el lunes 2026-03-02
       const gateDayManana = await gateService.createGateDay(adminAccountId, schoolId, {

@@ -226,6 +226,50 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
   });
 
   describe('TC-CLA-02-P: Escenario Positivo — Inicio exclusivo de sesión y fijación de dueño', () => {
+    it('hides previous-year lists and rejects starting them after the academic year changes', async () => {
+      await pool.query(
+        `INSERT INTO app.calendar_days (school_id, academic_year_id, date, is_school_day, day_type)
+         VALUES ($1, $2, '2026-03-02', TRUE, 'REGULAR') ON CONFLICT DO NOTHING`,
+        [schoolId, academicYearId]
+      );
+      await pool.query(
+        `UPDATE app.academic_years SET start_date='2026-02-01', end_date='2026-03-01' WHERE id=$1`,
+        [academicYearId]
+      );
+      const currentYear = await pool.query(
+        `INSERT INTO app.academic_years (school_id, name, start_date, end_date, status)
+         VALUES ($1, 'Current year', '2026-03-02', '2026-12-20', 'OPEN') RETURNING id`, [schoolId]
+      );
+      const currentSection = await pool.query(
+        `INSERT INTO app.sections (school_id, academic_year_id, grade_id, shift_id, name, code)
+         SELECT school_id, $2, grade_id, shift_id, name, 'CURRENT-A'
+         FROM app.sections WHERE id=$1 RETURNING id`, [sectionAId, currentYear.rows[0].id]
+      );
+      const currentStudent = await studentService.createStudent(adminAccountId, schoolId, {
+        code: 'EST-CLA02-CURRENT', givenNames: 'Elena', familyNames: 'Paz Ríos',
+      });
+      await pool.query(
+        `INSERT INTO app.enrollments (school_id, academic_year_id, section_id, student_id, status, valid_from)
+         VALUES ($1,$2,$3,$4,'ACTIVE','2026-03-02')`,
+        [schoolId, currentYear.rows[0].id, currentSection.rows[0].id, currentStudent.id]
+      );
+
+      const board = await classroomService.getClassroomBoard(teacher1AccountId, schoolId);
+      expect(board.availableSections.map((item) => item.sectionId)).toEqual([currentSection.rows[0].id]);
+      const list = await classroomService.listClassSessions(adminAccountId, schoolId);
+      expect(list.items.map((item) => item.sectionId)).toEqual([currentSection.rows[0].id]);
+      await expect(classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, {
+        expectedVersion: 1,
+      })).rejects.toMatchObject({ code: 'ATTENDANCE_YEAR_MISMATCH' });
+
+      const opened = await classroomService.startClassSession(teacher1AccountId, schoolId, board.availableSections[0].sessionId, {
+        expectedVersion: 1,
+      });
+      expect(opened.state).toBe('OPEN');
+      const oldSession = await pool.query('SELECT state FROM app.class_sessions WHERE id=$1', [sessionAId]);
+      expect(oldSession.rows[0].state).toBe('PLANNED');
+    });
+
     it('DEC-17 inicia la lista fuera del horario histórico sin vincularlo', async () => {
       clock.advance(12 * 60 * 60 * 1000);
       const opened = await classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 });

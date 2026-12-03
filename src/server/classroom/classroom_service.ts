@@ -1,4 +1,4 @@
-import { resolveCalendar, dateString } from '../structure/calendar_resolver.js';
+import { resolveCalendar, dateString, resolveOpenAcademicYear } from '../structure/calendar_resolver.js';
 import { Pool, PoolClient } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
@@ -350,13 +350,20 @@ export class ClassroomService {
       );
     }
 
-    const targetSectionIds = query?.sectionId ? [query.sectionId] : authorizedSections;
+    const schoolDay = query?.schoolDay || this.clock.todaySchoolDay();
+    const year = await resolveOpenAcademicYear(this.pool, schoolId, schoolDay);
+    if (!year) return { items: [], nextCursor: null, total: 0 };
+
+    const { rows: sections } = await this.pool.query<{ id: string }>(
+      `SELECT id FROM app.sections
+       WHERE school_id = $1 AND academic_year_id = $2 AND id = ANY($3::uuid[])`,
+      [schoolId, year.id, query?.sectionId ? [query.sectionId] : authorizedSections]
+    );
+    const targetSectionIds = sections.map(({ id }) => id);
 
     if (targetSectionIds.length === 0) {
       return { items: [], nextCursor: null, total: 0 };
     }
-
-    const schoolDay = query?.schoolDay || this.clock.todaySchoolDay();
 
     // 1. Materializar sesiones en PLANNED para las secciones objetivo si no existen aún
     for (const secId of targetSectionIds) {
@@ -400,12 +407,13 @@ export class ClassroomService {
                JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
                WHERE e.school_id = $1
                  AND e.section_id = $2
+                 AND e.academic_year_id = $4
                  AND e.status IN ('ACTIVE', 'TRANSFERRED')
                  AND stu.status = 'ACTIVE'
                  AND e.valid_from <= $3
                  AND (e.valid_to IS NULL OR e.valid_to >= $3)
                ORDER BY stu.family_names ASC, stu.given_names ASC`,
-              [schoolId, secId, schoolDay]
+              [schoolId, secId, schoolDay, year.id]
             );
 
             for (const stu of enrolled.rows) {
@@ -493,6 +501,24 @@ export class ClassroomService {
       nextCursor: null,
       total: items.length,
     };
+  }
+
+  private async assertSessionAcademicYear(
+    client: PoolClient,
+    schoolId: string,
+    session: { section_id: string; school_day: Date | string }
+  ) {
+    const schoolDay = dateString(session.school_day);
+    const year = await resolveOpenAcademicYear(client, schoolId, schoolDay);
+    const { rows: sections } = await client.query<{ academic_year_id: string }>(
+      `SELECT academic_year_id FROM app.sections WHERE school_id = $1 AND id = $2`,
+      [schoolId, session.section_id]
+    );
+    if (!sections[0]) throw new NotFoundError('Sección no encontrada.');
+    if (!year || year.id !== sections[0].academic_year_id) {
+      throw new ConflictError('La lista pertenece a otro año lectivo. Actualiza las secciones del día.', 'ATTENDANCE_YEAR_MISMATCH');
+    }
+    return { academicYearId: year.id, schoolDay };
   }
 
   /**
@@ -615,9 +641,8 @@ export class ClassroomService {
       //    con límite estricto de 1 lista OPEN simultánea por docente.
 
       // 5. Verificar calendario escolar (días no lectivos / suspendidos)
-      const sectionCalendar = (await client.query(`SELECT academic_year_id FROM app.sections WHERE school_id=$1 AND id=$2`,[schoolId,session.section_id])).rows[0];
-      if (!sectionCalendar) throw new NotFoundError('Sección no encontrada.');
-      const calendar = await resolveCalendar(client,schoolId,{ academicYearId:sectionCalendar.academic_year_id,startDate:dateString(session.school_day),endDate:dateString(session.school_day),scopeType:'SECTION',scopeId:session.section_id });
+      const { academicYearId, schoolDay } = await this.assertSessionAcademicYear(client, schoolId, session);
+      const calendar = await resolveCalendar(client,schoolId,{ academicYearId,startDate:schoolDay,endDate:schoolDay,scopeType:'SECTION',scopeId:session.section_id });
       if (!calendar.days[0]?.isSchoolDay) throw new ConflictError('No se puede iniciar sesión en un día no lectivo o suspendido.');
 
       // 6. Verificar estado de la sesión
@@ -691,11 +716,12 @@ export class ClassroomService {
            JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
            WHERE e.school_id = $1
              AND e.section_id = $2
+             AND e.academic_year_id = $4
              AND e.status IN ('ACTIVE', 'TRANSFERRED')
              AND stu.status = 'ACTIVE'
              AND e.valid_from <= $3
              AND (e.valid_to IS NULL OR e.valid_to >= $3)`,
-          [schoolId, session.section_id, session.school_day]
+          [schoolId, session.section_id, schoolDay, academicYearId]
         );
 
         if (enrolledRes.rows.length === 0) {
@@ -899,6 +925,7 @@ export class ClassroomService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       // Orden canónico: validar staff + canal FOR SHARE + bloquear class_sessions FOR UPDATE dentro de tx
       const isAdmin = await this.assertClassStaff(actorId, schoolId, client);
       await this.assertClassChannelEnabled(schoolId, client, true);
@@ -929,6 +956,7 @@ export class ClassroomService {
           'Acción rechazada: solo el docente propietario de la sesión abierta puede abrir un contexto de escaneo'
         );
       }
+      await this.assertSessionAcademicYear(client, schoolId, session);
 
       // Cerrar cualquier contexto activo previo de este operador en la escuela para contexto CLASS
       await client.query(
@@ -994,6 +1022,7 @@ export class ClassroomService {
     let expiresAt!: Date;
     try {
       await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       const isAdmin = await this.assertClassStaff(actorId, schoolId, client);
       await this.assertClassChannelEnabled(schoolId, client, true);
 
@@ -1040,6 +1069,7 @@ export class ClassroomService {
       if (scanContext.owner_id !== actorId && !isAdmin) {
         throw new ForbiddenError('El operador ya no es el propietario actual de la sesión de aula');
       }
+      await this.assertSessionAcademicYear(client, schoolId, scanContext);
 
       // Limpieza de fichas caducadas (TTL 30s)
       await client.query(
@@ -1277,6 +1307,7 @@ export class ClassroomService {
     let expiresAt!: Date;
     try {
       await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       const isAdmin = await this.assertClassStaff(actorId, schoolId, client);
       await this.assertClassChannelEnabled(schoolId, client, true);
 
@@ -1324,6 +1355,7 @@ export class ClassroomService {
       if (scanContext.owner_id !== actorId && !isAdmin) {
         throw new ForbiddenError('El operador ya no es el propietario actual de la sesión de aula');
       }
+      await this.assertSessionAcademicYear(client, schoolId, scanContext);
 
       // 2. Limpieza de fichas caducadas (TTL 30s)
       await client.query(
@@ -1650,6 +1682,7 @@ export class ClassroomService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       await this.assertClassChannelEnabled(schoolId, client, true);
 
       const previewTargetRes = await client.query(
@@ -1707,6 +1740,7 @@ export class ClassroomService {
       if (preview.session_owner_id !== actorId && !isAdmin) {
         throw new ForbiddenError('El operador no es el propietario actual de la sesión de aula');
       }
+      await this.assertSessionAcademicYear(client, schoolId, preview);
 
       if (preview.state === 'CANCELLED') {
         throw new ConflictError(
@@ -4784,23 +4818,16 @@ export class ClassroomService {
     const gateEnabled = school.gate_enabled !== false;
     const classEnabled = school.class_enabled !== false;
 
-    const yearRes = await this.pool.query(
-      `SELECT id FROM app.academic_years
-       WHERE school_id = $1 AND status IN ('OPEN', 'ACTIVE')
-         AND start_date <= $2 AND end_date >= $2
-       ORDER BY start_date DESC LIMIT 1`,
-      [schoolId, schoolDay]
-    );
+    const academicYearId = (await resolveOpenAcademicYear(this.pool, schoolId, schoolDay))?.id ?? null;
 
     let calendarInfo = {
       schoolDay,
-      isSchoolDay: true,
-      dayType: 'REGULAR',
-      reason: null as string | null,
+      isSchoolDay: academicYearId !== null,
+      dayType: academicYearId ? 'REGULAR' : 'NO_ACADEMIC_YEAR',
+      reason: academicYearId ? null : 'No hay un año escolar abierto para esta fecha.',
     };
 
-    if (yearRes.rows.length > 0) {
-      const academicYearId = yearRes.rows[0].id;
+    if (academicYearId) {
       const cal = await resolveCalendar(this.pool, schoolId, {
         academicYearId,
         startDate: schoolDay,
@@ -4866,9 +4893,10 @@ export class ClassroomService {
                      FROM app.enrollments e
                      JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
                      WHERE e.school_id = $1 AND e.section_id = $2
+                       AND e.academic_year_id = $4
                        AND e.status IN ('ACTIVE', 'TRANSFERRED') AND stu.status = 'ACTIVE'
                        AND e.valid_from <= $3 AND (e.valid_to IS NULL OR e.valid_to >= $3)`,
-                    [schoolId, secId, schoolDay]
+                    [schoolId, secId, schoolDay, academicYearId]
                   );
                   for (const stu of enrolledRes.rows) {
                     const isExempt = exemptionsMap.has(stu.student_id);
@@ -4937,9 +4965,9 @@ export class ClassroomService {
        JOIN app.levels lv ON lv.id = gr.level_id
        JOIN app.shifts sh ON sh.id = sec.shift_id
        LEFT JOIN app.accounts acc ON acc.id = cs.owner_id
-       WHERE cs.school_id = $1 AND cs.school_day = $2
+       WHERE cs.school_id = $1 AND cs.school_day = $2 AND sec.academic_year_id = $3
        ORDER BY lv.name ASC, gr.name ASC, sec.name ASC`,
-      [schoolId, schoolDay]
+      [schoolId, schoolDay, academicYearId]
     );
 
     const rawItems = sessionsRes.rows.map((r) => {

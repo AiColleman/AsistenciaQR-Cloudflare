@@ -5,7 +5,7 @@ import type { Clock } from '../utils/clock.js';
 import { CalendarCommitInputSchema, CalendarProposalInputSchema, type CalendarProposalInput } from '../contracts/dtos/calendar.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
 import { StructureTransactions, type StructureMutationContext } from './structure_transactions.js';
-import { dateString, resolveCalendar } from './calendar_resolver.js';
+import { dateString, resolveCalendar, resolveOpenAcademicYear } from './calendar_resolver.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { OutboxService } from '../operations/outbox_service.js';
 
@@ -20,11 +20,9 @@ export class CalendarService {
     if (!allowed.rowCount) throw new ForbiddenError('Solo un administrador vigente puede gestionar horarios y calendario.');
   }
   private async year(db: Db, schoolId: string, date?: string) {
-    const rows = (await db.query(`SELECT * FROM app.academic_years WHERE school_id=$1 AND status IN ('ACTIVE','OPEN')
-      AND ($2::date IS NULL OR $2 BETWEEN start_date AND end_date) ORDER BY start_date DESC`, [schoolId, date ?? null])).rows;
-    if (!rows.length) throw new ConflictError('Configura un año escolar abierto que incluya la fecha en Estructura escolar.', 'YEAR_NOT_OPEN');
-    if (rows.length > 1) throw new ConflictError('Hay más de un año escolar abierto. Revisa Estructura escolar.', 'YEAR_AMBIGUOUS');
-    return rows[0];
+    const year = await resolveOpenAcademicYear(db, schoolId, date);
+    if (!year) throw new ConflictError('No hay un año escolar abierto para esta fecha. Revisa Administrar años.', 'YEAR_NOT_OPEN');
+    return year;
   }
   private async readYear(db: Db, schoolId: string, first: string, last: string) {
     const rows = (await db.query(`SELECT * FROM app.academic_years WHERE school_id=$1

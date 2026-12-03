@@ -232,6 +232,40 @@ describe('T-GAT-04: Confirmación de ingreso (RF-GAT-04, TC-GAT-04-P/N)', () => 
   });
 
   describe('TC-GAT-04-P: Escenario Positivo — Confirmación atómica, outbox, puntualidad y persistencia', () => {
+    it('orders Gate confirmation locks before the school row used by calendar configuration', async () => {
+      const preview = await gateService.previewQr(staffAccountId, schoolId, {
+        scanContextId: scanContextMananaId, token: qrToken1,
+      });
+      const config = await pool.connect();
+      let confirmation: ReturnType<typeof gateService.confirmGate> | undefined;
+      try {
+        await config.query('BEGIN');
+        await config.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${schoolId}`]);
+        const { rows: [{ pid }] } = await config.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+        confirmation = gateService.confirmGate(staffAccountId, schoolId, { previewId: preview.id });
+        void confirmation.catch(() => {});
+
+        await expect.poll(async () => {
+          const { rows } = await config.query<{ waiting: boolean }>(
+            `SELECT EXISTS (
+               SELECT 1 FROM pg_locks held JOIN pg_locks waiter USING (locktype, database, classid, objid, objsubid)
+               WHERE held.pid = $1 AND held.locktype = 'advisory' AND held.granted AND NOT waiter.granted
+             ) AS waiting`, [pid]
+          );
+          return rows[0].waiting;
+        }, { timeout: 2500, interval: 25 }).toBe(true);
+
+        await config.query(`SET LOCAL lock_timeout = '500ms'`);
+        await config.query('SELECT id FROM app.schools WHERE id = $1 FOR UPDATE', [schoolId]);
+        await config.query('COMMIT');
+        await expect(confirmation).resolves.toMatchObject({ studentId: student1Id, state: 'ENTRY' });
+      } finally {
+        await config.query('ROLLBACK');
+        config.release();
+        await confirmation?.catch(() => {});
+      }
+    });
+
     it('debe confirmar ingreso ordinario, persistir en gate_entries, emitir outbox y consumir preview', async () => {
       // 1. Generar preview a las 07:45 Lima (ON_TIME)
       const preview = await gateService.previewQr(staffAccountId, schoolId, {

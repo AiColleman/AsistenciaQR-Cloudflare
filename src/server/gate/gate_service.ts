@@ -1,4 +1,4 @@
-import { resolveCalendar } from '../structure/calendar_resolver.js';
+import { resolveCalendar, resolveOpenAcademicYear } from '../structure/calendar_resolver.js';
 import { Pool, type PoolClient } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
@@ -246,10 +246,30 @@ export class GateService {
     return rows[0] ?? null;
   }
 
-  private assertGateDayAcceptsNewReads(gateDay: LockedGateDay) {
+  private async gateRosterMatchesYear(db: Pool | PoolClient, schoolId: string, gateDayId: string, yearId: string | null) {
+    if (!yearId) return false;
+    const { rows } = await db.query<{ matches: boolean }>(
+      `SELECT count(*) > 0 AND bool_and(sec.academic_year_id = $3) AS matches
+       FROM app.gate_expected ge
+       JOIN app.sections sec ON sec.id = ge.section_id AND sec.school_id = ge.school_id
+       WHERE ge.school_id = $1 AND ge.gate_day_id = $2`,
+      [schoolId, gateDayId, yearId]
+    );
+    return rows[0]?.matches === true;
+  }
+
+  private async assertGateRosterYear(client: PoolClient, gateDay: LockedGateDay) {
+    const year = await resolveOpenAcademicYear(client, gateDay.school_id, gateDay.school_day);
+    if (!(await this.gateRosterMatchesYear(client, gateDay.school_id, gateDay.id, year?.id ?? null))) {
+      throw new ConflictError('La jornada guardada pertenece a otro año lectivo. Revisa Administrar años.', 'ATTENDANCE_YEAR_MISMATCH');
+    }
+  }
+
+  private async assertGateDayAcceptsNewReads(client: PoolClient, gateDay: LockedGateDay) {
     if (gateDay.state !== 'OPEN' || (gateDay.cutoff_at && this.clock.now() >= gateDay.cutoff_at)) {
       throw new ConflictError('La jornada escolar no está abierta para nuevos ingresos', 'SESSION_CLOSED');
     }
+    await this.assertGateRosterYear(client, gateDay);
   }
 
   private async lockGateScanContext(client: PoolClient, schoolId: string, contextId: string) {
@@ -582,92 +602,6 @@ export class GateService {
       throw new NotFoundError('Turno escolar no encontrado en la institución');
     }
 
-    // 2. Validar que la fecha corresponda a un día lectivo en el calendario institucional
-    const yearRes = await this.pool.query(
-      `SELECT id FROM app.academic_years 
-       WHERE school_id = $1 AND start_date <= $2 AND end_date >= $2 AND status = 'OPEN'`,
-      [schoolId, input.schoolDay]
-    );
-
-    if (yearRes.rows.length === 0) {
-      throw new ValidationError('No existe un año escolar abierto para esta fecha');
-    }
-
-    const academicYearId = yearRes.rows[0].id;
-
-    const calendar = await this.structureService.getCalendar(actorId, schoolId, {
-      academicYearId,
-      startDate: input.schoolDay,
-      endDate: input.schoolDay,
-      scopeType: 'SHIFT', scopeId: input.shiftId,
-    });
-
-    if (calendar.days.length === 0 || !calendar.days[0].isSchoolDay) {
-      throw new ValidationError(
-        'No se puede abrir jornada de puerta en un día no lectivo según el calendario escolar'
-      );
-    }
-
-    // 3. Validar unicidad: no permitir duplicados de la misma jornada (colegio, fecha, turno)
-    const existingDayRes = await this.pool.query(
-      `SELECT id, state FROM app.gate_days 
-       WHERE school_id = $1 AND school_day = $2 AND shift_id = $3`,
-      [schoolId, input.schoolDay, input.shiftId]
-    );
-
-    if (existingDayRes.rows.length > 0) {
-      throw new ConflictError('Ya existe una jornada de puerta para este turno y fecha');
-    }
-
-    // 4. Resolver horario efectivo de puerta para este turno y fecha
-    let scheduleVersionId: string | null = null;
-    const schedRes = await this.pool.query(
-      `SELECT id FROM app.schedules 
-       WHERE school_id = $1 
-         AND context = 'GATE' 
-         AND scope_type = 'SHIFT' 
-         AND scope_id = $2
-         AND effective_from <= $3
-         AND (effective_to IS NULL OR effective_to >= $3)
-         AND status = 'ACTIVE'
-       ORDER BY effective_from DESC, version DESC
-       LIMIT 1`,
-      [schoolId, input.shiftId, input.schoolDay]
-    );
-
-    if (schedRes.rows.length > 0) {
-      scheduleVersionId = schedRes.rows[0].id;
-    }
-
-    // 5. Obtener estudiantes matriculados activamente en este turno para la fecha
-    const enrRes = await this.pool.query(
-      `SELECT e.id as enrollment_id, e.student_id, e.section_id, e.valid_from, e.valid_to,
-              sec.name as section_name, sec.code as section_code,
-              g.name as grade_name, g.code as grade_code,
-              l.name as level_name, l.code as level_code,
-              stu.given_names, stu.family_names, stu.code as student_code
-       FROM app.enrollments e
-       JOIN app.academic_years ay ON ay.id = e.academic_year_id AND ay.school_id = e.school_id
-       JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
-       JOIN app.grades g ON g.id = sec.grade_id
-       JOIN app.levels l ON l.id = g.level_id
-       JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
-       WHERE e.school_id = $1
-         AND sec.shift_id = $2
-         AND ay.start_date <= $3
-         AND ay.end_date >= $3
-         AND e.valid_from <= $3
-         AND (e.valid_to IS NULL OR e.valid_to >= $3)
-         AND e.status IN ('ACTIVE', 'TRANSFERRED')
-         AND stu.status = 'ACTIVE'
-       ORDER BY stu.family_names ASC, stu.given_names ASC`,
-      [schoolId, input.shiftId, input.schoolDay]
-    );
-
-    if (enrRes.rows.length === 0) {
-      throw new ValidationError('No hay estudiantes matriculados en este turno para iniciar la jornada');
-    }
-
     const gateDayId = randomUUID();
     const now = this.clock.now();
 
@@ -675,15 +609,62 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      // Match configuration's lock order: structure, school row, attendance rows.
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       await this.assertAdmin(actorId, schoolId, client);
       await this.assertGateChannelEnabled(schoolId, client);
-      // Same lock order as configuration: school first, then attendance rows.
-      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${schoolId}`]);
-      const effective = await resolveCalendar(client,schoolId,{academicYearId,startDate:input.schoolDay,endDate:input.schoolDay,scopeType:'SHIFT',scopeId:input.shiftId});
-      if (!effective.days[0]?.isSchoolDay) throw new ValidationError('No se puede abrir jornada de puerta en un día no lectivo según el calendario escolar');
-      const lockedSchedule = await client.query(`SELECT id FROM app.schedules WHERE school_id=$1 AND context='GATE' AND scope_type='SHIFT' AND scope_id=$2 AND status='ACTIVE' AND effective_from<=$3 AND (effective_to IS NULL OR effective_to>=$3) ORDER BY effective_from DESC,version DESC LIMIT 1`,[schoolId,input.shiftId,input.schoolDay]);
-      scheduleVersionId = lockedSchedule.rows[0]?.id ?? null;
+      const year = await resolveOpenAcademicYear(client, schoolId, input.schoolDay);
+      if (!year) throw new ValidationError('No existe un año escolar abierto para esta fecha');
 
+      const calendar = await resolveCalendar(client, schoolId, {
+        academicYearId: year.id, startDate: input.schoolDay, endDate: input.schoolDay,
+        scopeType: 'SHIFT', scopeId: input.shiftId,
+      });
+      if (!calendar.days[0]?.isSchoolDay) {
+        throw new ValidationError('No se puede abrir jornada de puerta en un día no lectivo según el calendario escolar');
+      }
+
+      const existing = await client.query<{ id: string }>(
+        `SELECT id FROM app.gate_days WHERE school_id = $1 AND school_day = $2 AND shift_id = $3`,
+        [schoolId, input.schoolDay, input.shiftId]
+      );
+      if (existing.rows[0]) {
+        if (!(await this.gateRosterMatchesYear(client, schoolId, existing.rows[0].id, year.id))) {
+          throw new ConflictError('Ya existe una jornada guardada de otro año para este turno y fecha.', 'ATTENDANCE_YEAR_MISMATCH');
+        }
+        throw new ConflictError('Ya existe una jornada de puerta para este turno y fecha');
+      }
+
+      const schedule = await client.query<{ id: string }>(
+        `SELECT id FROM app.schedules
+         WHERE school_id = $1 AND context = 'GATE' AND scope_type = 'SHIFT' AND scope_id = $2
+           AND status = 'ACTIVE' AND effective_from <= $3 AND (effective_to IS NULL OR effective_to >= $3)
+         ORDER BY effective_from DESC, version DESC LIMIT 1`,
+        [schoolId, input.shiftId, input.schoolDay]
+      );
+      const scheduleVersionId = schedule.rows[0]?.id ?? null;
+
+      const enrRes = await client.query(
+        `SELECT e.id AS enrollment_id, e.student_id, e.section_id,
+                sec.name AS section_name, sec.code AS section_code,
+                g.name AS grade_name, g.code AS grade_code,
+                l.name AS level_name, l.code AS level_code,
+                stu.given_names, stu.family_names, stu.code AS student_code
+         FROM app.enrollments e
+         JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
+         JOIN app.grades g ON g.id = sec.grade_id
+         JOIN app.levels l ON l.id = g.level_id
+         JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
+         WHERE e.school_id = $1 AND sec.shift_id = $2
+           AND e.academic_year_id = $4 AND sec.academic_year_id = $4
+           AND e.valid_from <= $3 AND (e.valid_to IS NULL OR e.valid_to >= $3)
+           AND e.status IN ('ACTIVE', 'TRANSFERRED') AND stu.status = 'ACTIVE'
+         ORDER BY stu.family_names ASC, stu.given_names ASC`,
+        [schoolId, input.shiftId, input.schoolDay, year.id]
+      );
+      if (!enrRes.rows.length) {
+        throw new ValidationError('No hay estudiantes matriculados en este turno para iniciar la jornada');
+      }
 
       await client.query(
         `INSERT INTO app.gate_days (
@@ -978,12 +959,13 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       await this.assertGateChannelEnabled(schoolId, client);
       const txScope = await this.resolveGateScope(actorId, schoolId, client);
       const lockedDay = await this.lockGateDay(client, schoolId, input.gateDayId);
       if (!lockedDay) throw new NotFoundError('Jornada de puerta no encontrada en la institución');
       this.assertScopeAllows(txScope, { gatePointId: input.gatePointId, shiftId: lockedDay.shift_id });
-      this.assertGateDayAcceptsNewReads(lockedDay);
+      await this.assertGateDayAcceptsNewReads(client, lockedDay);
 
       // Lock the previous contexts before expiring their previews, in the same order as closing.
       const previous = await client.query<{ id: string }>(
@@ -1240,7 +1222,8 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      // Lock school, gate day, then context, matching the order used for closing.
+      // Lock structure before the school row so a concurrent configuration change can finish.
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       await this.assertGateChannelEnabled(schoolId, client);
       const scope = await this.resolveGateScope(actorId, schoolId, client);
 
@@ -1258,7 +1241,7 @@ export class GateService {
       if (!scanContext.active) {
         throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
       }
-      this.assertGateDayAcceptsNewReads(gateDay);
+      await this.assertGateDayAcceptsNewReads(client, gateDay);
 
       gateDayId = scanContext.gate_day_id;
 
@@ -1670,7 +1653,7 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      // Lock school, gate day, then context, matching the order used for closing.
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       await this.assertGateChannelEnabled(schoolId, client);
       const scope = await this.resolveGateScope(actorId, schoolId, client);
 
@@ -1688,7 +1671,7 @@ export class GateService {
       if (!scanContext.active) {
         throw new ValidationError('El contexto de escaneo ya no se encuentra activo');
       }
-      this.assertGateDayAcceptsNewReads(gateDay);
+      await this.assertGateDayAcceptsNewReads(client, gateDay);
 
       gateDayId = scanContext.gate_day_id;
 
@@ -1903,6 +1886,7 @@ export class GateService {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
       await this.assertGateChannelEnabled(schoolId, client);
       const scope = await this.resolveGateScope(actorId, schoolId, client);
 
@@ -1988,6 +1972,7 @@ export class GateService {
           'SESSION_CLOSED'
         );
       }
+      await this.assertGateRosterYear(client, gateDay);
 
       // Si el preview ya fue cancelado
       if (preview.state === 'CANCELLED') {
@@ -3048,17 +3033,12 @@ export class GateService {
     const schoolDay = this.clock.todaySchoolDay();
     const now = this.clock.now();
 
-    const [schoolRes, yearRes] = await Promise.all([
+    const [schoolRes, year] = await Promise.all([
       this.pool.query(
         `SELECT gate_enabled, class_enabled, version FROM app.schools WHERE id = $1`,
         [schoolId]
       ),
-      this.pool.query(
-        `SELECT id FROM app.academic_years
-         WHERE school_id = $1 AND status = 'OPEN' AND start_date <= $2 AND end_date >= $2
-         ORDER BY start_date DESC LIMIT 1`,
-        [schoolId, schoolDay]
-      ),
+      resolveOpenAcademicYear(this.pool, schoolId, schoolDay),
     ]);
 
     if (schoolRes.rows.length === 0) {
@@ -3094,7 +3074,7 @@ export class GateService {
         createdAt: new Date(r.created_at).toISOString(),
       }));
 
-    const academicYearId: string | null = yearRes.rows[0]?.id ?? null;
+    const academicYearId = year?.id ?? null;
 
     const shifts: GateConsoleShiftView[] = [];
     for (const sh of shiftsRes.rows) {
@@ -3148,7 +3128,10 @@ export class GateService {
       ]);
 
       const sched = schedRes.rows[0];
-      const gd = gdRes.rows[0];
+      const savedDay = gdRes.rows[0];
+      const matchesYear = savedDay && await this.gateRosterMatchesYear(this.pool, schoolId, savedDay.id, academicYearId);
+      const gd = matchesYear ? savedDay : null;
+      if (savedDay && !matchesYear) dayReason = 'Hay una jornada guardada de otro año lectivo para este turno y fecha.';
       const totalExpected = gd ? Number(gd.total_expected || 0) : 0;
       const totalExempt = gd ? Number(gd.total_exempt || 0) : 0;
       const entriesCount = gd ? Number(gd.entries_count || 0) : 0;
@@ -3191,7 +3174,9 @@ export class GateService {
       });
     }
 
-    const activeContext = await this.getActiveScanContext(actorId, schoolId);
+    const savedContext = await this.getActiveScanContext(actorId, schoolId);
+    const activeContext = savedContext && shifts.some(({ gateDay }) => gateDay?.id === savedContext.gateDayId)
+      ? savedContext : null;
     let activePreview: (ScanPreview & { photoAvailable: boolean }) | null = null;
 
     if (activeContext) {
