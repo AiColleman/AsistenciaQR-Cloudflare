@@ -379,7 +379,8 @@ export class ClassroomService {
     // 1. Materializar sesiones en PLANNED para las secciones objetivo si no existen aún
     for (const secId of targetSectionIds) {
       const existing = await this.pool.query(
-        `SELECT id FROM app.class_sessions WHERE school_id = $1 AND section_id = $2 AND school_day = $3`,
+        `SELECT id FROM app.class_sessions WHERE school_id = $1 AND section_id = $2 AND school_day = $3
+           AND NOT (state='PLANNED' AND roster_version=0)`,
         [schoolId, secId, schoolDay]
       );
 
@@ -396,21 +397,30 @@ export class ClassroomService {
         if (secRes.rows.length > 0) {
           const sectionInfo = secRes.rows[0];
 
-          const sessionId = randomUUID();
+          let sessionId = randomUUID();
 
           const client = await this.pool.connect();
           try {
             await client.query('BEGIN');
             await this.lockRosterMaterialization(client, schoolId, schoolDay, year.id);
 
-            await client.query(
+            const created = await client.query(
               `INSERT INTO app.class_sessions (
                  id, school_id, section_id, school_day, state, quality_status,
                  owner_id, ownership_version, schedule_version_id, roster_version, version
                ) VALUES ($1, $2, $3, $4, 'PLANNED', 'NORMAL', NULL, 0, NULL, 1, 1)
-               ON CONFLICT (school_id, section_id, school_day) DO NOTHING`,
+               ON CONFLICT (school_id, section_id, school_day) DO UPDATE
+                 SET roster_version=1,version=app.class_sessions.version+1
+                 WHERE app.class_sessions.state='PLANNED' AND app.class_sessions.roster_version=0
+                   AND app.class_sessions.owner_id IS NULL
+               RETURNING id`,
               [sessionId, schoolId, secId, schoolDay]
             );
+            if (!created.rows.length) {
+              await client.query('COMMIT');
+              continue;
+            }
+            sessionId = created.rows[0].id;
 
             // Materializar snapshot del padrón esperado (class_roster)
             const enrolled = await client.query(
@@ -4907,7 +4917,8 @@ export class ClassroomService {
           const allSectionIds = allSectionsRes.rows.map((r) => r.id);
           const existingSessionsRes = await this.pool.query(
             `SELECT section_id FROM app.class_sessions
-             WHERE school_id = $1 AND school_day = $2 AND section_id = ANY($3::uuid[])`,
+             WHERE school_id = $1 AND school_day = $2 AND section_id = ANY($3::uuid[])
+               AND NOT (state='PLANNED' AND roster_version=0)`,
             [schoolId, schoolDay, allSectionIds]
           );
           const existingSet = new Set(existingSessionsRes.rows.map((r) => r.section_id));
@@ -4935,7 +4946,10 @@ export class ClassroomService {
                      school_id, section_id, school_day, state, quality_status,
                      ownership_version, schedule_version_id, roster_version, version
                    ) VALUES ($1, $2, $3, 'PLANNED', 'NORMAL', 0, NULL, 1, 1)
-                   ON CONFLICT (school_id, section_id, school_day) DO NOTHING
+                   ON CONFLICT (school_id, section_id, school_day) DO UPDATE
+                     SET roster_version=1,version=app.class_sessions.version+1
+                     WHERE app.class_sessions.state='PLANNED' AND app.class_sessions.roster_version=0
+                       AND app.class_sessions.owner_id IS NULL
                    RETURNING id`,
                   [schoolId, secId, schoolDay]
                 );

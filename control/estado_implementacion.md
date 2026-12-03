@@ -1,5 +1,7 @@
 # Estado de implementación
 
+2026-12-03 — Padrón inicial y fecha del año `DONE` en local. T1 `83bdfd3` conserva el origen de la fecha y protege los padrones fijados. T2 alinea los 810 estudiantes sintéticos de 2027 al 1 de diciembre de 2026, conserva carnés e historial y permite recargar planes de Aula vacíos sin generar asistencia. Pruebas enfocadas, tipado, verificación independiente y auditoría comprobadas. Continuar la simulación de activación familiar y escaneo con los horarios configurados. [Evidencia](evidencias/T-STU-05-padron-inicial.md).
+
 Versión documental 3.0 — Alcance de Fase 1 implementado y auditado de extremo a extremo en `T-REL-01` ([evidencias/T-REL-01.md](evidencias/T-REL-01.md)). Las revisiones visuales pendientes permanecen visibles en `REVIEW` sin inventar aprobaciones; el piloto real (`T-REL-02`), entrega (`T-REL-03`) y Fase 2 (`T-F2-*`) permanecen `PENDING`.
 
 | Tarea | Fase | Estado | Evidencia/commit |

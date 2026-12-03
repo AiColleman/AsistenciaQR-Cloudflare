@@ -227,7 +227,10 @@ export class StructureService {
       );
       const row = (await client.query(`UPDATE app.academic_years SET name=$1,start_date=$2,end_date=$3,status=$4,version=version+1
         WHERE id=$5 AND school_id=$6 RETURNING *`, [input.name ?? current.name,start,end,input.status ?? current.status,yearId,schoolId])).rows[0];
-      await this.audit(client,actorId,schoolId,'ACADEMIC_YEAR_UPDATED','ACADEMIC_YEAR',yearId,input.reason,correlationId,{ name: row.name,status: row.status,initialRosterAlignment });
+      await this.audit(client,actorId,schoolId,'ACADEMIC_YEAR_UPDATED','ACADEMIC_YEAR',yearId,input.reason,correlationId,{
+        name: row.name,status: row.status,initialRosterAlignment: initialRosterAlignment.enrollments,
+        unfixedPlanIds: initialRosterAlignment.unfixedPlanIds,
+      });
       return this.mapYear(row);
     },context);
   }

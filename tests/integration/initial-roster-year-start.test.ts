@@ -85,6 +85,21 @@ describe('Initial annual roster follows the configured year start', () => {
       .toEqual([{ valid_from: '2026-12-01' }, { valid_from: '2026-12-01' }]);
   });
 
+  it.each(['list', 'board'])('refreshes an unfixed empty %s plan after aligning the initial roster', async surface => {
+    await commit('INITIAL');
+    const session = (await pool.query(`INSERT INTO app.class_sessions(school_id,section_id,school_day,state)
+      VALUES($1,$2,'2026-12-03','PLANNED') RETURNING id`, [schoolId, sectionId])).rows[0];
+    await advance();
+    const auth = new AuthService(pool, clock, 'synthetic-initial-roster-year-start-secret');
+    const classroom = new ClassroomService(pool, clock, auth, structure);
+    if (surface === 'list') await classroom.listClassSessions(actorId, schoolId);
+    else await classroom.getClassroomBoard(actorId, schoolId, { mode: 'admin' });
+    expect((await pool.query(`SELECT COUNT(*)::int AS count FROM app.class_roster WHERE session_id=$1`, [session.id])).rows[0].count).toBe(1);
+    expect((await pool.query(`SELECT state,owner_id FROM app.class_sessions WHERE id=$1`, [session.id])).rows)
+      .toEqual([{ state: 'PLANNED', owner_id: null }]);
+    expect((await pool.query(`SELECT COUNT(*)::int AS count FROM app.class_results WHERE session_id=$1`, [session.id])).rows[0].count).toBe(0);
+  });
+
   it.each(['CLASSROOM', 'GATE'])('rejects automatic alignment after a fixed %s roster and rolls all changes back', async channel => {
     await commit('RECORDED');
     const enrollment = (await pool.query(`SELECT id,student_id FROM app.enrollments WHERE academic_year_id=$1`, [yearId])).rows[0];

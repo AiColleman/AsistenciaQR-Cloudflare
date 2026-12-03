@@ -14,7 +14,7 @@ export async function alignInitialRosterStart(
   yearId: string,
   startDate: string,
   previousYearStart: string,
-): Promise<InitialRosterAlignment[]> {
+): Promise<{ enrollments: InitialRosterAlignment[]; unfixedPlanIds: string[] }> {
   const candidates = await client.query<{ id: string; valid_from: string; valid_to: string | null }>(
     `SELECT e.id,e.valid_from::text,e.valid_to::text FROM app.enrollments e
      WHERE e.school_id=$1 AND e.academic_year_id=$2
@@ -52,10 +52,23 @@ export async function alignInitialRosterStart(
   if (candidates.rows.some(row => row.valid_to && row.valid_to < startDate)) {
     throw new ValidationError('El inicio del año queda después de una asignación inicial ya finalizada. Revisa las fechas del padrón.');
   }
-  if (!candidates.rows.length) return [];
+  if (!candidates.rows.length) return { enrollments: [], unfixedPlanIds: [] };
   await client.query(
     `UPDATE app.enrollments SET valid_from=$1::date,version=version+1,updated_at=NOW() WHERE id=ANY($2::uuid[])`,
     [startDate, candidates.rows.map(row => row.id)],
   );
-  return candidates.rows.map(row => ({ enrollmentId: row.id, previousStart: row.valid_from, startDate }));
+  // Empty, never-started plans contain no fixed roster. Keep their identities and refresh them on demand.
+  const plans = await client.query<{ id: string }>(
+    `UPDATE app.class_sessions cs SET roster_version=0,version=cs.version+1,updated_at=NOW()
+     FROM app.sections s WHERE cs.section_id=s.id AND cs.school_id=$1 AND s.academic_year_id=$2
+       AND cs.state='PLANNED' AND cs.owner_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM app.class_roster cr WHERE cr.session_id=cs.id)
+       AND NOT EXISTS (SELECT 1 FROM app.class_results cr WHERE cr.session_id=cs.id)
+     RETURNING cs.id`,
+    [schoolId, yearId],
+  );
+  return {
+    enrollments: candidates.rows.map(row => ({ enrollmentId: row.id, previousStart: row.valid_from, startDate })),
+    unfixedPlanIds: plans.rows.map(row => row.id),
+  };
 }
