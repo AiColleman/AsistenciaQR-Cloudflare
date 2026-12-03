@@ -122,22 +122,22 @@ describe('T-CLA-04: Presencia confirmada en aula (RF-CLA-04, TC-CLA-04-P/N)', ()
     );
 
     // 2. Limpieza
-    await pool.query(`DELETE FROM app.event_deliveries WHERE event_id IN (SELECT event_id FROM app.outbox_events WHERE school_id = $1)`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.outbox_events WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.idempotency_records WHERE actor_id IN (SELECT id FROM app.accounts WHERE email LIKE '%cla04%')`).catch(() => {});
-    await pool.query(`DELETE FROM app.audit_events WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.scan_previews WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.scan_contexts WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.student_qr_credentials WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.class_roster WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.class_sessions WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.gate_entries WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.gate_expected WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.gate_days WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.section_staff_assignments WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.calendar_days WHERE school_id = $1`, [schoolId]).catch(() => {});
-    await pool.query(`DELETE FROM app.schedules WHERE school_id = $1`, [schoolId]).catch(() => {});
+    await pool.query(`DELETE FROM app.event_deliveries WHERE event_id IN (SELECT event_id FROM app.outbox_events WHERE school_id = $1)`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.outbox_events WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.idempotency_records WHERE actor_id IN (SELECT id FROM app.accounts WHERE email LIKE '%cla04%')`).catch(() => { });
+    await pool.query(`DELETE FROM app.audit_events WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.class_results WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.scan_previews WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.scan_contexts WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.student_qr_credentials WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.class_roster WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.class_sessions WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.gate_entries WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.gate_expected WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.gate_days WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.section_staff_assignments WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.calendar_days WHERE school_id = $1`, [schoolId]).catch(() => { });
+    await pool.query(`DELETE FROM app.schedules WHERE school_id = $1`, [schoolId]).catch(() => { });
     await pool.query(`DELETE FROM app.enrollments WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.students WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.sections WHERE school_id = $1`, [schoolId]);
@@ -309,6 +309,25 @@ describe('T-CLA-04: Presencia confirmada en aula (RF-CLA-04, TC-CLA-04-P/N)', ()
   });
 
   describe('TC-CLA-04-P: Aceptación Positiva', () => {
+    it('keeps confirmed Aula marks and blocks a pending preview at the exact cutoff', async () => {
+      const endsAt = new Date(clock.now().getTime() + 20_000);
+      await pool.query('UPDATE app.class_sessions SET attendance_ends_at=$1 WHERE id=$2', [endsAt, sessionAId]);
+      const first = await classroomService.previewQr(teacher1AccountId, schoolId, { scanContextId: scanContextAId, token: tokenA });
+      const operation = { idempotencyKey: '22222222-2222-4000-8000-000000000002' };
+      const saved = await classroomService.confirmClass(teacher1AccountId, schoolId, { previewId: first.id }, operation);
+      const pending = await classroomService.previewQr(teacher1AccountId, schoolId, { scanContextId: scanContextAId, token: tokenA2 });
+      clock.set(endsAt);
+
+      await expect(classroomService.confirmClass(teacher1AccountId, schoolId, { previewId: pending.id }))
+        .rejects.toMatchObject({ code: 'AULA_WINDOW_ENDED' });
+      expect(await classroomService.confirmClass(teacher1AccountId, schoolId, { previewId: first.id }, operation)).toEqual(saved);
+      const board = await classroomService.getClassroomBoard(teacher1AccountId, schoolId);
+      expect(board.myOpenSession).toBeNull();
+      expect(board.lockedSections.find(item => item.sessionId === sessionAId)).toMatchObject({ windowStatus: 'EXPIRED', presentCount: 1 });
+      const result = await pool.query('SELECT student_id, presence FROM app.class_results WHERE session_id=$1', [sessionAId]);
+      expect(result.rows).toEqual([{ student_id: studentAId, presence: 'PRESENT' }]);
+    });
+
     it('confirma presencia en aula, consume preview y persiste registro recuperable sin exigir puerta', async () => {
       // 1. Verificar que NO hay ingresos en puerta para Carlos
       const gateEntriesBefore = await pool.query(

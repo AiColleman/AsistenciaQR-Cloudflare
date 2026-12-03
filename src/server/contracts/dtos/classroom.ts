@@ -17,6 +17,8 @@ export type ClassSessionQualityStatus = z.infer<typeof ClassSessionQualityStatus
  * Vista de sesión diaria de asistencia en aula (docs/13, contracts/openapi.yaml).
  */
 export interface ClassSessionView {
+  attendanceEndsAt?: string | null;
+  windowExpired?: boolean;
   id: string;
   schoolId: string;
   sectionId: string;
@@ -288,6 +290,9 @@ export const ReleaseEmptySessionInputSchema = z
 export type ReleaseEmptySessionInput = z.infer<typeof ReleaseEmptySessionInputSchema>;
 
 export interface ClassroomBoardSectionItem {
+  windowStatus?: 'BEFORE' | 'ACTIVE' | 'EXPIRED' | null;
+  windowStartsAt?: string | null;
+  windowEndsAt?: string | null;
   sessionId: string;
   sectionId: string;
   sectionName: string;

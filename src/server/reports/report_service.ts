@@ -224,7 +224,7 @@ export class ReportService {
 
     if (clean.context !== 'GATE') {
       const sessionsRes = await this.pool.query(
-        `SELECT cs.id as session_id, cs.school_day, cs.state, cs.quality_status, cs.section_id,
+        `SELECT cs.id as session_id, cs.school_day, cs.state, cs.quality_status, cs.section_id, cs.attendance_ends_at,
                 enr.student_id,
                 cr.id as result_id, cr.presence, cr.punctuality, cr.justification,
                 ex.id as formal_exemption_id
@@ -252,11 +252,13 @@ export class ReportService {
       let crOnTime = 0;
       let crLate = 0;
       let crUndetermined = 0;
+      const asOf = this.clock.now();
 
       for (const row of sessionsRes.rows) {
         const isExempt = !!row.formal_exemption_id || row.presence === 'EXEMPT';
 
-        if (row.state === 'CLOSED' && row.quality_status !== 'REQUIRES_REVIEW') {
+        const partialAtCutoff = row.state === 'OPEN' && row.attendance_ends_at && new Date(row.attendance_ends_at) <= asOf;
+        if ((row.state === 'CLOSED' || partialAtCutoff) && row.quality_status !== 'REQUIRES_REVIEW') {
           if (isExempt) {
             crExempt++;
           } else if (row.presence === 'PRESENT') {

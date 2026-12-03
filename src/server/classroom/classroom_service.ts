@@ -1,4 +1,5 @@
 import { resolveCalendar, dateString, resolveOpenAcademicYear } from '../structure/calendar_resolver.js';
+import { classroomWindowsForDay } from './classroom_windows.js';
 import { Pool, PoolClient } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
@@ -314,6 +315,8 @@ export class ClassroomService {
       shiftName: r.shift_name || undefined,
       schoolDay: schoolDayStr,
       state: r.state,
+      attendanceEndsAt: r.attendance_ends_at ? new Date(r.attendance_ends_at).toISOString() : null,
+      windowExpired: r.state !== 'CLOSED' && this.isAulaWindowExpired(r.attendance_ends_at),
       qualityStatus: r.quality_status,
       ownerId: r.owner_id || null,
       ownerName: r.owner_given_names
@@ -521,6 +524,16 @@ export class ClassroomService {
     return { academicYearId: year.id, schoolDay };
   }
 
+  private isAulaWindowExpired(endsAt: Date | string | null | undefined, now = this.clock.now()): boolean {
+    return Boolean(endsAt && new Date(endsAt) <= now);
+  }
+
+  private assertAulaWindowNotExpired(endsAt: Date | string | null | undefined): void {
+    if (this.isAulaWindowExpired(endsAt)) {
+      throw new ConflictError('Terminó el horario de Aula. Los registros confirmados se conservaron.', 'AULA_WINDOW_ENDED');
+    }
+  }
+
   /**
    * Obtiene una sesión de aula por su ID (RF-CLA-01).
    */
@@ -669,6 +682,15 @@ export class ClassroomService {
         );
       }
 
+      const { rows: [section] } = await client.query<{ shift_id: string }>(
+        `SELECT shift_id FROM app.sections WHERE school_id=$1 AND id=$2`, [schoolId, session.section_id]
+      );
+      const [window] = await classroomWindowsForDay(client, schoolId, schoolDay, session.school_timezone, section.shift_id);
+      const startTime = this.clock.now();
+      if (window && (startTime < window.starts_at || startTime >= window.ends_at)) {
+        throw new ConflictError('La lista se puede iniciar dentro del horario de Aula del turno.', 'AULA_OUTSIDE_WINDOW');
+      }
+
       // 6b. DEC-21: 1 docente = máximo 1 lista abierta simultánea en la institución para la fecha escolar
       if (!isAdmin) {
         const otherOpenRes = await client.query(
@@ -679,8 +701,9 @@ export class ClassroomService {
              AND owner_id = $3
              AND state = 'OPEN'
              AND id <> $4
+             AND (attendance_ends_at IS NULL OR attendance_ends_at > $5)
            LIMIT 1`,
-          [schoolId, session.school_day, actorId, sessionId]
+          [schoolId, session.school_day, actorId, sessionId, startTime]
         );
         if (otherOpenRes.rows.length > 0) {
           throw new ConflictError(
@@ -776,6 +799,7 @@ export class ClassroomService {
 
       // 10. Actualizar sesión a OPEN
       const now = this.clock.now();
+      this.assertAulaWindowNotExpired(window?.ends_at);
       const updatedVersion = session.version + 1;
       const ownershipVersion = 1;
 
@@ -788,9 +812,10 @@ export class ClassroomService {
              opened_at = $3,
              schedule_version_id = $4,
              version = $5,
-             updated_at = $3
+             updated_at = $3,
+             attendance_ends_at = $7
          WHERE id = $6`,
-        [actorId, ownershipVersion, now, scheduleVersionId, updatedVersion, sessionId]
+        [actorId, ownershipVersion, now, scheduleVersionId, updatedVersion, sessionId, window?.ends_at ?? null]
       );
 
       // 11. Registrar evento de auditoría
@@ -931,7 +956,7 @@ export class ClassroomService {
       await this.assertClassChannelEnabled(schoolId, client, true);
 
       const sessionRes = await client.query(
-        `SELECT id, school_id, section_id, school_day, state, owner_id, ownership_version, version
+        `SELECT id, school_id, section_id, school_day, state, owner_id, ownership_version, version, attendance_ends_at
          FROM app.class_sessions
          WHERE id = $1 AND school_id = $2
          FOR UPDATE`,
@@ -957,6 +982,7 @@ export class ClassroomService {
         );
       }
       await this.assertSessionAcademicYear(client, schoolId, session);
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
 
       // Cerrar cualquier contexto activo previo de este operador en la escuela para contexto CLASS
       await client.query(
@@ -1041,7 +1067,7 @@ export class ClassroomService {
 
       const ctxRes = await client.query(
         `SELECT sc.*, cs.state as session_state, cs.owner_id, cs.ownership_version,
-                cs.schedule_version_id, cs.section_id, cs.school_day
+                cs.schedule_version_id, cs.section_id, cs.school_day, cs.attendance_ends_at
          FROM app.scan_contexts sc
          JOIN app.class_sessions cs ON cs.id = sc.class_session_id
          WHERE sc.id = $1 AND sc.school_id = $2 AND sc.context = 'CLASS'
@@ -1070,6 +1096,7 @@ export class ClassroomService {
         throw new ForbiddenError('El operador ya no es el propietario actual de la sesión de aula');
       }
       await this.assertSessionAcademicYear(client, schoolId, scanContext);
+      this.assertAulaWindowNotExpired(scanContext.attendance_ends_at);
 
       // Limpieza de fichas caducadas (TTL 30s)
       await client.query(
@@ -1326,7 +1353,7 @@ export class ClassroomService {
 
       const ctxRes = await client.query(
         `SELECT sc.*, cs.state as session_state, cs.owner_id, cs.ownership_version,
-                cs.schedule_version_id, cs.section_id, cs.school_day
+                cs.schedule_version_id, cs.section_id, cs.school_day, cs.attendance_ends_at
          FROM app.scan_contexts sc
          JOIN app.class_sessions cs ON cs.id = sc.class_session_id
          WHERE sc.id = $1 AND sc.school_id = $2 AND sc.context = 'CLASS'
@@ -1356,6 +1383,7 @@ export class ClassroomService {
         throw new ForbiddenError('El operador ya no es el propietario actual de la sesión de aula');
       }
       await this.assertSessionAcademicYear(client, schoolId, scanContext);
+      this.assertAulaWindowNotExpired(scanContext.attendance_ends_at);
 
       // 2. Limpieza de fichas caducadas (TTL 30s)
       await client.query(
@@ -1703,7 +1731,7 @@ export class ClassroomService {
         `SELECT sp.*, sc.actor_id as context_actor_id, sc.active as context_active,
                 cs.state as session_state, cs.owner_id as session_owner_id,
                 cs.ownership_version as session_ownership_version,
-                cs.section_id, cs.school_day, cs.schedule_version_id
+                cs.section_id, cs.school_day, cs.schedule_version_id, cs.attendance_ends_at
          FROM app.scan_previews sp
          JOIN app.scan_contexts sc ON sc.id = sp.scan_context_id
          JOIN app.class_sessions cs ON cs.id = sp.target_id
@@ -1741,6 +1769,7 @@ export class ClassroomService {
         throw new ForbiddenError('El operador no es el propietario actual de la sesión de aula');
       }
       await this.assertSessionAcademicYear(client, schoolId, preview);
+      this.assertAulaWindowNotExpired(preview.attendance_ends_at);
 
       if (preview.state === 'CANCELLED') {
         throw new ConflictError(
@@ -1833,6 +1862,7 @@ export class ClassroomService {
       const resultId = randomUUID();
 
       // 4. Insertar en app.class_results
+      this.assertAulaWindowNotExpired(preview.attendance_ends_at);
       await client.query(
         `INSERT INTO app.class_results (
            id, school_id, session_id, scan_context_id, scan_preview_id,
@@ -2193,7 +2223,7 @@ export class ClassroomService {
 
       const resResult = await client.query(
         `SELECT cr.*, cs.state AS session_state, cs.owner_id AS session_owner_id, 
-                cs.section_id, cs.school_day AS session_school_day
+                cs.section_id, cs.school_day AS session_school_day, cs.attendance_ends_at
          FROM app.class_results cr
          JOIN app.class_sessions cs ON cs.id = cr.session_id
          WHERE cr.id = $1 AND cr.school_id = $2
@@ -2221,6 +2251,7 @@ export class ClassroomService {
         }
       }
 
+      this.assertAulaWindowNotExpired(row.attendance_ends_at);
       if (row.status === 'INVALIDATED') {
         throw new ConflictError('El registro de asistencia ya fue invalidado previamente');
       }
@@ -2409,6 +2440,7 @@ export class ClassroomService {
         );
       }
     }
+    this.assertAulaWindowNotExpired(session.attendance_ends_at);
 
     if (session.version !== input.expectedVersion) {
       throw new ConflictError(
@@ -2688,6 +2720,7 @@ export class ClassroomService {
           );
         }
       }
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
 
       if (session.version !== input.expectedVersion) {
         throw new ConflictError(
@@ -2823,6 +2856,7 @@ export class ClassroomService {
       }
       // Sin resultado de presencia significa «No registrado»; no se inserta una falta.
       // 5. Finalizar contextos de escaneo abiertos y cancelar previews pendientes
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
       await client.query(
         `UPDATE app.scan_contexts
          SET active = FALSE, ended_at = $1, updated_at = $1
@@ -3036,6 +3070,7 @@ export class ClassroomService {
         );
       }
 
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
       if (session.version !== input.expectedVersion) {
         throw new ConflictError(
           `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
@@ -3260,6 +3295,7 @@ export class ClassroomService {
         );
       }
 
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
       if (session.version !== input.expectedVersion) {
         throw new ConflictError(
           `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
@@ -3272,8 +3308,9 @@ export class ClassroomService {
         const otherOpenRes = await client.query(
           `SELECT id FROM app.class_sessions
            WHERE school_id = $1 AND school_day = $2 AND owner_id = $3 AND state = 'OPEN' AND id <> $4
+             AND (attendance_ends_at IS NULL OR attendance_ends_at > $5)
            LIMIT 1`,
-          [schoolId, session.school_day, transfer.to_account_id, session.id]
+          [schoolId, session.school_day, transfer.to_account_id, session.id, this.clock.now()]
         );
         if (otherOpenRes.rows.length > 0) {
           throw new ConflictError(
@@ -3486,6 +3523,7 @@ export class ClassroomService {
         );
       }
 
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
       if (session.version !== input.expectedVersion) {
         throw new ConflictError(
           `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
@@ -3498,8 +3536,9 @@ export class ClassroomService {
         const otherOpenRes = await client.query(
           `SELECT id FROM app.class_sessions
            WHERE school_id = $1 AND school_day = $2 AND owner_id = $3 AND state = 'OPEN' AND id <> $4
+             AND (attendance_ends_at IS NULL OR attendance_ends_at > $5)
            LIMIT 1`,
-          [schoolId, session.school_day, input.toAccountId, session.id]
+          [schoolId, session.school_day, input.toAccountId, session.id, this.clock.now()]
         );
         if (otherOpenRes.rows.length > 0) {
           throw new ConflictError(
@@ -3999,6 +4038,7 @@ export class ClassroomService {
         );
       }
 
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
       if (session.version !== input.expectedVersion) {
         throw new ConflictError(
           `Conflicto de concurrencia: la versión de la sesión es ${session.version}, se esperaba ${input.expectedVersion}`,
@@ -4199,7 +4239,7 @@ export class ClassroomService {
         `SELECT rp.*, cs.state as session_state, cs.version as session_version,
                 cs.closure_cycle, cs.closed_by, cs.closed_at, cs.school_day,
                 cs.owner_id as previous_owner_id, cs.ownership_version,
-                cs.closure_history
+                cs.closure_history, cs.attendance_ends_at
          FROM app.reopen_previews rp
          JOIN app.class_sessions cs ON cs.id = rp.session_id
          WHERE rp.id = $1 AND rp.school_id = $2
@@ -4243,6 +4283,7 @@ export class ClassroomService {
         );
       }
 
+      this.assertAulaWindowNotExpired(preview.attendance_ends_at);
       if (preview.session_version !== input.expectedVersion) {
         throw new ConflictError(
           `Conflicto de concurrencia: la versión de la sesión es ${preview.session_version}, se esperaba ${input.expectedVersion}`,
@@ -4250,7 +4291,7 @@ export class ClassroomService {
         );
       }
 
-      // DEC-21: un docente no puede quedar con más de 1 lista OPEN simultánea tras reapertura
+      // DEC-21: un docente no puede quedar con más de 1 lista OPEN simultánea tras reapertura.
       if (!recipientIsAdmin) {
         const otherOpenRes = await client.query(
           `SELECT id FROM app.class_sessions
@@ -4533,6 +4574,7 @@ export class ClassroomService {
         );
       }
 
+      this.assertAulaWindowNotExpired(session.attendance_ends_at);
       if (isAdmin && !isOwner) {
         const cleanReason = (input.reason || '').trim();
         if (cleanReason.length < 10) {
@@ -4605,6 +4647,7 @@ export class ClassroomService {
              owner_id = NULL,
              opened_by = NULL,
              opened_at = NULL,
+             attendance_ends_at = NULL,
              ownership_version = $1,
              version = $2,
              updated_at = $3
@@ -4943,10 +4986,13 @@ export class ClassroomService {
       [schoolId, actorId, schoolDay]
     );
     const tutorSet = new Set<string>(tutorRes.rows.map((r) => r.section_id));
+    const windows = classEnabled && academicYearId
+      ? await classroomWindowsForDay(this.pool, schoolId, schoolDay, school.timezone) : [];
+    const windowByShift = new Map(windows.map(window => [window.shift_id, window]));
 
     const sessionsRes = await this.pool.query(
       `SELECT cs.id AS session_id, cs.section_id, cs.school_day, cs.state, cs.quality_status,
-              cs.owner_id, cs.opened_at, cs.closed_at, cs.version, cs.closure_cycle,
+              cs.owner_id, cs.opened_at, cs.closed_at, cs.version, cs.closure_cycle, cs.attendance_ends_at, sec.shift_id,
               sec.name AS section_name, gr.name AS grade_name, lv.name AS level_name, sh.name AS shift_name,
               acc.given_names AS owner_given_names, acc.family_names AS owner_family_names,
               (SELECT pr.name
@@ -4982,11 +5028,19 @@ export class ClassroomService {
           : 0;
       const isStale = r.state === 'OPEN' && elapsedMinutes >= 45;
       const isMine = r.owner_id === actorId;
-      const notRegisteredCount =
-        r.state === 'CLOSED' ? Math.max(0, expectedCount - presentCount - exemptCount) : 0;
+      const window = r.state === 'PLANNED' ? windowByShift.get(r.shift_id) : undefined;
+      const endsAt = r.attendance_ends_at ?? window?.ends_at;
+      const windowStatus = r.state === 'CLOSED' ? null
+        : this.isAulaWindowExpired(endsAt, now) ? 'EXPIRED'
+        : window && now < window.starts_at ? 'BEFORE' : endsAt ? 'ACTIVE' : null;
+      const notRegisteredCount = r.state === 'CLOSED' || windowStatus === 'EXPIRED'
+        ? Math.max(0, expectedCount - presentCount - exemptCount) : 0;
 
       return {
         sessionId: r.session_id,
+        windowStatus,
+        windowStartsAt: window?.starts_at.toISOString() ?? null,
+        windowEndsAt: endsAt ? new Date(endsAt).toISOString() : null,
         sectionId: r.section_id,
         sectionName: r.section_name,
         gradeName: r.grade_name,
@@ -5015,7 +5069,7 @@ export class ClassroomService {
       } satisfies ClassroomBoardSectionItem;
     });
 
-    const myOpenSession = rawItems.find((i) => i.state === 'OPEN' && i.isMine) || null;
+    const myOpenSession = rawItems.find((i) => i.state === 'OPEN' && i.isMine && i.windowStatus !== 'EXPIRED') || null;
     const hasOwnOpen = Boolean(myOpenSession);
 
     const items = rawItems.map((item) => ({
@@ -5024,26 +5078,28 @@ export class ClassroomService {
         classEnabled &&
         calendarInfo.isSchoolDay &&
         item.state === 'PLANNED' &&
+        item.windowStatus !== 'BEFORE' && item.windowStatus !== 'EXPIRED' &&
         item.expectedCount > 0 &&
         (effectiveRole === 'ADMIN' || !hasOwnOpen),
       canReleaseEmpty:
         classEnabled &&
         item.state === 'OPEN' &&
+        item.windowStatus !== 'EXPIRED' &&
         item.presentCount === 0 &&
         (effectiveRole === 'ADMIN' || item.isMine),
     }));
 
     const availableSections = items
-      .filter((i) => i.state === 'PLANNED')
+      .filter((i) => i.state === 'PLANNED' && i.windowStatus !== 'EXPIRED')
       .sort((a, b) => Number(b.isTutor) - Number(a.isTutor));
 
     const lockedSections = items.filter(
-      (i) => (i.state === 'OPEN' && !i.isMine) || i.state === 'CLOSED' || i.state === 'CLOSING'
+      (i) => i.windowStatus === 'EXPIRED' || (i.state === 'OPEN' && !i.isMine) || i.state === 'CLOSED' || i.state === 'CLOSING'
     );
 
     const kpis = {
       total: items.length,
-      open: items.filter((i) => i.state === 'OPEN').length,
+      open: items.filter((i) => i.state === 'OPEN' && i.windowStatus !== 'EXPIRED').length,
       planned: items.filter((i) => i.state === 'PLANNED').length,
       closed: items.filter((i) => i.state === 'CLOSED').length,
       staleCount: items.filter((i) => i.isStale).length,
@@ -5140,19 +5196,19 @@ export class ClassroomService {
 
     const now = this.clock.now();
     // Contexto activo del actor actual para esta sesión
-    const ctxRes = await this.pool.query(
+    const ctxRes = classEnabled && isOwner && session.state === 'OPEN' && !session.windowExpired ? await this.pool.query(
       `SELECT id, class_session_id
        FROM app.scan_contexts
        WHERE school_id = $1 AND actor_id = $2 AND context = 'CLASS'
          AND class_session_id = $3 AND active = TRUE
        ORDER BY started_at DESC LIMIT 1`,
       [schoolId, actorId, sessionId]
-    );
+    ) : null;
 
     let activeScanContext: ScanContextView | null = null;
     let activePreview: ClassroomSessionDetailView['activePreview'] = null;
 
-    if (ctxRes.rows.length > 0) {
+    if (ctxRes && ctxRes.rows.length > 0) {
       const ctxRow = ctxRes.rows[0];
       activeScanContext = {
         id: ctxRow.id,
@@ -5226,8 +5282,8 @@ export class ClassroomService {
       activeScanContext,
       activePreview,
       canReleaseEmpty:
-        classEnabled && session.state === 'OPEN' && activeResultsCount === 0 && (isOwner || isAdmin),
-      isReadOnly: !isOwner,
+        classEnabled && session.state === 'OPEN' && !session.windowExpired && activeResultsCount === 0 && (isOwner || isAdmin),
+      isReadOnly: !classEnabled || !isOwner || Boolean(session.windowExpired),
     };
   }
 }

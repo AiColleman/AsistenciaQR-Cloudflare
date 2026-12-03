@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getAppPool } from '../../src/server/db/pool.js';
+import { getAppPool, getMigrationPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
@@ -102,6 +102,7 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
     await pool.query(`DELETE FROM app.enrollments WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.students WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.sections WHERE school_id = $1`, [schoolId]);
+    await getMigrationPool().query(`DELETE FROM app.classroom_windows WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.shifts WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.grades WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.levels WHERE school_id = $1`, [schoolId]);
@@ -226,6 +227,23 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
   });
 
   describe('TC-CLA-02-P: Escenario Positivo — Inicio exclusivo de sesión y fijación de dueño', () => {
+    it('offers the section only within its Aula shift window and pins the end when opened', async () => {
+      await pool.query(
+        `INSERT INTO app.classroom_windows (school_id, shift_id, effective_from, open_time, close_time, version)
+         VALUES ($1,$2,'2026-03-02','07:20','07:50',1)`, [schoolId, shiftMananaId]
+      );
+      const before = await classroomService.getClassroomBoard(teacher1AccountId, schoolId);
+      expect(before.availableSections.find(item => item.sessionId === sessionAId)).toMatchObject({ canStart: false, windowStatus: 'BEFORE' });
+      await expect(classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 }))
+        .rejects.toMatchObject({ code: 'AULA_OUTSIDE_WINDOW' });
+
+      clock.set('2026-03-02T12:20:00.000Z');
+      const opened = await classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 });
+      expect(opened.state).toBe('OPEN');
+      const { rows } = await pool.query('SELECT attendance_ends_at FROM app.class_sessions WHERE id=$1', [sessionAId]);
+      expect(rows[0].attendance_ends_at.toISOString()).toBe('2026-03-02T12:50:00.000Z');
+    });
+
     it('hides previous-year lists and rejects starting them after the academic year changes', async () => {
       await pool.query(
         `INSERT INTO app.calendar_days (school_id, academic_year_id, date, is_school_day, day_type)

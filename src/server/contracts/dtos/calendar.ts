@@ -14,9 +14,14 @@ const scheduleProposal = z.object({
   kind: z.literal('SCHEDULE'), shiftId: z.string().uuid(), effectiveFrom: SchoolDateSchema,
   openTime: time, lateFrom: time, closeTime: time, expectedRevision: revision,
 }).strict();
-export const CalendarProposalInputSchema = z.discriminatedUnion('kind', [dateProposal, scheduleProposal]).superRefine((input, ctx) => {
+const classroomWindowProposal = z.object({
+  kind: z.literal('CLASS_WINDOW'), shiftId: z.string().uuid(), effectiveFrom: SchoolDateSchema,
+  openTime: time, closeTime: time, expectedRevision: revision,
+}).strict();
+export const CalendarProposalInputSchema = z.discriminatedUnion('kind', [dateProposal, scheduleProposal, classroomWindowProposal]).superRefine((input, ctx) => {
   if (input.kind === 'DATE' && (input.scopeType === 'SHIFT') !== !!input.shiftId) ctx.addIssue({ code: 'custom', message: 'Indica un turno únicamente para el alcance por turno.' });
   if (input.kind === 'SCHEDULE' && !(input.openTime < input.lateFrom && input.lateFrom <= input.closeTime)) ctx.addIssue({ code: 'custom', message: 'Apertura < tardanza ≤ cierre.' });
+  if (input.kind === 'CLASS_WINDOW' && input.openTime >= input.closeTime) ctx.addIssue({ code: 'custom', message: 'La hora de fin debe ser posterior a la de inicio.' });
 });
 export type CalendarProposalInput = z.infer<typeof CalendarProposalInputSchema>;
 export const CalendarCommitInputSchema = z.object({ proposalId: z.string().uuid(), expectedRevision: revision, confirmed: z.literal(true) }).strict();

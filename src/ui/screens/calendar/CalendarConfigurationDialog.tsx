@@ -7,11 +7,11 @@ import {
   CalendarRequestError, prepareCalendarCommit, prepareCalendarPreview, readCalendar, type CalendarPreview, type CalendarRead,
 } from './calendar-api';
 import { longSchoolDate, scheduleOnDate, shortTime } from './calendar-dates';
-import { ScheduleTimes, scheduleTimes } from './CalendarOverview';
+import { ScheduleTimes, classroomWindowTimes, scheduleTimes } from './CalendarOverview';
 import { CalendarOverlay, calendarButton, calendarPrimary, calendarQuiet } from './CalendarOverlay';
 
-export type CalendarEditorTarget = { kind: 'SCHEDULE'; shiftId: string } | { kind: 'DATE'; shiftId: string; date: string };
-type ScheduleDraft = Omit<Extract<CalendarProposalInput, { kind: 'SCHEDULE' }>, 'expectedRevision'>;
+export type CalendarEditorTarget = { kind: 'SCHEDULE' | 'CLASS_WINDOW'; shiftId: string } | { kind: 'DATE'; shiftId: string; date: string };
+type ScheduleDraft = Omit<Extract<CalendarProposalInput, { kind: 'SCHEDULE' }>, 'expectedRevision' | 'kind'> & { kind: 'SCHEDULE' | 'CLASS_WINDOW' };
 type DateDraft = { kind: 'DATE'; date: string; shiftId: string; scopeType: 'SCHOOL' | 'SHIFT'; isSchoolDay: boolean | null };
 type Draft = ScheduleDraft | DateDraft;
 type Operation = () => Promise<void>;
@@ -20,12 +20,16 @@ const field = 'min-h-[42px] w-full min-w-0 rounded-lg border border-hairline bg-
 const fieldLabel = 'grid gap-2 text-xs font-semibold text-ink-secondary';
 const historyTimestamp = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Lima' });
 
-function scheduleDraft(view: CalendarRead, shiftId: string, effectiveFrom: string): ScheduleDraft {
-  const active = scheduleOnDate(view, shiftId, effectiveFrom);
+function scheduleDraft(view: CalendarRead, shiftId: string, effectiveFrom: string, kind: ScheduleDraft['kind']): ScheduleDraft {
+  const shift = view.shifts.find(item => item.id === shiftId);
+  const classroom = [...(shift?.classroomUpcoming ?? [])].reverse().find(item => item.effectiveFrom <= effectiveFrom)
+    ?? (shift?.classroomCurrent && shift.classroomCurrent.effectiveFrom <= effectiveFrom ? shift.classroomCurrent : null);
+  const gate = kind === 'SCHEDULE' ? scheduleOnDate(view, shiftId, effectiveFrom) : null;
+  const active = kind === 'CLASS_WINDOW' ? classroom : gate;
   return {
-    kind: 'SCHEDULE', shiftId, effectiveFrom,
+    kind, shiftId, effectiveFrom,
     openTime: active ? shortTime(active.openTime) : '',
-    lateFrom: active ? shortTime(active.lateFrom) : '',
+    lateFrom: gate ? shortTime(gate.lateFrom) : '',
     closeTime: active ? shortTime(active.closeTime) : '',
   };
 }
@@ -33,7 +37,7 @@ function scheduleDraft(view: CalendarRead, shiftId: string, effectiveFrom: strin
 function initialDraft(view: CalendarRead, target: CalendarEditorTarget): Draft {
   if (target.kind === 'DATE') return { ...target, scopeType: 'SHIFT', isSchoolDay: null };
   const effectiveFrom = view.schoolDay < view.academicYear.startDate ? view.academicYear.startDate : view.schoolDay;
-  return scheduleDraft(view, target.shiftId, effectiveFrom);
+  return scheduleDraft(view, target.shiftId, effectiveFrom, target.kind);
 }
 
 function validateDraft(draft: Draft, view: CalendarRead) {
@@ -41,17 +45,21 @@ function validateDraft(draft: Draft, view: CalendarRead) {
   if (activeDate < view.schoolDay || activeDate < view.academicYear.startDate || activeDate > view.academicYear.endDate) {
     throw new CalendarRequestError('Escoge una fecha vigente dentro del año lectivo.');
   }
-  if ((draft.kind === 'SCHEDULE' || draft.scopeType === 'SHIFT') && !view.shifts.some(shift => shift.id === draft.shiftId)) {
+  if ((draft.kind !== 'DATE' || draft.scopeType === 'SHIFT') && !view.shifts.some(shift => shift.id === draft.shiftId)) {
     throw new CalendarRequestError('Selecciona un turno vigente.');
   }
   const body = draft.kind === 'DATE' ? {
     kind: 'DATE', date: draft.date, scopeType: draft.scopeType, isSchoolDay: draft.isSchoolDay,
     ...(draft.scopeType === 'SHIFT' ? { shiftId: draft.shiftId } : {}), expectedRevision: view.revision,
+  } : draft.kind === 'CLASS_WINDOW' ? {
+    kind: draft.kind, shiftId: draft.shiftId, effectiveFrom: draft.effectiveFrom, openTime: draft.openTime,
+    closeTime: draft.closeTime, expectedRevision: view.revision,
   } : { ...draft, expectedRevision: view.revision };
   const parsed = CalendarProposalInputSchema.safeParse(body);
   if (!parsed.success) {
     throw new CalendarRequestError(draft.kind === 'DATE'
       ? 'Indica si habrá clases y revisa el alcance.'
+      : draft.kind === 'CLASS_WINDOW' ? 'La hora de fin debe ser posterior a la de inicio.'
       : 'La apertura debe ser anterior a la tardanza, y la tardanza debe ser igual o anterior al cierre.');
   }
   return parsed.data;
@@ -160,6 +168,8 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
   }
 
   const dateMode = draft.kind === 'DATE';
+  const classroomMode = draft.kind === 'CLASS_WINDOW';
+  const scheduleLabel = classroomMode ? 'horario de Aula' : 'horario de ingreso';
   const shiftLabel = (id?: string) => snapshot.shifts.find(shift => shift.id === id)?.label ?? 'Turno';
   if (saved && preview) {
     const change = preview.input;
@@ -175,9 +185,9 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
   }
 
   const title = preview
-    ? dateMode ? 'Revisar cambio de fecha' : 'Revisar horario de ingreso'
-    : dateMode ? 'Configurar fecha' : 'Configurar horario de ingreso';
-  const subtitle = draft.kind === 'DATE' ? longSchoolDate(draft.date) : preview?.input.kind === 'SCHEDULE'
+    ? dateMode ? 'Revisar cambio de fecha' : `Revisar ${scheduleLabel}`
+    : dateMode ? 'Configurar fecha' : `Configurar ${scheduleLabel}`;
+  const subtitle = draft.kind === 'DATE' ? longSchoolDate(draft.date) : preview?.input && preview.input.kind !== 'DATE'
     ? shiftLabel(preview.input.shiftId) + ' · Rige desde ' + longSchoolDate(preview.input.effectiveFrom)
     : 'El horario quedará vigente desde la fecha que elijas.';
   const needsRefresh = !retry && (error?.status === 409 || error?.status === 404 || error?.code === 'PREVIEW_EXPIRED'
@@ -218,11 +228,11 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
       </ol>}
       {!preview ? <form id={id} onSubmit={onSubmit}>
         <fieldset disabled={busy || !!retry} className="grid gap-5">
-          {draft.kind === 'SCHEDULE' ? <>
+          {draft.kind !== 'DATE' ? <>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className={fieldLabel}>Nivel y turno
                 <select className={field} value={draft.shiftId}
-                  onChange={event => setDraft(scheduleDraft(snapshot, event.target.value, draft.effectiveFrom))}>
+                  onChange={event => setDraft(scheduleDraft(snapshot, event.target.value, draft.effectiveFrom, draft.kind))}>
                   {snapshot.shifts.map(shift => <option value={shift.id} key={shift.id}>{shift.label}</option>)}
                 </select>
               </label>
@@ -231,8 +241,8 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
                   max={snapshot.academicYear.endDate} className={field} onChange={event => setDraft({ ...draft, effectiveFrom: event.target.value })} />
               </label>
             </div>
-            <div className="grid grid-cols-1 gap-3 border-t border-hairline pt-4 min-[440px]:grid-cols-3">
-              {scheduleTimes.map(({ field: name, label }) => <label key={name} className={fieldLabel}>{label}
+            <div className={'grid grid-cols-1 gap-3 border-t border-hairline pt-4 ' + (classroomMode ? 'min-[440px]:grid-cols-2' : 'min-[440px]:grid-cols-3')}>
+              {(classroomMode ? classroomWindowTimes : scheduleTimes).map(({ field: name, label }) => <label key={name} className={fieldLabel}>{label}
                 <input type="time" required value={draft[name]} className={field} onChange={event => setDraft({ ...draft, [name]: event.target.value })} />
               </label>)}
             </div>
@@ -267,7 +277,7 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
         </fieldset>
       </form> : (
         <div className="grid gap-4">
-          {preview.input.kind === 'SCHEDULE' ? <div className="rounded-[9px] bg-tint px-4 py-3"><ScheduleTimes schedule={preview.input} compact /></div> : (
+          {preview.input.kind !== 'DATE' ? <div className="rounded-[9px] bg-tint px-4 py-3"><ScheduleTimes schedule={preview.input} compact /></div> : (
             <dl className="divide-y divide-hairline text-sm">
               <div className="grid grid-cols-[7rem_1fr] gap-2 py-2"><dt className="text-ink-muted">Fecha</dt><dd className="font-semibold">{longSchoolDate(preview.input.date)}</dd></div>
               <div className="grid grid-cols-[7rem_1fr] gap-2 py-2"><dt className="text-ink-muted">Alcance</dt><dd className="font-semibold">{preview.input.scopeType === 'SCHOOL' ? 'Todo el colegio' : shiftLabel(preview.input.shiftId)}</dd></div>
@@ -277,7 +287,8 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
           <section className={'rounded-[9px] px-4 py-3 ' + (preview.canCommit ? 'bg-tint' : 'bg-[#fdf3e3] text-[#784a0f]')}>
             <h3 className="text-sm font-semibold">Impacto de la configuración</h3>
             <p className="mt-1 text-[13px]">
-              {preview.impact.gateDays} jornadas de puerta · {preview.impact.gateEntries} ingresos · {preview.impact.classSessions} sesiones de aula
+              {classroomMode ? 'Se aplica a las listas que se inicien desde la fecha indicada.'
+                : `${preview.impact.gateDays} jornadas de puerta · ${preview.impact.gateEntries} ingresos · ${preview.impact.classSessions} sesiones de aula`}
             </p>
             {!preview.canCommit && <p className="mt-1 text-[13px] font-medium">Ya existen registros que impiden aplicar el cambio. Elige otra fecha o alcance.</p>}
           </section>
@@ -295,29 +306,33 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
   );
 }
 
-export function CalendarHistory({ view, onClose }: { view: CalendarRead; onClose: () => void }) {
+export function CalendarHistory({ view, onClose, classEnabled = true }: { view: CalendarRead; onClose: () => void; classEnabled?: boolean }) {
+  const history = classEnabled ? view.history : view.history.filter(item => item.input.kind !== 'CLASS_WINDOW');
   return (
     <CalendarOverlay title="Historial de versiones" onClose={onClose}
       actions={<button type="button" className={calendarButton} onClick={onClose}>Cerrar</button>}>
-      {view.history.length === 0 ? <p className="text-sm text-ink-secondary">Todavía no hay versiones guardadas.</p> : (
+      {history.length === 0 ? <p className="text-sm text-ink-secondary">Todavía no hay versiones guardadas.</p> : (
         <ol className="divide-y divide-hairline">
-          {view.history.map(item => {
+          {history.map(item => {
             const input = item.input;
             const shift = view.shifts.find(entry => entry.id === input.shiftId)?.label;
-            const date = input.kind === 'SCHEDULE' ? input.effectiveFrom : input.date;
+            const date = input.kind === 'DATE' ? input.date : input.effectiveFrom;
             const dateText = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
               ? longSchoolDate(date) : null;
             return <li className="py-3 first:pt-0 last:pb-0" key={item.id}>
               <h3 className="text-sm font-semibold">
-                {input.kind === 'SCHEDULE' ? 'Horario de ingreso' : 'Jornada escolar'}
+                {input.kind === 'SCHEDULE' ? 'Horario de ingreso' : input.kind === 'CLASS_WINDOW' ? 'Horario de Aula' : 'Jornada escolar'}
                 {shift ? ' · ' + shift : input.scopeType === 'SCHOOL' ? ' · Todo el colegio' : ''}
               </h3>
               {dateText && <p className="mt-1 text-[13px] text-ink-secondary">
-                {input.kind === 'SCHEDULE' ? 'Rige desde ' : input.isSchoolDay === true ? 'Con clases el ' : input.isSchoolDay === false ? 'Sin clases el ' : ''}
+                {input.kind !== 'DATE' ? 'Rige desde ' : input.isSchoolDay === true ? 'Con clases el ' : input.isSchoolDay === false ? 'Sin clases el ' : ''}
                 {dateText}
               </p>}
               {input.kind === 'SCHEDULE' && typeof input.openTime === 'string' && typeof input.lateFrom === 'string' && typeof input.closeTime === 'string' && (
                 <p className="mt-1 text-[13px] tabular-nums text-ink-secondary">{[input.openTime, input.lateFrom, input.closeTime].map(shortTime).join(' / ')}</p>
+              )}
+              {input.kind === 'CLASS_WINDOW' && typeof input.openTime === 'string' && typeof input.closeTime === 'string' && (
+                <p className="mt-1 text-[13px] tabular-nums text-ink-secondary">{shortTime(input.openTime)} – {shortTime(input.closeTime)}</p>
               )}
               <p className="mt-1 text-xs text-ink-muted">Versión {item.result.revision} · {item.author} · {historyTimestamp.format(new Date(item.committedAt))}</p>
             </li>;

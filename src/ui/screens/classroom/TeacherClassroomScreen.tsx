@@ -64,7 +64,7 @@ function SectionRows({ board, locked, onStart, onConsult }: {
                 <div className="flex flex-wrap items-center gap-3">
                   <h3 className="font-serif text-[26px] leading-tight">{sectionName(featured)}</h3>
                   <Status tone={featured.canStart ? 'bg-[#e8f2ea] text-[#286141]' : undefined}>
-                    {featured.canStart ? <><Check size={13} aria-hidden="true" />Disponible</> : 'Por iniciar'}
+                    {featured.canStart ? <><Check size={13} aria-hidden="true" />Disponible</> : featured.windowStatus === 'BEFORE' ? 'Fuera de horario' : 'Por iniciar'}
                   </Status>
                 </div>
                 <p className="text-sm text-ink-secondary">
@@ -78,9 +78,12 @@ function SectionRows({ board, locked, onStart, onConsult }: {
             </div>
           )}
           {otherSections.map(section => {
-            const canConsult = section.state === 'CLOSED' && section.isMine;
-            const owner = section.state === 'OPEN' && section.ownerName ? 'A cargo de ' + section.ownerName + ' · ' : '';
-            const state = section.state === 'CLOSED' ? 'Cerrada' : section.state === 'CLOSING'
+            const expired = section.windowStatus === 'EXPIRED';
+            const canConsult = (section.state === 'CLOSED' || expired) && section.isMine;
+            const owner = section.state === 'OPEN' && section.ownerName && !expired ? 'A cargo de ' + section.ownerName + ' · ' : '';
+            const state = expired ? section.state === 'PLANNED' ? 'No se tomó' : 'No se cerró'
+              : section.windowStatus === 'BEFORE' ? 'Fuera de horario'
+              : section.state === 'CLOSED' ? 'Lista tomada' : section.state === 'CLOSING'
               ? 'En cierre' : section.state === 'OPEN' ? 'En curso' : section.canStart ? 'Disponible' : 'Por iniciar';
             return (
               <div key={section.sessionId} className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-3 hover:bg-tint">
@@ -94,7 +97,9 @@ function SectionRows({ board, locked, onStart, onConsult }: {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Status tone={section.state === 'OPEN' || section.state === 'CLOSING' ? 'bg-[#f9efd9] text-[#76511b]' : undefined}>{state}</Status>
+                  <Status tone={section.state === 'CLOSED' ? 'bg-[#e8f2ea] text-[#286141]' : expired || section.state === 'OPEN' || section.state === 'CLOSING' ? 'bg-[#f9efd9] text-[#76511b]' : undefined}>
+                    {section.state === 'CLOSED' && <Check size={13} aria-hidden="true" />}{state}
+                  </Status>
                   {section.canStart && <button type="button" className={workspaceButton} disabled={locked}
                     onClick={() => onStart(section)}>Iniciar lista</button>}
                   {canConsult && <button type="button" className={workspaceButton} disabled={locked}
@@ -360,7 +365,7 @@ export function TeacherClassroomScreen({ schoolId, accountId, refreshToken, onAc
           <div className={workspaceSurface + ' flex min-h-[76px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-[18px]'}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <Status tone={closed ? undefined : 'bg-wine-soft text-wine'}>
-                {closed ? 'Cerrada' : detail.session.qualityStatus === 'REQUIRES_REVIEW' ? 'En revisión' : detail.session.state === 'CLOSING' ? 'En cierre' : 'En curso'}
+                {closed ? 'Lista tomada' : detail.session.windowExpired ? 'No se cerró' : detail.session.qualityStatus === 'REQUIRES_REVIEW' ? 'En revisión' : detail.session.state === 'CLOSING' ? 'En cierre' : 'En curso'}
               </Status>
               <p className="flex items-baseline gap-2 tabular-nums">
                 <strong className="font-serif text-[33px] font-medium text-wine">{savedCount}</strong>

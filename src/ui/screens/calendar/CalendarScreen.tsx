@@ -13,8 +13,8 @@ import { shortSchoolDate } from './calendar-dates';
 type ReadResult = { month: string; view: CalendarRead } | { month: string; error: CalendarRequestError };
 type Dialog = { view: CalendarRead; target: CalendarEditorTarget | 'HISTORY' };
 
-export function CalendarScreen({ schoolId, schoolDay, refreshToken, onAccessFailure }: {
-  schoolId: string; schoolDay: string; refreshToken: number; onAccessFailure: (status: 'expired' | 'forbidden') => void;
+export function CalendarScreen({ schoolId, schoolDay, refreshToken, onAccessFailure, classEnabled = true }: {
+  schoolId: string; schoolDay: string; refreshToken: number; classEnabled?: boolean; onAccessFailure: (status: 'expired' | 'forbidden') => void;
 }) {
   const [position, setPosition] = useState({ date: schoolDay, focusDay: false });
   const [shiftId, setShiftId] = useState('');
@@ -78,6 +78,7 @@ export function CalendarScreen({ schoolId, schoolDay, refreshToken, onAccessFail
       </div>
       {view ? <>
         <CalendarSchedules shifts={view.shifts} onConfigure={id => open({ kind: 'SCHEDULE', shiftId: id })} />
+        {classEnabled && <CalendarSchedules classroom shifts={view.shifts} onConfigure={id => open({ kind: 'CLASS_WINDOW', shiftId: id })} />}
         {shift && <CalendarMonth view={view} shift={shift} date={position.date} focusDay={position.focusDay}
           onShift={setShiftId} onSelect={select} onConfigure={() => open({ kind: 'DATE', shiftId: shift.id, date: position.date })} />}
       </> : error ? (
@@ -92,8 +93,8 @@ export function CalendarScreen({ schoolId, schoolDay, refreshToken, onAccessFail
       ) : (
         <div className={calendarSurface + ' p-5 text-sm text-ink-muted'} role="status" aria-busy="true">Cargando horarios y calendario…</div>
       )}
-      {dialog?.target === 'HISTORY' && <CalendarHistory view={dialog.view} onClose={close} />}
-      {dialog && dialog.target !== 'HISTORY' && (
+      {dialog?.target === 'HISTORY' && <CalendarHistory view={dialog.view} onClose={close} classEnabled={classEnabled} />}
+      {dialog && dialog.target !== 'HISTORY' && (classEnabled || dialog.target.kind !== 'CLASS_WINDOW') && (
         <CalendarConfigurationDialog view={dialog.view} target={dialog.target} onClose={close} onSaved={reload} onAccessFailure={onAccessFailure} />
       )}
     </div>

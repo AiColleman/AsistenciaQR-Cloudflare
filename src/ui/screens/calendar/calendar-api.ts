@@ -11,6 +11,9 @@ const schedule = z.object({
   id: uuid, shiftId: uuid, effectiveFrom: SchoolDateSchema, effectiveTo: SchoolDateSchema.nullable(),
   openTime: clockTime, lateFrom: clockTime, closeTime: clockTime, version: revision, status: z.string(),
 });
+const classroomWindow = z.object({
+  id: uuid, shiftId: uuid, effectiveFrom: SchoolDateSchema, openTime: clockTime, closeTime: clockTime,
+});
 const day = CalendarDayViewSchema.extend({ date: SchoolDateSchema });
 const readSchema = z.object({
   schoolId: uuid, schoolDay: SchoolDateSchema, month: z.string(), revision,
@@ -19,6 +22,7 @@ const readSchema = z.object({
   shifts: z.array(z.object({
     id: uuid, label: z.string(), days: z.array(day), current: schedule.nullable(),
     upcoming: z.array(schedule), agenda: z.array(day),
+    classroomCurrent: classroomWindow.nullable().default(null), classroomUpcoming: z.array(classroomWindow).default([]),
   })),
   history: z.array(z.object({
     id: uuid, author: z.string(), committedAt: z.string().refine(value => Number.isFinite(Date.parse(value))),
@@ -49,6 +53,7 @@ const messages: Record<string, string> = {
   YEAR_AMBIGUOUS: 'Hay más de un año escolar para este período. Revisa Administrar años.',
   IDEMPOTENCY_CONFLICT: 'La operación corresponde a otra solicitud. Actualiza la vista previa.',
   VALIDATION_ERROR: 'Revisa la fecha, el turno y los horarios de la solicitud.',
+  CLASS_CHANNEL_DISABLED: 'Activa la asistencia en Aula para configurar su horario.',
 };
 
 export class CalendarRequestError extends Error {

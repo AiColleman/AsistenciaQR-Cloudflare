@@ -34,16 +34,22 @@ export const scheduleTimes = [
   { field: 'closeTime', label: 'Cierre' },
 ] as const;
 
+export const classroomWindowTimes = [
+  { field: 'openTime', label: 'Inicio' },
+  { field: 'closeTime', label: 'Fin' },
+] as const;
+
 export function ScheduleTimes({ schedule, compact = false }: {
-  schedule: Pick<CalendarSchedule, 'openTime' | 'lateFrom' | 'closeTime'>; compact?: boolean;
+  schedule: Pick<CalendarSchedule, 'openTime' | 'closeTime'> & { lateFrom?: string }; compact?: boolean;
 }) {
+  const fields = schedule.lateFrom == null ? classroomWindowTimes : scheduleTimes;
   return (
-    <dl className="grid grid-cols-3 gap-2 sm:gap-4">
-      {scheduleTimes.map(({ field, label }) => (
+    <dl className={'grid gap-2 sm:gap-4 ' + (fields.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
+      {fields.map(({ field, label }) => (
         <div key={field} className="min-w-0">
           <dt className="text-xs font-medium text-ink-muted">{label}</dt>
           <dd className={'mt-1 font-semibold leading-tight tracking-tight tabular-nums text-ink ' + (compact ? 'text-xl' : 'text-xl sm:text-2xl')}>
-            {shortTime(schedule[field])}
+            {shortTime(schedule[field] ?? '')}
           </dd>
         </div>
       ))}
@@ -51,39 +57,44 @@ export function ScheduleTimes({ schedule, compact = false }: {
   );
 }
 
-export function CalendarSchedules({ shifts, onConfigure }: {
-  shifts: CalendarShift[]; onConfigure: (shiftId: string) => void;
+export function CalendarSchedules({ shifts, onConfigure, classroom = false }: {
+  shifts: CalendarShift[]; onConfigure: (shiftId: string) => void; classroom?: boolean;
 }) {
+  const titleId = classroom ? 'calendar-classroom-hours' : 'calendar-schedules-title';
   return (
-    <section className={calendarSurface} aria-labelledby="calendar-schedules-title">
-      <h2 id="calendar-schedules-title" className="border-b border-hairline px-5 py-4 text-lg font-semibold">
-        Horarios vigentes de ingreso
+    <section className={calendarSurface} aria-labelledby={titleId}>
+      <h2 id={titleId} className="border-b border-hairline px-5 py-4 text-lg font-semibold">
+        {classroom ? 'Horarios de Aula' : 'Horarios vigentes de ingreso'}
       </h2>
       {shifts.length === 0 ? <p className="px-5 py-5 text-sm text-ink-secondary">No hay turnos activos para este colegio.</p> : (
         <div className="grid divide-y divide-hairline md:grid-cols-2 md:divide-x md:divide-y-0">
-          {shifts.map(shift => (
+          {shifts.map(shift => {
+            const current = classroom ? shift.classroomCurrent : shift.current;
+            const upcoming = classroom ? shift.classroomUpcoming : shift.upcoming;
+            return (
             <div key={shift.id} className="grid content-start gap-3 px-5 py-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[15px] font-semibold">{shift.label}</h3>
                 <button type="button" className={calendarButton} onClick={() => onConfigure(shift.id)}>
                   <Clock3 size={16} aria-hidden="true" className="text-wine" />
-                  {shift.current ? 'Cambiar horario' : 'Configurar horario'}
+                  {current ? 'Cambiar horario' : 'Configurar horario'}
                   <span className="sr-only"> de {shift.label}</span>
                 </button>
               </div>
-              {shift.current ? <>
-                <ScheduleTimes schedule={shift.current} />
-                <p className="text-xs text-ink-muted">Vigente desde {longSchoolDate(shift.current.effectiveFrom)}</p>
+              {current ? <>
+                <ScheduleTimes schedule={current} />
+                <p className="text-xs text-ink-muted">Vigente desde {longSchoolDate(current.effectiveFrom)}</p>
               </> : <p className="text-sm text-ink-secondary">Horario sin configurar</p>}
-              {shift.upcoming.length > 0 && <ul className="grid gap-1 border-t border-hairline pt-2 text-xs text-ink-secondary">
-                {shift.upcoming.map(item => (
+              {upcoming.length > 0 && <ul className="grid gap-1 border-t border-hairline pt-2 text-xs text-ink-secondary">
+                {upcoming.map(item => (
                   <li key={item.id}>
-                    Programado desde {shortSchoolDate(item.effectiveFrom)} · {shortTime(item.openTime)} / {shortTime(item.lateFrom)} / {shortTime(item.closeTime)}
+                    Programado desde {shortSchoolDate(item.effectiveFrom)} · {shortTime(item.openTime)} / {'lateFrom' in item && typeof item.lateFrom === 'string' ? `${shortTime(item.lateFrom)} / ` : ''}{shortTime(item.closeTime)}
                   </li>
                 ))}
               </ul>}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

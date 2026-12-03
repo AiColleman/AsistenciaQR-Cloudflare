@@ -633,7 +633,7 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.2 }}
                 className="mx-auto max-w-[1220px] pb-12"
               >
-                <CalendarScreen key={school.id} schoolId={school.id} schoolDay={school.day} refreshToken={refreshToken} onAccessFailure={setStatus} />
+                <CalendarScreen key={school.id} schoolId={school.id} schoolDay={school.day} classEnabled={school.classEnabled !== false} refreshToken={refreshToken} onAccessFailure={setStatus} />
               </motion.div>
             ) : activeSection === 'personal' && role === 'ADMIN' ? (
               <motion.div

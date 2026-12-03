@@ -46,7 +46,7 @@ const AssignmentRevokedPayloadSchema = z
 const CalendarConfigurationPayloadSchema = z.object({
   proposalId: UUID_SCHEMA,
   revision: z.number().int().min(1),
-  kind: z.enum(['DATE', 'SCHEDULE']),
+  kind: z.enum(['DATE', 'SCHEDULE', 'CLASS_WINDOW']),
 }).strict();
 
 // Definición discriminada por eventType para validación de tipo y correspondencia con aggregateType

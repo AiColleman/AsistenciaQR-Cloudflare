@@ -136,6 +136,20 @@ describe('ST04 persistent preview and atomic confirmation', () => {
     expect(await snapshot()).toEqual(before);
     expect((await pool.query(`SELECT committed_at FROM app.calendar_configuration_proposals WHERE id=$1`, [p.id])).rows[0].committed_at).toBeNull();
   });
+  it('configures a classroom window without changing the Gate schedule', async () => {
+    const before = await service.read(actor, school);
+    const preview = await service.preview(actor, school, {
+      kind: 'CLASS_WINDOW', shiftId: shift, effectiveFrom: before.schoolDay,
+      openTime: '08:00', closeTime: '08:30', expectedRevision: before.revision,
+    });
+    expect(preview.canCommit).toBe(true);
+    await service.commit(actor, school, { proposalId: preview.id, expectedRevision: before.revision, confirmed: true });
+    const after = await service.read(actor, school);
+    expect(after.shifts.find(item => item.id === shift)?.classroomCurrent)
+      .toMatchObject({ openTime: '08:00:00', closeTime: '08:30:00' });
+    expect(after.schedules).toEqual(before.schedules);
+  });
+
   it('rejects a narrower legacy override created after preview without committing a partial school-wide change', async () => {
     const grade = randomUUID(), section = randomUUID();
     await pool.query(`INSERT INTO app.grades(id,school_id,level_id,code,name) VALUES($1,$2,$3,'SYNTHETIC-1','Synthetic grade')`, [grade, school, level]);

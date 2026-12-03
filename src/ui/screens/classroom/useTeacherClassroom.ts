@@ -60,7 +60,7 @@ export function useTeacherClassroom(schoolId: string, accountId: string, refresh
       const wanted = requested === undefined ? latest.current?.section?.sessionId : requested;
       const ownOpenList = board.myOpenSession?.isMine ? board.myOpenSession : null;
       const closedList = board.lockedSections.find(section =>
-        section.sessionId === wanted && section.isMine && section.state === 'CLOSED');
+        section.sessionId === wanted && section.isMine && (section.state === 'CLOSED' || section.windowStatus === 'EXPIRED'));
       const section = board.classEnabled ? ownOpenList ?? closedList ?? null : null;
       const detail = section
         ? await classroomRequest<ClassroomSessionDetailView>(schoolId, sessionRoute(section.sessionId) + '/detail')
@@ -79,7 +79,7 @@ export function useTeacherClassroom(schoolId: string, accountId: string, refresh
       accept(detail && !detail.classEnabled
         ? { board: { ...board, classEnabled: false }, section: null, detail: null, clockOffset: 0 }
         : { board, section, detail, clockOffset: Number.isFinite(clockOffset) ? clockOffset : 0 });
-      if (detail?.activePreview || detail?.session.state !== 'OPEN') setDialog(null);
+      if (detail?.activePreview || detail?.session.state !== 'OPEN' || detail.session.windowExpired) setDialog(null);
       setStale(false);
     } catch (problem) {
       if (!live.current) return;
@@ -136,10 +136,24 @@ export function useTeacherClassroom(schoolId: string, accountId: string, refresh
 
   useEffect(() => { void run(() => load()); }, [load, refreshToken, run]);
 
+  useEffect(() => {
+    if (!snapshot?.board.classEnabled || busy || canRetry) return;
+    const { board, clockOffset } = snapshot;
+    const serverNow = Date.parse(board.serverNow);
+    const next = [board.myOpenSession, ...board.availableSections]
+      .flatMap(item => [item?.windowStartsAt, item?.windowEndsAt])
+      .map(instant => instant ? Date.parse(instant) : NaN)
+      .filter(instant => instant > serverNow)
+      .sort((a, b) => a - b)[0];
+    if (!next) return;
+    const timer = window.setTimeout(() => void run(() => load()), Math.max(0, next - (Date.now() + clockOffset)) + 80);
+    return () => window.clearTimeout(timer);
+  }, [snapshot, busy, canRetry, run, load]);
+
   const detail = snapshot?.detail ?? null;
   const preview = detail?.activePreview ?? null;
   const editable = Boolean(detail && !stale && detail.classEnabled && !detail.isReadOnly &&
-    detail.session.state === 'OPEN' && detail.session.ownerId === accountId);
+    detail.session.state === 'OPEN' && !detail.session.windowExpired && detail.session.ownerId === accountId);
 
   function write<T>(path: string, body: Record<string, unknown>, applied: (result: T) => Promise<void>, replayable = true) {
     const command = classroomWrite(body);

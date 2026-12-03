@@ -49,6 +49,9 @@ export class CalendarService {
       for (const shift of shifts) result.push({ shiftId: shift.id, ...(await resolveCalendar(db, schoolId, { academicYearId: yearId, startDate: input.date, endDate: input.date, scopeType: 'SHIFT', scopeId: shift.id })).days[0] });
       return result;
     }
+    if (input.kind === 'CLASS_WINDOW') {
+      return (await db.query(`SELECT * FROM app.classroom_windows WHERE school_id=$1 AND shift_id=$2 ORDER BY effective_from,version`, [schoolId, input.shiftId])).rows;
+    }
     return (await db.query(`SELECT * FROM app.schedules WHERE school_id=$1 AND context='GATE' AND scope_type='SHIFT' AND scope_id=$2 AND status='ACTIVE' ORDER BY effective_from,id`, [schoolId, input.shiftId])).rows;
   }
   private async impact(db: Db, schoolId: string, year: any, input: CalendarProposalInput) {
@@ -62,9 +65,13 @@ export class CalendarService {
     return { ...row, from, to } as { gateDays: number; gateEntries: number; classSessions: number; from: string; to: string };
   }
   private canCommit(input: CalendarProposalInput, impact: { gateDays: number; classSessions: number }) {
-    return !impact.gateDays && (input.kind === 'SCHEDULE' || !impact.classSessions);
+    return input.kind === 'CLASS_WINDOW' || (!impact.gateDays && (input.kind === 'SCHEDULE' || !impact.classSessions));
   }
   private async requireSupportedScope(db: Db, schoolId: string, yearId: string, input: CalendarProposalInput) {
+    if (input.kind === 'CLASS_WINDOW') {
+      const { rows } = await db.query<{ class_enabled: boolean }>(`SELECT class_enabled FROM app.schools WHERE id=$1`, [schoolId]);
+      if (!rows[0]?.class_enabled) throw new ConflictError('Asistencia en aula está desactivada.', 'CLASS_CHANNEL_DISABLED');
+    }
     if (input.kind !== 'DATE') return;
     // A school-wide confirmation cannot silently leave narrower exceptions in force.
     const unsupported = await db.query(`SELECT 1 FROM app.calendar_overrides WHERE school_id=$1 AND academic_year_id=$2 AND status='ACTIVE' AND start_date<=$3 AND end_date>=$3
@@ -85,13 +92,22 @@ export class CalendarService {
       const shiftRows = (await client.query(`SELECT s.id,s.name,s.code,l.code AS level_code FROM app.shifts s JOIN app.levels l ON l.id=s.level_id AND l.school_id=s.school_id
         WHERE s.school_id=$1 AND s.active AND l.active AND ((l.code='PRIMARIA' AND s.code='MANANA') OR (l.code='SECUNDARIA' AND s.code='TARDE')) ORDER BY l.code`, [schoolId])).rows;
       const schedules = (await client.query(`SELECT id,scope_id AS "shiftId",effective_from::text AS "effectiveFrom",effective_to::text AS "effectiveTo",open_time::text AS "openTime",late_from::text AS "lateFrom",close_time::text AS "closeTime",version,status FROM app.schedules WHERE school_id=$1 AND context='GATE' AND scope_type='SHIFT' ORDER BY effective_from DESC,version DESC`, [schoolId])).rows;
+      const classroomWindows = (await client.query<{
+        id: string; shiftId: string; effectiveFrom: string; openTime: string; closeTime: string;
+      }>(`SELECT DISTINCT ON (w.shift_id, w.effective_from) w.id, w.shift_id AS "shiftId", w.effective_from::text AS "effectiveFrom",
+                 w.open_time::text AS "openTime", w.close_time::text AS "closeTime"
+          FROM app.classroom_windows w JOIN app.schools school ON school.id=w.school_id AND school.class_enabled
+          WHERE w.school_id=$1 ORDER BY w.shift_id,w.effective_from DESC,w.version DESC`, [schoolId])).rows;
       const shifts = [];
       for (const shift of shiftRows) {
         const calendar = await resolveCalendar(client, schoolId, { academicYearId: year.id, startDate: first, endDate: last, scopeType: 'SHIFT', scopeId: shift.id });
         const agenda = await resolveCalendar(client, schoolId, { academicYearId: year.id, startDate: today, endDate: `${today.slice(0, 4)}-12-31`, scopeType: 'SHIFT', scopeId: shift.id });
         shifts.push({ id: shift.id, label: shift.level_code === 'PRIMARIA' ? 'Primaria · Mañana' : 'Secundaria · Tarde', days: calendar.days,
           current: schedules.find(row => row.shiftId === shift.id && row.status === 'ACTIVE' && row.effectiveFrom <= today && (!row.effectiveTo || row.effectiveTo >= today)) ?? null,
-          upcoming: schedules.filter(row => row.shiftId === shift.id && row.status === 'ACTIVE' && row.effectiveFrom > today).reverse(), agenda: agenda.days.filter(day => !day.isSchoolDay && !['WEEKEND', 'RECESS'].includes(day.dayType)).slice(0, 4) });
+          upcoming: schedules.filter(row => row.shiftId === shift.id && row.status === 'ACTIVE' && row.effectiveFrom > today).reverse(),
+          classroomCurrent: classroomWindows.find(row => row.shiftId === shift.id && row.effectiveFrom <= today) ?? null,
+          classroomUpcoming: classroomWindows.filter(row => row.shiftId === shift.id && row.effectiveFrom > today).reverse(),
+          agenda: agenda.days.filter(day => !day.isSchoolDay && !['WEEKEND', 'RECESS'].includes(day.dayType)).slice(0, 4) });
       }
       const history = (await client.query(`SELECT p.id,p.committed_at AS "committedAt",p.input,p.result,a.given_names||' '||a.family_names AS author FROM app.calendar_configuration_proposals p JOIN app.accounts a ON a.id=p.actor_id WHERE p.school_id=$1 AND p.committed_at IS NOT NULL ORDER BY p.committed_at DESC LIMIT 30`, [schoolId])).rows;
       const result = { schoolId, schoolDay: today, month, revision: await this.revision(client, schoolId), academicYear: { id: year.id, name: year.name, startDate: dateString(year.start_date), endDate: dateString(year.end_date) }, shifts, schedules, history };
@@ -133,12 +149,17 @@ export class CalendarService {
       if (computeCanonicalRequestHash(JSON.parse(JSON.stringify(before))) !== computeCanonicalRequestHash(proposal.before_state)) throw new ConflictError('Los datos cambiaron. Vuelve a previsualizar.', 'VERSION_CONFLICT');
       const impact = await this.impact(client, schoolId, year, change);
       if (!this.canCommit(change, impact)) throw new ConflictError('Ya existen jornadas o registros de asistencia. El cambio requiere revisión; no se modificó la asistencia. Escoge otra fecha.', 'ATTENDANCE_IMPACT_CONFLICT');
-      const description = change.kind === 'DATE' ? `${change.isSchoolDay ? 'Con clases' : 'Sin clases'} el ${change.date} · ${change.scopeType === 'SCHOOL' ? 'todo el colegio' : 'turno'}` : `Horario de ingreso del turno desde ${change.effectiveFrom}: ${change.openTime}, ${change.lateFrom}, ${change.closeTime}`;
+      const description = change.kind === 'DATE' ? `${change.isSchoolDay ? 'Con clases' : 'Sin clases'} el ${change.date} · ${change.scopeType === 'SCHOOL' ? 'todo el colegio' : 'turno'}`
+        : change.kind === 'CLASS_WINDOW' ? `Horario de Aula desde ${change.effectiveFrom}, de ${change.openTime} a ${change.closeTime}`
+        : `Horario de ingreso del turno desde ${change.effectiveFrom}: ${change.openTime}, ${change.lateFrom}, ${change.closeTime}`;
       if (change.kind === 'DATE') {
         await client.query(`UPDATE app.calendar_overrides SET status='REVOKED',revoked_at=$1,revoked_reason=$2,version=version+1 WHERE school_id=$3 AND academic_year_id=$4 AND scope_type=$5 AND (scope_id=$6 OR ($6::uuid IS NULL AND scope_id IS NULL)) AND start_date=$7 AND end_date=$7 AND status='ACTIVE'`, [this.clock.now(), description, schoolId, year.id, change.scopeType, change.shiftId ?? null, change.date]);
         await client.query(`INSERT INTO app.calendar_overrides(school_id,academic_year_id,start_date,end_date,scope_type,scope_id,kind,precedence,reason,is_school_day) VALUES($1,$2,$3,$3,$4,$5,$6,$7,$8,$9)`, [schoolId, year.id, change.date, change.scopeType, change.shiftId ?? null, change.isSchoolDay ? 'MAKEUP_DAY' : 'NON_SCHOOL_DAY', change.scopeType === 'SCHOOL' ? 1 : 3, description, change.isSchoolDay]);
         // School-level compatibility for consumers of the legacy base table.
         if (change.scopeType === 'SCHOOL') await client.query(`INSERT INTO app.calendar_days(school_id,academic_year_id,date,is_school_day,day_type,description) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(school_id,academic_year_id,date) DO UPDATE SET is_school_day=EXCLUDED.is_school_day,day_type=EXCLUDED.day_type,description=EXCLUDED.description,version=app.calendar_days.version+1`, [schoolId, year.id, change.date, change.isSchoolDay, change.isSchoolDay ? 'REGULAR' : 'RECESS', description]);
+      } else if (change.kind === 'CLASS_WINDOW') {
+        await client.query(`INSERT INTO app.classroom_windows(school_id,shift_id,effective_from,open_time,close_time,version)
+          VALUES($1,$2,$3,$4,$5,$6)`, [schoolId, change.shiftId, change.effectiveFrom, change.openTime, change.closeTime, input.expectedRevision + 1]);
       } else {
         // Keep predecessor rows and snapshot references; only their future effective interval closes.
         await client.query(`UPDATE app.schedules SET status='SUPERSEDED',version=version+1 WHERE school_id=$1 AND context='GATE' AND scope_id=$2 AND status='ACTIVE' AND effective_from=$3`, [schoolId, change.shiftId, change.effectiveFrom]);
