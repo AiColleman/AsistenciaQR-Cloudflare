@@ -1,5 +1,6 @@
 import { dateString, resolveCalendar } from './calendar_resolver.js';
 import { PERU_NATIONAL_HOLIDAYS } from './national_holidays.js';
+import { alignInitialRosterStart } from '../students/initial_roster.js';
 import { Pool, PoolClient } from 'pg';
 import { StructureTransactions, type StructureMutationContext } from './structure_transactions.js';
 import { randomUUID } from 'node:crypto';
@@ -97,8 +98,8 @@ export class StructureService {
       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [schoolId,actorId,action,kind,id,correlationId || randomUUID(),reason,JSON.stringify(details)]);
   }
 
-  private async openYear(client: PoolClient, schoolId: string, yearId: string) {
-    const year = (await client.query(`SELECT * FROM app.academic_years WHERE school_id=$1 AND id=$2 FOR UPDATE`, [schoolId, yearId])).rows[0];
+  private async openYear(client: PoolClient, schoolId: string, yearId: string, lock = true) {
+    const year = (await client.query(`SELECT * FROM app.academic_years WHERE school_id=$1 AND id=$2${lock ? ' FOR UPDATE' : ''}`, [schoolId, yearId])).rows[0];
     if (!year) throw new NotFoundError('Año lectivo no encontrado.');
     if (year.status === 'CLOSED') throw new ConflictError('El año lectivo está cerrado.', 'YEAR_CLOSED');
     return year;
@@ -214,15 +215,19 @@ export class StructureService {
     correlationId?: string, context?: StructureMutationContext): Promise<Year> {
     const input = YearPatchSchema.parse(rawInput);
     return this.transactions().run(actorId,schoolId,async client => {
-      const current = await this.openYear(client,schoolId,yearId);
+      // The school lock serializes configuration. Lock enrollments before updating their referenced year.
+      const current = await this.openYear(client,schoolId,yearId,false);
       this.checkVersion(current,input.expectedVersion);
       if (input.status === 'CLOSED') throw new ConflictError('Utiliza el flujo revisado de cierre de año lectivo.', 'YEAR_CLOSED');
       const start = input.startDate ?? new Date(current.start_date).toISOString().slice(0,10);
       const end = input.endDate ?? new Date(current.end_date).toISOString().slice(0,10);
       if (start >= end) throw new ValidationError('startDate debe ser anterior a endDate.');
+      const initialRosterAlignment = await alignInitialRosterStart(
+        client,schoolId,yearId,start,new Date(current.start_date).toISOString().slice(0,10),
+      );
       const row = (await client.query(`UPDATE app.academic_years SET name=$1,start_date=$2,end_date=$3,status=$4,version=version+1
         WHERE id=$5 AND school_id=$6 RETURNING *`, [input.name ?? current.name,start,end,input.status ?? current.status,yearId,schoolId])).rows[0];
-      await this.audit(client,actorId,schoolId,'ACADEMIC_YEAR_UPDATED','ACADEMIC_YEAR',yearId,input.reason,correlationId,{ name: row.name,status: row.status });
+      await this.audit(client,actorId,schoolId,'ACADEMIC_YEAR_UPDATED','ACADEMIC_YEAR',yearId,input.reason,correlationId,{ name: row.name,status: row.status,initialRosterAlignment });
       return this.mapYear(row);
     },context);
   }

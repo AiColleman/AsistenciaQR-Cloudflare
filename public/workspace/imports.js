@@ -231,9 +231,9 @@ var SchoolImports = (function () {
                     <span class="field-error" id="impErrorYear" role="alert" hidden></span>
                   </label>
                   <label class="form-field">
-                    Vigencia para cambios de sección
+                    Fecha de incorporación o cambio
                     <input id="impEffectiveDate" name="effectiveDate" type="date">
-                    <span class="field-hint">Aplica únicamente si una fila registra una sección distinta a la actual; no modifica asistencias pasadas.</span>
+                    <span class="field-hint">Para el padrón inicial, deja esta fecha vacía y se usará el inicio del año. Para incorporaciones o cambios posteriores, indica su fecha efectiva.</span>
                   </label>
                 </div>
                 <div class="upload-section">

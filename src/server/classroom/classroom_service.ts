@@ -87,6 +87,14 @@ export class ClassroomService {
     this.outboxService = outboxService ?? new OutboxService(pool);
   }
 
+  private async lockRosterMaterialization(client: PoolClient, schoolId: string, schoolDay: string, yearId: string) {
+    await client.query(`SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))`, [`structure:${schoolId}`]);
+    const currentYear = await resolveOpenAcademicYear(client, schoolId, schoolDay);
+    if (currentYear?.id !== yearId) {
+      throw new ConflictError('Cambió el año escolar de la jornada. Actualiza la pantalla antes de continuar.', 'ACADEMIC_YEAR_CHANGED');
+    }
+  }
+
   private async validateClassPunctualityOrReplay(
     input: { declaredPunctuality?: 'ON_TIME' | 'LATE' | 'UNDETERMINED'; declaredArrivalAt?: string },
     actorId: string,
@@ -393,6 +401,7 @@ export class ClassroomService {
           const client = await this.pool.connect();
           try {
             await client.query('BEGIN');
+            await this.lockRosterMaterialization(client, schoolId, schoolDay, year.id);
 
             await client.query(
               `INSERT INTO app.class_sessions (
@@ -4908,6 +4917,7 @@ export class ClassroomService {
             const client = await this.pool.connect();
             try {
               await client.query('BEGIN');
+              await this.lockRosterMaterialization(client, schoolId, schoolDay, academicYearId);
               const exemptionsRes = await client.query(
                 `SELECT student_id, reason FROM app.exemptions
                  WHERE school_id = $1 AND context IN ('CLASS', 'ALL') AND status = 'APPROVED'

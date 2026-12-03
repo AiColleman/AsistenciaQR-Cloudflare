@@ -474,6 +474,7 @@ export class ImportService {
     const yearStart = this.formatSqlDate(yearRow.start_date)!;
     const yearEnd = this.formatSqlDate(yearRow.end_date)!;
     const effectiveDate = params.effectiveDate || yearStart;
+    const dateBasis = params.effectiveDate ? 'EXPLICIT' : 'YEAR_START';
     if (!this.isValidCalendarDate(effectiveDate)) {
       throw new ValidationError('La fecha de vigencia debe ser una fecha válida en formato YYYY-MM-DD');
     }
@@ -988,6 +989,8 @@ export class ImportService {
             levelName: resolvedSec.levelName,
             shiftName: resolvedSec.shiftName,
             effectiveDate,
+            dateBasis,
+            yearStartAtPreview: yearStart,
             ...newSectionDetails,
           },
         });
@@ -1041,6 +1044,8 @@ export class ImportService {
             levelName: resolvedSec.levelName,
             shiftName: resolvedSec.shiftName,
             effectiveDate,
+            dateBasis,
+            yearStartAtPreview: yearStart,
             ...newSectionDetails,
           },
         });
@@ -1379,6 +1384,12 @@ export class ImportService {
         throw new ForbiddenError('Operación de importación reservada exclusivamente al rol ADMIN vigente');
       }
 
+      // Roster commits take the school lock before any job, row or student locks.
+      const kind = await client.query(`SELECT kind FROM app.import_jobs WHERE id=$1 AND school_id=$2`, [input.jobId, schoolId]);
+      if (kind.rows[0]?.kind === 'ROSTER') {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${schoolId}`]);
+      }
+
       // 1. Bloquear el job (FOR UPDATE) para garantizar idempotencia estricta ante concurrencia
       const jobRes = await client.query(
         `SELECT id, school_id, kind, file_name, file_fingerprint, academic_year_id, effective_date,
@@ -1468,16 +1479,6 @@ export class ImportService {
         if (!job.academic_year_id) {
           throw new ValidationError('El trabajo de importación de padrón carece de año lectivo asociado');
         }
-        const hasPlannedSections = rows.some(
-          (r) =>
-            r.action !== 'REJECT' &&
-            (!selectedSet || selectedSet.has(r.row_key)) &&
-            Boolean(r.details?.willCreateSection && r.details?.pendingStructure)
-        );
-        if (hasPlannedSections) {
-          await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`structure:${schoolId}`]);
-        }
-
         const yearRes = await client.query(
           `SELECT id, start_date, end_date, status
            FROM app.academic_years
@@ -1490,6 +1491,14 @@ export class ImportService {
         }
         if (String(yearRes.rows[0].status) === 'CLOSED') {
           throw new ConflictError('No se puede confirmar la importación porque el año lectivo fue cerrado desde la vista previa');
+        }
+        const currentStart = this.formatSqlDate(yearRes.rows[0].start_date)!;
+        if (rows.some(row => row.action !== 'REJECT' && (!selectedSet || selectedSet.has(row.row_key)) &&
+            row.details?.dateBasis === 'YEAR_START' && row.details?.yearStartAtPreview !== currentStart)) {
+          throw new ConflictError(
+            'Cambió el inicio del año escolar. Genera una nueva vista previa del padrón antes de confirmar.',
+            'ROSTER_YEAR_CHANGED',
+          );
         }
         rosterYearEnd = this.formatSqlDate(yearRes.rows[0].end_date)!;
         rosterDefaultEffectiveDate = this.formatSqlDate(job.effective_date) || this.formatSqlDate(yearRes.rows[0].start_date)!;

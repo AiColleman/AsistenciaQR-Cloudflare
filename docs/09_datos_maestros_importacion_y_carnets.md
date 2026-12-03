@@ -14,6 +14,8 @@ Flujo: carga privada temporal → validación de formato/tamaño → mapeo → v
 
 Revalidar filas al commit para detectar cambios desde preview. Importación parcial solo con selección explícita y listado de rechazadas; nunca éxito genérico ocultando fallos. Cada fila tiene clave determinista del job. Un rollback posterior es compensación auditada, solo cuando no destruye historia utilizada. El padrón institucional requiere validación humana, no inferir tutores por apellidos.
 
+En la carga inicial, la fecha vacía toma el inicio del año y conserva ese origen en el lote confirmado. Si se ajusta el inicio antes de fijar asistencia, las matrículas iniciales se alinean en la misma transacción y quedan auditadas. Una incorporación posterior debe indicar su fecha propia, que no se desplaza. Una vista previa inicial pierde vigencia si cambia el inicio del año y debe generarse de nuevo. Los lotes ya confirmados conservan su respuesta original. Si existen padrones fijados en Puerta o Aula, se bloquea el ajuste automático para proteger el historial y se indica revisarlo en Reportes. Los lotes antiguos sin origen registrado requieren reconciliación explícita, sin deducirla del nombre del archivo.
+
 ## 3. Credencial única utilizable en ambos controles
 
 Un carnet identifica al estudiante; el contexto lo establece el usuario autenticado. Token aleatorio de 256 bits con versión, hash en DB y un activo por alumno. El QR no incluye DNI, nombre, foto, curso ni credenciales de acceso. Una copia del QR sigue siendo posible; la verificación de foto/persona reduce suplantación, no ofrece imposibilidad absoluta.
