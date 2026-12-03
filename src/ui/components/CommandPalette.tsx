@@ -32,20 +32,21 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   schoolId: string;
+  classEnabled?: boolean;
   onNavigate: (target: string, extra?: { studentId?: string }) => void;
 }
 
-export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandPaletteProps) {
+export function CommandPalette({ open, onClose, schoolId, classEnabled = true, onNavigate }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [students, setStudents] = useState<StudentSearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const staticCommands: CommandTarget[] = [
+  const commands: CommandTarget[] = [
     {
       id: 'inicio',
       label: 'Panel institucional',
-      hint: 'Resumen vivo de Puerta, Aulas y tendencia',
+      hint: classEnabled ? 'Resumen de Puerta y Aula' : 'Resumen de ingresos',
       group: 'Navegación',
       icon: <LayoutDashboard className="h-4 w-4" />,
       action: () => onNavigate('inicio'),
@@ -69,7 +70,7 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
     {
       id: 'supervision',
       label: 'Reportes',
-      hint: 'Ingresos por fecha y listas de aula',
+      hint: classEnabled ? 'Ingresos por fecha y listas de aula' : 'Ingresos por fecha',
       group: 'Asistencia',
       icon: <ShieldCheck className="h-4 w-4" />,
       action: () => onNavigate('supervision'),
@@ -123,6 +124,7 @@ export function CommandPalette({ open, onClose, schoolId, onNavigate }: CommandP
       action: () => onNavigate('horarios'),
     },
   ];
+  const staticCommands = classEnabled ? commands : commands.filter(command => command.id !== 'aula');
 
   useEffect(() => {
     if (!open) {

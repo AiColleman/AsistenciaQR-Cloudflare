@@ -21,7 +21,7 @@ function AccessCell({ entry, channels }: { entry: Entry; channels: StaffChannels
   if (!entry.data.active) return <span className="text-ink-secondary">Acceso suspendido</span>;
   const operations = staffOperations(entry.data, channels);
   const enabled = operations.filter(item => item.enabled);
-  if (!enabled.length) return <span className="text-ink-secondary">{operations[0]?.state ?? 'Sin roles vigentes'}</span>;
+  if (!enabled.length) return <span className="text-ink-secondary">{operations[0]?.state ?? 'Sin acceso operativo'}</span>;
   return <div className="grid gap-0.5">
     <strong className="font-semibold">{enabled.map(item => item.short).join(' y ')}</strong>
     <span className="text-xs text-ink-muted">{enabled.length === 1 ? enabled[0].detail : 'Accesos de la jornada'}</span>

@@ -41,6 +41,17 @@ afterEach(async () => { await client.query('ROLLBACK TO SAVEPOINT workspace_case
 afterAll(async () => { if (client) { await client.query('ROLLBACK'); client.release(); } });
 
 describe('ST00 real PostgreSQL self context', () => {
+  it('reports the versioned Aula switch without changing Gate access', async () => {
+    const before = (await service.getWorkspace(session)).schools.find(item => item.id === ids.school)!;
+    await client.query(`UPDATE app.schools SET class_enabled = FALSE, version = version + 1 WHERE id = $1`, [ids.school]);
+    const disabled = (await service.getWorkspace(session)).schools.find(item => item.id === ids.school)!;
+    expect(disabled).toMatchObject({ classEnabled: false, gateEnabled: before.gateEnabled, channelsVersion: before.channelsVersion! + 1 });
+    await client.query(`UPDATE app.schools SET class_enabled = TRUE, version = version + 1 WHERE id = $1`, [ids.school]);
+    expect((await service.getWorkspace(session)).schools.find(item => item.id === ids.school)).toMatchObject({
+      classEnabled: true, gateEnabled: before.gateEnabled, channelsVersion: disabled.channelsVersion! + 1, roles: before.roles,
+    });
+  });
+
   it('scopes roles by school and returns active school sections (DEC-22) and personally linked students', async () => {
     const result = await service.getWorkspace(session);
     const school = result.schools.find(item => item.id === ids.school)!;

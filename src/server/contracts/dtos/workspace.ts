@@ -21,6 +21,7 @@ export const WorkspaceViewSchema = z.object({
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     gateEnabled: z.boolean().optional(),
     classEnabled: z.boolean().optional(),
+    channelsVersion: z.number().int().positive().optional(),
     roles: z.array(RoleEnumSchema),
     contexts: z.array(WorkspaceContextSchema),
   }).strict()),

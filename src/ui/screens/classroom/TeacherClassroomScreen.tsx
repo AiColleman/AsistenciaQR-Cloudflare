@@ -6,6 +6,7 @@ import type {
   ClassroomBoardSectionItem, ClassroomBoardView, ClassroomSessionDetailView, ClassRosterStudentItem,
 } from '@/server/contracts/dtos/classroom';
 import { WorkspaceDialog, workspaceButton, workspacePrimary, workspaceQuiet, workspaceSurface } from '@/ui/components/WorkspaceDialog';
+import type { WorkspaceAttendanceChannels } from '@/ui/lib/workspace-api';
 import { ClassroomScanner } from './ClassroomScanner';
 import { privateClassroomPhoto } from './teacher-classroom-api';
 import { useTeacherClassroom } from './useTeacherClassroom';
@@ -326,12 +327,19 @@ function ClassroomOperationDialog({ classroom, schoolId }: { classroom: Classroo
   );
 }
 
-export function TeacherClassroomScreen({ schoolId, accountId, refreshToken, onAccessFailure }: {
+export function TeacherClassroomScreen({ schoolId, accountId, refreshToken, onAccessFailure, onChannelsUpdated }: {
   schoolId: string; accountId: string; refreshToken: number;
   onAccessFailure: (status: 'expired' | 'forbidden') => void;
+  onChannelsUpdated?: (channels: WorkspaceAttendanceChannels) => void;
 }) {
   const classroom = useTeacherClassroom(schoolId, accountId, refreshToken, onAccessFailure);
   const { snapshot, detail, dialog, preview, editable, busy, stale, canRetry, savedId } = classroom;
+  const board = snapshot?.board;
+  useEffect(() => {
+    if (board && !board.classEnabled) {
+      onChannelsUpdated?.({ classEnabled: false, gateEnabled: board.gateEnabled, version: board.channelsVersion });
+    }
+  }, [board, onChannelsUpdated]);
   const [scanSession, setScanSession] = useState<string | null>(null);
   const isScanning = Boolean(editable && detail && scanSession === detail.session.id);
   const section = snapshot?.section;

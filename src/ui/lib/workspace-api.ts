@@ -18,8 +18,15 @@ export interface WorkspaceSchool {
   day: string;
   gateEnabled?: boolean;
   classEnabled?: boolean;
+  channelsVersion?: number;
   roles: WorkspaceRole[];
   contexts: WorkspaceContextItem[];
+}
+
+export interface WorkspaceAttendanceChannels {
+  gateEnabled: boolean;
+  classEnabled: boolean;
+  version: number;
 }
 
 export interface WorkspacePayload {

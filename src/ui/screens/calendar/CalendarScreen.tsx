@@ -3,18 +3,25 @@
 import { useEffect, useState } from 'react';
 import { History } from 'lucide-react';
 import type { Year } from '@/server/contracts/dtos/structure';
+import { SettingsDialog } from '@/ui/components/SettingsDialog';
+import type { WorkspaceAttendanceChannels } from '@/ui/lib/workspace-api';
 import { AcademicYearsControl } from './AcademicYearsControl';
 import { CalendarConfigurationDialog, CalendarHistory, type CalendarEditorTarget } from './CalendarConfigurationDialog';
 import { CalendarMonth, CalendarSchedules } from './CalendarOverview';
 import { calendarButton, calendarQuiet, calendarSurface } from './CalendarOverlay';
-import { CalendarRequestError, readCalendar, type CalendarRead } from './calendar-api';
+import { CalendarRequestError, readCalendar, saveCalendarClassroomChannel, type CalendarRead } from './calendar-api';
 import { shortSchoolDate } from './calendar-dates';
 
 type ReadResult = { month: string; view: CalendarRead } | { month: string; error: CalendarRequestError };
 type Dialog = { view: CalendarRead; target: CalendarEditorTarget | 'HISTORY' };
 
-export function CalendarScreen({ schoolId, schoolDay, refreshToken, onAccessFailure, classEnabled = true }: {
-  schoolId: string; schoolDay: string; refreshToken: number; classEnabled?: boolean; onAccessFailure: (status: 'expired' | 'forbidden') => void;
+export function CalendarScreen({
+  schoolId, schoolDay, refreshToken, onAccessFailure, classEnabled = true, channelsVersion, onChannelsUpdated, onRefreshChannels,
+}: {
+  schoolId: string; schoolDay: string; refreshToken: number; classEnabled?: boolean; channelsVersion?: number;
+  onAccessFailure: (status: 'expired' | 'forbidden') => void;
+  onChannelsUpdated?: (channels: WorkspaceAttendanceChannels) => void;
+  onRefreshChannels?: () => void;
 }) {
   const [position, setPosition] = useState({ date: schoolDay, focusDay: false });
   const [shiftId, setShiftId] = useState('');
@@ -59,6 +66,20 @@ export function CalendarScreen({ schoolId, schoolDay, refreshToken, onAccessFail
     if (view) setDialog({ view, target });
   }
 
+  async function saveClassAvailability(enabled: boolean, write: { key: string; version: number }) {
+    try {
+      const channels = await saveCalendarClassroomChannel(schoolId, enabled, write);
+      onChannelsUpdated?.(channels);
+      reload();
+      return channels.classEnabled;
+    } catch (error) {
+      const failure = error as { status?: number; retryable?: boolean };
+      if (failure.status === 401) onAccessFailure('expired');
+      if (failure.status === 409 && !failure.retryable) onRefreshChannels?.();
+      throw error;
+    }
+  }
+
   const close = () => setDialog(undefined);
   return (
     <div className="grid min-w-0 gap-5">
@@ -70,6 +91,12 @@ export function CalendarScreen({ schoolId, schoolDay, refreshToken, onAccessFail
           </p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {channelsVersion !== undefined && <SettingsDialog title="Ajustes de Aula" triggerLabel="Ajustes de Aula"
+            description="Gestiona la disponibilidad de la asistencia en aula."
+            label="Asistencia en aula" hint="Habilita las listas y consultas de Aula. El historial se conserva."
+            enabled={classEnabled} version={channelsVersion} triggerClassName={calendarQuiet}
+            confirmation={enabled => enabled ? 'La asistencia en aula está activada.' : 'La asistencia en aula está desactivada.'}
+            onSave={saveClassAvailability} />}
           <button type="button" className={calendarQuiet} disabled={!view} aria-haspopup="dialog" onClick={() => open('HISTORY')}>
             <History size={16} aria-hidden="true" />Historial
           </button>

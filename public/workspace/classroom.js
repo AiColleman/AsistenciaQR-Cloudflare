@@ -1179,7 +1179,10 @@ var SchoolClassroom = (function () {
         html += '<div style="margin-bottom:14px"><button type="button" class="button quiet" data-action="admin-back">← Volver al Monitor en Tiempo Real</button></div>';
       }
 
-      if (detail.isReadOnly) {
+      if (s.windowExpired) {
+        html += '<div class="class-banner is-neutral"><div class="class-banner-copy">' +
+          '<strong>Terminó el horario de Aula</strong><p>Se conservaron los registros confirmados.</p></div></div>';
+      } else if (detail.isReadOnly) {
         html += '<div class="class-banner is-neutral"><div class="class-banner-copy">' +
           '<strong>Inspección administrativa en vivo (solo lectura)</strong>' +
           '<p>Estás observando la toma de lista de ' + esc(s.ownerName || 'el docente responsable') + ' sin interrumpir su sesión ni su cámara.</p>' +
@@ -1453,7 +1456,9 @@ var SchoolClassroom = (function () {
 
       const showSessionView = Boolean(detail && selectedSessionId);
       const sessionStatePill = showSessionView
-        ? (detail.session.state === 'OPEN'
+        ? (detail.session.windowExpired
+            ? '<span class="session-pill is-warning">No se cerró</span>'
+            : detail.session.state === 'OPEN'
             ? '<span class="session-pill is-open">Lista abierta</span>'
             : '<span class="session-pill is-closed">Lista finalizada</span>')
         : (role === 'ADMIN'

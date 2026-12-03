@@ -104,6 +104,28 @@ export async function readCalendar(schoolId: string, month: string, signal?: Abo
   return result.data;
 }
 
+const attendanceChannels = z.object({ gateEnabled: z.boolean(), classEnabled: z.boolean(), version: z.number().int().positive() });
+
+export async function saveCalendarClassroomChannel(schoolId: string, classEnabled: boolean, write: { key: string; version: number }) {
+  const query = new URLSearchParams({ schoolId });
+  const response = await fetch('/api/v1/gate/channels?' + query, {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': write.key },
+    body: JSON.stringify({ classEnabled, expectedVersion: write.version, reason: 'Cambio desde Horarios y calendario' }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error(body?.error?.message ?? 'No pudimos actualizar la disponibilidad de Aula.'), {
+      status: response.status, retryable: body?.error?.retryable === true,
+    });
+  }
+  const result = attendanceChannels.safeParse(body);
+  if (!result.success || result.data.classEnabled !== classEnabled || result.data.version < write.version) {
+    throw new Error('El servidor no confirmó el ajuste. Reintenta la misma operación.');
+  }
+  return result.data;
+}
+
 function prepareWrite<T>(
   path: string, schoolId: string, input: CalendarProposalInput | CalendarCommitInput,
   accept: (body: unknown) => T | undefined,

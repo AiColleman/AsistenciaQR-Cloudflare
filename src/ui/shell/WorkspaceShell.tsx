@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import dynamic from 'next/dynamic';
 import {
   Building2,
   Calendar,
@@ -30,16 +31,18 @@ import {
   type WorkspaceSchool,
 } from '@/ui/lib/workspace-api';
 import { CommandPalette } from '@/ui/components/CommandPalette';
-import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
-import { TeacherClassroomScreen } from '@/ui/screens/classroom/TeacherClassroomScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
 import { CalendarScreen } from '@/ui/screens/calendar/CalendarScreen';
 import { FamilyPortalWorkspace } from '@/ui/screens/family/FamilyPortalWorkspace';
 import { StaffScreen } from '@/ui/screens/staff/StaffScreen';
 import { SchoolStructureScreen } from '@/ui/screens/SchoolStructureScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
+
+const TeacherClassroomScreen = dynamic(() => import('@/ui/screens/classroom/TeacherClassroomScreen').then(module => module.TeacherClassroomScreen));
+
+const WorkspaceModuleHost = dynamic(() => import('@/ui/components/WorkspaceModuleHost').then(module => module.WorkspaceModuleHost));
 
 type ActiveSection =
   | 'inicio'
@@ -85,7 +88,11 @@ function hasStaffClassroom(school: WorkspaceSchool): boolean {
 function defaultSectionForRole(role: WorkspaceRole, school: WorkspaceSchool): ActiveSection {
   if (role === 'ADMIN') return 'inicio';
   if (role === 'CONTROL_STAFF') return school.gateEnabled === false && hasStaffClassroom(school) ? 'aula' : 'puerta';
-  if (role === 'TEACHER') return school.classEnabled !== false ? 'aula' : 'inicio';
+  if (role === 'TEACHER') {
+    if (school.classEnabled !== false) return 'aula';
+    const hasGate = school.contexts.some(context => context.role === 'TEACHER' && context.capabilities.includes('gate'));
+    return school.gateEnabled !== false && hasGate ? 'puerta' : 'inicio';
+  }
   return 'hoy';
 }
 
@@ -93,7 +100,7 @@ export function WorkspaceShell() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'expired' | 'forbidden' | 'unavailable' | 'offline'>('loading');
   const [payload, setPayload] = useState<WorkspacePayload | null>(null);
   const [activeRole, setActiveRole] = useState<WorkspaceRole | null>(null);
-  const [activeSection, setActiveSection] = useState<ActiveSection>('inicio');
+  const [requestedSection, setActiveSection] = useState<ActiveSection>('inicio');
   const [studentsTab, setStudentsTab] = useState<StudentsTab>('roster');
   const [pendingStudent, setPendingStudent] = useState<{ id: string } | null>(null);
   const [portalBadge, setPortalBadge] = useState(0);
@@ -143,7 +150,12 @@ export function WorkspaceShell() {
   }, []);
 
   const school: WorkspaceSchool | null = payload?.schools?.[0] ?? null;
+  const schoolId = school?.id;
   const role: WorkspaceRole = activeRole || school?.roles?.[0] || 'ADMIN';
+  const classEnabled = school?.classEnabled !== false;
+  const activeSection = school && ((requestedSection === 'aula' && !classEnabled) || (role === 'TEACHER' && requestedSection === 'inicio'))
+    ? defaultSectionForRole(role, school)
+    : requestedSection;
 
   const navItems = useMemo(() => {
     if (!school) return [];
@@ -199,6 +211,7 @@ export function WorkspaceShell() {
   }, [payload?.displayName]);
 
   const handleNavigate = (target: string, extra?: { studentId?: string }) => {
+    if (target === 'aula' && !classEnabled) return;
     setMobileMenuOpen(false);
     setPendingStudent(extra?.studentId ? { id: extra.studentId } : null);
 
@@ -221,35 +234,47 @@ export function WorkspaceShell() {
   };
 
   const handleChannelsUpdated = useCallback(
-    (ch: { gateEnabled?: boolean; classEnabled?: boolean }) => {
+    (ch: { gateEnabled?: boolean; classEnabled?: boolean; version?: number }) => {
       const nextGate = ch.gateEnabled !== false;
       const nextClass = ch.classEnabled !== false;
       setPayload((prev) => {
-        if (!prev || !school) return prev;
-        const target = prev.schools.find((s) => s.id === school.id);
+        if (!prev || !schoolId) return prev;
+        const target = prev.schools.find((s) => s.id === schoolId);
+        const version = ch.version ?? target?.channelsVersion;
+        if (target?.channelsVersion !== undefined && version !== undefined && version < target.channelsVersion) return prev;
         if (
           target &&
           (target.gateEnabled !== false) === nextGate &&
-          (target.classEnabled !== false) === nextClass
+          (target.classEnabled !== false) === nextClass && target.channelsVersion === version
         ) {
           return prev;
         }
         return {
           ...prev,
           schools: prev.schools.map((s) =>
-            s.id === school.id
+            s.id === schoolId
               ? {
                   ...s,
                   gateEnabled: nextGate,
                   classEnabled: nextClass,
+                  channelsVersion: version,
                 }
               : s
           ),
         };
       });
     },
-    [school]
+    [schoolId]
   );
+
+  useEffect(() => {
+    if (status !== 'ready' || role !== 'TEACHER') return;
+    function refreshOnReturn() {
+      if (document.visibilityState === 'visible') void loadSession();
+    }
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => document.removeEventListener('visibilitychange', refreshOnReturn);
+  }, [loadSession, role, status]);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -590,7 +615,7 @@ export function WorkspaceShell() {
                   onChannelsUpdated={handleChannelsUpdated}
                 />
               </motion.div>
-            ) : activeSection === 'aula' && role === 'TEACHER' ? (
+            ) : classEnabled && activeSection === 'aula' && role === 'TEACHER' ? (
               <motion.div
                 key="teacher-classroom"
                 initial={{ opacity: 0, y: 6 }}
@@ -599,8 +624,12 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.2 }}
               >
                 <TeacherClassroomScreen key={school.id + ':' + payload.accountId} schoolId={school.id}
-                  accountId={payload.accountId} refreshToken={refreshToken} onAccessFailure={setStatus} />
+                  accountId={payload.accountId} refreshToken={refreshToken} onAccessFailure={setStatus} onChannelsUpdated={handleChannelsUpdated} />
               </motion.div>
+            ) : role === 'TEACHER' && !classEnabled ? (
+              <section className="glass-sheet mx-auto max-w-xl rounded-2xl p-6" aria-labelledby="attendance-unavailable">
+                <h1 id="attendance-unavailable" className="font-serif text-2xl text-ink">Asistencia en aula desactivada</h1>
+              </section>
             ) : activeSection === 'supervision' && role === 'ADMIN' ? (
               <motion.div
                 key="reports"
@@ -633,7 +662,9 @@ export function WorkspaceShell() {
                 transition={{ duration: 0.2 }}
                 className="mx-auto max-w-[1220px] pb-12"
               >
-                <CalendarScreen key={school.id} schoolId={school.id} schoolDay={school.day} classEnabled={school.classEnabled !== false} refreshToken={refreshToken} onAccessFailure={setStatus} />
+                <CalendarScreen key={school.id} schoolId={school.id} schoolDay={school.day} classEnabled={classEnabled}
+                  channelsVersion={school.channelsVersion} refreshToken={refreshToken} onAccessFailure={setStatus}
+                  onChannelsUpdated={handleChannelsUpdated} onRefreshChannels={loadSession} />
               </motion.div>
             ) : activeSection === 'personal' && role === 'ADMIN' ? (
               <motion.div
@@ -687,7 +718,7 @@ export function WorkspaceShell() {
                   </h1>
                 </div>
 
-                {activeSection === 'aula' && (
+                {classEnabled && activeSection === 'aula' && (
                   <WorkspaceModuleHost
                     moduleKey="classroom"
                     school={school}
@@ -708,6 +739,7 @@ export function WorkspaceShell() {
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
           schoolId={school.id}
+          classEnabled={classEnabled}
           onNavigate={handleNavigate}
         />
       )}

@@ -63,7 +63,7 @@ var SchoolWorkspace = (function () {
     const contexts = school.contexts.filter(item => item.role === role);
     const capable = capability => contexts.some(item => item.capabilities.includes(capability));
     let ids;
-    if (role === 'ADMIN') ids = ['inicio','asistencia','estudiantes','puerta','aula','supervision','comunidad','reportes','administracion','horarios','personal'];
+    if (role === 'ADMIN') ids = ['inicio','asistencia','estudiantes','puerta',...(classEnabled ? ['aula'] : []),'supervision','comunidad','reportes','administracion','horarios','personal'];
     else if (role === 'GUARDIAN') ids = ['estudiantes','hoy','resumen','calendario','historial','perfil'];
     else if (role === 'TEACHER') {
       // DEC-21: barra exclusiva para docente (Mi espacio, Asistencia en aula, Mis solicitudes/Tutoría)
@@ -319,7 +319,7 @@ var SchoolWorkspace = (function () {
         if (attendanceSubView === 'classroom' && !classEnabled) attendanceSubView = gateEnabled ? 'gate' : 'supervision';
       }
       const showGate = school && ((showAttendanceSection && attendanceSubView === 'gate') || (state.role !== 'ADMIN' && state.page === 'puerta'));
-      const showClassroom = school && ((showAttendanceSection && attendanceSubView === 'classroom') || (state.role !== 'ADMIN' && state.page === 'aula'));
+      const showClassroom = school && classEnabled && ((showAttendanceSection && attendanceSubView === 'classroom') || (state.role !== 'ADMIN' && state.page === 'aula'));
       const showSupervision = showAttendanceSection && attendanceSubView === 'supervision';
       const showPortal = Boolean(school && state.role === 'GUARDIAN' && typeof SchoolPortal !== 'undefined');
       const showAdminHome = Boolean(school && state.role === 'ADMIN' && state.page === 'inicio' && typeof SchoolAdminHome !== 'undefined');

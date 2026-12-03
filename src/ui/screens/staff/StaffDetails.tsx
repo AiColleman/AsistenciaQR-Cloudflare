@@ -84,12 +84,12 @@ export function staffOperations(account: StaffAccountView, channels: StaffChanne
       state: !account.active ? 'Suspendida' : account.mfaEnabled ? 'Segundo factor activo' : 'Segundo factor pendiente',
       enabled: account.active && account.mfaEnabled,
     },
-  ].filter(item => roles.some(role => role === item.role));
+  ].filter(item => (item.role !== 'TEACHER' || channels.classroom) && roles.some(role => role === item.role));
 }
 
 export function StaffDayAccess({ account, channels }: { account: StaffAccountView; channels: StaffChannels }) {
   const operations = staffOperations(account, channels);
-  if (!operations.length) return <p className="text-sm text-ink-secondary">La cuenta no tiene roles de personal vigentes para esta jornada.</p>;
+  if (!operations.length) return <p className="text-sm text-ink-secondary">La cuenta no tiene acceso operativo para esta jornada.</p>;
   return <ul className="divide-y divide-hairline">
     {operations.map(item => {
       const Icon = roleDetails[item.role as StaffRoleEnum].icon;
