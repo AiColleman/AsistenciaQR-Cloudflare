@@ -1,3 +1,4 @@
+import { seedClassroomTestWindows } from '../helpers/classroom-windows.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool, getMigrationPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
@@ -148,6 +149,7 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
       [schoolId, levelId]
     );
     shiftMananaId = shiftRes.rows[0].id;
+    await seedClassroomTestWindows(schoolId);
 
     const gradeRes = await pool.query(
       `INSERT INTO app.grades (school_id, level_id, name, code, version)
@@ -227,6 +229,20 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
   });
 
   describe('TC-CLA-02-P: Escenario Positivo — Inicio exclusivo de sesión y fijación de dueño', () => {
+    it('requires an effective Aula window without changing the planned list or its roster', async () => {
+      await getMigrationPool().query(`DELETE FROM app.classroom_windows WHERE school_id=$1`, [schoolId]);
+      const before = (await pool.query(`SELECT state,version,owner_id,attendance_ends_at FROM app.class_sessions WHERE id=$1`, [sessionAId])).rows[0];
+      const roster = (await pool.query(`SELECT COUNT(*)::int AS count FROM app.class_roster WHERE session_id=$1`, [sessionAId])).rows[0];
+      const board = await classroomService.getClassroomBoard(teacher1AccountId, schoolId, { mode: 'teacher' });
+      expect(board.availableSections.find(item => item.sessionId === sessionAId))
+        .toMatchObject({ canStart: false, windowStatus: 'UNCONFIGURED' });
+      await expect(classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: before.version }))
+        .rejects.toMatchObject({ code: 'AULA_WINDOW_NOT_CONFIGURED' });
+      expect((await pool.query(`SELECT state,version,owner_id,attendance_ends_at FROM app.class_sessions WHERE id=$1`, [sessionAId])).rows[0]).toEqual(before);
+      expect((await pool.query(`SELECT COUNT(*)::int AS count FROM app.class_roster WHERE session_id=$1`, [sessionAId])).rows[0]).toEqual(roster);
+      expect((await pool.query(`SELECT COUNT(*)::int AS count FROM app.class_results WHERE session_id=$1`, [sessionAId])).rows[0].count).toBe(0);
+    });
+
     it('offers the section only within its Aula shift window and pins the end when opened', async () => {
       await pool.query(
         `INSERT INTO app.classroom_windows (school_id, shift_id, effective_from, open_time, close_time, version)

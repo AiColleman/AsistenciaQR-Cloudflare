@@ -2,7 +2,9 @@
 
 ## 1. Unidad de control
 
-Una sesión por `(school_id, section_id, school_day)`. La sección pertenece a un año/nivel/turno. No usar aula física ni curso como clave. Cada alumno tiene un único resultado de aula por colegio/fecha, vinculado a la sesión de su matrícula. La sesión es independiente del registro de puerta.
+Una sesión por `(school_id, section_id, school_day)`. La sección pertenece a un año/nivel/turno. No usar aula física ni curso como clave. Cada alumno tiene un único resultado de aula por colegio/fecha, vinculado a la sesión de su matrícula. La sesión es independiente del registro de puerta. Aula tiene una ventana propia de inicio y fin por turno, independiente de Puerta.
+
+Una lista nueva exige un horario de Aula efectivo para esa fecha y turno. Sin horario, se muestra «Horario sin configurar» y se rechaza el inicio con `AULA_WINDOW_NOT_CONFIGURED`. Antes de la apertura y desde el corte no se permite iniciar. Cada sesión abierta conserva el corte que fijó al comenzar, aunque se publique una configuración posterior. Las listas sin cerrar conservan sus registros y los pendientes no se convierten en faltas.
 
 ## 2. Estados de sesión y calidad
 

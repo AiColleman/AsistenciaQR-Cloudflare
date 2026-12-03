@@ -1,3 +1,4 @@
+import { seedClassroomTestWindows, clearClassroomTestWindows } from '../helpers/classroom-windows.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
@@ -72,6 +73,7 @@ describe('T-SUP-01: Panel general por contexto (RF-SUP-01, TC-SUP-01-P/N)', () =
   }
 
   beforeEach(async () => {
+    await clearClassroomTestWindows(schoolId);
     clock = new ControlledTestClock(new Date('2026-10-15T08:00:00Z'));
     authService = new AuthService(pool, clock);
     classroomService = new ClassroomService(pool, clock, authService);
@@ -171,6 +173,7 @@ describe('T-SUP-01: Panel general por contexto (RF-SUP-01, TC-SUP-01-P/N)', () =
       [schoolId, levelSecundariaId]
     );
     shiftTardeId = shTRes.rows[0].id;
+    await seedClassroomTestWindows(schoolId);
 
     const g1Res = await pool.query(
       `INSERT INTO app.grades (school_id, level_id, code, name)

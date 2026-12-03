@@ -1,3 +1,4 @@
+import { seedClassroomTestWindows, clearClassroomTestWindows } from '../helpers/classroom-windows.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { getAppPool } from '../../src/server/db/pool.js';
@@ -83,6 +84,7 @@ describe('T-SUP-05: Historial de responsables y trazabilidad de sesión (RF-SUP-
   }
 
   beforeEach(async () => {
+    await clearClassroomTestWindows(schoolId);
     clock = new ControlledTestClock(new Date('2026-10-15T08:00:00Z'));
     authService = new AuthService(pool, clock);
     structureService = new StructureService(pool, clock, authService);
@@ -199,6 +201,7 @@ describe('T-SUP-05: Historial de responsables y trazabilidad de sesión (RF-SUP-
       [schoolId, levelPrimariaId]
     );
     shiftMananaId = shMRes.rows[0].id;
+    await seedClassroomTestWindows(schoolId);
 
     const g1Res = await pool.query(
       `INSERT INTO app.grades (school_id, level_id, code, name)

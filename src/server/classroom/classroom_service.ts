@@ -656,7 +656,8 @@ export class ClassroomService {
       const sessionRes = await client.query(
         `SELECT id, school_id, section_id, school_day, state, quality_status,
                 owner_id, ownership_version, opened_by, opened_at, closed_by, closed_at,
-                schedule_version_id, roster_version, version
+                schedule_version_id, roster_version, version,
+                (SELECT timezone FROM app.schools WHERE id = $2) AS school_timezone
          FROM app.class_sessions
          WHERE id = $1 AND school_id = $2
          FOR UPDATE`,
@@ -706,7 +707,10 @@ export class ClassroomService {
       );
       const [window] = await classroomWindowsForDay(client, schoolId, schoolDay, session.school_timezone, section.shift_id);
       const startTime = this.clock.now();
-      if (window && (startTime < window.starts_at || startTime >= window.ends_at)) {
+      if (!window) {
+        throw new ConflictError('Falta el horario de Aula de este turno. Solicita su configuración a Dirección.', 'AULA_WINDOW_NOT_CONFIGURED');
+      }
+      if (startTime < window.starts_at || startTime >= window.ends_at) {
         throw new ConflictError('La lista se puede iniciar dentro del horario de Aula del turno.', 'AULA_OUTSIDE_WINDOW');
       }
 
@@ -818,7 +822,7 @@ export class ClassroomService {
 
       // 10. Actualizar sesión a OPEN
       const now = this.clock.now();
-      this.assertAulaWindowNotExpired(window?.ends_at);
+      this.assertAulaWindowNotExpired(window.ends_at);
       const updatedVersion = session.version + 1;
       const ownershipVersion = 1;
 
@@ -834,7 +838,7 @@ export class ClassroomService {
              updated_at = $3,
              attendance_ends_at = $7
          WHERE id = $6`,
-        [actorId, ownershipVersion, now, scheduleVersionId, updatedVersion, sessionId, window?.ends_at ?? null]
+        [actorId, ownershipVersion, now, scheduleVersionId, updatedVersion, sessionId, window.ends_at]
       );
 
       // 11. Registrar evento de auditoría
@@ -5055,6 +5059,7 @@ export class ClassroomService {
       const window = r.state === 'PLANNED' ? windowByShift.get(r.shift_id) : undefined;
       const endsAt = r.attendance_ends_at ?? window?.ends_at;
       const windowStatus = r.state === 'CLOSED' ? null
+        : r.state === 'PLANNED' && !window ? 'UNCONFIGURED'
         : this.isAulaWindowExpired(endsAt, now) ? 'EXPIRED'
         : window && now < window.starts_at ? 'BEFORE' : endsAt ? 'ACTIVE' : null;
       const notRegisteredCount = r.state === 'CLOSED' || windowStatus === 'EXPIRED'
@@ -5102,7 +5107,7 @@ export class ClassroomService {
         classEnabled &&
         calendarInfo.isSchoolDay &&
         item.state === 'PLANNED' &&
-        item.windowStatus !== 'BEFORE' && item.windowStatus !== 'EXPIRED' &&
+        item.windowStatus === 'ACTIVE' &&
         item.expectedCount > 0 &&
         (effectiveRole === 'ADMIN' || !hasOwnOpen),
       canReleaseEmpty:

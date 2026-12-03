@@ -16,7 +16,7 @@ interface SectionSession {
   levelName: string;
   shiftName: string;
   state: 'PLANNED' | 'OPEN' | 'CLOSING' | 'CLOSED';
-  windowStatus?: 'BEFORE' | 'ACTIVE' | 'EXPIRED' | null;
+  windowStatus?: 'UNCONFIGURED' | 'BEFORE' | 'ACTIVE' | 'EXPIRED' | null;
   windowEndsAt?: string | null;
   qualityStatus: 'NORMAL' | 'REQUIRES_REVIEW';
   ownerId: string | null;
@@ -83,6 +83,8 @@ function ownerLabel(item: SectionSession) {
 }
 
 function statusFor(item: SectionSession) {
+  if (item.windowStatus === 'UNCONFIGURED') return { ...states.waiting, label: 'Horario sin configurar', alert: false };
+  if (item.windowStatus === 'BEFORE') return { ...states.waiting, label: 'Fuera de horario', alert: false };
   if (item.windowStatus === 'EXPIRED') return { ...states.attention, label: item.state === 'PLANNED' ? 'No se tomó' : 'No se cerró', alert: false };
   if (item.state === 'OPEN' && !item.ownerId) return { ...states.attention, label: 'Sin responsable', alert: true };
   if (item.qualityStatus === 'REQUIRES_REVIEW') return { ...states.attention, label: 'Requiere revisión', alert: true };

@@ -65,7 +65,7 @@ function SectionRows({ board, locked, onStart, onConsult }: {
                 <div className="flex flex-wrap items-center gap-3">
                   <h3 className="font-serif text-[26px] leading-tight">{sectionName(featured)}</h3>
                   <Status tone={featured.canStart ? 'bg-[#e8f2ea] text-[#286141]' : undefined}>
-                    {featured.canStart ? <><Check size={13} aria-hidden="true" />Disponible</> : featured.windowStatus === 'BEFORE' ? 'Fuera de horario' : 'Por iniciar'}
+                    {featured.canStart ? <><Check size={13} aria-hidden="true" />Disponible</> : featured.windowStatus === 'UNCONFIGURED' ? 'Horario sin configurar' : featured.windowStatus === 'BEFORE' ? 'Fuera de horario' : 'Por iniciar'}
                   </Status>
                 </div>
                 <p className="text-sm text-ink-secondary">
@@ -83,6 +83,7 @@ function SectionRows({ board, locked, onStart, onConsult }: {
             const canConsult = (section.state === 'CLOSED' || expired) && section.isMine;
             const owner = section.state === 'OPEN' && section.ownerName && !expired ? 'A cargo de ' + section.ownerName + ' · ' : '';
             const state = expired ? section.state === 'PLANNED' ? 'No se tomó' : 'No se cerró'
+              : section.windowStatus === 'UNCONFIGURED' ? 'Horario sin configurar'
               : section.windowStatus === 'BEFORE' ? 'Fuera de horario'
               : section.state === 'CLOSED' ? 'Lista tomada' : section.state === 'CLOSING'
               ? 'En cierre' : section.state === 'OPEN' ? 'En curso' : section.canStart ? 'Disponible' : 'Por iniciar';

@@ -1,3 +1,4 @@
+import { seedClassroomTestWindows, clearClassroomTestWindows } from '../helpers/classroom-windows.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
@@ -75,6 +76,7 @@ describe('T-CLA-08: Resumen de cierre de aula (RF-CLA-08, TC-CLA-08-P/N)', () =>
   }
 
   beforeEach(async () => {
+    await clearClassroomTestWindows(schoolId);
     clock = new ControlledTestClock('2026-03-02T13:00:00.000Z');
     authService = new AuthService(pool, clock);
     structureService = new StructureService(pool, clock, authService);
@@ -168,6 +170,7 @@ describe('T-CLA-08: Resumen de cierre de aula (RF-CLA-08, TC-CLA-08-P/N)', () =>
       [schoolId, levelId]
     );
     shiftMananaId = shiftRes.rows[0].id;
+    await seedClassroomTestWindows(schoolId);
 
     const gradeRes = await pool.query(
       `INSERT INTO app.grades (school_id, level_id, name, code, version)

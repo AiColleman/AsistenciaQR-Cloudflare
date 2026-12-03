@@ -1,3 +1,4 @@
+import { seedClassroomTestWindows, clearClassroomTestWindows } from '../helpers/classroom-windows.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
@@ -101,6 +102,7 @@ describe('T-CLA-05: Puntualidad por procedimiento en aula (RF-CLA-05, TC-CLA-05-
   }
 
   beforeEach(async () => {
+    await clearClassroomTestWindows(schoolId);
     // Reloj base a las 09:30 AM (después del umbral de tardanza de 08:15 AM)
     clock = new ControlledTestClock('2026-03-02T14:30:00.000Z'); // 14:30 UTC = 09:30 Lima (UTC-5)
     authService = new AuthService(pool, clock, 'test-secret-key-for-session-tokens-min-32-chars');
@@ -184,6 +186,7 @@ describe('T-CLA-05: Puntualidad por procedimiento en aula (RF-CLA-05, TC-CLA-05-
       [schoolId, levelId]
     );
     shiftMananaId = shiftRes.rows[0].id;
+    await seedClassroomTestWindows(schoolId);
 
     const gradeRes = await pool.query(
       `INSERT INTO app.grades (school_id, level_id, name, code, version)

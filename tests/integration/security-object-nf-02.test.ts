@@ -1,3 +1,4 @@
+import { seedClassroomTestWindows, clearClassroomTestWindows } from '../helpers/classroom-windows.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { cleanSchoolData } from '../helpers/clean_school.js';
@@ -93,6 +94,7 @@ describe('T-NF-02: Seguridad por objeto, matriz rol×acción×ámbito×vigencia 
   }
 
   beforeEach(async () => {
+    await clearClassroomTestWindows(schoolId);
     clock = new ControlledTestClock('2026-03-02T12:00:00.000Z');
     authService = new AuthService(pool, clock, 'test-secret-key-for-session-tokens-min-32-chars');
     structureService = new StructureService(pool, clock, authService);
@@ -220,6 +222,7 @@ describe('T-NF-02: Seguridad por objeto, matriz rol×acción×ámbito×vigencia 
       [schoolId, levelId]
     );
     shiftMananaId = shiftRes.rows[0].id;
+    await seedClassroomTestWindows(schoolId);
 
     const gradeRes = await pool.query(
       `INSERT INTO app.grades (school_id, level_id, name, code, version)

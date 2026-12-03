@@ -290,7 +290,7 @@ export const ReleaseEmptySessionInputSchema = z
 export type ReleaseEmptySessionInput = z.infer<typeof ReleaseEmptySessionInputSchema>;
 
 export interface ClassroomBoardSectionItem {
-  windowStatus?: 'BEFORE' | 'ACTIVE' | 'EXPIRED' | null;
+  windowStatus?: 'UNCONFIGURED' | 'BEFORE' | 'ACTIVE' | 'EXPIRED' | null;
   windowStartsAt?: string | null;
   windowEndsAt?: string | null;
   sessionId: string;

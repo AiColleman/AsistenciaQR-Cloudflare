@@ -1,3 +1,4 @@
+import { seedClassroomTestWindows, clearClassroomTestWindows } from '../helpers/classroom-windows.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
@@ -72,6 +73,7 @@ describe('T-CLA-11: Recuperación de sesión incompleta y reconexión (RF-CLA-11
   }
 
   beforeEach(async () => {
+    await clearClassroomTestWindows(schoolId);
     // Fecha actual simulada: 2026-03-02 (lunes)
     clock = new ControlledTestClock('2026-03-02T13:00:00.000Z');
     authService = new AuthService(pool, clock);
@@ -153,6 +155,7 @@ describe('T-CLA-11: Recuperación de sesión incompleta y reconexión (RF-CLA-11
       [schoolId, levelId]
     );
     shiftMananaId = shiftRes.rows[0].id;
+    await seedClassroomTestWindows(schoolId);
 
     const gradeRes = await pool.query(
       `INSERT INTO app.grades (school_id, level_id, name, code, version)
