@@ -318,6 +318,20 @@ function formatSectionLabel(row: {
   return parts.length > 0 ? parts.join(' · ') : 'Sin matrícula vigente';
 }
 
+function annualFamilyEnrollment(yearParam: number, dayParam: number): string {
+  return `JOIN LATERAL (
+    SELECT e.section_id FROM app.enrollments e
+    JOIN app.sections annual_section ON annual_section.id = e.section_id
+      AND annual_section.school_id = e.school_id AND annual_section.academic_year_id = e.academic_year_id
+    WHERE e.school_id = s.school_id AND e.student_id = s.id
+      AND e.academic_year_id = $${yearParam}
+      AND e.status IN ('ACTIVE', 'TRANSFERRED')
+      AND e.valid_from <= $${dayParam}::date
+      AND (e.valid_to IS NULL OR e.valid_to >= $${dayParam}::date)
+    ORDER BY e.valid_from DESC, e.created_at DESC LIMIT 1
+  ) enr ON TRUE`;
+}
+
 export class FamilyService {
   private pool: Pool;
   private clock: Clock;
@@ -327,6 +341,18 @@ export class FamilyService {
     this.pool = pool;
     this.clock = clock;
     this.authService = authService;
+  }
+
+  private async familyRosterYear(queryRunner: Pick<Pool, 'query'>, schoolId: string) {
+    const today = this.clock.todaySchoolDay();
+    const result = await queryRunner.query(
+      `SELECT id, name, GREATEST(start_date, LEAST(end_date, $2::date))::text AS roster_day
+       FROM app.academic_years WHERE school_id = $1
+       ORDER BY CASE WHEN status IN ('OPEN', 'ACTIVE') AND start_date <= $2::date AND end_date >= $2::date THEN 0
+                     WHEN status IN ('OPEN', 'ACTIVE') THEN 1 ELSE 2 END, start_date DESC
+       LIMIT 1`, [schoolId, today]
+    );
+    return result.rows[0] ?? { id: null, name: null, roster_day: today };
   }
 
   /**
@@ -406,22 +432,7 @@ export class FamilyService {
     const schoolRes = await this.pool.query(`SELECT name FROM app.schools WHERE id = $1`, [schoolId]);
     const schoolName = String(schoolRes.rows[0]?.name || 'Institución educativa');
 
-    const yearRes = await this.pool.query(
-      `SELECT id, name
-       FROM app.academic_years
-       WHERE school_id = $1
-       ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, start_date DESC
-       LIMIT 1`,
-      [schoolId]
-    );
-    const activeYear = yearRes.rows[0] || null;
-
-    const secParams: unknown[] = [schoolId];
-    let secYearClause = '';
-    if (activeYear) {
-      secParams.push(activeYear.id);
-      secYearClause = `AND sec.academic_year_id = $2`;
-    }
+    const activeYear = await this.familyRosterYear(this.pool, schoolId);
     const secRes = await this.pool.query(
       `SELECT sec.id, lv.name AS level_name, gr.name AS grade_name, sec.name AS section_name, sh.name AS shift_name
        FROM app.sections sec
@@ -429,22 +440,15 @@ export class FamilyService {
        JOIN app.levels lv ON lv.id = gr.level_id
        LEFT JOIN app.shifts sh ON sh.id = sec.shift_id
        WHERE sec.school_id = $1
-         ${secYearClause}
+         AND sec.academic_year_id = $2
        ORDER BY lv.name ASC, gr.name ASC, sec.name ASC`,
-      secParams
+      [schoolId, activeYear.id]
     );
 
     const sections: FamilyDirectorySection[] = secRes.rows.map((r: any) => ({
       id: String(r.id),
       label: formatSectionLabel(r),
     }));
-
-    const stuParams: unknown[] = [schoolId, now];
-    let enrOrder = `e.valid_from DESC, e.created_at DESC`;
-    if (activeYear) {
-      stuParams.push(activeYear.id);
-      enrOrder = `CASE WHEN e.academic_year_id = $3 THEN 0 ELSE 1 END, e.valid_from DESC, e.created_at DESC`;
-    }
 
     const stuRes = await this.pool.query(
       `SELECT
@@ -464,15 +468,7 @@ export class FamilyService {
            WHERE c2.school_id = s.school_id AND c2.student_id = s.id AND c2.consumed_at IS NOT NULL
          ) AS has_consumed_qr
        FROM app.students s
-       LEFT JOIN LATERAL (
-         SELECT e.section_id
-         FROM app.enrollments e
-         WHERE e.school_id = s.school_id
-           AND e.student_id = s.id
-           AND e.status = 'ACTIVE'
-         ORDER BY ${enrOrder}
-         LIMIT 1
-       ) enr ON TRUE
+       ${annualFamilyEnrollment(3, 4)}
        LEFT JOIN app.sections sec ON sec.id = enr.section_id
        LEFT JOIN app.grades gr ON gr.id = sec.grade_id
        LEFT JOIN app.levels lv ON lv.id = gr.level_id
@@ -491,7 +487,7 @@ export class FamilyService {
        WHERE s.school_id = $1
          AND s.status = 'ACTIVE'
        ORDER BY LOWER(s.family_names) ASC, LOWER(s.given_names) ASC, s.code ASC`,
-      stuParams
+      [schoolId, now, activeYear.id, activeYear.roster_day]
     );
 
     const students: FamilyDirectoryStudent[] = stuRes.rows.map((r: any) => ({
@@ -540,7 +536,8 @@ export class FamilyService {
       [schoolId, today]
     );
 
-    const links: FamilyDirectoryLink[] = linksRes.rows.map((r: any) => ({
+    const rosterIds = new Set(students.map(student => student.id));
+    const links: FamilyDirectoryLink[] = linksRes.rows.filter(r => rosterIds.has(String(r.student_id))).map((r: any) => ({
       id: String(r.id),
       guardianId: String(r.guardian_id),
       studentId: String(r.student_id),
@@ -549,14 +546,15 @@ export class FamilyService {
       version: Number(r.version),
     }));
 
+    const guardianIds = new Set(links.map(link => link.guardianId));
     return {
       schoolDay: today,
       schoolName,
-      academicYearName: activeYear ? String(activeYear.name) : null,
+      academicYearName: activeYear.name,
       mfaVerified,
       sections,
       students,
-      guardians,
+      guardians: guardians.filter(guardian => guardianIds.has(guardian.id)),
       links,
     };
   }
@@ -611,13 +609,14 @@ export class FamilyService {
         }
       }
 
+      const rosterYear = await this.familyRosterYear(client, schoolId);
       const stuCheck = await client.query(
-        `SELECT id FROM app.students
-         WHERE school_id = $1 AND id = ANY($2::uuid[]) AND status = 'ACTIVE'`,
-        [schoolId, studentIds]
+        `SELECT s.id FROM app.students s ${annualFamilyEnrollment(3, 4)}
+         WHERE s.school_id = $1 AND s.id = ANY($2::uuid[]) AND s.status = 'ACTIVE'`,
+        [schoolId, studentIds, rosterYear.id, rosterYear.roster_day]
       );
       if (stuCheck.rows.length !== studentIds.length) {
-        throw new NotFoundError('Uno o más estudiantes seleccionados no pertenecen a esta institución o están inactivos.');
+        throw new NotFoundError('Uno o más estudiantes no pertenecen al padrón del año lectivo seleccionado.');
       }
 
       let existingGuardian: any = null;
@@ -767,43 +766,31 @@ export class FamilyService {
       const schoolRes = await client.query(`SELECT name FROM app.schools WHERE id = $1`, [schoolId]);
       const schoolName = String(schoolRes.rows[0]?.name || 'Institución educativa');
 
-      const yearRes = await client.query(
-        `SELECT id, name
-         FROM app.academic_years
-         WHERE school_id = $1
-         ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, start_date DESC
-         LIMIT 1`,
-        [schoolId]
-      );
-      const activeYear = yearRes.rows[0] || null;
+      const activeYear = await this.familyRosterYear(client, schoolId);
 
       if (input.sectionId) {
         const secCheck = await client.query(
-          `SELECT 1 FROM app.sections WHERE id = $1 AND school_id = $2`,
-          [input.sectionId, schoolId]
+          `SELECT 1 FROM app.sections WHERE id = $1 AND school_id = $2 AND academic_year_id = $3`,
+          [input.sectionId, schoolId, activeYear.id]
         );
         if (secCheck.rows.length === 0) {
-          throw new NotFoundError('La sección seleccionada no pertenece a esta institución.');
+          throw new NotFoundError('La sección seleccionada no pertenece al padrón del año lectivo seleccionado.');
         }
       }
 
       if (input.studentId) {
         const stuCheck = await client.query(
-          `SELECT 1 FROM app.students WHERE id = $1 AND school_id = $2 AND status = 'ACTIVE'`,
-          [input.studentId, schoolId]
+          `SELECT s.id FROM app.students s ${annualFamilyEnrollment(3, 4)}
+           WHERE s.id = $1 AND s.school_id = $2 AND s.status = 'ACTIVE'`,
+          [input.studentId, schoolId, activeYear.id, activeYear.roster_day]
         );
         if (stuCheck.rows.length === 0) {
-          throw new NotFoundError('El estudiante seleccionado no pertenece a esta institución o está inactivo.');
+          throw new NotFoundError('El estudiante seleccionado no pertenece al padrón del año lectivo seleccionado.');
         }
       }
 
-      const params: unknown[] = [schoolId];
+      const params: unknown[] = [schoolId, activeYear.id, activeYear.roster_day];
       const filters: string[] = [`s.school_id = $1`, `s.status = 'ACTIVE'`];
-      let enrOrder = `e.valid_from DESC, e.created_at DESC`;
-      if (activeYear) {
-        params.push(activeYear.id);
-        enrOrder = `CASE WHEN e.academic_year_id = $${params.length} THEN 0 ELSE 1 END, e.valid_from DESC, e.created_at DESC`;
-      }
 
       if (input.studentId) {
         params.push(input.studentId);
@@ -840,15 +827,7 @@ export class FamilyService {
            sec.name AS section_name,
            sh.name AS shift_name
          FROM app.students s
-         LEFT JOIN LATERAL (
-           SELECT e.section_id
-           FROM app.enrollments e
-           WHERE e.school_id = s.school_id
-             AND e.student_id = s.id
-             AND e.status = 'ACTIVE'
-           ORDER BY ${enrOrder}
-           LIMIT 1
-         ) enr ON TRUE
+         ${annualFamilyEnrollment(2, 3)}
          LEFT JOIN app.sections sec ON sec.id = enr.section_id
          LEFT JOIN app.grades gr ON gr.id = sec.grade_id
          LEFT JOIN app.levels lv ON lv.id = gr.level_id
@@ -1278,11 +1257,12 @@ export class FamilyService {
       );
     }
 
+    const rosterYear = await this.familyRosterYear(queryRunner, schoolId);
     const stuRes = await queryRunner.query(
-      `SELECT id, code, document_number, given_names, family_names
-       FROM app.students
-       WHERE school_id = $1 AND status = 'ACTIVE'`,
-      [schoolId]
+      `SELECT s.id, s.code, s.document_number, s.given_names, s.family_names
+       FROM app.students s ${annualFamilyEnrollment(2, 3)}
+       WHERE s.school_id = $1 AND s.status = 'ACTIVE'`,
+      [schoolId, rosterYear.id, rosterYear.roster_day]
     );
     const studentByCode = new Map<string, any>();
     const studentsByDoc = new Map<string, any[]>();

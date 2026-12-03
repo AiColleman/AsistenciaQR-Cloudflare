@@ -622,4 +622,90 @@ describe('ST-10 & DEC-23 hybrid guardian onboarding real PostgreSQL integration'
     await expect(familyService.commitGuardianImport(adminId, schoolId, mapped, undefined, undefined, reviewedLink.fingerprint))
       .rejects.toMatchObject({ code: 'IMPORT_PREVIEW_STALE' });
   });
+  describe('annual roster isolation', () => {
+    const currentGuardianId = randomUUID();
+    const historicalGuardianId = randomUUID();
+    let annualYearId: string;
+    let annualSectionId: string;
+    let annualStudentId: string;
+
+    beforeAll(async () => {
+      annualYearId = (await pool.query(`INSERT INTO app.academic_years (school_id, name, start_date, end_date, status)
+        VALUES ($1, '2027', '2027-03-01', '2027-12-31', 'OPEN') RETURNING id`, [schoolId])).rows[0].id;
+      annualSectionId = (await pool.query(`INSERT INTO app.sections (school_id, academic_year_id, grade_id, shift_id, name)
+        SELECT school_id, $2, grade_id, shift_id, 'A' FROM app.sections WHERE id = $1 RETURNING id`, [section1Id, annualYearId])).rows[0].id;
+      annualStudentId = (await pool.query(`INSERT INTO app.students (school_id, code, given_names, family_names, status)
+        VALUES ($1, 'EST-2027-0501', 'Estudiante', '0501', 'ACTIVE') RETURNING id`, [schoolId])).rows[0].id;
+      await pool.query(`INSERT INTO app.enrollments (school_id, academic_year_id, student_id, section_id, valid_from, status)
+        VALUES ($1, $2, $3, $4, '2027-03-01', 'ACTIVE'), ($1, $2, $5, $4, '2027-03-01', 'ACTIVE')`,
+      [schoolId, annualYearId, annualStudentId, annualSectionId, stu1Id]);
+      await pool.query(`INSERT INTO app.guardians (id, school_id, given_names, family_names, phone, status)
+        VALUES ($1, $3, 'Apoderado', 'Compartido', '+51 900111222', 'ACTIVE'),
+               ($2, $3, 'Apoderado', 'Historico', '+51 900333444', 'ACTIVE')`, [currentGuardianId, historicalGuardianId, schoolId]);
+      await pool.query(`INSERT INTO app.guardian_student_links (school_id, guardian_id, student_id, relationship, valid_from, status)
+        VALUES ($1, $2, $4, 'Madre', '2026-01-01', 'ACTIVE'), ($1, $2, $5, 'Madre', '2026-01-01', 'ACTIVE'),
+               ($1, $3, $5, 'Padre', '2026-01-01', 'ACTIVE')`, [schoolId, currentGuardianId, historicalGuardianId, stu1Id, stu2Id]);
+      clock.set('2027-03-02T14:00:00Z');
+    });
+
+    afterAll(() => clock.set('2026-03-02T14:00:00Z'));
+
+    it('isolates directory students, sections, links and guardians to the configured annual roster', async () => {
+      const directory = await familyService.getFamilyDirectory(adminId, schoolId, true);
+      expect(directory.academicYearName).toBe('2027');
+      expect(directory.students.map(row => row.id).sort()).toEqual([stu1Id, annualStudentId].sort());
+      expect(directory.sections.map(row => row.id)).toEqual([annualSectionId]);
+      expect(directory.students.find(row => row.id === stu1Id)?.sectionId).toBe(annualSectionId);
+      expect(directory.links.every(row => [stu1Id, annualStudentId].includes(row.studentId))).toBe(true);
+      expect(directory.guardians.some(row => row.id === historicalGuardianId)).toBe(false);
+      expect(directory.guardians.some(row => row.id === currentGuardianId)).toBe(true);
+      expect((await pool.query('SELECT COUNT(*) FROM app.guardian_student_links WHERE guardian_id = $1', [currentGuardianId])).rows[0].count).toBe('2');
+    });
+
+    it('prepares the next annual roster before its start without including historical pupils', async () => {
+      clock.set('2027-02-15T14:00:00Z');
+      try {
+        const directory = await familyService.getFamilyDirectory(adminId, schoolId, true);
+        expect(directory.students.map(row => row.id).sort()).toEqual([stu1Id, annualStudentId].sort());
+      } finally { clock.set('2027-03-02T14:00:00Z'); }
+    });
+
+    it('issues only annual flyers and rejects historical student and section selections without modifying codes', async () => {
+      const batch = await familyService.issueFamilyFlyers(adminId, schoolId, { mode: 'ALL_STUDENTS' }, 'http://localhost:3000');
+      expect(batch.items.map(row => row.studentId).sort()).toEqual([stu1Id, annualStudentId].sort());
+      const before = (await pool.query('SELECT id, revoked_at, consumed_at FROM app.family_activation_codes WHERE school_id = $1 ORDER BY id', [schoolId])).rows;
+      await expect(familyService.issueFamilyFlyers(adminId, schoolId, { studentId: stu2Id, mode: 'ALL_STUDENTS' }, 'http://localhost:3000')).rejects.toBeInstanceOf(NotFoundError);
+      await expect(familyService.issueFamilyFlyers(adminId, schoolId, { sectionId: section2Id, mode: 'ALL_STUDENTS' }, 'http://localhost:3000')).rejects.toBeInstanceOf(NotFoundError);
+      expect((await pool.query('SELECT id, revoked_at, consumed_at FROM app.family_activation_codes WHERE school_id = $1 ORDER BY id', [schoolId])).rows).toEqual(before);
+    });
+
+    it('rejects historical-only manual links and import rows while committing eligible rows', async () => {
+      const count = async () => (await pool.query(`SELECT
+        (SELECT COUNT(*) FROM app.guardians WHERE school_id = $1) AS guardians,
+        (SELECT COUNT(*) FROM app.guardian_student_links WHERE school_id = $1) AS links`, [schoolId])).rows[0];
+      const before = await count();
+      await expect(familyService.registerManualGuardianWithLinks(adminId, schoolId, {
+        givenNames: 'Apoderado', familyNames: 'Prueba Anual', phone: '901234567', relationship: 'Padre', studentIds: [stu2Id], isPrimaryContact: true,
+      })).rejects.toBeInstanceOf(NotFoundError);
+      expect(await count()).toEqual(before);
+      const input = { fileName: 'familias-anuales.csv', fileBase64: Buffer.from([
+        'codigo_estudiante,nombres_apoderado,apellidos_apoderado,celular',
+        'EST-2026-0301,Apoderado,Historico,902345678', 'EST-2027-0501,Apoderado,Vigente,903456789',
+      ].join('\n')).toString('base64') };
+      const preview = await familyService.previewGuardianImport(adminId, schoolId, input);
+      expect(preview.summary.validLinks).toBe(1);
+      expect(preview.rows[0].status).toBe('REJECTED');
+      const priorHistoricalLinks = (await pool.query('SELECT COUNT(*) FROM app.guardian_student_links WHERE student_id = $1', [stu2Id])).rows[0].count;
+      expect(await familyService.commitGuardianImport(adminId, schoolId, input)).toMatchObject({ importedLinks: 1 });
+      expect((await pool.query('SELECT COUNT(*) FROM app.guardian_student_links WHERE student_id = $1', [stu2Id])).rows[0].count).toBe(priorHistoricalLinks);
+    });
+
+    it('keeps the current configured year when a later open year is prepared', async () => {
+      await pool.query(`INSERT INTO app.academic_years (school_id, name, start_date, end_date, status)
+        VALUES ($1, '2028', '2028-03-01', '2028-12-31', 'OPEN')`, [schoolId]);
+      const directory = await familyService.getFamilyDirectory(adminId, schoolId, true);
+      expect(directory.academicYearName).toBe('2027');
+      expect(directory.students.map(row => row.id).sort()).toEqual([stu1Id, annualStudentId].sort());
+    });
+  });
 });

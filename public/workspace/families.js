@@ -435,10 +435,9 @@ var SchoolFamilies = (function () {
         </section>
 
         <section class="st-fam-insp-sec">
-          <div class="st-fam-insp-sec-head"><h4>Portal Familiar y Fase 2</h4></div>
+          <div class="st-fam-insp-sec-head"><h4>Portal familiar</h4></div>
           <div class="st-fam-note">
             ${gua.portalActive ? 'Cuenta activa en el Portal Familiar (100 % solo lectura sobre la asistencia detallada de sus hijos).' : 'Datos precargados; activará su contraseña personal al escanear el volante QR.'}
-            ${gua.phone ? ` Celular ${escapeHtml(gua.phone)} listo para avisos en Fase 2.` : ''}
           </div>
         </section>
       `;
@@ -458,7 +457,6 @@ var SchoolFamilies = (function () {
       const uncoveredCount = state.students.length - coveredCount;
       const activeGuardians = state.guardians.filter((g) => activeLinksForGuardian(g.id).length > 0);
       const portalActiveCount = activeGuardians.filter((g) => g.portalActive).length;
-      const phonesReadyCount = activeGuardians.filter((g) => Boolean(g.phone)).length;
 
       const setTxt = (sel, txt) => {
         const node = root.querySelector(sel);
@@ -467,7 +465,6 @@ var SchoolFamilies = (function () {
       setTxt('#stFamMetricCovered', `${coveredCount}/${state.students.length}`);
       setTxt('#stFamMetricUncovered', String(uncoveredCount));
       setTxt('#stFamMetricPortal', String(portalActiveCount));
-      setTxt('#stFamMetricPhones', String(phonesReadyCount));
       setTxt('#stFamBadgeStu', String(state.students.length));
       setTxt('#stFamBadgeGua', String(activeGuardians.length));
 
@@ -478,7 +475,7 @@ var SchoolFamilies = (function () {
       });
 
       if (state.viewMode === 'students') {
-        titleEl.textContent = 'Cobertura familiar del padrón';
+        titleEl.textContent = 'Cobertura familiar del padrón' + (state.academicYearName ? ' · ' + state.academicYearName : '');
         descEl.textContent =
           'Verifica qué estudiantes tienen apoderado vinculado y quiénes requieren volante QR de activación.';
         headEl.innerHTML =
@@ -689,7 +686,6 @@ var SchoolFamilies = (function () {
               <div class="st-fam-summary-item"><strong id="stFamMetricCovered">0/0</strong><span>Con apoderado</span></div>
               <div class="st-fam-summary-item"><strong id="stFamMetricUncovered" class="is-warn">0</strong><span>Sin apoderado</span></div>
               <div class="st-fam-summary-item"><strong id="stFamMetricPortal">0</strong><span>Portal activo</span></div>
-              <div class="st-fam-summary-item"><strong id="stFamMetricPhones">0</strong><span>Celulares listos Fase 2</span></div>
             </div>
           </div>
 
@@ -856,7 +852,7 @@ var SchoolFamilies = (function () {
                 </div>
                 <label class="st-fam-inline-check">
                   <input type="checkbox" id="stFamManPrimary" checked>
-                  <span>Designar como contacto principal para avisos de Fase 2</span>
+                  <span>Designar como contacto principal</span>
                 </label>
               </div>
               <div class="st-fam-dialog-foot">

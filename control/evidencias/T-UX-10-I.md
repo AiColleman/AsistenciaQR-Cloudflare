@@ -34,6 +34,16 @@
 - En el tramo inicial los controles esperaban sus operaciones de backend. El cierre los conecta, muestra errores reales y confirma el resultado tras la respuesta del servidor.
 - `node --check public/workspace/families.js`, comprobación de espacios del cambio y revisión estática independiente `verify` — PASS para este tramo. El detector de diseño señaló sombras en estilos existentes del workspace, fuera de estos controles.
 
+## Corrección del padrón familiar anual · 2026-12-03
+
+- Solicitud: «aca se esta mexxclando padrin anterior con lo del 2027 deben ser independientes, que es eso de 36 celulares istos? eliminalo».
+- Se corrigió la consulta institucional que priorizaba el año pero recuperaba también estudiantes históricos. Directorio, volantes, vinculación manual e importación ahora comparten la matrícula del año configurado y su fecha efectiva; el año vigente tiene prioridad sobre uno futuro. Estudiantes, secciones, vínculos y apoderados devueltos corresponden al mismo padrón. Sin año configurado se devuelve un directorio vacío. Se conservaron las identidades y relaciones familiares almacenadas.
+- Se eliminó «Celulares listos Fase 2» y las alusiones a avisos futuros en esta pantalla. Se conservan teléfonos y contacto principal. La cabecera identifica el año del padrón.
+- Pruebas nuevas: cinco casos observaron RED antes de la corrección. El módulo enfocado `family-st10-dec23.test.ts` pasó 15/15 (5 nuevos y 10 regresiones) en PostgreSQL aislado 55439. Reejecución: un caso volvió a pasar después de explicitar el valor predeterminado tipado de la ficha sintética. `npm.cmd run typecheck`, `node --check public/workspace/families.js` y comprobación de diferencias PASS.
+- Verificación independiente `odd-verify`: S1/S2 PASS, sin bloqueos. Sonda adicional en copia TEMP: colegio sin año devuelve cero estudiantes/secciones/apoderados/vínculos; volantes y alta manual rechazados sin mutaciones, identidad del estudiante conservada. Comparación con baseline confirma el fallo original. La sonda se reejecutó una vez por el orquestador como comprobación de la evidencia. Sin pruebas de frontend, navegador ni suite global.
+- Comprobación de lectura en la base de la simulación: Año 2027, 810 estudiantes, 40 secciones, cero códigos del padrón histórico y cero vínculos actuales. Ninguna modificación de datos de la simulación. Clúster de pruebas cerrado al finalizar.
+- `Risk: items 2, 3` por alcance de datos familiares y selección compartida en el onboarding, mitigado por las pruebas y verificación independiente. Revisión nativa desactivada por preferencia global.
+
 ## Verificación del cierre
 
 - **Pruebas nuevas:** cinco casos distintos. Tres de integración en PostgreSQL local cubren contacto verificado, revocación de un código puntual y asignación con vista previa vinculada. Dos casos HTTP cubren permisos, repetición por idempotencia y el token de vista previa.
