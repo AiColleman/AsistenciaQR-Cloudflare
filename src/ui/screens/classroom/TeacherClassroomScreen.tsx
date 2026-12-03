@@ -43,6 +43,17 @@ function schoolDate(day: string) {
 
 const describedCount = (count: number, unit: string) => count + ' ' + unit + (count === 1 ? '' : 's');
 
+function openingNotice(board: ClassroomBoardView) {
+  const opening = board.nextOpeningAt ? new Date(board.nextOpeningAt) : null;
+  const message = opening && Number.isFinite(opening.getTime())
+    ? 'El próximo turno abre el ' + opening.toLocaleDateString('es-PE', {
+      weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Lima',
+    }) + ' a las ' + opening.toLocaleTimeString('es-PE', {
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Lima',
+    }) + '.' : 'No hay listas disponibles en este horario.';
+  return [board.calendarInfo.reason, message].filter(Boolean).join(' ');
+}
+
 function SectionRows({ board, locked, onStart, onConsult }: {
   board: ClassroomBoardView; locked: boolean;
   onStart: (section: ClassroomBoardSectionItem) => void; onConsult: (id: string) => void;
@@ -111,7 +122,7 @@ function SectionRows({ board, locked, onStart, onConsult }: {
             );
           })}
           {!featured && otherSections.length === 0 && (
-            <p className="px-5 py-5 text-sm text-ink-secondary">{board.calendarInfo.reason || 'Hoy no hay listas para esta cuenta.'}</p>
+            <p className="px-5 py-5 text-sm text-ink-secondary">{openingNotice(board)}</p>
           )}
         </>
       )}

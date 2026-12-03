@@ -137,18 +137,18 @@ export function useTeacherClassroom(schoolId: string, accountId: string, refresh
   useEffect(() => { void run(() => load()); }, [load, refreshToken, run]);
 
   useEffect(() => {
-    if (!snapshot?.board.classEnabled || busy || canRetry) return;
+    if (!snapshot?.board.classEnabled || busy || canRetry || stale) return;
     const { board, clockOffset } = snapshot;
     const serverNow = Date.parse(board.serverNow);
-    const next = [board.myOpenSession, ...board.availableSections]
-      .flatMap(item => [item?.windowStartsAt, item?.windowEndsAt])
+    const next = [board.nextRefreshAt, ...[board.myOpenSession, ...board.availableSections]
+      .flatMap(item => [item?.windowStartsAt, item?.windowEndsAt])]
       .map(instant => instant ? Date.parse(instant) : NaN)
       .filter(instant => instant > serverNow)
       .sort((a, b) => a - b)[0];
     if (!next) return;
     const timer = window.setTimeout(() => void run(() => load()), Math.max(0, next - (Date.now() + clockOffset)) + 80);
     return () => window.clearTimeout(timer);
-  }, [snapshot, busy, canRetry, run, load]);
+  }, [snapshot, busy, canRetry, stale, run, load]);
 
   const detail = snapshot?.detail ?? null;
   const preview = detail?.activePreview ?? null;

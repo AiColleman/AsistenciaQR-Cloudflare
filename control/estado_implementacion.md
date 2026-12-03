@@ -1,5 +1,7 @@
 # Estado de implementación
 
+2026-12-03 — Visibilidad docente por horario `DONE`. T1 `ccfefae` retira de Hoy los turnos fuera de hora sin borrar historial. T2 conecta próxima apertura y refresco automático incluso con lista vacía. La lectura local devuelve solo24secciones de Primaria por la mañana y próxima actualización13:00. Pruebas enfocadas, tipado y revisión independiente aprobados. Siguiente fase: rediseño por grados y secciones, todavía sin integrar. [Evidencia](evidencias/T-CLA-02-turno-vigente.md).
+
 2026-12-03 — Horarios de referencia de Puerta y Aula `DONE` en local. T1 `621e8b8` exige horario efectivo para iniciar Aula y muestra «Horario sin configurar» cuando falta. T2 guarda Aula 07:45–13:00 / 13:00–18:30 y Puerta 07:15–08:30 / 12:30–14:00, con tardanza desde 07:45 / 13:00, zona America/Lima. Revisiones, auditoría y conservación del padrón e historial verificadas. Continuar el ensayo según el turno y horario vigentes. [Evidencia](evidencias/T-CLA-02-horarios-referencia.md).
 
 2026-12-03 — Padrón inicial y fecha del año `DONE` en local. T1 `83bdfd3` conserva el origen de la fecha y protege los padrones fijados. T2 alinea los 810 estudiantes sintéticos de 2027 al 1 de diciembre de 2026, conserva carnés e historial y permite recargar planes de Aula vacíos sin generar asistencia. Pruebas enfocadas, tipado, verificación independiente y auditoría comprobadas. Continuar la simulación de activación familiar y escaneo con los horarios configurados. [Evidencia](evidencias/T-STU-05-padron-inicial.md).
