@@ -67,7 +67,10 @@ var SchoolFamilies = (function () {
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const blob = new Blob([bytes], { type: 'application/pdf' });
+    downloadPdf(doc, new Blob([bytes], { type: 'application/pdf' }), fileName);
+  }
+
+  function downloadPdf(doc, blob, fileName) {
     const url = URL.createObjectURL(blob);
     const a = doc.createElement('a');
     a.href = url;
@@ -76,6 +79,16 @@ var SchoolFamilies = (function () {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function flyerPageCount(count) {
+    return count + (count === 1 ? ' página A4' : ' páginas A4');
+  }
+
+  function flyerDate(timestamp) {
+    return new Date(timestamp).toLocaleDateString('es-PE', {
+      dateStyle: 'medium', timeZone: 'America/Lima',
+    });
   }
 
   function downloadSampleCsv(doc) {
@@ -134,11 +147,13 @@ var SchoolFamilies = (function () {
       banner: null,
       mfaVerified: false,
       schoolName: '',
+      academicYearId: null,
       academicYearName: '',
       sections: [],
       students: [],
       guardians: [],
       links: [],
+      flyerBatches: [],
       viewMode: 'students', // 'students' | 'guardians'
       selectedId: '',
       search: '',
@@ -147,6 +162,7 @@ var SchoolFamilies = (function () {
       deferredRender: false,
       pendingManualKey: null,
       pendingFlyerKey: null,
+      flyerReview: null,
       pendingRevokeKey: null,
       pendingCommitKey: null,
       revokeTargetLinkId: null,
@@ -164,7 +180,7 @@ var SchoolFamilies = (function () {
         cache: 'no-store',
         signal: abortCtrl.signal,
         headers: {
-          Accept: 'application/json',
+          Accept: opts?.pdf ? 'application/pdf, application/json' : 'application/json',
           ...(opts && opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...(opts && opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
         },
@@ -178,6 +194,14 @@ var SchoolFamilies = (function () {
         return { ok: false, status: 0, message: 'No pudimos conectar con el servidor. Verifica tu conexión.' };
       }
       let payload = null;
+      if (opts?.pdf && response.ok) {
+        try {
+          if (!response.headers.get('Content-Type')?.startsWith('application/pdf')) throw new Error();
+          return { ok: true, data: await response.blob() };
+        } catch {
+          return { ok: false, status: response.status, message: 'No pudimos leer el PDF. Intenta descargar el mismo lote otra vez.' };
+        }
+      }
       try {
         payload = await response.json();
       } catch {
@@ -250,11 +274,13 @@ var SchoolFamilies = (function () {
       const d = res.data || {};
       state.mfaVerified = Boolean(d.mfaVerified);
       state.schoolName = String(d.schoolName || '');
+      state.academicYearId = d.academicYearId || null;
       state.academicYearName = String(d.academicYearName || '');
       state.sections = Array.isArray(d.sections) ? d.sections : [];
       state.students = Array.isArray(d.students) ? d.students : [];
       state.guardians = Array.isArray(d.guardians) ? d.guardians : [];
       state.links = Array.isArray(d.links) ? d.links : [];
+      state.flyerBatches = Array.isArray(d.flyerBatches) ? d.flyerBatches : [];
       safeRender();
     }
 
@@ -660,8 +686,8 @@ var SchoolFamilies = (function () {
 
           <div class="st-fam-toolbar">
             <div class="st-fam-actions">
-              <button class="st-fam-btn is-primary" type="button" data-fam-open-flyers ${!state.mfaVerified ? 'disabled' : ''}>
-                Imprimir volantes QR por sección
+              <button class="st-fam-btn is-primary" type="button" data-fam-open-flyers ${!state.mfaVerified || !state.academicYearId ? 'disabled' : ''}>
+                Volantes QR por lote
               </button>
               <button class="st-fam-btn" type="button" data-fam-open-import ${!state.mfaVerified ? 'disabled' : ''}>
                 Importar desde Excel / CSV
@@ -722,41 +748,70 @@ var SchoolFamilies = (function () {
             <aside class="st-fam-inspector" id="stFamInspector" aria-live="polite"></aside>
           </section>
 
+          ${state.flyerBatches.length ? `
+            <details class="st-fam-flyer-history">
+              <summary>Lotes de volantes <span>${state.flyerBatches.length}</span></summary>
+              <p class="st-fam-flyer-hint">Descarga el PDF original. Los códigos reemitidos o usados no vuelven a activarse.</p>
+              <ul>
+                ${state.flyerBatches.map(batch => `
+                  <li>
+                    <div>
+                      <strong>${escapeHtml(batch.scopeLabel)}</strong>
+                      <span>${escapeHtml(flyerPageCount(batch.generatedCount))} · Emitido ${escapeHtml(flyerDate(batch.issuedAt))} · Vence ${escapeHtml(flyerDate(batch.expiresAt))}</span>
+                    </div>
+                    <button type="button" class="st-fam-btn is-sm" data-fam-download-batch="${escapeHtml(batch.id)}">Descargar PDF</button>
+                  </li>`).join('')}
+              </ul>
+              <p id="stFamFlyerDownloadStatus" class="st-fam-flyer-hint" role="status" hidden></p>
+            </details>
+          ` : ''}
+
           <div class="st-fam-note">
             <strong>Regla institucional (DEC-23):</strong> El Portal Familiar es 100 % de solo lectura sobre la asistencia detallada de los hijos vinculados. Cero autovinculación adivinando DNI o apellidos: únicamente volante QR criptográfico de un solo uso o alta autorizada por Administración.
           </div>
 
           <!-- DIÁLOGO 1: VOLANTES QR EN LOTE PDF -->
-          <dialog class="st-fam-dialog" id="stFamFlyerDialog">
+          <dialog class="st-fam-dialog is-wide st-fam-flyer-dialog" id="stFamFlyerDialog" aria-labelledby="stFamFlyerTitle">
             <form method="dialog" id="stFamFlyerForm">
               <div class="st-fam-dialog-head">
                 <div>
-                  <h3>Imprimir volantes QR por sección</h3>
-                  <p>Descarga hojas A4 cortables (6 esquelas por página) con QR escaneable y código único de un solo uso.</p>
+                  <h3 id="stFamFlyerTitle">Volantes QR por lote</h3>
+                  <p>${escapeHtml(state.academicYearName)} · Una hoja A4 por estudiante</p>
                 </div>
                 <button class="st-fam-btn is-sm" type="button" data-fam-close="stFamFlyerDialog">Cerrar</button>
               </div>
               <div class="st-fam-dialog-body">
-                <div class="st-fam-alert" id="stFamFlyerAlert" hidden></div>
-                <div class="st-fam-field">
-                  <label for="stFamFlyerSection">Sección a generar</label>
-                  <select class="st-fam-select" id="stFamFlyerSection">
-                    <option value="">Todas las secciones del colegio</option>
-                    ${sectionOptionsHtml}
-                  </select>
+                <div class="st-fam-alert" id="stFamFlyerAlert" role="alert" hidden></div>
+                <fieldset class="st-fam-flyer-filters" id="stFamFlyerFilters">
+                  <div class="st-fam-field">
+                    <label for="stFamFlyerLevel">Nivel</label>
+                    <select class="st-fam-select" id="stFamFlyerLevel"></select>
+                  </div>
+                  <div class="st-fam-field">
+                    <label for="stFamFlyerGrade">Grado</label>
+                    <select class="st-fam-select" id="stFamFlyerGrade"></select>
+                  </div>
+                  <div class="st-fam-field">
+                    <label for="stFamFlyerSection">Sección</label>
+                    <select class="st-fam-select" id="stFamFlyerSection"></select>
+                  </div>
+                  <div class="st-fam-field">
+                    <label for="stFamFlyerMode">Activación familiar</label>
+                    <select class="st-fam-select" id="stFamFlyerMode">
+                      <option value="PENDING_ONLY">Pendientes de activar</option>
+                      <option value="ALL_STUDENTS">Todos los estudiantes</option>
+                    </select>
+                  </div>
+                </fieldset>
+                <div id="stFamFlyerReview" hidden>
+                  <p id="stFamFlyerCount" class="st-fam-flyer-count" role="status"></p>
+                  <p id="stFamFlyerReplacements" class="st-fam-flyer-hint" hidden></p>
+                  <div id="stFamFlyerStudents" class="st-fam-flyer-students" role="region" aria-label="Estudiantes incluidos en el lote" tabindex="0" hidden></div>
                 </div>
-                <div class="st-fam-field">
-                  <label for="stFamFlyerMode">Alcance del lote</label>
-                  <select class="st-fam-select" id="stFamFlyerMode">
-                    <option value="PENDING_ONLY">Solo estudiantes sin cuenta familiar activa (recomendado)</option>
-                    <option value="ALL_STUDENTS">Todos los estudiantes de la sección (reemitir códigos no usados)</option>
-                  </select>
-                </div>
-                <div class="st-fam-note" id="stFamFlyerCountNote"></div>
               </div>
               <div class="st-fam-dialog-foot">
                 <button class="st-fam-btn" type="button" data-fam-close="stFamFlyerDialog">Cancelar</button>
-                <button class="st-fam-btn is-primary" type="submit" id="stFamFlyerSubmit">Generar y descargar PDF</button>
+                <button class="st-fam-btn is-primary" type="submit" id="stFamFlyerSubmit">Revisar lote</button>
               </div>
             </form>
           </dialog>
@@ -965,36 +1020,150 @@ var SchoolFamilies = (function () {
       updateListAndInspector();
     }
 
-    function refreshFlyerCountNote() {
-      const secSel = root.querySelector('#stFamFlyerSection');
-      const modeSel = root.querySelector('#stFamFlyerMode');
-      const noteEl = root.querySelector('#stFamFlyerCountNote');
-      if (!secSel || !modeSel || !noteEl) return;
+    function showFlyerAlert(message = '') {
+      const alertEl = root.querySelector('#stFamFlyerAlert');
+      alertEl.textContent = message;
+      alertEl.hidden = !message;
+    }
 
-      const secId = secSel.value;
-      const mode = modeSel.value;
-      const scoped = state.students.filter((s) => !secId || s.sectionId === secId);
-      const matching =
-        mode === 'PENDING_ONLY'
-          ? scoped.filter((s) => {
-              const links = activeLinksForStudent(s.id);
-              return !links.some((l) => getGuardian(l.guardianId)?.portalActive);
-            })
-          : scoped;
+    function populateFlyerFilters(selectedSection) {
+      const level = root.querySelector('#stFamFlyerLevel');
+      const grade = root.querySelector('#stFamFlyerGrade');
+      const section = root.querySelector('#stFamFlyerSection');
+      function fill(select, allLabel, items, value) {
+        const options = new Map(items);
+        select.innerHTML = `<option value="">${allLabel}</option>` +
+          Array.from(options, ([key, label]) =>
+            `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('');
+        select.value = options.has(value) ? value : '';
+      }
+      fill(level, 'Todos los niveles', state.sections.map(s => [s.levelId, s.levelName]), selectedSection?.levelId ?? level.value);
+      const levelSections = state.sections.filter(s => !level.value || s.levelId === level.value);
+      fill(grade, 'Todos los grados', levelSections.map(s => [s.gradeId, level.value ? s.gradeName : s.levelName + ' · ' + s.gradeName]),
+        selectedSection?.gradeId ?? grade.value);
+      const gradeSections = levelSections.filter(s => !grade.value || s.gradeId === grade.value);
+      fill(section, 'Todas las secciones', gradeSections.map(s => [s.id, grade.value ? s.sectionName : s.label]),
+        selectedSection?.id ?? section.value);
+    }
 
-      noteEl.textContent = `${matching.length} ${matching.length === 1 ? 'estudiante incluido' : 'estudiantes incluidos'} en el PDF A4 listo para recortar y entregar.`;
+    function renderFlyerReview() {
+      const review = state.flyerReview?.result;
+      const count = review?.pageCount ?? 0;
+      const area = root.querySelector('#stFamFlyerReview');
+      const rows = root.querySelector('#stFamFlyerStudents');
+      const replacements = root.querySelector('#stFamFlyerReplacements');
+      const submit = root.querySelector('#stFamFlyerSubmit');
+      area.hidden = !review;
+      submit.disabled = !state.academicYearId || Boolean(review && count === 0);
+      submit.textContent = review ? 'Generar y descargar PDF' : 'Revisar lote';
+      rows.hidden = !count;
+      replacements.hidden = true;
+      if (!review) return;
+      root.querySelector('#stFamFlyerCount').textContent = count
+        ? flyerPageCount(count) + ' · ' + review.scopeLabel
+        : 'No hay estudiantes que coincidan con estos filtros.';
+      if (!count) return;
+
+      const replaceCount = review.students.filter(student => student.replacesPendingCode).length;
+      replacements.hidden = replaceCount === 0;
+      replacements.textContent = replaceCount === 1
+        ? 'El lote reemplazará un código pendiente.'
+        : 'El lote reemplazará ' + replaceCount + ' códigos pendientes.';
+      rows.innerHTML = `<table>
+        <thead><tr><th scope="col">Estudiante</th><th scope="col">Código</th><th scope="col">Sección</th></tr></thead>
+        <tbody>${review.students.map(student => `<tr>
+          <th scope="row">${escapeHtml(student.studentName)}</th>
+          <td>${escapeHtml(student.studentCode)}</td>
+          <td>${escapeHtml(student.sectionLabel)}</td>
+        </tr>`).join('')}</tbody></table>`;
+    }
+
+    function clearFlyerReview() {
+      state.flyerReview = null;
+      state.pendingFlyerKey = null;
+      renderFlyerReview();
     }
 
     function openFlyersDialog() {
-      const dlg = root.querySelector('#stFamFlyerDialog');
-      if (!dlg) return;
-      state.pendingFlyerKey = newUuid();
-      const alertEl = root.querySelector('#stFamFlyerAlert');
-      if (alertEl) alertEl.hidden = true;
-      const secSel = root.querySelector('#stFamFlyerSection');
-      if (secSel && state.sectionFilter !== 'ALL') secSel.value = state.sectionFilter;
-      refreshFlyerCountNote();
-      dlg.showModal();
+      const dialog = root.querySelector('#stFamFlyerDialog');
+      if (!dialog || busy) return;
+      const pending = state.pendingFlyerKey && state.flyerReview?.selection;
+      const mode = root.querySelector('#stFamFlyerMode');
+      if (pending && pending.academicYearId === state.academicYearId) {
+        populateFlyerFilters({ id: pending.sectionId || '', levelId: pending.levelId || '', gradeId: pending.gradeId || '' });
+        mode.value = pending.mode;
+        renderFlyerReview();
+        showFlyerAlert('Reintenta la descarga para recuperar el mismo lote.');
+      } else {
+        populateFlyerFilters(state.sections.find(s => s.id === state.sectionFilter));
+        mode.value = 'PENDING_ONLY';
+        showFlyerAlert();
+        clearFlyerReview();
+      }
+      dialog.showModal();
+    }
+
+    async function submitFlyers(event) {
+      event.preventDefault();
+      if (busy || !state.academicYearId) return;
+      const dialog = root.querySelector('#stFamFlyerDialog');
+      const button = root.querySelector('#stFamFlyerSubmit');
+      const filters = root.querySelector('#stFamFlyerFilters');
+      const current = state.flyerReview;
+      if (current && !current.result.pageCount) return;
+      const selection = current?.selection ?? {
+        academicYearId: state.academicYearId,
+        levelId: root.querySelector('#stFamFlyerLevel').value || null,
+        gradeId: root.querySelector('#stFamFlyerGrade').value || null,
+        sectionId: root.querySelector('#stFamFlyerSection').value || null,
+        mode: root.querySelector('#stFamFlyerMode').value,
+      };
+      showFlyerAlert();
+      busy = true;
+      button.disabled = filters.disabled = true;
+      button.textContent = current ? 'Generando PDF…' : 'Revisando lote…';
+      const path = '/api/v1/families/flyers' + (current ? '' : '/preview') + '?schoolId=' + encodeURIComponent(schoolId);
+      const res = current
+        ? await api(path, {
+          method: 'POST',
+          idempotencyKey: state.pendingFlyerKey ??= newUuid(),
+          body: { ...selection, previewFingerprint: current.result.fingerprint },
+        })
+        : await api(path, { method: 'POST', body: selection });
+      busy = false;
+      if (disposed || res.aborted) return;
+      filters.disabled = false;
+
+      if (!res.ok || !res.data) {
+        if (res.code === 'FLYER_PREVIEW_STALE' || res.code === 'IDEMPOTENCY_CONFLICT') clearFlyerReview();
+        if (res.code === 'FLYER_PREVIEW_STALE') {
+          dialog.close();
+          state.banner = { tone: 'error', title: 'Revisa el lote de nuevo', body: res.message };
+          await loadDirectory();
+          return;
+        }
+        renderFlyerReview();
+        showFlyerAlert(res.message || 'No pudimos obtener el lote. Intenta de nuevo.');
+        return;
+      }
+      if (!current) {
+        state.flyerReview = { selection, result: res.data };
+        renderFlyerReview();
+        return;
+      }
+
+      const batch = res.data.batch;
+      if (res.data.pdfBase64) downloadBase64Pdf(doc, res.data.pdfBase64, batch?.fileName || 'volantes-familiares.pdf');
+      state.banner = {
+        tone: res.data.pdfBase64 ? 'success' : 'error',
+        title: res.data.pdfBase64 ? 'PDF de volantes listo' : 'El PDF no se descargó',
+        body: batch
+          ? flyerPageCount(batch.generatedCount) + '. Puedes volver a descargar el archivo en Lotes de volantes.'
+          : 'Revisa Lotes de volantes para consultar las descargas disponibles.',
+      };
+      clearFlyerReview();
+      dialog.close();
+      await loadDirectory();
     }
 
     function openManualDialog(preselectedStudentId, prefillGuardian) {
@@ -1406,10 +1575,14 @@ var SchoolFamilies = (function () {
         });
       }
 
-      const flyerSec = root.querySelector('#stFamFlyerSection');
-      const flyerMode = root.querySelector('#stFamFlyerMode');
-      if (flyerSec) flyerSec.addEventListener('change', refreshFlyerCountNote);
-      if (flyerMode) flyerMode.addEventListener('change', refreshFlyerCountNote);
+      root.querySelector('#stFamFlyerFilters')?.addEventListener('change', () => {
+        populateFlyerFilters();
+        clearFlyerReview();
+        showFlyerAlert();
+      });
+      root.querySelector('#stFamFlyerDialog')?.addEventListener('cancel', event => {
+        if (busy) event.preventDefault();
+      });
 
       const fileInput = root.querySelector('#stFamImportFile');
       const mappingFields = root.querySelector('#stFamMappingFields');
@@ -1471,55 +1644,7 @@ var SchoolFamilies = (function () {
         });
       }
 
-      const flyerForm = root.querySelector('#stFamFlyerForm');
-      if (flyerForm) {
-        flyerForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          busy = true;
-          const btn = root.querySelector('#stFamFlyerSubmit');
-          const alertEl = root.querySelector('#stFamFlyerAlert');
-          if (btn) btn.disabled = true;
-          if (alertEl) alertEl.hidden = true;
-
-          const sectionId = root.querySelector('#stFamFlyerSection').value || null;
-          const mode = root.querySelector('#stFamFlyerMode').value || 'PENDING_ONLY';
-          const res = await api(`/api/v1/families/flyers?schoolId=${encodeURIComponent(schoolId)}`, {
-            method: 'POST',
-            idempotencyKey: state.pendingFlyerKey || newUuid(),
-            body: { sectionId, mode },
-          });
-          busy = false;
-          if (btn) btn.disabled = false;
-
-          if (!res.ok) {
-            if (res.code === 'IDEMPOTENCY_CONFLICT') state.pendingFlyerKey = newUuid();
-            if (alertEl) {
-              alertEl.textContent = res.message;
-              alertEl.hidden = false;
-            }
-            return;
-          }
-
-          if (!res.data?.pdfBase64) {
-            state.pendingFlyerKey = newUuid();
-            if (alertEl) {
-              alertEl.textContent = 'La emisión quedó registrada, pero el PDF no está disponible. Emite un nuevo lote para descargarlo.';
-              alertEl.hidden = false;
-            }
-            return;
-          }
-          downloadBase64Pdf(doc, res.data.pdfBase64, 'volantes-qr-familiares.pdf');
-          const dlg = root.querySelector('#stFamFlyerDialog');
-          if (dlg && dlg.open) dlg.close();
-          state.banner = {
-            tone: 'success',
-            title: `Lote de ${Number(res.data.generatedCount || 0)} volantes QR generado en PDF`,
-            body: 'Entrégalos por salón para que cada familia active su cuenta de consulta escaneando el código.',
-          };
-          await loadDirectory();
-        });
-      }
+      root.querySelector('#stFamFlyerForm')?.addEventListener('submit', submitFlyers);
 
       if (importForm) {
         importForm.addEventListener('submit', async (e) => {
@@ -1695,6 +1820,7 @@ var SchoolFamilies = (function () {
 
       const closeBtn = event.target.closest('[data-fam-close]');
       if (closeBtn) {
+        if (busy && closeBtn.dataset.famClose === 'stFamFlyerDialog') return;
         const dialogId = closeBtn.dataset.famClose;
         if (busy && ['stFamContactDialog', 'stFamRevokeCodeDialog', 'stFamImportDialog'].includes(dialogId)) return;
         const dlg = root.querySelector(`#${dialogId}`);
@@ -1820,6 +1946,24 @@ var SchoolFamilies = (function () {
         return;
       }
 
+      const batchButton = event.target.closest('[data-fam-download-batch]');
+      if (batchButton) {
+        const batch = state.flyerBatches.find(item => item.id === batchButton.dataset.famDownloadBatch);
+        if (!batch) return;
+        const status = root.querySelector('#stFamFlyerDownloadStatus');
+        batchButton.disabled = true;
+        status.hidden = false;
+        status.textContent = 'Preparando la descarga…';
+        api('/api/v1/families/flyers/' + encodeURIComponent(batch.id) + '/pdf?schoolId=' + encodeURIComponent(schoolId), { pdf: true })
+          .then(res => {
+            if (disposed || res.aborted) return;
+            batchButton.disabled = false;
+            status.textContent = res.ok ? 'PDF original listo para descargar.' : res.message;
+            if (res.ok) downloadPdf(doc, res.data, batch.fileName);
+          });
+        return;
+      }
+
       const singleFlyer = event.target.closest('[data-fam-single-flyer]');
       if (singleFlyer && !busy) {
         const studentId = singleFlyer.dataset.famSingleFlyer;
@@ -1834,6 +1978,7 @@ var SchoolFamilies = (function () {
           body: { studentId, mode: 'ALL_STUDENTS' },
         }).then(async (res) => {
           busy = false;
+          if (disposed || res.aborted) return;
           if (!res.ok) {
             if (res.code === 'IDEMPOTENCY_CONFLICT') state.pendingSingleFlyerKeys.delete(studentId);
             state.banner = { tone: 'error', title: 'No se pudo emitir el volante', body: res.message };
@@ -1845,16 +1990,16 @@ var SchoolFamilies = (function () {
             state.banner = {
               tone: 'error',
               title: 'El PDF del volante no está disponible',
-              body: 'La emisión quedó registrada. Emite un nuevo volante para descargarlo.',
+              body: res.data?.batch ? 'Descarga el archivo desde Lotes de volantes.' : 'Emite un volante nuevo para obtener su PDF.',
             };
             await loadDirectory();
             return;
           }
-          downloadBase64Pdf(doc, res.data.pdfBase64, `volante-qr-${stu ? stu.code : 'familiar'}.pdf`);
+          downloadBase64Pdf(doc, res.data.pdfBase64, res.data.batch?.fileName || 'volante-familiar.pdf');
           state.banner = {
             tone: 'success',
             title: `Volante QR descargado para ${stu ? stu.label : 'el estudiante'}`,
-            body: 'El código anterior sin usar quedó invalidado automáticamente.',
+            body: 'Puedes recuperar el PDF original en Lotes de volantes.',
           };
           await loadDirectory();
         });

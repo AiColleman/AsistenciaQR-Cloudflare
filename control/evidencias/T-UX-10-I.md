@@ -44,6 +44,15 @@
 - Comprobación de lectura en la base de la simulación: Año 2027, 810 estudiantes, 40 secciones, cero códigos del padrón histórico y cero vínculos actuales. Ninguna modificación de datos de la simulación. Clúster de pruebas cerrado al finalizar.
 - `Risk: items 2, 3` por alcance de datos familiares y selección compartida en el onboarding, mitigado por las pruebas y verificación independiente. Revisión nativa desactivada por preferencia global.
 
+## Volantes familiares por lote · 2026-12-03
+
+- El propietario aprobó «implementalo de los padres adelante r». En **Apoderados y vínculos → Volantes QR por lote**, Dirección revisa el padrón del año lectivo configurado por nivel, grado, sección y activación antes de emitir. La vista incluye nombres, códigos, secciones, páginas y códigos pendientes que se reemplazarán. El servidor contrasta la revisión antes de escribir.
+- Una hoja A4 por estudiante con nombre completo, sección, año, QR de activación, código manual, instrucciones y vencimiento. **Lotes de volantes** permite recuperar el PDF original durante su vigencia. La migración 055 guarda el PDF cifrado junto con los códigos y la auditoría. Las descargas requieren acceso de Administración con MFA y el ámbito del colegio y su año vigente. Las claves de idempotencia guardan metadatos, no el PDF.
+- Tres casos seleccionados reprodujeron RED. `family-st10-dec23.test.ts` y `family-http.test.ts` pasaron 24/24 en PostgreSQL aislado. Se reejecutaron los dos casos afectados por el ajuste de PDF y ambos pasaron. Tipado, sintaxis JavaScript y comprobación de diferencias aprobados. PDF sintético de prueba con 810 páginas y 1,55 MB. Verificación de geometría y texto en dos páginas con Poppler y PDFPlumber.
+- Verificación independiente S1–S3 aprobada. La sonda y su repetición por el orquestador comprobaron el descifrado del original, rechazo del contenido trasladado a otro lote, caducidad exacta y ausencia de cambios a los códigos. Se cerró la base de pruebas. Sin navegador ni pruebas de frontend.
+- Migración 055 aplicada en la instancia local. `/workspace`, sus seis recursos y `families.js` respondieron HTTP 200. La consulta de prueba del año 2027 devolvió 810 estudiantes, 40 secciones y 20 páginas para Secundaria 5.º B con todos los estudiantes. Se usó la vista previa, que no emite códigos.
+- `Risk: items 1, 2, 4` por el almacenamiento cifrado y el acceso a los volantes, y por la emisión transaccional. Revisión nativa desactivada por preferencia global.
+
 ## Verificación del cierre
 
 - **Pruebas nuevas:** cinco casos distintos. Tres de integración en PostgreSQL local cubren contacto verificado, revocación de un código puntual y asignación con vista previa vinculada. Dos casos HTTP cubren permisos, repetición por idempotencia y el token de vista previa.

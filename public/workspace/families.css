@@ -724,6 +724,119 @@
   width: min(820px, calc(100% - 32px));
 }
 
+.st-fam-flyer-dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
+
+.st-fam-flyer-dialog .st-fam-dialog-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.st-fam-flyer-dialog .st-fam-dialog-head,
+.st-fam-flyer-dialog .st-fam-dialog-foot {
+  flex-shrink: 0;
+}
+
+.st-fam-flyer-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.st-fam-flyer-count {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.st-fam-flyer-hint {
+  margin: 0 0 8px;
+  color: #6b5b55;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.st-fam-flyer-students {
+  max-height: min(260px, 32dvh);
+  overflow: auto;
+  border-block: 1px solid #eee4de;
+}
+
+.st-fam-flyer-students table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.st-fam-flyer-students th,
+.st-fam-flyer-students td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #eee4de;
+}
+
+.st-fam-flyer-students thead {
+  position: sticky;
+  top: 0;
+  background: #f5eee8;
+}
+
+.st-fam-flyer-history {
+  padding: 12px 16px;
+  border: 1px solid #eee4de;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 13px;
+}
+
+.st-fam-flyer-history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.st-fam-flyer-history summary span {
+  margin-left: 6px;
+  color: #6b5b55;
+}
+
+.st-fam-flyer-history .st-fam-flyer-hint {
+  margin-top: 8px;
+}
+
+.st-fam-flyer-history ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-fam-flyer-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 0;
+  border-top: 1px solid #eee4de;
+}
+
+.st-fam-flyer-history li span {
+  display: block;
+  color: #6b5b55;
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .st-fam-flyer-filters { grid-template-columns: minmax(0, 1fr); }
+}
+
 .st-fam-dialog::backdrop {
   background: rgba(34, 24, 22, 0.42);
 }

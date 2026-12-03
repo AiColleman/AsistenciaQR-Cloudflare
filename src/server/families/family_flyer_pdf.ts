@@ -1,4 +1,6 @@
+import { deflateSync } from 'node:zlib';
 import { encodeQrMatrix } from '../credentials/qr_matrix.js';
+import { pdfText } from '../reports/pdf_export.js';
 
 export interface FamilyFlyerItem {
   schoolName: string;
@@ -8,207 +10,160 @@ export interface FamilyFlyerItem {
   sectionLabel: string;
   rawCode: string;
   qrPayload: string;
+  expiresAt: Date;
 }
 
-function pdfEscape(text: string): string {
-  const cleaned = String(text || '')
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/[^\x20-\xFF]/g, ' ')
-    .trim();
-  let out = '';
-  for (let i = 0; i < cleaned.length; i++) {
-    const ch = cleaned[i];
-    const code = cleaned.charCodeAt(i);
-    if (ch === '\\' || ch === '(' || ch === ')') {
-      out += '\\' + ch;
-    } else if (code > 126) {
-      out += '\\' + code.toString(8).padStart(3, '0');
-    } else {
-      out += ch;
+const pageWidth = 595.28;
+const pageHeight = 841.89;
+const margin = 48;
+const contentWidth = pageWidth - margin * 2;
+const ink = '0.13 0.09 0.08';
+const wine = '0.478 0.141 0.227';
+const expiryFormat = new Intl.DateTimeFormat('es-PE', {
+  dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Lima',
+});
+
+function estimatedWidth(text: string, fontSize: number): number {
+  // Conservative widths for the two standard Helvetica faces used on the sheet.
+  return Array.from(text.normalize('NFD').replace(/\p{M}/gu, '')).reduce((width, char) => {
+    if (/[ MWmw@%]/.test(char)) return width + (char === ' ' ? 0.29 : 1);
+    if (/[ilI1.,':;!|]/.test(char)) return width + 0.58;
+    return width + (/[A-Z]/.test(char) ? 0.79 : 0.64);
+  }, 0) * fontSize;
+}
+
+function wrapText(value: string, fontSize: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of value.trim().split(/\s+/u)) {
+    const next = line ? line + ' ' + word : word;
+    if (estimatedWidth(next, fontSize) <= contentWidth) {
+      line = next;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = '';
+    for (const char of word) {
+      if (estimatedWidth(line + char, fontSize) > contentWidth) {
+        lines.push(line);
+        line = '';
+      }
+      line += char;
     }
   }
-  return out;
+  if (line) lines.push(line);
+  return lines;
 }
 
-function truncate(text: string, maxLen: number): string {
-  const s = String(text || '').trim();
-  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}.` : s;
-}
-
-function renderFlyerBlock(x: number, y: number, w: number, h: number, item: FamilyFlyerItem): string {
-  const cmds: string[] = [];
-  cmds.push('q');
-  // Fondo marfil suave (#FFFDF9) y borde punteado de corte
-  cmds.push('0.998 0.992 0.976 rg');
-  cmds.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
-  cmds.push('[3 3] 0 d 0.75 0.65 0.60 RG 0.7 w');
-  cmds.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`);
-  cmds.push('[] 0 d');
-
-  // Franja institucional borgoña (#7A243A)
-  const headH = 38;
-  cmds.push('0.478 0.141 0.227 rg');
-  cmds.push(`${x.toFixed(2)} ${(y + h - headH).toFixed(2)} ${w.toFixed(2)} ${headH.toFixed(2)} re f`);
-  cmds.push('0.910 0.706 0.604 rg');
-  cmds.push(`${x.toFixed(2)} ${(y + h - headH - 2).toFixed(2)} ${w.toFixed(2)} 2.00 re f`);
-
-  cmds.push('1 0.969 0.945 rg');
-  cmds.push(`BT /F2 9.5 Tf ${(x + 12).toFixed(2)} ${(y + h - 16).toFixed(2)} Td (${pdfEscape(truncate(item.schoolName, 40))}) Tj ET`);
-  cmds.push('0.949 0.808 0.733 rg');
-  cmds.push(
-    `BT /F1 7 Tf ${(x + 12).toFixed(2)} ${(y + h - 28).toFixed(2)} Td (${pdfEscape(
-      `INVITACION AL PORTAL FAMILIAR · ANO ${item.academicYearName || '2026'}`
-    )}) Tj ET`
+function renderPage(item: FamilyFlyerItem, index: number, total: number): string {
+  const commands: string[] = [];
+  const y = (top: number) => (pageHeight - top).toFixed(2);
+  const text = (content: string, top: number, size: number, bold = false, color = ink) => {
+    commands.push(color + ' rg BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + margin + ' ' + y(top) +
+      ' Td (' + pdfText(content) + ') Tj ET');
+  };
+  const rule = (top: number) => commands.push(
+    '0.86 0.81 0.77 RG 0.7 w ' + margin + ' ' + y(top) + ' m ' + (pageWidth - margin) + ' ' + y(top) + ' l S'
   );
+  const wrappedText = (content: string, top: number, size: number, bold = false, color = ink): number => {
+    const lines = wrapText(content, size);
+    for (const line of lines) {
+      text(line, top, size, bold, color);
+      top += size + 4;
+    }
+    return top;
+  };
+  const fittedText = (content: string, top: number, size: number, maxHeight: number, bold = false, color = ink) => {
+    while (size > 6 && wrapText(content, size).length * (size + 4) > maxHeight) size--;
+    return wrappedText(content, top, size, bold, color);
+  };
 
-  // Recuadro del estudiante
-  const boxY = y + h - headH - 44;
-  cmds.push('0.97 0.94 0.91 rg');
-  cmds.push(`${(x + 12).toFixed(2)} ${boxY.toFixed(2)} ${(w - 24).toFixed(2)} 34.00 re f`);
-  cmds.push('0.173 0.137 0.125 rg');
-  cmds.push(
-    `BT /F2 9.5 Tf ${(x + 18).toFixed(2)} ${(boxY + 20).toFixed(2)} Td (${pdfEscape(
-      truncate(`${item.studentName} (${item.studentCode})`, 44)
-    )}) Tj ET`
-  );
-  cmds.push('0.42 0.34 0.31 rg');
-  cmds.push(
-    `BT /F1 7.5 Tf ${(x + 18).toFixed(2)} ${(boxY + 8).toFixed(2)} Td (${pdfEscape(
-      truncate(item.sectionLabel, 50)
-    )}) Tj ET`
-  );
+  let top = fittedText(item.schoolName, 58, 13, 60, true, wine);
+  const yearLabel = /^año\b/iu.test(item.academicYearName) ? item.academicYearName : 'Año lectivo ' + item.academicYearName;
+  top = fittedText(yearLabel, top + 3, 11, 32);
+  rule(top + 5);
+  text('Activación del Portal familiar', top + 43, 26, true);
+  text('QR de activación familiar del estudiante', top + 74, 11, true, wine);
 
-  // Código QR escaneable a la izquierda
-  const qrSize = 96;
-  const qrX = x + 12;
-  const qrY = boxY - qrSize - 14;
-  cmds.push('1 1 1 rg');
-  cmds.push(`${qrX.toFixed(2)} ${qrY.toFixed(2)} ${qrSize.toFixed(2)} ${qrSize.toFixed(2)} re f`);
-  cmds.push('0.84 0.77 0.72 RG 0.6 w');
-  cmds.push(`${qrX.toFixed(2)} ${qrY.toFixed(2)} ${qrSize.toFixed(2)} ${qrSize.toFixed(2)} re S`);
+  top = fittedText(item.studentName, top + 105, 22, 92, true);
+  top = fittedText(item.sectionLabel, top + 4, 12, 64);
+  top = fittedText('Código del estudiante ' + item.studentCode, top + 3, 11, 30);
 
-  const safePayload =
-    Buffer.byteLength(item.qrPayload, 'utf8') <= 82 ? item.qrPayload : item.rawCode;
-  const matrix = encodeQrMatrix(safePayload);
-  const quiet = 5;
-  const mod = (qrSize - quiet * 2) / matrix.length;
-  cmds.push('0.12 0.09 0.11 rg');
-  for (let r = 0; r < matrix.length; r++) {
-    for (let c = 0; c < matrix.length; c++) {
-      if (!matrix[r][c]) continue;
-      const mx = qrX + quiet + c * mod;
-      const my = qrY + qrSize - quiet - (r + 1) * mod;
-      cmds.push(`${mx.toFixed(2)} ${my.toFixed(2)} ${mod.toFixed(2)} ${mod.toFixed(2)} re f`);
+  const matrix = encodeQrMatrix(item.qrPayload);
+  const qrSize = Math.min(184, 588 - top);
+  const quietModules = 4;
+  const dot = qrSize / (matrix.length + 2 * quietModules);
+  const qrLeft = (pageWidth - qrSize) / 2;
+  const qrBottom = pageHeight - top - qrSize - 7;
+  commands.push('1 1 1 rg ' + qrLeft.toFixed(2) + ' ' + qrBottom.toFixed(2) + ' ' + qrSize + ' ' + qrSize + ' re f');
+  commands.push('q 0 0 0 rg ' + dot.toFixed(6) + ' 0 0 ' + dot.toFixed(6) + ' ' +
+    (qrLeft + quietModules * dot).toFixed(6) + ' ' + (qrBottom + quietModules * dot).toFixed(6) + ' cm');
+  for (const [row, modules] of matrix.entries()) {
+    let column = 0;
+    while (column < modules.length) {
+      if (!modules[column]) {
+        column++;
+        continue;
+      }
+      const start = column++;
+      while (modules[column]) column++;
+      commands.push(start + ' ' + (matrix.length - row - 1) + ' ' + (column - start) + ' 1 re');
     }
   }
+  commands.push('f Q');
 
-  // Pasos e código manual a la derecha
-  const rightX = qrX + qrSize + 12;
-  cmds.push('0.478 0.141 0.227 rg');
-  cmds.push(`BT /F2 7.5 Tf ${rightX.toFixed(2)} ${(qrY + qrSize - 10).toFixed(2)} Td (PASOS PARA EL APODERADO:) Tj ET`);
-  cmds.push('0.22 0.17 0.15 rg');
-  const steps = [
-    '1. Escanea el QR con tu celular.',
-    '2. Registra tu celular, correo y',
-    '   crea tu contrasena personal.',
-    '3. Consulta a diario el ingreso',
-    '   y asistencia de tu hijo(a).',
-  ];
-  steps.forEach((line, idx) => {
-    cmds.push(`BT /F1 7 Tf ${rightX.toFixed(2)} ${(qrY + qrSize - 23 - idx * 10.5).toFixed(2)} Td (${pdfEscape(line)}) Tj ET`);
-  });
+  top += qrSize + 30;
+  text('Código manual de activación', top, 11, true);
+  text(item.rawCode, top + 23, 17, true, wine);
+  const expiry = expiryFormat.format(item.expiresAt);
+  text('Código personal de un solo uso. Vence el ' + expiry + '.', top + 43, 10);
 
-  // Píldora del código manual de un solo uso
-  cmds.push('0.96 0.90 0.92 rg');
-  cmds.push(`${rightX.toFixed(2)} ${qrY.toFixed(2)} ${(w - (rightX - x) - 12).toFixed(2)} 22.00 re f`);
-  cmds.push('0.478 0.141 0.227 rg');
-  cmds.push(`BT /F2 8.5 Tf ${(rightX + 6).toFixed(2)} ${(qrY + 7).toFixed(2)} Td (${pdfEscape(item.rawCode)}) Tj ET`);
-
-  // Nota inferior de seguridad
-  cmds.push('0.45 0.38 0.35 rg');
-  cmds.push(
-    `BT /F1 6.2 Tf ${(x + 12).toFixed(2)} ${(y + 8).toFixed(2)} Td (Codigo personal de un solo uso. Si tienes otro hijo en el colegio, escanea su volante con el mismo correo.) Tj ET`
-  );
-
-  cmds.push('Q');
-  return cmds.join('\n');
+  top = wrappedText('1. Escanee el QR con la cámara del celular.', top + 75, 11);
+  top = wrappedText('2. Complete sus datos y active el acceso al Portal familiar.', top + 3, 11);
+  top = wrappedText('3. Inicie sesión para consultar los ingresos del estudiante.', top + 3, 11);
+  wrappedText('Si tiene otro hijo en el colegio, use el mismo correo y contraseña con su volante.', top + 8, 10);
+  rule(780);
+  text('Portal familiar · ' + (index + 1) + ' de ' + total, 799, 10, false, wine);
+  return commands.join('\n');
 }
 
 export function generateFamilyFlyersPdf(items: FamilyFlyerItem[]): Buffer {
-  const pageW = 595.28; // A4 ancho pt
-  const pageH = 841.89; // A4 alto pt
-  const marginX = 24;
-  const marginY = 28;
-  const gapX = 16;
-  const gapY = 18;
-  const cardW = (pageW - marginX * 2 - gapX) / 2;
-  const cardH = (pageH - marginY * 2 - gapY * 2) / 3; // 6 volantes por hoja A4 (2x3)
+  const pages = items.length
+    ? items.map((item, index) => renderPage(item, index, items.length))
+    : ['BT /F1 12 Tf 48 780 Td (Sin volantes para generar.) Tj ET'];
+  const pageIds = pages.map((_, index) => 5 + index * 2);
+  const objects: Array<string | Buffer> = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [' + pageIds.map(id => id + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+  ];
 
-  const pages: string[] = [];
-  for (let i = 0; i < items.length; i += 6) {
-    const chunk = items.slice(i, i + 6);
-    const blocks: string[] = [];
-    chunk.forEach((item, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2); // 0 arriba, 1 medio, 2 abajo
-      const bx = marginX + col * (cardW + gapX);
-      const by = pageH - marginY - (row + 1) * cardH - row * gapY;
-      blocks.push(renderFlyerBlock(bx, by, cardW, cardH, item));
-    });
-    pages.push(blocks.join('\n'));
+  for (const [index, page] of pages.entries()) {
+    const stream = deflateSync(Buffer.from(page, 'latin1'));
+    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageWidth + ' ' + pageHeight +
+      '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (pageIds[index] + 1) + ' 0 R >>');
+    objects.push(Buffer.concat([
+      Buffer.from('<< /Length ' + stream.length + ' /Filter /FlateDecode >>\nstream\n'),
+      stream,
+      Buffer.from('\nendstream'),
+    ]));
   }
 
-  if (pages.length === 0) {
-    pages.push('BT /F1 12 Tf 40 780 Td (Sin volantes para generar.) Tj ET');
-  }
-
-  const objects: string[] = [];
-  const pageObjIds: number[] = [];
-  let nextId = 5;
-  const pageEntries = pages.map((content) => {
-    const pageId = nextId++;
-    const contentId = nextId++;
-    pageObjIds.push(pageId);
-    return { pageId, contentId, content };
-  });
-
-  objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-  objects.push(
-    `2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageObjIds.length} >>\nendobj\n`
-  );
-  objects.push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
-  objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
-
-  for (const pe of pageEntries) {
-    const streamBytes = Buffer.from(pe.content, 'latin1');
-    objects.push(
-      `${pe.pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(
-        2
-      )}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pe.contentId} 0 R >>\nendobj\n`
-    );
-    objects.push(
-      `${pe.contentId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n${pe.content}\nendstream\nendobj\n`
-    );
-  }
-
-  const header = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
-  const parts: Buffer[] = [Buffer.from(header, 'latin1')];
-  const offsets: number[] = [0];
+  const parts: Buffer[] = [Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n', 'latin1')];
+  const xref = ['0000000000 65535 f '];
   let offset = parts[0].length;
-
-  for (const obj of objects) {
-    offsets.push(offset);
-    const buf = Buffer.from(obj, 'latin1');
-    parts.push(buf);
-    offset += buf.length;
+  for (const [index, object] of objects.entries()) {
+    xref.push(String(offset).padStart(10, '0') + ' 00000 n ');
+    const bytes = Buffer.concat([
+      Buffer.from((index + 1) + ' 0 obj\n'),
+      typeof object === 'string' ? Buffer.from(object, 'latin1') : object,
+      Buffer.from('\nendobj\n'),
+    ]);
+    parts.push(bytes);
+    offset += bytes.length;
   }
-
-  const xrefOffset = offset;
-  const xrefLines = ['xref', `0 ${objects.length + 1}`, '0000000000 65535 f '];
-  for (let i = 1; i < offsets.length; i++) {
-    xrefLines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n `);
-  }
-  const trailer = `${xrefLines.join('\n')}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
-  parts.push(Buffer.from(trailer, 'latin1'));
+  parts.push(Buffer.from('xref\n0 ' + xref.length + '\n' + xref.join('\n') +
+    '\ntrailer\n<< /Size ' + xref.length + ' /Root 1 0 R >>\nstartxref\n' + offset + '\n%%EOF\n'));
   return Buffer.concat(parts);
 }

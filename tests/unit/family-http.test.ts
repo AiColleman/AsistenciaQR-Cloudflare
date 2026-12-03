@@ -10,6 +10,8 @@ const adminId = randomUUID();
 const studentId = randomUUID();
 const guardianId = randomUUID();
 const linkId = randomUUID();
+const batchId = randomUUID();
+const mockPdf = Buffer.from('%PDF-1.4\n%mock-secret-MPB-ABCD-EFGH-9K\n%%EOF', 'latin1');
 
 function buildFamilyDeps(overrides?: { mfaVerified?: boolean; adminAllowed?: boolean }) {
   const mfaVerified = overrides?.mfaVerified ?? true;
@@ -51,11 +53,13 @@ function buildFamilyDeps(overrides?: { mfaVerified?: boolean; adminAllowed?: boo
     editGuardianContact: vi.fn(async () => ({ status: 'OK', resourceId: guardianId })),
     revokeFamilyCode: vi.fn(async () => ({ status: 'OK', resourceId: linkId })),
     issueFamilyFlyers: vi.fn(async () => ({
+      batch: { id: batchId, fileName: 'volantes-familiares.pdf' },
       generatedCount: 1,
       expiresAt: '2026-04-01T12:00:00.000Z',
       items: [{ studentId, studentCode: 'EST-2026-0101', codeHint: 'MPB-••••-9K' }],
-      pdfBuffer: Buffer.from('%PDF-1.4\n%mock-secret-MPB-ABCD-EFGH-9K\n%%EOF', 'latin1'),
+      pdfBuffer: mockPdf,
     })),
+    readFamilyFlyerBatch: vi.fn(async () => ({ fileName: 'volantes-familiares.pdf', pdfBuffer: mockPdf })),
     previewGuardianImport: vi.fn(async () => ({
       fileName: 'apoderados.csv',
       summary: { totalRows: 2, validLinks: 2, groupedGuardians: 1, siblingsDetected: 1, rejectedRows: 0 },
@@ -168,7 +172,7 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
     expect(noIdem.status).toBe(422);
   });
 
-  it('returns pdfBase64 only on fresh flyer generation and never stores PDF or raw codes in idempotency records', async () => {
+  it('returns the original PDF on flyer retry and keeps PDF and raw codes out of idempotency records', async () => {
     const { handlers, persistedStore, transactionRevalidations } = buildFamilyDeps();
     const idem = randomUUID();
     const init = {
@@ -206,8 +210,26 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
     expect(replay.status).toBe(201);
     const body2 = await replay.json();
     expect(body2.replayed).toBe(true);
-    expect(body2.pdfBase64).toBeNull();
+    expect(body2.pdfBase64).toBe(body1.pdfBase64);
+    expect(body2.batch.id).toBe(batchId);
     expect(transactionRevalidations.has('families.issueFlyers')).toBe(true);
+  });
+
+  it('requires verified administration for batch PDF downloads and returns a private attachment', async () => {
+    const url = 'http://localhost:3000/api/v1/families/flyers/' + batchId + '/pdf?schoolId=' + schoolId;
+    const init = { headers: { cookie: 'school_session=tok' } };
+    const { handlers } = buildFamilyDeps();
+    const response = await handlers.downloadFlyerBatch(new Request(url, init));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="volantes-familiares.pdf"');
+    expect(response.headers.get('content-type')).toBe('application/pdf');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(mockPdf);
+
+    const unverified = buildFamilyDeps({ mfaVerified: false });
+    expect((await unverified.handlers.downloadFlyerBatch(new Request(url, init))).status).toBe(403);
+    const otherRole = buildFamilyDeps({ adminAllowed: false });
+    expect((await otherRole.handlers.downloadFlyerBatch(new Request(url, init))).status).toBe(403);
   });
 
   it('enforces origin, rate-limit and conflict semantics on POST /api/v1/access/family-code', async () => {

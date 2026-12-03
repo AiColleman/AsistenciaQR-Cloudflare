@@ -94,17 +94,18 @@ function extractPathId(request: Request, pattern: RegExp): string {
   return id;
 }
 
-function jsonResponse(body: unknown, status: number, correlationId: string): Response {
-  return Response.json(body, {
-    status,
-    headers: {
-      'Cache-Control': 'private, no-store',
-      Vary: 'Cookie',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-      'x-correlation-id': correlationId,
-    },
+function privateHeaders(correlationId: string): Headers {
+  return new Headers({
+    'Cache-Control': 'private, no-store',
+    Vary: 'Cookie',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'x-correlation-id': correlationId,
   });
+}
+
+function jsonResponse(body: unknown, status: number, correlationId: string): Response {
+  return Response.json(body, { status, headers: privateHeaders(correlationId) });
 }
 
 export function createFamilyHandlers(deps: FamilyHttpDependencies) {
@@ -276,6 +277,19 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
       }
     },
 
+    async previewFlyers(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        requireJsonOrigin(request);
+        const { session, schoolId } = await authenticateAdmin(request, true);
+        const input = IssueFamilyFlyersInputSchema.parse(await readJson(request));
+        const preview = await deps.familyService().previewFamilyFlyers(session.accountId, schoolId, input);
+        return jsonResponse(preview, 200, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
     async issueFlyers(request: Request): Promise<Response> {
       const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
       try {
@@ -286,7 +300,7 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
         const requestHash = computeCanonicalRequestHash({ op: 'families.issueFlyers', schoolId, body });
         const origin = new URL(request.url).origin;
 
-        // Nunca persistir el PDF ni los códigos crudos en app.idempotency_records
+        // The acknowledgement keeps only the ID and masked metadata of the encrypted artifact.
         let freshPdfBase64: string | null = null;
 
         const persisted = await deps.runIdempotent(
@@ -310,6 +324,8 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
             );
             freshPdfBase64 = generated.pdfBuffer.toString('base64');
             return {
+              resourceId: generated.batch.id,
+              batch: generated.batch,
               generatedCount: generated.generatedCount,
               expiresAt: generated.expiresAt,
               items: generated.items,
@@ -317,15 +333,28 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
           }
         );
 
-        return jsonResponse(
-          {
-            ...persisted,
-            pdfBase64: freshPdfBase64,
-            replayed: freshPdfBase64 === null,
-          },
-          201,
-          correlationId
-        );
+        const replayed = freshPdfBase64 === null;
+        let pdfBase64: string | null = freshPdfBase64;
+        if (replayed && persisted.batch?.id) {
+          const original = await deps.familyService().readFamilyFlyerBatch(session.accountId, schoolId, persisted.batch.id);
+          pdfBase64 = original.pdfBuffer.toString('base64');
+        }
+        return jsonResponse({ ...persisted, pdfBase64, replayed }, 201, correlationId);
+      } catch (err) {
+        return handleError(err, correlationId);
+      }
+    },
+
+    async downloadFlyerBatch(request: Request): Promise<Response> {
+      const correlationId = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
+      try {
+        const { session, schoolId } = await authenticateAdmin(request, true);
+        const batchId = extractPathId(request, /\/families\/flyers\/([^/]+)\/pdf\/?$/);
+        const { fileName, pdfBuffer } = await deps.familyService().readFamilyFlyerBatch(session.accountId, schoolId, batchId);
+        const headers = privateHeaders(correlationId);
+        headers.set('Content-Type', 'application/pdf');
+        headers.set('Content-Disposition', 'attachment; filename="' + fileName + '"');
+        return new Response(new Uint8Array(pdfBuffer), { status: 200, headers });
       } catch (err) {
         return handleError(err, correlationId);
       }
@@ -416,7 +445,7 @@ function getRuntimeAuth(): AuthService {
 
 function getRuntimeFamily(): FamilyService {
   if (!cachedFamily) {
-    cachedFamily = new FamilyService(getAppPool(), new SystemClock(), getRuntimeAuth());
+    cachedFamily = new FamilyService(getAppPool(), new SystemClock(), getRuntimeAuth(), configuredSecret());
   }
   return cachedFamily;
 }

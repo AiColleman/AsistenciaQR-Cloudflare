@@ -9,9 +9,10 @@ En una institución de ~800 estudiantes (~600–800 familias), emitir invitacion
 ## Decisión (`DEC-23`)
 
 1. **Modelo híbrido en `ST-10` (Apoderados y vínculos, 4.ª pestaña dentro de `Estudiantes`):**
-   - **Vía A — Volantes / Códigos QR familiares por sección en lote (estilo ClassDojo, sin digitación previa):**
-     - El Administrador selecciona una sección anual (o un estudiante puntual) y genera en 1 clic un **PDF de volantes cortables** con un QR y código único de un solo uso vinculado internamente al `student_id`.
-     - El apoderado escanea el QR en su celular (en `/access?flow=family-code`), registra sus nombres, parentesco, celular (`+51 9...`), correo y contraseña propia, quedando creado y vinculado automáticamente a su hijo (y pudiendo vincular hermanos adicionales con sus respectivos códigos sin duplicar su cuenta).
+   - **Vía A — Volantes QR familiares por lote o estudiante:**
+     - Administración filtra el padrón del año lectivo vigente por nivel, grado, sección y estado de activación. Revisa los nombres y el número de hojas antes de emitir un PDF con una página A4 por estudiante. Cada página incluye los datos del estudiante, el QR familiar, el código manual, instrucciones y vencimiento.
+     - El PDF cifrado se guarda con la emisión de los códigos. Administración con segundo factor puede volver a descargar el original mientras el lote esté vigente en el año actual. Reemitir un volante reemplaza el código anterior pendiente.
+     - El apoderado escanea el QR en su celular (en `/access?flow=family`), registra sus nombres, parentesco, celular (`+51 9...`), correo y contraseña propia, quedando creado y vinculado automáticamente a su hijo (y pudiendo vincular hermanos adicionales con sus respectivos códigos sin duplicar su cuenta).
    - **Vía B — Importación masiva por Excel/CSV con vista previa (`GUARDIANS`):**
      - Si el colegio dispone de padrón con apoderados, el Administrador sube el archivo CSV/XLSX, mapea columnas contra el estudiante del padrón (por código o documento del estudiante, **nunca adivinando por apellido**), revisa en vista previa la agrupación automática de hermanos (mismo DNI/celular/correo del apoderado) y confirma en bloque los vínculos, celulares y correos.
      - Si luego se entregan volantes QR a familias ya precargadas por Excel, la activación enlaza la cuenta al registro de apoderado existente sin duplicarlo.

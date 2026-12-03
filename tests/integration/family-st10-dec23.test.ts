@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { FamilyService } from '../../src/server/families/family_service.js';
@@ -22,7 +23,7 @@ describe('ST-10 & DEC-23 hybrid guardian onboarding real PostgreSQL integration'
 
   const clock = new ControlledTestClock('2026-03-02T14:00:00Z');
   const authService = new AuthService(pool, clock, secret);
-  const familyService = new FamilyService(pool, clock, authService);
+  const familyService = new FamilyService(pool, clock, authService, secret);
   const workspaceService = new WorkspaceService(pool, clock);
 
   let section1Id: string;
@@ -161,6 +162,7 @@ describe('ST-10 & DEC-23 hybrid guardian onboarding real PostgreSQL integration'
 
   afterAll(async () => {
     await pool.query('DELETE FROM app.idempotency_records WHERE actor_id = $1', [adminId]);
+    await pool.query('DELETE FROM app.family_flyer_batches WHERE school_id IN ($1, $2)', [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.family_activation_codes WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.guardian_contact_verifications WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
     await pool.query(`DELETE FROM app.guardian_student_links WHERE school_id IN ($1, $2)`, [schoolId, otherSchoolId]);
@@ -178,10 +180,13 @@ describe('ST-10 & DEC-23 hybrid guardian onboarding real PostgreSQL integration'
   });
 
   function extractCodesFromPdf(pdfBuffer: Buffer): string[] {
-    const text = pdfBuffer.toString('latin1');
-    return Array.from(text.matchAll(/\(MPB-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2}\)/g)).map((m) =>
-      m[0].slice(1, -1)
-    );
+    return pdfBuffer.toString('latin1').split('\nendobj\n').flatMap(object => {
+      const stream = /\/Length (\d+) \/Filter \/FlateDecode >>\nstream\n/.exec(object);
+      if (!stream) return [];
+      const offset = stream.index + stream[0].length;
+      const text = inflateSync(Buffer.from(object.slice(offset, offset + Number(stream[1])), 'latin1')).toString('latin1');
+      return Array.from(text.matchAll(/\((MPB-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{2})\)/g), match => match[1]);
+    });
   }
 
   it('denies non-admin access to ST-10 family directory and flyer issuance', async () => {
@@ -201,6 +206,7 @@ describe('ST-10 & DEC-23 hybrid guardian onboarding real PostgreSQL integration'
     );
     expect(batch1.generatedCount).toBe(2);
     expect(batch1.pdfBuffer.subarray(0, 8).toString('latin1')).toContain('%PDF-1.4');
+    expect(batch1.pdfBuffer.toString('latin1').match(/\/Type \/Page\b/g)).toHaveLength(2);
 
     const codesSec1 = extractCodesFromPdf(batch1.pdfBuffer);
     expect(codesSec1).toHaveLength(2);
@@ -622,6 +628,52 @@ describe('ST-10 & DEC-23 hybrid guardian onboarding real PostgreSQL integration'
     await expect(familyService.commitGuardianImport(adminId, schoolId, mapped, undefined, undefined, reviewedLink.fingerprint))
       .rejects.toMatchObject({ code: 'IMPORT_PREVIEW_STALE' });
   });
+  it('reviews the exact grade, rejects a different reviewed selection and issues only the displayed students', async () => {
+    const { grade_id: gradeId, academic_year_id: academicYearId } = (await pool.query(
+      'SELECT grade_id, academic_year_id FROM app.sections WHERE id = $1', [section1Id]
+    )).rows[0];
+    const selection = { academicYearId, gradeId, mode: 'ALL_STUDENTS' as const };
+    const codeState = async () => (await pool.query(
+      'SELECT id, revoked_at FROM app.family_activation_codes WHERE school_id = $1 ORDER BY id', [schoolId]
+    )).rows;
+    const before = await codeState();
+    const preview = await familyService.previewFamilyFlyers(adminId, schoolId, selection);
+    expect(preview).toMatchObject({ academicYearId, pageCount: 2 });
+    expect(preview.students.map(student => student.studentId)).toEqual([stu1Id, stu3Id]);
+    expect(await codeState()).toEqual(before);
+    await expect(familyService.issueFamilyFlyers(adminId, schoolId, {
+      ...selection, previewFingerprint: '0'.repeat(64),
+    }, 'https://asistencia.colegio.test')).rejects.toMatchObject({ code: 'FLYER_PREVIEW_STALE' });
+    expect(await codeState()).toEqual(before);
+
+    const issued = await familyService.issueFamilyFlyers(adminId, schoolId, {
+      ...selection, previewFingerprint: preview.fingerprint,
+    }, 'https://asistencia.colegio.test');
+    expect(issued.items.map(item => item.studentId)).toEqual([stu1Id, stu3Id]);
+  });
+
+  it('downloads the original batch after a separate issuance and never exposes it to another school', async () => {
+    const original = await familyService.issueFamilyFlyers(adminId, schoolId, {
+      sectionId: section2Id, mode: 'ALL_STUDENTS',
+    }, 'https://asistencia.colegio.test');
+    const firstCode = extractCodesFromPdf(original.pdfBuffer)[0];
+    expect(firstCode).toBeDefined();
+    await familyService.issueFamilyFlyers(adminId, schoolId, {
+      studentId: stu2Id, mode: 'ALL_STUDENTS',
+    }, 'https://asistencia.colegio.test');
+
+    const download = await familyService.readFamilyFlyerBatch(adminId, schoolId, original.batch.id);
+    expect(download.pdfBuffer.equals(original.pdfBuffer)).toBe(true);
+    const directory = await familyService.getFamilyDirectory(adminId, schoolId, true);
+    expect(directory.flyerBatches).toContainEqual(original.batch);
+    expect(JSON.stringify(directory.flyerBatches)).not.toContain(firstCode);
+    await expect(familyService.readFamilyFlyerBatch(foreignUserId, otherSchoolId, original.batch.id)).rejects.toBeInstanceOf(NotFoundError);
+
+    const encrypted = (await pool.query('SELECT encrypted_pdf FROM app.family_flyer_batches WHERE id = $1', [original.batch.id])).rows[0].encrypted_pdf as Buffer;
+    expect(encrypted.includes(Buffer.from('%PDF-'))).toBe(false);
+    expect(encrypted.includes(Buffer.from(firstCode))).toBe(false);
+  });
+
   describe('annual roster isolation', () => {
     const currentGuardianId = randomUUID();
     const historicalGuardianId = randomUUID();

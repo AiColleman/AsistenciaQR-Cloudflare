@@ -161,11 +161,13 @@ Las rutas de `/api/v1/families` reciben `schoolId` y requieren sesión de Admini
 
 | Método y ruta relativa | Solicitud y resultado |
 |---|---|
-| `GET /families` | Directorio, estudiantes, apoderados y vínculos. Un volante vigente incluye `pendingCodeId` y su pista enmascarada. |
+| `GET /families` | Directorio del año lectivo con estudiantes, apoderados y vínculos. Incluye los niveles y grados de cada sección, la pista enmascarada de códigos vigentes y, con MFA, los metadatos de lotes disponibles. |
 | `POST /families/links` | Registro puntual del apoderado y sus vínculos. Devuelve los identificadores confirmados. |
 | `POST /families/links/{id}/revoke` | Versión del vínculo y motivo. Devuelve el vínculo revocado. |
 | `PATCH /families/guardians/{id}/contact` | Versión del apoderado, motivo, `verified: true` y los datos de contacto modificados. Puede incluir el vínculo, su versión y la preferencia de contacto principal para ese estudiante. Devuelve `Ack` tras registrar la verificación institucional. |
-| `POST /families/flyers` | Sección o estudiante y modo de emisión. El PDF con los QR se devuelve en la respuesta original de la emisión. |
+| `POST /families/flyers/preview` | Año lectivo, nivel, grado, sección y modo de activación. Devuelve los estudiantes ordenados, la cantidad de páginas, los códigos pendientes que se reemplazarían y una huella de lo revisado. Requiere MFA y JSON del mismo origen. |
+| `POST /families/flyers` | Selección revisada y `previewFingerprint`. Una matrícula o selección distinta devuelve `409 FLYER_PREVIEW_STALE` antes de emitir. La emisión puntual por estudiante sigue disponible. Devuelve un PDF A4 por lote con una página por estudiante. La misma clave de idempotencia recupera el PDF guardado. |
+| `GET /families/flyers/{id}/pdf` | Descarga privada del PDF original de un lote vigente en el año actual. Requiere rol administrador del colegio y MFA. |
 | `POST /families/codes/{id}/revoke` | Identificador del volante y motivo. Devuelve `Ack` si ese código seguía vigente y pendiente. |
 | `POST /families/imports/inspect` | Nombre y contenido del Excel/CSV en base64. Devuelve encabezados y asignaciones sugeridas. |
 | `POST /families/imports/preview` | El archivo y la asignación opcional de columnas. Devuelve coincidencias, grupos, filas rechazadas y un `previewToken` firmado. |

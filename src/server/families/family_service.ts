@@ -25,6 +25,9 @@ import {
 } from '../contracts/errors.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { generateFamilyFlyersPdf, FamilyFlyerItem } from './family_flyer_pdf.js';
+import {
+  familyFlyerBatchView, openFamilyFlyerPdf, sealFamilyFlyerPdf, type FamilyFlyerBatch, type FamilyFlyerBatchRow,
+} from './family_flyer_batch.js';
 import { parseGuardianImport, resolveGuardianImportColumns } from './family_import_columns.js';
 import { withFamilyTransaction } from './family_transactions.js';
 
@@ -129,6 +132,11 @@ export interface VerifyFamilyContactResult {
 export interface FamilyDirectorySection {
   id: string;
   label: string;
+  levelId: string;
+  levelName: string;
+  gradeId: string;
+  gradeName: string;
+  sectionName: string;
 }
 
 export interface FamilyDirectoryStudent {
@@ -165,15 +173,26 @@ export interface FamilyDirectoryLink {
 export interface FamilyDirectoryView {
   schoolDay: string;
   schoolName: string;
+  academicYearId: string | null;
   academicYearName: string | null;
   mfaVerified: boolean;
   sections: FamilyDirectorySection[];
   students: FamilyDirectoryStudent[];
   guardians: FamilyDirectoryGuardian[];
   links: FamilyDirectoryLink[];
+  flyerBatches: FamilyFlyerBatch[];
+}
+
+interface FlyerStudent {
+  studentId: string;
+  studentName: string;
+  studentCode: string;
+  sectionLabel: string;
+  replacesPendingCode: boolean;
 }
 
 export interface IssuedFamilyFlyersResult {
+  batch: FamilyFlyerBatch;
   generatedCount: number;
   expiresAt: string;
   items: Array<{
@@ -337,7 +356,7 @@ export class FamilyService {
   private clock: Clock;
   private authService: AuthService;
 
-  constructor(pool: Pool, clock: Clock, authService: AuthService) {
+  constructor(pool: Pool, clock: Clock, authService: AuthService, private readonly flyerSecret?: string) {
     this.pool = pool;
     this.clock = clock;
     this.authService = authService;
@@ -345,7 +364,7 @@ export class FamilyService {
 
   private async familyRosterYear(queryRunner: Pick<Pool, 'query'>, schoolId: string) {
     const today = this.clock.todaySchoolDay();
-    const result = await queryRunner.query(
+    const result = await queryRunner.query<{ id: string; name: string; roster_day: string }>(
       `SELECT id, name, GREATEST(start_date, LEAST(end_date, $2::date))::text AS roster_day
        FROM app.academic_years WHERE school_id = $1
        ORDER BY CASE WHEN status IN ('OPEN', 'ACTIVE') AND start_date <= $2::date AND end_date >= $2::date THEN 0
@@ -434,7 +453,8 @@ export class FamilyService {
 
     const activeYear = await this.familyRosterYear(this.pool, schoolId);
     const secRes = await this.pool.query(
-      `SELECT sec.id, lv.name AS level_name, gr.name AS grade_name, sec.name AS section_name, sh.name AS shift_name
+      `SELECT sec.id, lv.id AS level_id, lv.name AS level_name, gr.id AS grade_id, gr.name AS grade_name,
+              sec.name AS section_name, sh.name AS shift_name
        FROM app.sections sec
        JOIN app.grades gr ON gr.id = sec.grade_id
        JOIN app.levels lv ON lv.id = gr.level_id
@@ -448,6 +468,11 @@ export class FamilyService {
     const sections: FamilyDirectorySection[] = secRes.rows.map((r: any) => ({
       id: String(r.id),
       label: formatSectionLabel(r),
+      levelId: String(r.level_id),
+      levelName: String(r.level_name),
+      gradeId: String(r.grade_id),
+      gradeName: String(r.grade_name),
+      sectionName: String(r.section_name),
     }));
 
     const stuRes = await this.pool.query(
@@ -547,15 +572,25 @@ export class FamilyService {
     }));
 
     const guardianIds = new Set(links.map(link => link.guardianId));
+    const flyerBatches = mfaVerified && activeYear.id
+      ? (await this.pool.query<FamilyFlyerBatchRow>(
+        `SELECT id, scope_label, file_name, generated_count, issued_at, expires_at
+         FROM app.family_flyer_batches
+         WHERE school_id = $1 AND academic_year_id = $2 AND expires_at > $3
+         ORDER BY issued_at DESC, id DESC`, [schoolId, activeYear.id, now]
+      )).rows.map(familyFlyerBatchView)
+      : [];
     return {
       schoolDay: today,
       schoolName,
+      academicYearId: activeYear.id,
       academicYearName: activeYear.name,
       mfaVerified,
       sections,
       students,
       guardians: guardians.filter(guardian => guardianIds.has(guardian.id)),
       links,
+      flyerBatches,
     };
   }
 
@@ -741,10 +776,105 @@ export class FamilyService {
     }, transaction);
   }
 
-  /**
-   * Emisión en lote o individual de volantes QR familiares en PDF A4 (ST-10 / DEC-23).
-   * Persiste únicamente el hash SHA-256 y una pista enmascarada (code_hint).
-   */
+  private async selectFamilyFlyers(
+    queryRunner: Pick<Pool, 'query'>, schoolId: string, input: IssueFamilyFlyersInput, today: string, now: Date
+  ) {
+    const year = await this.familyRosterYear(queryRunner, schoolId);
+    if (input.academicYearId && input.academicYearId !== year.id) {
+      throw new ConflictError('Cambió el año lectivo. Vuelve a revisar el padrón.', 'FLYER_PREVIEW_STALE');
+    }
+    if (input.sectionId) {
+      const section = await queryRunner.query(
+        'SELECT 1 FROM app.sections WHERE id = $1 AND school_id = $2 AND academic_year_id = $3',
+        [input.sectionId, schoolId, year.id]
+      );
+      if (!section.rows.length) throw new NotFoundError('La sección no pertenece al padrón de este año lectivo.');
+    }
+
+    const result = await queryRunner.query<{
+      id: string; code: string; given_names: string; family_names: string; section_name: string;
+      level_name: string; grade_name: string; shift_name: string | null; replaces_pending_code: boolean;
+    }>(
+      `SELECT s.id, s.code, s.given_names, s.family_names,
+              lv.name AS level_name, gr.name AS grade_name, sec.name AS section_name, sh.name AS shift_name,
+              EXISTS (
+                SELECT 1 FROM app.family_activation_codes c
+                WHERE c.school_id = s.school_id AND c.student_id = s.id
+                  AND c.consumed_at IS NULL AND c.revoked_at IS NULL AND c.expires_at > $8
+              ) AS replaces_pending_code
+       FROM app.students s
+       ${annualFamilyEnrollment(2, 3)}
+       JOIN app.sections sec ON sec.id = enr.section_id
+       JOIN app.grades gr ON gr.id = sec.grade_id
+       JOIN app.levels lv ON lv.id = gr.level_id
+       LEFT JOIN app.shifts sh ON sh.id = sec.shift_id
+       WHERE s.school_id = $1 AND s.status = 'ACTIVE'
+         AND ($4::uuid IS NULL OR s.id = $4)
+         AND ($5::uuid IS NULL OR sec.id = $5)
+         AND ($6::uuid IS NULL OR lv.id = $6)
+         AND ($7::uuid IS NULL OR gr.id = $7)
+         AND ($9::boolean OR NOT EXISTS (
+           SELECT 1 FROM app.guardian_student_links l
+           JOIN app.guardians g ON g.id = l.guardian_id AND g.school_id = l.school_id AND g.status = 'ACTIVE'
+           JOIN app.accounts a ON a.id = g.account_id AND a.active = TRUE
+           WHERE l.school_id = s.school_id AND l.student_id = s.id AND l.status = 'ACTIVE'
+             AND l.valid_from <= $10::date AND (l.valid_to IS NULL OR l.valid_to >= $10::date)
+         ))
+       LIMIT ${MAX_FLYER_BATCH_STUDENTS + 1}`,
+      [
+        schoolId, year.id, year.roster_day, input.studentId ?? null, input.studentId ? null : input.sectionId ?? null,
+        input.levelId ?? null, input.gradeId ?? null, now, Boolean(input.studentId) || input.mode === 'ALL_STUDENTS', today,
+      ]
+    );
+    if (input.studentId && !result.rows.length) {
+      throw new NotFoundError('El estudiante no pertenece al padrón de este año lectivo.');
+    }
+    if (result.rows.length > MAX_FLYER_BATCH_STUDENTS) {
+      throw new ValidationError('El lote supera los ' + MAX_FLYER_BATCH_STUDENTS + ' volantes. Filtra por grado o sección.');
+    }
+
+    const order = new Intl.Collator('es-PE', { numeric: true, sensitivity: 'base' });
+    const ordered = result.rows.sort((a, b) =>
+      order.compare(a.level_name, b.level_name) || order.compare(a.grade_name, b.grade_name) ||
+      order.compare(a.section_name, b.section_name) || order.compare(a.family_names, b.family_names) ||
+      order.compare(a.given_names, b.given_names) || order.compare(a.code, b.code) || a.id.localeCompare(b.id)
+    );
+    const students: FlyerStudent[] = ordered.map(row => ({
+      studentId: row.id,
+      studentCode: row.code,
+      studentName: (row.given_names + ' ' + row.family_names).trim() || row.code,
+      sectionLabel: formatSectionLabel(row),
+      replacesPendingCode: row.replaces_pending_code,
+    }));
+    const [first] = ordered;
+    let scopeLabel = 'Todo el padrón';
+    if (first) {
+      if (input.studentId) scopeLabel = first.code;
+      else if (input.sectionId) scopeLabel = formatSectionLabel(first);
+      else if (input.gradeId) scopeLabel = first.level_name + ' · ' + first.grade_name;
+      else if (input.levelId) scopeLabel = first.level_name;
+    }
+
+    return {
+      academicYearId: year.id,
+      academicYearName: year.name,
+      scopeLabel,
+      students,
+      pageCount: students.length,
+      fingerprint: computeCanonicalRequestHash({
+        schoolId, yearId: year.id, rosterDay: year.roster_day, students,
+        levelId: input.levelId ?? null, gradeId: input.gradeId ?? null,
+        sectionId: input.sectionId ?? null, studentId: input.studentId ?? null, mode: input.mode,
+      }),
+    };
+  }
+
+  async previewFamilyFlyers(actorId: string, schoolId: string, input: IssueFamilyFlyersInput) {
+    await this.assertAdminAccess(actorId, schoolId);
+    return this.selectFamilyFlyers(this.pool, schoolId, input, this.clock.todaySchoolDay(), this.clock.now());
+  }
+
+  /** Issues codes and saves their printable batch in the same transaction. */
   async issueFamilyFlyers(
     actorId: string,
     schoolId: string,
@@ -761,162 +891,97 @@ export class FamilyService {
 
     return withFamilyTransaction(this.pool, async (client) => {
       await this.assertAdminTx(client, actorId, schoolId, today);
-      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`family-school:${schoolId}`]);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['family-school:' + schoolId]);
 
-      const schoolRes = await client.query(`SELECT name FROM app.schools WHERE id = $1`, [schoolId]);
-      const schoolName = String(schoolRes.rows[0]?.name || 'Institución educativa');
-
-      const activeYear = await this.familyRosterYear(client, schoolId);
-
-      if (input.sectionId) {
-        const secCheck = await client.query(
-          `SELECT 1 FROM app.sections WHERE id = $1 AND school_id = $2 AND academic_year_id = $3`,
-          [input.sectionId, schoolId, activeYear.id]
-        );
-        if (secCheck.rows.length === 0) {
-          throw new NotFoundError('La sección seleccionada no pertenece al padrón del año lectivo seleccionado.');
-        }
+      const selection = await this.selectFamilyFlyers(client, schoolId, input, today, now);
+      if ((input.previewFingerprint || input.levelId || input.gradeId || input.academicYearId) &&
+          input.previewFingerprint !== selection.fingerprint) {
+        throw new ConflictError('La selección cambió. Revisa de nuevo los estudiantes del lote.', 'FLYER_PREVIEW_STALE');
+      }
+      const { academicYearId, academicYearName, scopeLabel } = selection;
+      if (!academicYearId || !academicYearName || !selection.students.length) {
+        throw new ValidationError('No hay estudiantes para generar volantes con estos filtros.');
       }
 
-      if (input.studentId) {
-        const stuCheck = await client.query(
-          `SELECT s.id FROM app.students s ${annualFamilyEnrollment(3, 4)}
-           WHERE s.id = $1 AND s.school_id = $2 AND s.status = 'ACTIVE'`,
-          [input.studentId, schoolId, activeYear.id, activeYear.roster_day]
-        );
-        if (stuCheck.rows.length === 0) {
-          throw new NotFoundError('El estudiante seleccionado no pertenece al padrón del año lectivo seleccionado.');
-        }
-      }
+      const school = await client.query<{ name: string }>('SELECT name FROM app.schools WHERE id = $1', [schoolId]);
+      const schoolName = school.rows[0]?.name || 'Institución educativa';
+      const batchId = randomUUID();
+      const name = (academicYearName + '-' + scopeLabel).normalize('NFD')
+        .replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 100);
+      const fileName = 'volantes-familiares-' + name + '-' + batchId.slice(0, 8) + '.pdf';
+      const safeOrigin = origin.replace(/\/+$/, '');
+      const generated = selection.students.map(student => ({ ...student, ...generateFamilyActivationCode() }));
+      const flyerItems: FamilyFlyerItem[] = generated.map(student => ({
+        schoolName,
+        academicYearName,
+        studentName: student.studentName,
+        studentCode: student.studentCode,
+        sectionLabel: student.sectionLabel,
+        rawCode: student.rawCode,
+        qrPayload: safeOrigin + '/access?flow=family#code=' + student.rawCode,
+        expiresAt,
+      }));
+      const pdfBuffer = generateFamilyFlyersPdf(flyerItems);
+      const encryptedPdf = sealFamilyFlyerPdf(pdfBuffer, this.flyerSecret, schoolId, batchId);
+      const studentIds = generated.map(row => row.studentId);
 
-      const params: unknown[] = [schoolId, activeYear.id, activeYear.roster_day];
-      const filters: string[] = [`s.school_id = $1`, `s.status = 'ACTIVE'`];
-
-      if (input.studentId) {
-        params.push(input.studentId);
-        filters.push(`s.id = $${params.length}`);
-      } else if (input.sectionId) {
-        params.push(input.sectionId);
-        filters.push(`enr.section_id = $${params.length}`);
-      }
-
-      if (input.mode === 'PENDING_ONLY' && !input.studentId) {
-        params.push(today);
-        const dayIdx = params.length;
-        filters.push(`NOT EXISTS (
-          SELECT 1
-          FROM app.guardian_student_links l
-          JOIN app.guardians g ON g.id = l.guardian_id AND g.school_id = l.school_id AND g.status = 'ACTIVE'
-          JOIN app.accounts a ON a.id = g.account_id AND a.active = TRUE
-          WHERE l.school_id = s.school_id
-            AND l.student_id = s.id
-            AND l.status = 'ACTIVE'
-            AND l.valid_from <= $${dayIdx}::date
-            AND (l.valid_to IS NULL OR l.valid_to >= $${dayIdx}::date)
-        )`);
-      }
-
-      const targetRes = await client.query(
-        `SELECT
-           s.id,
-           s.code,
-           s.given_names,
-           s.family_names,
-           lv.name AS level_name,
-           gr.name AS grade_name,
-           sec.name AS section_name,
-           sh.name AS shift_name
-         FROM app.students s
-         ${annualFamilyEnrollment(2, 3)}
-         LEFT JOIN app.sections sec ON sec.id = enr.section_id
-         LEFT JOIN app.grades gr ON gr.id = sec.grade_id
-         LEFT JOIN app.levels lv ON lv.id = gr.level_id
-         LEFT JOIN app.shifts sh ON sh.id = sec.shift_id
-         WHERE ${filters.join(' AND ')}
-         ORDER BY lv.name NULLS LAST, gr.name NULLS LAST, sec.name NULLS LAST, LOWER(s.family_names) ASC, LOWER(s.given_names) ASC, s.code ASC`,
-        params
-      );
-
-      if (targetRes.rows.length === 0) {
-        throw new ValidationError('No hay estudiantes pendientes de volante QR en la selección actual.');
-      }
-      if (targetRes.rows.length > MAX_FLYER_BATCH_STUDENTS) {
-        throw new ValidationError(`El lote supera el máximo de ${MAX_FLYER_BATCH_STUDENTS} volantes por descarga. Filtra por sección.`);
-      }
-
-      const targetIds = targetRes.rows.map((r: any) => String(r.id));
       await client.query(
-        `UPDATE app.family_activation_codes
-         SET revoked_at = $1
-         WHERE school_id = $2
-           AND student_id = ANY($3::uuid[])
-           AND consumed_at IS NULL
-           AND revoked_at IS NULL`,
-        [now, schoolId, targetIds]
+        `UPDATE app.family_activation_codes SET revoked_at = $1
+         WHERE school_id = $2 AND student_id = ANY($3::uuid[])
+           AND consumed_at IS NULL AND revoked_at IS NULL`,
+        [now, schoolId, studentIds]
       );
-
-      const safeOrigin = String(origin || '').replace(/\/+$/, '');
-      const flyerItems: FamilyFlyerItem[] = [];
-      const summaryItems: Array<{ studentId: string; studentCode: string; codeHint: string }> = [];
-
-      for (const row of targetRes.rows) {
-        const studentId = String(row.id);
-        const studentCode = String(row.code);
-        const studentName = `${row.given_names || ''} ${row.family_names || ''}`.trim() || studentCode;
-        const sectionLabel = row.section_name ? formatSectionLabel(row) : 'Padrón institucional';
-        const generated = generateFamilyActivationCode();
-
-        await client.query(
-          `INSERT INTO app.family_activation_codes (
-             school_id, student_id, code_hint, code_hash, created_by, expires_at, created_at
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [schoolId, studentId, generated.codeHint, generated.codeHash, actorId, expiresAt, now]
-        );
-
-        const qrUrl = `${safeOrigin}/access?flow=family#code=${generated.rawCode}`;
-        flyerItems.push({
-          schoolName,
-          academicYearName: activeYear ? String(activeYear.name) : String(now.getUTCFullYear()),
-          studentName,
-          studentCode,
-          sectionLabel,
-          rawCode: generated.rawCode,
-          qrPayload: qrUrl,
-        });
-        summaryItems.push({
-          studentId,
-          studentCode,
-          codeHint: generated.codeHint,
-        });
-      }
-
+      await client.query(
+        `INSERT INTO app.family_activation_codes
+           (school_id, student_id, code_hint, code_hash, created_by, expires_at, created_at)
+         SELECT $1, student_id, code_hint, code_hash, $2, $3, $4
+         FROM unnest($5::uuid[], $6::text[], $7::text[]) AS codes(student_id, code_hint, code_hash)`,
+        [schoolId, actorId, expiresAt, now, studentIds, generated.map(row => row.codeHint), generated.map(row => row.codeHash)]
+      );
+      await client.query(
+        `INSERT INTO app.family_flyer_batches (
+           id, school_id, academic_year_id, created_by, scope_label, file_name, generated_count,
+           issued_at, expires_at, encrypted_pdf
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [batchId, schoolId, academicYearId, actorId, scopeLabel, fileName,
+          generated.length, now, expiresAt, encryptedPdf]
+      );
       await client.query(
         `INSERT INTO app.audit_events (
            school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
          ) VALUES ($1, $2, 'FAMILY_FLYER_BATCH_ISSUED', 'SCHOOL', $3, $4, 'Generación de volantes QR familiares (DEC-23)', $5)`,
-        [
-          schoolId,
-          actorId,
-          schoolId,
-          corrId,
-          JSON.stringify({
-            generatedCount: summaryItems.length,
-            sectionId: input.sectionId || null,
-            studentId: input.studentId || null,
-            mode: input.mode,
-          }),
-        ]
+        [schoolId, actorId, schoolId, corrId, JSON.stringify({
+          batchId, academicYearId, generatedCount: generated.length,
+          levelId: input.levelId ?? null, gradeId: input.gradeId ?? null,
+          sectionId: input.sectionId ?? null, studentId: input.studentId ?? null, mode: input.mode,
+        })]
       );
 
-      const pdfBuffer = generateFamilyFlyersPdf(flyerItems);
-
+      const batch = {
+        id: batchId, scopeLabel, fileName, generatedCount: generated.length,
+        issuedAt: now.toISOString(), expiresAt: expiresAt.toISOString(),
+      };
       return {
-        generatedCount: summaryItems.length,
-        expiresAt: expiresAt.toISOString(),
-        items: summaryItems,
-        pdfBuffer,
+        batch, generatedCount: batch.generatedCount, expiresAt: batch.expiresAt, pdfBuffer,
+        items: generated.map(({ studentId, studentCode, codeHint }) => ({ studentId, studentCode, codeHint })),
       };
     }, transaction);
+  }
+
+  async readFamilyFlyerBatch(actorId: string, schoolId: string, batchId: string) {
+    await this.assertAdminAccess(actorId, schoolId);
+    const year = await this.familyRosterYear(this.pool, schoolId);
+    const { rows } = await this.pool.query<Pick<FamilyFlyerBatchRow, 'file_name'> & { encrypted_pdf: Buffer }>(
+      `SELECT file_name, encrypted_pdf FROM app.family_flyer_batches
+       WHERE id = $1 AND school_id = $2 AND academic_year_id = $3 AND expires_at > $4`,
+      [batchId, schoolId, year.id, this.clock.now()]
+    );
+    const [row] = rows;
+    if (!row) throw new NotFoundError('El lote no está disponible para el año lectivo vigente o ya venció.');
+    return {
+      fileName: row.file_name,
+      pdfBuffer: openFamilyFlyerPdf(row.encrypted_pdf, this.flyerSecret, schoolId, batchId),
+    };
   }
 
   async revokeFamilyCode(
