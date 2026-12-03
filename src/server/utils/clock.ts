@@ -32,17 +32,40 @@ function formatSchoolDay(date: Date, timezone: string): string {
  * Reloj del sistema para ejecución en producción y runtime estándar de Node.js.
  */
 export class SystemClock implements Clock {
+  constructor(private readonly offsetMs = 0) {}
+
   now(): Date {
-    return new Date();
+    return new Date(Date.now() + this.offsetMs);
   }
 
   nowUtc(): string {
-    return new Date().toISOString();
+    return this.now().toISOString();
   }
 
   todaySchoolDay(timezone: string = DEFAULT_TIMEZONE): string {
-    return formatSchoolDay(new Date(), timezone);
+    return formatSchoolDay(this.now(), timezone);
   }
+}
+
+export function createAttendanceClock(): Clock {
+  const configuredOffset = process.env.ATTENDANCE_REHEARSAL_OFFSET_MS;
+  if (process.env.NODE_ENV !== 'development' || !configuredOffset) return new SystemClock();
+
+  const databaseUrl = process.env.DATABASE_URL;
+  const database = databaseUrl && URL.canParse(databaseUrl) ? new URL(databaseUrl) : null;
+  // PostgreSQL accepts connection overrides in query parameters.
+  if (!database || database.search || database.hash || !['postgres:', 'postgresql:'].includes(database.protocol) ||
+      !['localhost', '127.0.0.1', '[::1]'].includes(database.hostname) ||
+      !/^\/[a-zA-Z0-9_]+_attendance_rehearsal$/.test(database.pathname)) {
+    throw new Error('Simulated attendance time requires a local attendance rehearsal database.');
+  }
+
+  const offset = Number(configuredOffset);
+  if (!/^-?\d+$/.test(configuredOffset) || !Number.isSafeInteger(offset) ||
+      !Number.isFinite(new Date(Date.now() + offset).getTime())) {
+    throw new Error('The attendance rehearsal clock requires a valid offset in milliseconds.');
+  }
+  return new SystemClock(offset);
 }
 
 /**

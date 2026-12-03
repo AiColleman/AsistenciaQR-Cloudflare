@@ -16,7 +16,7 @@ import { getAppPool } from '../db/pool.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { StructureService } from '../structure/structure_service.js';
 import { StudentService } from '../students/student_service.js';
-import { SystemClock } from '../utils/clock.js';
+import { SystemClock, createAttendanceClock } from '../utils/clock.js';
 import { ClassroomService } from './classroom_service.js';
 
 type Resource =
@@ -714,8 +714,8 @@ export function createClassroomHandlers(deps: ClassroomHttpDependencies) {
 function getRuntimeServices() {
   const secret = configuredSecret();
   const pool = getAppPool();
-  const clock = new SystemClock();
-  const auth = new AuthService(pool, clock, secret);
+  const clock = createAttendanceClock();
+  const auth = new AuthService(pool, new SystemClock(), secret);
   const structureService = new StructureService(pool, clock, auth);
   const studentService = new StudentService(pool, clock, auth, secret);
   const classroom = new ClassroomService(pool, clock, auth, structureService, studentService);

@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   ControlledTestClock,
   SystemClock,
+  createAttendanceClock,
   type Clock,
 } from '../../src/server/utils/clock.js';
 import {
@@ -10,6 +11,52 @@ import {
   type SyntheticDataset,
 } from '../../src/server/fixtures/synthetic_school_dataset.js';
 import { getAppPool } from '../../src/server/db/pool.js';
+
+describe('Attendance rehearsal clock', () => {
+  const wallTime = new Date('2026-12-03T05:00:00.000Z');
+  const rehearsalTime = new Date('2027-03-15T12:30:00.000Z');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(wallTime);
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('DATABASE_URL', 'postgresql://127.0.0.1/school_attendance_rehearsal');
+    vi.stubEnv('ATTENDANCE_REHEARSAL_OFFSET_MS', String(rehearsalTime.getTime() - wallTime.getTime()));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('advances from the rehearsal date while the system clock keeps the actual date', () => {
+    const clock = createAttendanceClock();
+    expect(clock.todaySchoolDay()).toBe('2027-03-15');
+    expect(clock.nowUtc()).toBe(rehearsalTime.toISOString());
+    vi.advanceTimersByTime(30_000);
+    expect(clock.now().getTime() - rehearsalTime.getTime()).toBe(30_000);
+    expect(new SystemClock().todaySchoolDay()).toBe('2026-12-03');
+  });
+
+  it('uses actual time outside a rehearsal', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(createAttendanceClock().nowUtc()).toBe(wallTime.toISOString());
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('ATTENDANCE_REHEARSAL_OFFSET_MS', undefined);
+    expect(createAttendanceClock().nowUtc()).toBe(wallTime.toISOString());
+  });
+
+  it.each([
+    'postgresql://127.0.0.1/asistencia_escolar_v3',
+    'postgresql://example.test/school_attendance_rehearsal',
+    'postgresql://127.0.0.1/school_attendance_rehearsal?host=example.test',
+  ])(
+    'refuses rehearsal time for a database other than the isolated local copy', (database) => {
+      vi.stubEnv('DATABASE_URL', database);
+      expect(() => createAttendanceClock()).toThrow(/local attendance rehearsal database/);
+    }
+  );
+});
 
 describe('T-FND-05: Fixtures Sintéticos y Reloj Controlado de Pruebas', () => {
   describe('1. Reloj de pruebas controlado (Clock)', () => {

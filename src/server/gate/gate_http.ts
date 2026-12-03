@@ -16,7 +16,7 @@ import { getAppPool } from '../db/pool.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { StructureService } from '../structure/structure_service.js';
 import { StudentService } from '../students/student_service.js';
-import { SystemClock } from '../utils/clock.js';
+import { SystemClock, createAttendanceClock } from '../utils/clock.js';
 import { CredentialService } from '../credentials/credential_service.js';
 import { GateService } from './gate_service.js';
 
@@ -422,7 +422,7 @@ export function createGateHandlers(deps: GateHttpDependencies) {
       if (resource === 'openDay') {
         await gService.assertAdminAccess(actorId, schoolId);
         const body = openDayBodySchema.parse(rawBody);
-        const targetSchoolDay = body.schoolDay || new SystemClock().todaySchoolDay();
+        const targetSchoolDay = body.schoolDay || createAttendanceClock().todaySchoolDay();
         const httpStatus = 201;
         const responseBody = await deps.runIdempotent(
           {
@@ -649,9 +649,9 @@ export function createGateHandlers(deps: GateHttpDependencies) {
 
 export function buildGateService(): GateService {
   const pool = getAppPool();
-  const clock = new SystemClock();
+  const clock = createAttendanceClock();
   const secret = configuredSecret();
-  const authService = new AuthService(pool, clock, secret);
+  const authService = new AuthService(pool, new SystemClock(), secret);
   const structureService = new StructureService(pool, clock, authService);
   const studentService = new StudentService(pool, clock, authService, secret);
   const credentialService = new CredentialService(pool, clock, authService);
