@@ -106,12 +106,15 @@ export async function readCalendar(schoolId: string, month: string, signal?: Abo
 
 const attendanceChannels = z.object({ gateEnabled: z.boolean(), classEnabled: z.boolean(), version: z.number().int().positive() });
 
-export async function saveCalendarClassroomChannel(schoolId: string, classEnabled: boolean, write: { key: string; version: number }) {
+export async function saveCalendarClassroomChannel(
+  schoolId: string, classEnabled: boolean, write: { key: string; version: number },
+  reason = 'Cambio desde Horarios y calendario',
+) {
   const query = new URLSearchParams({ schoolId });
   const response = await fetch('/api/v1/gate/channels?' + query, {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': write.key },
-    body: JSON.stringify({ classEnabled, expectedVersion: write.version, reason: 'Cambio desde Horarios y calendario' }),
+    body: JSON.stringify({ classEnabled, expectedVersion: write.version, reason }),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {

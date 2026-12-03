@@ -40,6 +40,8 @@ import { StaffScreen } from '@/ui/screens/staff/StaffScreen';
 import { SchoolStructureScreen } from '@/ui/screens/SchoolStructureScreen';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 
+const AdminClassroomScreen = dynamic(() => import('@/ui/screens/AdminClassroomScreen').then(module => module.AdminClassroomScreen));
+
 const TeacherClassroomScreen = dynamic(() => import('@/ui/screens/classroom/TeacherClassroomScreen').then(module => module.TeacherClassroomScreen));
 
 const WorkspaceModuleHost = dynamic(() => import('@/ui/components/WorkspaceModuleHost').then(module => module.WorkspaceModuleHost));
@@ -153,7 +155,7 @@ export function WorkspaceShell() {
   const schoolId = school?.id;
   const role: WorkspaceRole = activeRole || school?.roles?.[0] || 'ADMIN';
   const classEnabled = school?.classEnabled !== false;
-  const activeSection = school && ((requestedSection === 'aula' && !classEnabled) || (role === 'TEACHER' && requestedSection === 'inicio'))
+  const activeSection = school && ((requestedSection === 'aula' && !classEnabled && role !== 'ADMIN') || (role === 'TEACHER' && requestedSection === 'inicio'))
     ? defaultSectionForRole(role, school)
     : requestedSection;
 
@@ -165,7 +167,7 @@ export function WorkspaceShell() {
     if (role === 'ADMIN') {
       const items = [{ id: 'inicio' as ActiveSection, label: 'Inicio', icon: LayoutDashboard, badge: 0 }];
       if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: LogIn, badge: 0 });
-      if (classEnabled) items.push({ id: 'aula', label: 'Monitor de aulas', icon: ClipboardCheck, badge: 0 });
+      items.push({ id: 'aula', label: 'Monitor de aulas', icon: ClipboardCheck, badge: 0 });
       items.push(
         { id: 'supervision', label: 'Reportes', icon: ShieldCheck, badge: 0 },
         { id: 'estudiantes', label: 'Estudiantes', icon: Users, badge: 0 },
@@ -211,7 +213,7 @@ export function WorkspaceShell() {
   }, [payload?.displayName]);
 
   const handleNavigate = (target: string, extra?: { studentId?: string }) => {
-    if (target === 'aula' && !classEnabled) return;
+    if (target === 'aula' && !classEnabled && role !== 'ADMIN') return;
     setMobileMenuOpen(false);
     setPendingStudent(extra?.studentId ? { id: extra.studentId } : null);
 
@@ -710,15 +712,20 @@ export function WorkspaceShell() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2 }}
-                className="mx-auto max-w-[1220px] space-y-5 pb-12"
+                className={activeSection === 'aula' && role === 'ADMIN' ? 'mx-auto w-full max-w-[1360px]' : 'mx-auto max-w-[1220px] space-y-5 pb-12'}
               >
-                <div className="pt-1">
-                  <h1 className="font-serif text-[30px] font-medium leading-tight tracking-[-0.03em] text-ink">
-                    {pageHeadingTitle}
-                  </h1>
-                </div>
+                {!(activeSection === 'aula' && role === 'ADMIN') && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <h1 className="font-serif text-[30px] font-medium leading-tight tracking-[-0.03em] text-ink">
+                      {pageHeadingTitle}
+                    </h1>
+                  </div>
+                )}
 
-                {classEnabled && activeSection === 'aula' && (
+                {activeSection === 'aula' && (role === 'ADMIN' ? (
+                  <AdminClassroomScreen key={school.id} school={school} refreshToken={refreshToken}
+                    onAccessFailure={setStatus} onChannelsUpdated={handleChannelsUpdated} onRefreshChannels={loadSession} />
+                ) : classEnabled && (
                   <WorkspaceModuleHost
                     moduleKey="classroom"
                     school={school}
@@ -727,7 +734,7 @@ export function WorkspaceShell() {
                     onAccessFailure={(st) => setStatus(st)}
                     onChannelsUpdated={handleChannelsUpdated}
                   />
-                )}
+                ))}
               </motion.div>
             )}
           </AnimatePresence>

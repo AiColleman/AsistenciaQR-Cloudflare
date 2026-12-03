@@ -15,6 +15,11 @@ export type EmbeddedModuleKey =
   | 'families'
   | 'portal';
 
+export interface ClassroomSessionAction {
+  sessionId: string;
+  action: 'admin-inspect' | 'ask-start' | 'admin-takeover' | 'admin-reopen';
+}
+
 export interface SupervisionEntry {
   view: 'export' | 'review';
   channel: 'GATE' | 'CLASS';
@@ -24,6 +29,36 @@ export interface SupervisionEntry {
   levelName: string;
   sectionId?: string;
   sectionLabel?: string;
+}
+
+function connectClassroomAction(root: HTMLElement, entry: ClassroomSessionAction, onReturn?: () => void) {
+  // Open the existing list or confirmation flow. The legacy module still owns the operation.
+  const stopLooking = () => {
+    observer.disconnect();
+    window.clearTimeout(expiration);
+  };
+  const open = () => {
+    const buttons = root.querySelectorAll<HTMLButtonElement>('button[data-action][data-session-id]');
+    const target = Array.from(buttons).find((button) =>
+      button.dataset.action === entry.action && button.dataset.sessionId === entry.sessionId && !button.disabled);
+    if (target) {
+      stopLooking();
+      target.click();
+    } else if (root.querySelector('table')) stopLooking();
+  };
+  const observer = new MutationObserver(open);
+  const expiration = window.setTimeout(stopLooking, 12_000);
+  const handleBack = (event: MouseEvent) => {
+    stopLooking();
+    if (event.target instanceof Element && event.target.closest('button[data-action="admin-back"]')) onReturn?.();
+  };
+  root.addEventListener('click', handleBack);
+  observer.observe(root, { childList: true, subtree: true });
+  open();
+  return () => {
+    stopLooking();
+    root.removeEventListener('click', handleBack);
+  };
 }
 
 interface ModuleAssetSpec {
@@ -138,6 +173,8 @@ interface WorkspaceModuleHostProps {
   portalStudentId?: string;
   initialYearId?: string;
   onAccessFailure: (status: 'expired' | 'forbidden') => void;
+  classroomAction?: ClassroomSessionAction;
+  onReturnToClassroomMonitor?: () => void;
   onOpenStudent?: (code: string, studentId: string) => void;
   onOpenImport?: (yearId?: string) => void;
   onBackToRoster?: (confirmed: boolean, yearId?: string) => void;
@@ -165,6 +202,8 @@ export function WorkspaceModuleHost({
   onPortalPendingBadge,
   onPortalStudentChange,
   onChannelsUpdated,
+  classroomAction,
+  onReturnToClassroomMonitor,
   supervisionEntry,
   onSupervisionClose,
 }: WorkspaceModuleHostProps) {
@@ -181,6 +220,7 @@ export function WorkspaceModuleHost({
 
   useEffect(() => {
     let cancelled = false;
+    let disconnectClassroomAction: (() => void) | undefined;
     const spec = MODULE_ASSETS[moduleKey];
     setLoading(true);
     setLoadError(null);
@@ -236,6 +276,9 @@ export function WorkspaceModuleHost({
         }
 
         controllerRef.current = ctrl;
+        if (moduleKey === 'classroom' && role === 'ADMIN' && classroomAction) {
+          disconnectClassroomAction = connectClassroomAction(hostRef.current, classroomAction, onReturnToClassroomMonitor);
+        }
         setLoading(false);
       } catch (err) {
         if (!cancelled) {
@@ -247,6 +290,7 @@ export function WorkspaceModuleHost({
 
     return () => {
       cancelled = true;
+      disconnectClassroomAction?.();
       try {
         controllerRef.current?.dispose?.();
       } catch {
@@ -254,7 +298,7 @@ export function WorkspaceModuleHost({
       }
       controllerRef.current = null;
     };
-  }, [moduleKey, school.id, role, supervisionEntry, onSupervisionClose]);
+  }, [moduleKey, school.id, role, classroomAction, onReturnToClassroomMonitor, supervisionEntry, onSupervisionClose]);
 
   // Trigger reload when user clicks topbar refresh
   useEffect(() => {
