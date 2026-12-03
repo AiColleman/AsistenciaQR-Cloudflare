@@ -6,6 +6,8 @@ Una sesión por `(school_id, section_id, school_day)`. La sección pertenece a u
 
 Una lista nueva exige un horario de Aula efectivo para esa fecha y turno. Sin horario, se muestra «Horario sin configurar» y se rechaza el inicio con `AULA_WINDOW_NOT_CONFIGURED`. Antes de la apertura y desde el corte no se permite iniciar. Cada sesión abierta conserva el corte que fijó al comenzar, aunque se publique una configuración posterior. Las listas sin cerrar conservan sus registros y los pendientes no se convierten en faltas.
 
+La vista operativa «Hoy» del docente muestra únicamente las secciones cuyo turno está dentro del horario y calendario configurados. Las secciones futuras o vencidas no se mezclan con las activas; sus registros se conservan. Las listas propias ya iniciadas respetan su corte fijado. La próxima apertura y el siguiente cambio se calculan en el servidor para actualizar la pantalla incluso cuando no hay listas visibles. El monitor de Dirección y las consultas históricas explícitas conservan su alcance.
+
 ## 2. Estados de sesión y calidad
 
 | Estado | Operación autorizada | Efecto en resultados |

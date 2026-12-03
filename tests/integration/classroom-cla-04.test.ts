@@ -326,7 +326,9 @@ describe('T-CLA-04: Presencia confirmada en aula (RF-CLA-04, TC-CLA-04-P/N)', ()
       expect(await classroomService.confirmClass(teacher1AccountId, schoolId, { previewId: first.id }, operation)).toEqual(saved);
       const board = await classroomService.getClassroomBoard(teacher1AccountId, schoolId);
       expect(board.myOpenSession).toBeNull();
-      expect(board.lockedSections.find(item => item.sessionId === sessionAId)).toMatchObject({ windowStatus: 'EXPIRED', presentCount: 1 });
+      expect(board.lockedSections.find(item => item.sessionId === sessionAId)).toBeUndefined();
+      const monitor = await classroomService.getClassroomBoard(adminAccountId, schoolId, { mode: 'admin' });
+      expect(monitor.sessions.find(item => item.sessionId === sessionAId)).toMatchObject({ windowStatus: 'EXPIRED', presentCount: 1 });
       const result = await pool.query('SELECT student_id, presence FROM app.class_results WHERE session_id=$1', [sessionAId]);
       expect(result.rows).toEqual([{ student_id: studentAId, presence: 'PRESENT' }]);
     });

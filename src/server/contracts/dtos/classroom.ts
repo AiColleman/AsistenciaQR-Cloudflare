@@ -331,6 +331,8 @@ export interface ClassroomBoardView {
   role: 'ADMIN' | 'TEACHER';
   schoolDay: string;
   serverNow: string;
+  nextOpeningAt?: string | null;
+  nextRefreshAt?: string | null;
   gateEnabled: boolean;
   classEnabled: boolean;
   channelsVersion: number;

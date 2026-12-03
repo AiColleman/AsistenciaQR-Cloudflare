@@ -233,7 +233,10 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
       await getMigrationPool().query(`DELETE FROM app.classroom_windows WHERE school_id=$1`, [schoolId]);
       const before = (await pool.query(`SELECT state,version,owner_id,attendance_ends_at FROM app.class_sessions WHERE id=$1`, [sessionAId])).rows[0];
       const roster = (await pool.query(`SELECT COUNT(*)::int AS count FROM app.class_roster WHERE session_id=$1`, [sessionAId])).rows[0];
-      const board = await classroomService.getClassroomBoard(teacher1AccountId, schoolId, { mode: 'teacher' });
+      const teacher = await classroomService.getClassroomBoard(teacher1AccountId, schoolId, { mode: 'teacher' });
+      expect(teacher.availableSections).toEqual([]);
+      expect(teacher.lockedSections).toEqual([]);
+      const board = await classroomService.getClassroomBoard(adminAccountId, schoolId, { mode: 'admin' });
       expect(board.availableSections.find(item => item.sessionId === sessionAId))
         .toMatchObject({ canStart: false, windowStatus: 'UNCONFIGURED' });
       await expect(classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: before.version }))
@@ -249,7 +252,9 @@ describe('T-CLA-02: Inicio exclusivo de sesión en aula (RF-CLA-02, TC-CLA-02-P/
          VALUES ($1,$2,'2026-03-02','07:20','07:50',1)`, [schoolId, shiftMananaId]
       );
       const before = await classroomService.getClassroomBoard(teacher1AccountId, schoolId);
-      expect(before.availableSections.find(item => item.sessionId === sessionAId)).toMatchObject({ canStart: false, windowStatus: 'BEFORE' });
+      expect(before.availableSections).toEqual([]);
+      expect(before.lockedSections).toEqual([]);
+      expect(before.nextOpeningAt).toBe('2026-03-02T12:20:00.000Z');
       await expect(classroomService.startClassSession(teacher1AccountId, schoolId, sessionAId, { expectedVersion: 1 }))
         .rejects.toMatchObject({ code: 'AULA_OUTSIDE_WINDOW' });
 

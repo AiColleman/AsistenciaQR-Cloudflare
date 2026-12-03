@@ -1,5 +1,6 @@
 import { resolveCalendar, dateString, resolveOpenAcademicYear } from '../structure/calendar_resolver.js';
 import { classroomWindowsForDay } from './classroom_windows.js';
+import { teacherBoardTiming } from './teacher_timing.js';
 import { Pool, PoolClient } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
@@ -4880,7 +4881,8 @@ export class ClassroomService {
     }
     const school = schoolRes.rows[0];
     const now = this.clock.now();
-    const schoolDay = query?.schoolDay || this.clock.todaySchoolDay();
+    const today = this.clock.todaySchoolDay(school.timezone);
+    const schoolDay = query?.schoolDay || today;
     const gateEnabled = school.gate_enabled !== false;
     const classEnabled = school.class_enabled !== false;
 
@@ -5098,14 +5100,22 @@ export class ClassroomService {
       } satisfies ClassroomBoardSectionItem;
     });
 
-    const myOpenSession = rawItems.find((i) => i.state === 'OPEN' && i.isMine && i.windowStatus !== 'EXPIRED') || null;
+    const liveTeacherBoard = effectiveRole === 'TEACHER' && schoolDay === today;
+    const timing = liveTeacherBoard && classEnabled
+      ? await teacherBoardTiming(this.pool, schoolId, schoolDay, school.timezone, now, academicYearId, windows) : null;
+    const operativeItems = liveTeacherBoard ? rawItems.filter(item => classEnabled && (
+      (item.state === 'OPEN' && item.isMine && item.windowStatus === 'ACTIVE') ||
+      (timing?.activeSectionIds.has(item.sectionId) && item.windowStatus !== 'EXPIRED')
+    )) : rawItems;
+    const myOpenSession = operativeItems.find((i) => i.state === 'OPEN' && i.isMine && i.windowStatus !== 'EXPIRED') || null;
     const hasOwnOpen = Boolean(myOpenSession);
 
-    const items = rawItems.map((item) => ({
+    const items = operativeItems.map((item) => ({
       ...item,
       canStart:
         classEnabled &&
         calendarInfo.isSchoolDay &&
+        schoolDay === today &&
         item.state === 'PLANNED' &&
         item.windowStatus === 'ACTIVE' &&
         item.expectedCount > 0 &&
@@ -5162,6 +5172,10 @@ export class ClassroomService {
       role: effectiveRole,
       schoolDay,
       serverNow: now.toISOString(),
+      nextOpeningAt: timing?.nextOpeningAt ?? null,
+      nextRefreshAt: timing ? [timing.nextRefreshAt, ...items.map(item => item.windowEndsAt)]
+        .filter((instant): instant is string => Boolean(instant && Date.parse(instant) > now.getTime()))
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null : null,
       gateEnabled,
       classEnabled,
       channelsVersion: Number(school.version || 1),
