@@ -2900,10 +2900,11 @@ export class GateService {
       await client.query(
         `INSERT INTO app.audit_events (
            school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
-         ) VALUES ($1, $2, 'ATTENDANCE_CHANNELS_UPDATED', 'SCHOOL', $1, $3, $4, $5, $6)`,
+         ) VALUES ($1, $2, 'ATTENDANCE_CHANNELS_UPDATED', 'SCHOOL', $3, $4, $5, $6, $7)`,
         [
           schoolId,
           actorId,
+          schoolId,
           randomUUID(),
           input.reason?.trim() || 'Actualización de módulos independientes de asistencia (DEC-20)',
           JSON.stringify({
