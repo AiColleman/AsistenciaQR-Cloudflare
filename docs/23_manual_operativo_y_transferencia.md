@@ -6,6 +6,8 @@ Estado: guía funcional previa a implementación; sustituir referencias de naveg
 
 Configurar año, niveles/turnos/secciones y horarios; validar calendario; importar padrón con preview; revisar fotos/matrículas; asignar docentes/tutores/permisos; verificar familias; emitir carnets. En operación, revisar pendientes y solicitudes, resolver puerta/reaperturas, comprobar copias y atender incidencias. Antes de una corrección revisar contexto y antes/después; no cambiar el otro control para hacer coincidir cifras.
 
+En **Estudiantes → Carnets QR → Lotes de impresión por sección**, **Descargar para imprenta** entrega un PDF de la sección con una página CR-80 de 85,60 × 53,98 mm por estudiante. Usa las credenciales vigentes al descargar, incluidas las repuestas. **Descargar PDF A4** ofrece el archivo de ocho carnets por hoja. Antes de imprimir en PVC, confirma la plantilla con la imprenta y comprueba el nombre y la lectura del QR en una muestra física.
+
 ## Personal de control
 
 Ingresar con cuenta propia; elegir turno/punto autorizado; permitir cámara; leer QR, verificar foto/persona y confirmar. Detección no es registro. Revisar éxito del servidor; ante timeout consultar resultado. Sin carnet usar búsqueda autorizada y motivo; identidad dudosa va a revisión. Sin internet aplicar contingencia institucional protegida; no inventar horas online al reconciliar.

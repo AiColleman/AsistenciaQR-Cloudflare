@@ -64,8 +64,8 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
     globalName: 'SchoolImports',
   },
   credentials: {
-    styles: ['/workspace/credentials.css?v=3', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/credentials.js?v=1'],
+    styles: ['/workspace/credentials.css?v=4', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/credentials.js?v=3'],
     globalName: 'SchoolCredentials',
   },
   families: {

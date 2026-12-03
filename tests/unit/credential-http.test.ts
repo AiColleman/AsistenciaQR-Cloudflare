@@ -355,5 +355,69 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
       expect(batchPdfRes.headers.get('content-type')).toBe('application/pdf');
       expect(service.recordBatchDownloadAudit).toHaveBeenCalledTimes(1);
     });
+
+    it('exports already-issued cards as a private CR80 PDF with full names and their original QR matrices', async () => {
+      const tempRoot = mkdtempSync(path.join(tmpdir(), 'cred-pvc-test-'));
+      try {
+        const storage = new FileSystemPdfCardStorage(tempRoot);
+        const tokens = ['ab'.repeat(32), 'cd'.repeat(32)];
+        const longName = 'María Guadalupe de los Ángeles Alvarado Salvatierra';
+        const cards = [];
+        for (const [index, token] of tokens.entries()) {
+          const id = index === 0 ? credentialId : '00000000-0000-4000-8000-000000000015';
+          const name = index === 0 ? longName : 'Registro Sintético';
+          const artifact = await storage.generateCardPdf({ schoolId, studentId, credentialId: id, token, studentName: name });
+          cards.push({ ...artifact, credentialId: id, studentName: name, studentCode: `SIM-00${index + 1}`, version: 2 });
+        }
+        service.getBatchPrintData = vi.fn().mockResolvedValue({
+          batchId, schoolName: 'Colegio de prueba', academicYearName: '2027', levelName: 'Secundaria',
+          sectionLabel: '5 B', groupLabel: '5 B', shiftLabel: 'Secundaria · Tarde', cards,
+        });
+        readPdf.mockImplementation(storage.readPdfArtifact.bind(storage));
+        const response = await handlers.downloadBatchPdf(new Request(
+          `http://school.test/api/v1/credentials/batches/${batchId}/pdf?schoolId=${schoolId}&format=pvc`,
+          { headers: { cookie: 'school_session=opaque-session' } }
+        ));
+        expect(response.status).toBe(200);
+        expect(response.headers.get('cache-control')).toBe('private, no-store');
+        expect(response.headers.get('content-disposition')).toContain('carnets-pvc-2027-secundaria-5-b.pdf');
+        const pdf = Buffer.from(await response.arrayBuffer()).toString('latin1');
+        expect(pdf).toContain('/Count 2');
+        expect(pdf.match(/\/MediaBox \[0 0 242\.65 153\.01\]/g)).toHaveLength(2);
+        const labels = [...pdf.matchAll(/\(([^()]*)\) Tj/g)]
+          .map((match) => match[1].replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8))));
+        expect(labels.join(' ')).toContain(longName);
+        const blocks = [...pdf.matchAll(/0\.106 0\.082 0\.141 rg\n((?:[\d.]+ [\d.]+ [\d.]+ [\d.]+ re f\n)+)/g)];
+        expect(blocks).toHaveLength(2);
+        for (const [index, block] of blocks.entries()) {
+          const marks = block[1].trim().split('\n').map((line) => line.split(' ').slice(0, 3).map(Number));
+          const [left, top, cell] = marks[0];
+          const expected = encodeQrMatrix(tokens[index]).flatMap((row, y) =>
+            row.flatMap((dark, x) => dark ? [`${y},${x}`] : [])
+          );
+          expect(marks.map(([x, y]) => `${Math.round((top - y) / cell)},${Math.round((x - left) / cell)}`)).toEqual(expected);
+          expect(pdf).not.toContain(tokens[index]);
+        }
+        expect(service.recordBatchDownloadAudit).toHaveBeenCalledWith(actorId, schoolId, batchId, 'pvc');
+        expect(service.issueCredential).not.toHaveBeenCalled();
+        expect(service.replaceCredential).not.toHaveBeenCalled();
+      } finally {
+        rmSync(tempRoot, { recursive: true, force: true });
+      }
+    });
+
+    it('refuses print exports when the active PDF is unavailable or the requester is outside the school', async () => {
+      const printRequest = () => new Request(
+        `http://school.test/api/v1/credentials/batches/${batchId}/pdf?schoolId=${schoolId}&format=pvc`,
+        { headers: { cookie: 'school_session=opaque-session' } }
+      );
+      service.getBatchPrintData = vi.fn().mockRejectedValue(new ConflictError('Falta un carnet activo.'));
+      expect((await handlers.downloadBatchPdf(printRequest())).status).toBe(409);
+      expect(service.recordBatchDownloadAudit).not.toHaveBeenCalled();
+      authorize.mockRejectedValueOnce(new ForbiddenError());
+      expect((await handlers.downloadBatchPdf(printRequest())).status).toBe(403);
+      expect(service.getBatchPrintData).toHaveBeenCalledTimes(1);
+      expect(readPdf).not.toHaveBeenCalled();
+    });
   });
 });

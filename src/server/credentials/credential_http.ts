@@ -13,7 +13,7 @@ import {
 import { getAppPool } from '../db/pool.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { SystemClock } from '../utils/clock.js';
-import { FileSystemPdfCardStorage } from './card_pdf_storage.js';
+import { FileSystemPdfCardStorage, renderBatchPrintPdf } from './card_pdf_storage.js';
 import { CredentialService } from './credential_service.js';
 
 type Resource =
@@ -57,6 +57,7 @@ const listQuerySchema = z
   .strict();
 
 const schoolOnlyQuerySchema = z.object({ schoolId: uuid }).strict();
+const batchPdfQuerySchema = schoolOnlyQuerySchema.extend({ format: z.literal('pvc').optional() });
 
 const issueBodySchema = z
   .object({
@@ -255,7 +256,7 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
         return Response.json(result, { status: 200, headers });
       }
 
-      const query = schoolOnlyQuerySchema.parse(rawQuery);
+      const query = (resource === 'downloadBatchPdf' ? batchPdfQuerySchema : schoolOnlyQuerySchema).parse(rawQuery);
       const schoolId = query.schoolId;
       await deps.authorize(actorId, schoolId);
 
@@ -280,6 +281,20 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
       if (resource === 'downloadBatchPdf') {
         // /api/v1/credentials/batches/{id}/pdf
         const batchId = uuid.parse(segments.at(-2));
+        if ('format' in query && query.format === 'pvc') {
+          const info = await service.getBatchPrintData(actorId, schoolId, batchId);
+          const pdfBytes = await renderBatchPrintPdf(info, (path, checksum) => deps.readPdf(schoolId, path, checksum));
+          const current = await service.getBatchPrintData(actorId, schoolId, batchId);
+          if (JSON.stringify(info) !== JSON.stringify(current)) {
+            throw new ConflictError('Las credenciales del lote cambiaron. Vuelve a descargar para imprenta.');
+          }
+          await service.recordBatchDownloadAudit(actorId, schoolId, batchId, 'pvc');
+          const filename = [info.academicYearName, info.levelName, info.sectionLabel].map(safeFilenamePart).join('-').toLowerCase();
+          const pdfHeaders = new Headers(headers);
+          pdfHeaders.set('Content-Type', 'application/pdf');
+          pdfHeaders.set('Content-Disposition', `attachment; filename="carnets-pvc-${filename}.pdf"`);
+          return new Response(new Uint8Array(pdfBytes), { status: 200, headers: pdfHeaders });
+        }
         const info = await service.getBatchArtifact(actorId, schoolId, batchId);
         const pdfBytes = await deps.readPdf(schoolId, info.pdfArtifactPath, info.pdfChecksum);
         await service.recordBatchDownloadAudit(actorId, schoolId, info.batchId);

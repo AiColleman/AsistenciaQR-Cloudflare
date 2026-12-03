@@ -214,6 +214,22 @@ export interface BatchArtifactDownloadInfo {
   pdfChecksum: string;
 }
 
+export interface BatchPrintDownloadInfo {
+  batchId: string;
+  schoolName: string;
+  academicYearName: string;
+  levelName: string;
+  sectionLabel: string;
+  groupLabel: string;
+  shiftLabel: string;
+  cards: Array<PdfCardArtifact & {
+    credentialId: string;
+    studentName: string;
+    studentCode: string;
+    version: number;
+  }>;
+}
+
 export interface ValidatedScanCredential {
   credentialId: string;
   studentId: string;
@@ -1329,12 +1345,67 @@ export class CredentialService {
     };
   }
 
-  async recordBatchDownloadAudit(actorId: string, schoolId: string, batchId: string): Promise<void> {
+  async getBatchPrintData(actorId: string, schoolId: string, batchId: string): Promise<BatchPrintDownloadInfo> {
+    await this.assertAdmin(actorId, schoolId);
+    const { rows } = await this.pool.query(
+      `SELECT cb.total_students, sc.name AS school_name, ay.name AS academic_year_name,
+              lv.name AS level_name, gr.name AS grade_name, sec.name AS section_name,
+              sh.name AS shift_name, s.status AS student_status, s.code, s.given_names, s.family_names,
+              c.id AS credential_id, c.version, c.pdf_artifact_path, c.pdf_checksum
+       FROM app.card_batches cb
+       JOIN app.sections sec ON sec.id = cb.section_id AND sec.school_id = cb.school_id
+       JOIN app.schools sc ON sc.id = cb.school_id
+       JOIN app.academic_years ay ON ay.id = sec.academic_year_id
+       JOIN app.grades gr ON gr.id = sec.grade_id
+       JOIN app.levels lv ON lv.id = gr.level_id
+       JOIN app.shifts sh ON sh.id = sec.shift_id
+       JOIN app.card_batch_items bi ON bi.batch_id = cb.id
+       JOIN app.students s ON s.id = bi.student_id AND s.school_id = cb.school_id
+       LEFT JOIN app.student_qr_credentials c
+         ON c.school_id = cb.school_id AND c.student_id = s.id AND c.status = 'ACTIVE'
+       WHERE cb.id = $1 AND cb.school_id = $2 AND cb.status = 'COMPLETED' AND cb.batch_type = 'SECTION'
+       ORDER BY s.family_names, s.given_names, s.id`,
+      [batchId, schoolId]
+    );
+    const section = rows[0];
+    if (!section) throw new NotFoundError('No se encontró un lote de sección listo para imprimir.');
+
+    const cards = rows.map((row) => {
+      const cardPath = `/storage/schools/${schoolId}/cards/${row.credential_id}.pdf`;
+      if (row.student_status !== 'ACTIVE' || !row.credential_id || row.pdf_artifact_path !== cardPath || !row.pdf_checksum) {
+        throw new ConflictError('El lote tiene estudiantes sin carnet vigente listo. Revisa las credenciales de la sección.');
+      }
+      return {
+        credentialId: row.credential_id,
+        studentName: `${row.given_names} ${row.family_names}`.trim(),
+        studentCode: row.code,
+        version: Number(row.version),
+        artifactPath: cardPath,
+        checksum: row.pdf_checksum,
+      };
+    });
+    if (cards.length !== section.total_students || new Set(cards.map((card) => card.credentialId)).size !== cards.length) {
+      throw new ConflictError('El lote está incompleto. Revisa las credenciales de la sección.');
+    }
+
+    return {
+      batchId,
+      schoolName: section.school_name,
+      academicYearName: section.academic_year_name,
+      levelName: section.level_name,
+      sectionLabel: section.section_name,
+      groupLabel: `${section.grade_name} · ${section.section_name}`,
+      shiftLabel: `${section.level_name} · ${section.shift_name}`,
+      cards,
+    };
+  }
+
+  async recordBatchDownloadAudit(actorId: string, schoolId: string, batchId: string, format?: 'pvc'): Promise<void> {
     await this.pool.query(
       `INSERT INTO app.audit_events (
          school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at
        ) VALUES ($1, $2, 'CARD_BATCH_DOWNLOADED', 'CARD_BATCH', $3, $4, 'Descarga de lote PDF de carnets', $5, $6)`,
-      [schoolId, actorId, batchId, randomUUID(), JSON.stringify({ batchId }), this.clock.now()]
+      [schoolId, actorId, batchId, randomUUID(), JSON.stringify({ batchId, format }), this.clock.now()]
     );
   }
 

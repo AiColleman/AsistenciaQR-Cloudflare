@@ -339,8 +339,8 @@ var SchoolCredentials = (function () {
       return json;
     }
 
-    async function downloadPdf(path, fallbackFilename, signal, isDisposed) {
-      const query = new URLSearchParams({ schoolId });
+    async function downloadPdf(path, fallbackFilename, signal, isDisposed, params = {}) {
+      const query = new URLSearchParams({ schoolId, ...params });
       let response;
       try {
         response = await fetcher(`${path}?${query}`, {
@@ -432,8 +432,9 @@ var SchoolCredentials = (function () {
       downloadCardPdf(credentialId, code, signal, isDisposed) {
         return downloadPdf(`/api/v1/credentials/${credentialId}/card`, `carnet-${code || 'estudiante'}.pdf`, signal, isDisposed);
       },
-      downloadBatchPdf(batchId, signal, isDisposed) {
-        return downloadPdf(`/api/v1/credentials/batches/${batchId}/pdf`, `lote-carnets.pdf`, signal, isDisposed);
+      downloadBatchPdf(batchId, signal, isDisposed, forPrint) {
+        const filename = forPrint ? 'lote-carnets-pvc.pdf' : 'lote-carnets.pdf';
+        return downloadPdf(`/api/v1/credentials/batches/${batchId}/pdf`, filename, signal, isDisposed, forPrint ? { format: 'pvc' } : {});
       },
     };
   }
@@ -948,9 +949,14 @@ var SchoolCredentials = (function () {
               <strong>${escapeHtml(b.sectionLabel)} · ${escapeHtml(String(b.totalStudents))} estudiantes</strong>
               <span>${escapeHtml(formatDateTime(b.createdAt))} · Estado ${escapeHtml(b.status)}</span>
             </div>
-            <button class="button secondary button-secondary" type="button" data-download-batch="${escapeHtml(b.id)}" ${
-              b.pdfAvailable && !busy ? '' : 'disabled'
-            }>Descargar PDF</button>
+            <div class="batch-actions">
+              <button class="button secondary button-secondary" type="button" data-download-batch="${escapeHtml(b.id)}" ${
+                b.pdfAvailable && !busy ? '' : 'disabled'
+              }>Descargar PDF A4</button>
+              <button class="button secondary button-secondary" type="button" data-download-batch="${escapeHtml(b.id)}" data-print ${
+                b.status === 'COMPLETED' && !busy ? '' : 'disabled'
+              }>Descargar para imprenta</button>
+            </div>
           </div>`
         )
         .join('');
@@ -1164,10 +1170,11 @@ var SchoolCredentials = (function () {
       if (downloadAbort) downloadAbort.abort();
       downloadAbort = new AbortController();
       setBusy(true);
+      const forPrint = btn.hasAttribute('data-print');
       try {
-        await api.downloadBatchPdf(bid, downloadAbort.signal, () => disposed);
+        await api.downloadBatchPdf(bid, downloadAbort.signal, () => disposed, forPrint);
       } catch (err) {
-        handleError(err, 'No se pudo descargar el lote PDF');
+        handleError(err, forPrint ? 'No se pudo descargar el lote para imprenta' : 'No se pudo descargar el lote PDF');
       } finally {
         if (!disposed) setBusy(false);
       }
