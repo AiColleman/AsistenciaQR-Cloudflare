@@ -780,7 +780,13 @@
 }
 
 .school-imports .import-confirm-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(500px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
   padding: 0;
   border: 1px solid var(--imp-line);
   border-radius: 14px;

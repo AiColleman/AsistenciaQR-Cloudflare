@@ -1,18 +1,14 @@
 import { z } from 'zod';
 import {
-  StaffAccountPatchSchema, StaffAccountViewSchema, StaffDirectorySchema, StaffInviteInputSchema, StaffRoleEnumSchema,
+  StaffAccountPatchSchema, StaffAccountViewSchema, StaffDirectorySchema,
+  StaffInviteInputSchema, StaffInviteResultSchema, StaffRoleEnumSchema,
   type StaffAccountPatch, type StaffInviteInput, type StaffRoleEnum,
 } from '@/server/contracts/dtos/auth';
 
 const ack = z.object({ status: z.literal('OK'), resourceId: z.string().uuid() });
-const inviteResult = ack.extend({
-  email: z.string().email(), displayName: z.string(), roles: z.array(StaffRoleEnumSchema),
-  expiresAt: z.string().refine(value => Number.isFinite(Date.parse(value))),
-  activationUrl: z.string().nullable(), replayed: z.boolean(),
-});
 const errorResponse = z.object({ error: z.object({ code: z.string(), message: z.string().max(1000).optional() }) });
 
-export type StaffInviteResult = z.infer<typeof inviteResult>;
+export type StaffInviteResult = z.infer<typeof StaffInviteResultSchema>;
 export const staffRoles = StaffRoleEnumSchema.options;
 
 export function managedStaffRoles(roles: readonly string[]): StaffRoleEnum[] {
@@ -97,7 +93,7 @@ function isActivationLink(value: string) {
 export function prepareStaffInvite(schoolId: string, input: StaffInviteInput) {
   const expected = StaffInviteInputSchema.parse({ ...input, email: input.email.trim().toLowerCase() });
   return prepareWrite(schoolId, '/invitations', 'POST', expected, raw => {
-    const result = inviteResult.safeParse(raw);
+    const result = StaffInviteResultSchema.safeParse(raw);
     if (!result.success) return;
     const value = result.data;
     if (value.email !== expected.email || !sameRoles(value.roles, expected.roles)) return;

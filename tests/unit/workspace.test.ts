@@ -19,7 +19,7 @@ async function client(fetcher = vi.fn()) {
   return { model: context.SchoolWorkspace, api: context.SchoolWorkspace.createClient(fetcher) };
 }
 
-async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any, calendar?: any, students?: any) {
+async function controller(fetcher: ReturnType<typeof vi.fn>, calendar?: any, students?: any) {
   const elements = new Map<string, any>();
   for (const match of (await readFile('public/workspace/index.html','utf8')).matchAll(/\bid="([^"]+)"/g)) {
     const handlers: Record<string, (event: any) => unknown> = {};
@@ -36,7 +36,7 @@ async function controller(fetcher: ReturnType<typeof vi.fn>, structure?: any, ca
   const doc = { getElementById:(id: string) => elements.get(id),addEventListener:vi.fn(),
     querySelector:() => ({ classList:{ remove:vi.fn(),toggle:() => true } }) };
   runInNewContext(await readFile('public/workspace/workspace.js','utf8'), {
-    document:doc,Date,SchoolStructure:structure,SchoolCalendar:calendar,SchoolStudents:students,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
+    document:doc,Date,URLSearchParams,SchoolCalendar:calendar,SchoolStudents:students,window:{ fetch:fetcher,location,setTimeout:vi.fn(() => 1),clearTimeout:vi.fn() },
   });
   await new Promise(resolve => setImmediate(resolve));
   return { elements,location };
@@ -48,7 +48,7 @@ describe('ST00 authenticated workspace', () => {
     const {elements} = await controller(vi.fn(async () => Response.json(admin)));
     const html = elements.get('navigation').innerHTML as string;
     const icons = [...html.matchAll(/data-page="([^"]+)"[^>]*><span class="nav-symbol">(<svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg>)/g)];
-    expect(icons.map(icon => icon[1]).sort()).toEqual(['inicio','asistencia','estudiantes','administracion','horarios'].sort());
+    expect(icons.map(icon => icon[1]).sort()).toEqual(['inicio','asistencia','estudiantes','horarios','personal'].sort());
     expect(new Set(icons.map(icon => icon[2])).size).toBe(icons.length);
     expect(icons.find(icon => icon[1] === 'horarios')?.[2]).toContain('<rect x="3" y="5"');
   });
@@ -56,10 +56,10 @@ describe('ST00 authenticated workspace', () => {
     const admin = {...view, schools:[{...view.schools[0], roles:['ADMIN'], contexts:[]}]};
     const {elements} = await controller(vi.fn(async () => Response.json(admin)));
     const menu = () => elements.get('navigation').innerHTML as string;
-    expect([...menu().matchAll(/class="nav-item nav-primary[^\"]*"/g)]).toHaveLength(5);
-    for (const label of ['Mi espacio','Asistencia','Estudiantes','Estructura escolar','Configuración']) expect(menu()).toContain(`>${label}</span>`);
-    for (const page of ['inicio','asistencia','estudiantes','administracion','horarios']) expect(menu()).toContain(`data-page="${page}"`);
-    for (const page of ['puerta','aula','supervision','comunidad','reportes']) expect(menu()).not.toContain(`data-page="${page}"`);
+    expect([...menu().matchAll(/class="nav-item nav-primary[^\"]*"/g)]).toHaveLength(4);
+    for (const label of ['Mi espacio','Asistencia','Estudiantes','Configuración']) expect(menu()).toContain(`>${label}</span>`);
+    for (const page of ['inicio','asistencia','estudiantes','horarios']) expect(menu()).toContain(`data-page="${page}"`);
+    for (const page of ['puerta','aula','supervision','comunidad','reportes','administracion']) expect(menu()).not.toContain(`data-page="${page}"`);
     expect(menu()).toContain('aria-controls="nav-group-configuracion"');
     expect(menu()).not.toMatch(/data-nav-group="(?:asistencia|estudiantes)"/);
     const attributes:Record<string,string> = {'aria-expanded':'true'};
@@ -84,7 +84,7 @@ describe('ST00 authenticated workspace', () => {
     const school={...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]};
     const admin={...view,schools:[school,{...school,id:other}]};
     const fetcher=vi.fn(async()=>Response.json(admin));
-    const {elements}=await controller(fetcher,undefined,undefined,{mount});
+    const {elements}=await controller(fetcher,undefined,{mount});
     const navigate=()=>elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page:'estudiantes'}} : null}});
     await navigate();expect(mount).toHaveBeenCalledTimes(1);expect(mount.mock.calls[0][0].schoolId).toBe(id);
     expect(elements.get('context-field').hidden).toBe(true);expect(elements.get('date-field').hidden).toBe(true);
@@ -99,10 +99,11 @@ describe('ST00 authenticated workspace', () => {
   it('mounts the ADMIN calendar without section contexts and disposes it on role change',async () => {
     const dispose=vi.fn(); const reload=vi.fn(); const mount=vi.fn((_options:any)=>({dispose,reload}));
     const admin={...view,schools:[{...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]}]};
-    const {elements}=await controller(vi.fn(async()=>Response.json(admin)),undefined,{mount});
+    const {elements}=await controller(vi.fn(async()=>Response.json(admin)),{mount});
     await elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page:'horarios'}} : null}});
     expect(mount).toHaveBeenCalledTimes(1);
     expect(mount.mock.calls[0][0]).toMatchObject({schoolId:id,day:'2026-10-27'});
+    expect(elements.get('view-content').innerHTML).toContain(`href="/workspace?tab=horarios&amp;schoolId=${id}"`);
     expect(elements.get('context-field').hidden).toBe(true);
     expect(elements.get('date-field').hidden).toBe(true);
     await elements.get('refresh').fire('click');
@@ -114,21 +115,6 @@ describe('ST00 authenticated workspace', () => {
     const {model}=await client(); const school={...view.schools[0],roles:['ADMIN','TEACHER','GUARDIAN']};
     expect(model.navigation(school,'ADMIN').map((item:any)=>item.id)).toContain('horarios');
     for(const role of ['TEACHER','GUARDIAN']) expect(model.navigation(school,role).map((item:any)=>item.id)).not.toContain('horarios');
-  });
-  it('mounts real ADMIN structure before empty contexts and preserves its forms across workspace refresh',async () => {
-    const dispose=vi.fn();const mount=vi.fn((_options:any)=>({dispose}));
-    const admin={...view,schools:[{...view.schools[0],roles:['ADMIN','GUARDIAN'],contexts:[]}]};
-    const fetcher=vi.fn(async()=>Response.json(admin));
-    const {elements}=await controller(fetcher,{mount});
-    const target={closest:(selector:string)=>selector==='[data-page]' ? {dataset:{page:'administracion'}} : null};
-    await elements.get('navigation').fire('click',{target});
-    expect(mount).toHaveBeenCalledTimes(1);
-    expect(mount.mock.calls[0][0]).toMatchObject({schoolId:id,day:'2026-10-27'});
-    expect(elements.get('page-title').textContent).toBe('Estructura escolar');
-    await elements.get('refresh').fire('click');expect(mount).toHaveBeenCalledTimes(1);
-    elements.get('role').value='GUARDIAN';await elements.get('role').fire('change');
-    expect(dispose).toHaveBeenCalledTimes(1);
-    expect(elements.get('view-content').innerHTML).toContain('Sin contexto asignado');
   });
   it('opens the authorized gate context for a control account instead of an empty section home', async () => {
     const {model}=await client();
@@ -143,6 +129,7 @@ describe('ST00 authenticated workspace', () => {
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(html).toContain('brand-institution');
     expect(html).toContain('I.E.P.');
+    expect(html).not.toContain('/workspace/structure.js');
     expect(html).not.toMatch(/Cuenta de ejemplo|Datos ficticios|Año escolar de ejemplo|review-bar|gateGrant|classGrant|school-logo/);
     expect(html).toContain('id="workspace-content" hidden');
   });

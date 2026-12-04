@@ -773,7 +773,7 @@ var SchoolImports = (function () {
       const copyEl = node('impResultCopy');
       if (copyEl) {
         const extra = Number(result.createdSectionsCount || 0) > 0
-          ? ` Se crearon automáticamente ${result.createdSectionsCount} ${result.createdSectionsCount === 1 ? 'sección nueva' : 'secciones nuevas'} en Estructura escolar.`
+          ? ` Se crearon automáticamente ${result.createdSectionsCount} ${result.createdSectionsCount === 1 ? 'sección nueva' : 'secciones nuevas'}.`
           : '';
         copyEl.textContent = `El servidor confirmó el lote y registró el informe auditable.${extra} Los estudiantes no incluidos en el archivo conservan su estado actual.`;
       }
@@ -1102,7 +1102,7 @@ var SchoolImports = (function () {
           showBanner('Año lectivo cerrado', 'No es posible importar ni modificar el padrón de un año cerrado. Abre o selecciona un año lectivo activo.', { neutral: true });
           setStatusText('Solo consulta');
         } else if (!years.length) {
-          showBanner('Sin años lectivos configurados', 'Configura primero un año lectivo y sus secciones en Estructura escolar antes de importar el padrón.', { neutral: true });
+          showBanner('Sin años lectivos configurados', 'Crea el año lectivo en Horarios y calendario → Administrar años. El padrón creará las secciones al confirmar la importación.', { neutral: true });
           setStatusText('Sin año lectivo');
         }
         updateSummary();

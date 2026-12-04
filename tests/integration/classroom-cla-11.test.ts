@@ -411,6 +411,28 @@ describe('T-CLA-11: Recuperación de sesión incompleta y reconexión (RF-CLA-11
   });
 
   describe('TC-CLA-11-N: Invariantes negativos obligatorios', () => {
+    it('debe dejar como histórica una lista sin iniciar cuando cambia la fecha escolar', async () => {
+      const schoolDay = clock.todaySchoolDay();
+      const list = await classroomService.listClassSessions(teacherAAccountId, schoolId, {
+        schoolDay, sectionId: sectionAId,
+      });
+      const planned = list.items[0];
+      expect(planned.state).toBe('PLANNED');
+
+      clock.advance(24 * 60 * 60 * 1000);
+      const history = await classroomService.getClassroomBoard(teacherAAccountId, schoolId, { schoolDay, mode: 'teacher' });
+      expect(history.lockedSections.find((item) => item.sessionId === planned.id)).toMatchObject({ state: 'PLANNED', canStart: false, windowStatus: 'EXPIRED' });
+
+      await expect(classroomService.startClassSession(teacherAAccountId, schoolId, planned.id, {
+        expectedVersion: planned.version,
+      })).rejects.toMatchObject({ code: 'CLASS_SESSION_DATE_MISMATCH' });
+
+      const unchanged = await classroomService.getClassSession(teacherAAccountId, schoolId, planned.id);
+      expect(unchanged).toMatchObject({ state: 'PLANNED', ownerId: null, version: planned.version });
+      const results = await pool.query('SELECT id FROM app.class_results WHERE session_id = $1 AND school_id = $2', [planned.id, schoolId]);
+      expect(results.rowCount).toBe(0);
+    });
+
     it('el job nocturno NO debe marcar ausencias automáticas por abandono ni por no iniciar', async () => {
       // Sesión histórica abierta sin registros
       const openHistRes = await pool.query(

@@ -5,7 +5,6 @@ import { RefreshCw } from 'lucide-react';
 import type { WorkspaceRole, WorkspaceSchool } from '@/ui/lib/workspace-api';
 
 export type EmbeddedModuleKey =
-  | 'structure'
   | 'supervision'
   | 'gate'
   | 'classroom'
@@ -68,11 +67,6 @@ interface ModuleAssetSpec {
 }
 
 const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
-  structure: {
-    styles: ['/workspace/structure.css?v=1', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/structure.js?v=1'],
-    globalName: 'SchoolStructure',
-  },
   supervision: {
     styles: ['/workspace/supervision.css?v=2', '/workspace/admin_polish.css?v=1'],
     scripts: ['/workspace/supervision.js?v=2'],
@@ -89,12 +83,12 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
     globalName: 'SchoolClassroom',
   },
   roster: {
-    styles: ['/workspace/roster.css?v=3', '/workspace/admin_polish.css?v=1'],
+    styles: ['/workspace/roster.css?v=4', '/workspace/admin_polish.css?v=1'],
     scripts: ['/workspace/roster.js?v=4'],
     globalName: 'SchoolRoster',
   },
   imports: {
-    styles: ['/workspace/import_kit.css?v=1', '/workspace/imports.css?v=2', '/workspace/admin_polish.css?v=1'],
+    styles: ['/workspace/import_kit.css?v=1', '/workspace/imports.css?v=3', '/workspace/admin_polish.css?v=1'],
     scripts: ['/workspace/import_kit.js?v=1', '/workspace/imports.js?v=3'],
     globalName: 'SchoolImports',
   },

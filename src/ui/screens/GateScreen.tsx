@@ -4,22 +4,23 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  CalendarClock,
   Camera,
   Check,
-  ChevronDown,
   ChevronRight,
   Clock,
+  ClockAlert,
   DoorOpen,
-  Lock,
+  LockKeyhole,
   Plus,
   QrCode,
-  RefreshCw,
-  Search,
-  Settings2,
   ShieldCheck,
   SwitchCamera,
   X,
 } from 'lucide-react';
+import type { StructureItem, Year } from '@/server/contracts/dtos/structure';
+import { SettingsDialog } from '@/ui/components/SettingsDialog';
+import { newIdempotencyKey as newUuid } from '@/ui/lib/idempotency-key';
 import type { WorkspaceRole, WorkspaceSchool } from '@/ui/lib/workspace-api';
 import { soundFX } from '@/ui/lib/sound';
 import { workspaceButton } from '@/ui/components/WorkspaceDialog';
@@ -30,6 +31,7 @@ import { GateOperatorConsole, GateOperatorVerification, type GatePunctuality } f
 /* -------------------------------------------------------------------------- */
 
 interface GateScheduleInfo {
+  id: string;
   openTime?: string;
   lateFrom?: string;
   closeTime?: string;
@@ -40,7 +42,8 @@ interface GateDaySummary {
   schoolId: string;
   schoolDay: string;
   shiftId: string;
-  state: 'OPEN' | 'CLOSED' | 'CANCELLED';
+  state: 'OPEN' | 'CLOSING' | 'CLOSED' | 'CANCELLED';
+  scheduleVersionId?: string | null;
   qualityStatus?: 'NORMAL' | 'REQUIRES_REVIEW' | 'CONTINGENCY';
   totalExpected: number;
   totalExempt: number;
@@ -132,6 +135,17 @@ interface GateEntriesResponse {
   items: GateRosterItem[];
 }
 
+interface ConfiguredGateSection {
+  shiftId: string;
+  sectionLabel: string;
+}
+
+interface GateSectionCatalog {
+  schoolId: string;
+  schoolDay: string;
+  sections: ConfiguredGateSection[] | null;
+}
+
 interface BarcodeDetectorLike {
   detect(source: HTMLVideoElement): Promise<Array<{ rawValue?: string }>>;
 }
@@ -145,7 +159,70 @@ export interface GateScreenProps {
 }
 
 type StatusTab = 'ALL_ENTRIES' | 'MISSING' | 'LATE' | 'EXEMPT';
-type ListViewMode = 'ORDER' | 'GRADES';
+
+interface RosterFilter {
+  gateDayId: string;
+  gradeLabel: string;
+  sectionLabel?: string;
+}
+
+const PROGRESS_TICKS = [
+  { id: 'ON_TIME', label: 'A tiempo', tone: 'bg-[#2b7a4b]' },
+  { id: 'LATE', label: 'Tardanza', tone: 'bg-[#c67b1b]' },
+  { id: 'UNDETERMINED', label: 'Sin clasificación', tone: 'bg-ink-muted/60' },
+  { id: 'NO_ENTRY', label: 'Sin ingreso', tone: 'bg-[#ba2645]' },
+  { id: 'EXEMPT', label: 'Exento', tone: 'border border-ink-muted/60' },
+] as const;
+
+type ProgressCounts = Record<(typeof PROGRESS_TICKS)[number]['id'], number>;
+
+interface SectionProgress {
+  sectionLabel: string;
+  sectionShort: string;
+  expected: number;
+  entries: number;
+  counts: ProgressCounts;
+}
+
+interface GradeProgress {
+  gradeLabel: string;
+  gradeOrder: number;
+  expected: number;
+  entries: number;
+  sections: Map<string, SectionProgress>;
+}
+
+const PUNCTUALITY_BADGES = {
+  ON_TIME: { label: 'A tiempo', tone: 'bg-[#ebf5ee] text-[#1f5432]' },
+  LATE: { label: 'Tardanza', tone: 'bg-[#faeee5] text-[#784a0f]' },
+  UNDETERMINED: { label: 'Sin clasificación', tone: 'bg-subtle text-ink-secondary' },
+};
+
+const SHIFT_STATUS = {
+  OPEN: { label: 'Turno abierto', tone: 'text-[#1f5432]', dot: 'bg-[#2b7a4b]' },
+  CLOSING: { label: 'En cierre', tone: 'text-[#784a0f]', dot: 'bg-[#bd731f]' },
+  CLOSED: { label: 'Turno cerrado', tone: 'text-ink-secondary', dot: 'bg-ink-muted' },
+  CANCELLED: { label: 'Turno cancelado', tone: 'text-wine', dot: 'bg-wine' },
+  UNOPENED: { label: 'Turno sin abrir', tone: 'text-ink-secondary', dot: 'bg-ink-muted' },
+};
+
+const actionSize = 'min-h-11 lg:min-h-10';
+const toolbarAction = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine disabled:opacity-50 lg:min-h-[42px]';
+const toolbarSecondary = 'border border-hairline bg-white/85 text-ink hover:border-wine/40 hover:bg-wine-soft/40 active:bg-wine-soft';
+const rosterFilterFeedback = [
+  'enabled:cursor-pointer disabled:text-ink-muted',
+  'enabled:active:border-wine enabled:active:bg-wine/20 enabled:active:duration-75',
+  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wine',
+  'transition-[background-color,border-color,color,translate] duration-150 ease-out',
+  'motion-safe:enabled:active:translate-y-px motion-reduce:transition-none',
+].join(' ');
+const rosterFilterIdle = 'border-transparent text-ink enabled:hover:border-wine/65 enabled:hover:bg-wine-soft/85 enabled:hover:text-wine';
+const gateIconSizes = { search: 20, refresh: 16 };
+
+function GateDesignIcon({ name }: { name: keyof typeof gateIconSizes }) {
+  const size = gateIconSizes[name];
+  return <img src={`/workspace/gate-icons/${name}.svg`} width={size} height={size} alt="" className="shrink-0" />;
+}
 
 const MANUAL_REASONS = [
   { short: 'Olvidó carnet', full: 'Olvidó el carnet físico en domicilio' },
@@ -158,16 +235,6 @@ const EASE_POP: [number, number, number, number] = [0.16, 1, 0.3, 1];
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
-
-function newUuid(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
 
 function isSafePreviewPhotoUrl(url: string | null | undefined, expectedSchoolId: string): url is string {
   if (typeof url !== 'string' || !url || typeof window === 'undefined') return false;
@@ -231,7 +298,7 @@ function parseSectionParts(rawLabel: string): {
   gradeOrder: number;
 } {
   const trimmed = (rawLabel || '').trim();
-  const quoteMatch = trimmed.match(/^(.*?)\s*["«]([^"»]+)["»]$/);
+  const quoteMatch = trimmed.match(/^(.*?)\s*["«]([^"»]*)["»]$/);
   let gradeLabel = trimmed;
   let sectionShort = 'Única';
 
@@ -241,7 +308,7 @@ function parseSectionParts(rawLabel: string): {
   } else if (trimmed.includes('·')) {
     const segs = trimmed.split('·').map((s) => s.trim()).filter(Boolean);
     if (segs.length >= 2) {
-      sectionShort = segs[segs.length - 1].replace(/^Sección\s+/i, '');
+      sectionShort = segs[segs.length - 1];
       gradeLabel = segs.slice(0, -1).join(' · ');
     }
   } else {
@@ -252,11 +319,16 @@ function parseSectionParts(rawLabel: string): {
     }
   }
 
-  // Deduplicate repeated grade tokens if present
   gradeLabel = gradeLabel.replace(/\s+/g, ' ').trim() || 'Sin grado';
-  const cleanFull = sectionShort === 'Única' ? gradeLabel : `${gradeLabel} · Sección ${sectionShort}`;
-
   const numMatch = gradeLabel.match(/(\d+)/);
+  sectionShort = sectionShort.replace(/^Secci[oó]n\s+/i, '');
+  const sectionGrade = sectionShort.match(/^(\d+)\s*\.?\s*[°ºª]\s*/);
+  if (sectionGrade && sectionGrade[1] === numMatch?.[1]) {
+    sectionShort = sectionShort.slice(sectionGrade[0].length);
+  }
+  sectionShort = sectionShort.trim() || 'Única';
+  const cleanFull = sectionShort === 'Única' ? gradeLabel : `${gradeLabel} · ${sectionShort}`;
+
   const num = numMatch ? parseInt(numMatch[1], 10) : 99;
   const isSec = /secundaria/i.test(gradeLabel) ? 100 : /inicial/i.test(gradeLabel) ? 0 : 10;
   return {
@@ -266,6 +338,79 @@ function parseSectionParts(rawLabel: string): {
     gradeOrder: isSec + num,
   };
 }
+
+async function readGateCatalog<T>(
+  resource: 'academic-years' | 'structure',
+  query: Record<string, string>,
+  signal: AbortSignal
+): Promise<T[]> {
+  const params = new URLSearchParams({ ...query, limit: '100' });
+  const items: T[] = [];
+  let cursor: string | null = null;
+  do {
+    if (cursor) params.set('cursor', cursor);
+    const response = await fetch(`/api/v1/${resource}?${params}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+    });
+    if (!response.ok) throw new Error('No se pudieron cargar los grados y secciones.');
+    const page = (await response.json()) as { items: T[]; nextCursor: string | null };
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return items;
+}
+
+async function fetchConfiguredGateSections(
+  schoolId: string,
+  schoolDay: string,
+  signal: AbortSignal
+): Promise<ConfiguredGateSection[]> {
+  const years = await readGateCatalog<Year>('academic-years', { schoolId }, signal);
+  const year = years.find((item) => item.status === 'OPEN' && item.startDate <= schoolDay && schoolDay <= item.endDate);
+  if (!year) return [];
+
+  const [grades, sections] = await Promise.all([
+    readGateCatalog<StructureItem>('structure', { schoolId, kind: 'GRADE' }, signal),
+    readGateCatalog<StructureItem>('structure', { schoolId, kind: 'SECTION', academicYearId: year.id }, signal),
+  ]);
+  const gradeNames = new Map(grades.filter((grade) => grade.active !== false).map((grade) => [grade.id, grade.name]));
+  return sections.flatMap((section) => {
+    const gradeName = section.parentId ? gradeNames.get(section.parentId) : undefined;
+    if (section.active === false || !section.shiftId || !gradeName) return [];
+    // Match the raw label in /gate/entries so a configured section and its roster share a row.
+    return [{ shiftId: section.shiftId, sectionLabel: `${gradeName} "${section.name}"`.trim() }];
+  });
+}
+
+function formatSchoolDay(iso: string): string {
+  const date = new Date(`${iso}T12:00:00-05:00`);
+  if (Number.isNaN(date.getTime())) return iso || 'Jornada escolar';
+  const label = date.toLocaleDateString('es-PE', {
+    timeZone: 'America/Lima', weekday: 'long', day: 'numeric', month: 'long',
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function handlePointerGlow(event: React.PointerEvent<HTMLElement>) {
+  if (event.pointerType === 'touch') return;
+  const bounds = event.currentTarget.getBoundingClientRect();
+  event.currentTarget.style.setProperty('--mx', `${event.clientX - bounds.left}px`);
+  event.currentTarget.style.setProperty('--my', `${event.clientY - bounds.top}px`);
+}
+
+const StudentProgressTicks = React.memo(function StudentProgressTicks({ counts }: { counts: ProgressCounts }) {
+  return (
+    <span className="flex max-w-36 flex-wrap items-center gap-[3px]" aria-hidden="true">
+      {PROGRESS_TICKS.flatMap(({ id, tone }) => (
+        Array.from({ length: counts[id] }, (_, index) => (
+          <span key={`${id}-${index}`} className={`h-4 w-1.5 rounded-sm ${tone}`} />
+        ))
+      ))}
+    </span>
+  );
+});
 
 function matchesMultiTerm(query: string, target: string): boolean {
   const hay = target.toLowerCase();
@@ -303,7 +448,12 @@ export function GateScreen({
   const [busy, setBusy] = useState(false);
   const [schoolDay, setSchoolDay] = useState('');
   const [isAdmin, setIsAdmin] = useState(role === 'ADMIN');
-  const [channels, setChannels] = useState({ gateEnabled: true, classEnabled: true, version: 1 });
+  const [channels, setChannels] = useState({
+    gateEnabled: school.gateEnabled !== false,
+    classEnabled: school.classEnabled !== false,
+    version: 1,
+  });
+  const latestChannelsVersion = useRef(channels.version);
   const [gatePoints, setGatePoints] = useState<GatePointItem[]>([]);
   const [shifts, setShifts] = useState<GateShiftItem[]>([]);
   const [selectedPointId, setSelectedPointId] = useState('');
@@ -324,6 +474,7 @@ export function GateScreen({
     exempt: 0,
   });
   const [rosterItems, setRosterItems] = useState<GateRosterItem[]>([]);
+  const [sectionCatalog, setSectionCatalog] = useState<GateSectionCatalog | null>(null);
 
   // Universal Omni-Bar state (Proposal C + 21st CommandMenu keyboard pattern)
   const [omniQuery, setOmniQuery] = useState('');
@@ -331,12 +482,8 @@ export function GateScreen({
   const [manualReasonIdx, setManualReasonIdx] = useState(0);
   const omniInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Scalable List & Grade Accordion state (Figma 57:122)
   const [statusTab, setStatusTab] = useState<StatusTab>('ALL_ENTRIES');
-  const [viewMode, setViewMode] = useState<ListViewMode>('ORDER');
-  const [selectedGradeFilter, setSelectedGradeFilter] = useState<string>('ALL');
-  const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>('ALL');
-  const [expandedGrades, setExpandedGrades] = useState<Record<string, boolean>>({});
+  const [rosterFilter, setRosterFilter] = useState<RosterFilter | null>(null);
 
   // Camera Optical Sheet state (Desktop optional + Mobile primary for CONTROL_STAFF)
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -351,12 +498,12 @@ export function GateScreen({
   const resumeCameraAfterConfirmation = useRef<{ gateDayId: string; version: number } | null>(null);
 
   // Modals / Popovers: Close Shift, Post-Close Exception, Admin Channel Settings
-  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
-  const [exceptionOpen, setExceptionOpen] = useState(false);
+  const [closeConfirmGateDayId, setCloseConfirmGateDayId] = useState<string | null>(null);
+  const [closedArrivalGateDayId, setClosedArrivalGateDayId] = useState<string | null>(null);
   const [excStudentCode, setExcStudentCode] = useState('');
-  const [excDeclaredTime, setExcDeclaredTime] = useState('08:15');
+  const [excDeclaredTime, setExcDeclaredTime] = useState('');
   const [excReason, setExcReason] = useState('');
-  const [channelsMenuOpen, setChannelsMenuOpen] = useState(false);
+  const closedArrivalRetry = useRef<{ body: string; key: string } | null>(null);
 
   // Live Feedback, Sticky Idempotency-Key & Server Clock
   const [banner, setBanner] = useState<{
@@ -390,6 +537,18 @@ export function GateScreen({
       classEnabled: school.classEnabled !== false,
     };
   }, [onAccessFailure, onChannelsUpdated, school.gateEnabled, school.classEnabled]);
+
+  const applyChannels = useCallback((updated: typeof channels) => {
+    if (updated.version < latestChannelsVersion.current) return;
+    latestChannelsVersion.current = updated.version;
+    setChannels(updated);
+    if (
+      updated.gateEnabled !== schoolChannelsRef.current.gateEnabled ||
+      updated.classEnabled !== schoolChannelsRef.current.classEnabled
+    ) {
+      onChannelsUpdatedRef.current?.(updated);
+    }
+  }, []);
   const [serverClockStr, setServerClockStr] = useState('');
   const [previewRemainingSec, setPreviewRemainingSec] = useState(30);
 
@@ -536,18 +695,11 @@ export function GateScreen({
         }
         setIsAdmin(Boolean(data.isAdmin));
         if (data.channels) {
-          const nextCh = {
+          applyChannels({
             gateEnabled: data.channels.gateEnabled !== false,
             classEnabled: data.channels.classEnabled !== false,
             version: Number(data.channels.version || 1),
-          };
-          setChannels(nextCh);
-          if (
-            nextCh.gateEnabled !== schoolChannelsRef.current.gateEnabled ||
-            nextCh.classEnabled !== schoolChannelsRef.current.classEnabled
-          ) {
-            onChannelsUpdatedRef.current?.(nextCh);
-          }
+          });
         }
         const pts = Array.isArray(data.gatePoints) ? data.gatePoints : [];
         const shs = Array.isArray(data.shifts) ? data.shifts : [];
@@ -609,18 +761,37 @@ export function GateScreen({
         if (!silent) setLoading(false);
       }
     },
-    [gateApi, loadEntries, school.id]
+    [applyChannels, gateApi, loadEntries, school.id]
   );
 
   useEffect(() => {
     void loadContext(false);
   }, [loadContext, refreshToken]);
 
+  useEffect(() => {
+    if (role !== 'ADMIN' || !isAdmin || !schoolDay) return;
+    const controller = new AbortController();
+    const schoolId = school.id;
+    void fetchConfiguredGateSections(schoolId, schoolDay, controller.signal)
+      .catch(() => null)
+      .then((sections) => {
+        if (!controller.signal.aborted) setSectionCatalog({ schoolId, schoolDay, sections });
+      });
+    return () => controller.abort();
+  }, [isAdmin, refreshToken, role, school.id, schoolDay]);
+
   const currentShift = useMemo(
     () => shifts.find((s) => s.id === selectedShiftId) || shifts[0] || null,
     [shifts, selectedShiftId]
   );
   const currentGateDay = gateDayDetail?.shiftId === currentShift?.id ? gateDayDetail : currentShift?.gateDay || null;
+  const shiftOpen = channels.gateEnabled && currentGateDay?.state === 'OPEN';
+  const shiftClosing = channels.gateEnabled && currentGateDay?.state === 'CLOSING';
+  const shiftClosed = channels.gateEnabled && currentGateDay?.state === 'CLOSED';
+  const rosterReady = Boolean(
+    gateDayDetail && gateDayDetail.id === currentGateDay?.id && gateDayDetail.schoolId === school.id &&
+    gateDayDetail.shiftId === currentShift?.id && gateDayDetail.schoolDay === schoolDay
+  );
 
   // Reload entries whenever user switches shift pill
   const handleSelectShift = async (shiftId: string) => {
@@ -628,8 +799,7 @@ export function GateScreen({
     soundFX.tick();
     entriesRequestVersion.current += 1;
     setSelectedShiftId(shiftId);
-    setSelectedGradeFilter('ALL');
-    setSelectedSectionFilter('ALL');
+    setRosterFilter(null);
     setBanner(null);
     const nextShift = shifts.find((s) => s.id === shiftId);
     if (nextShift?.gateDay?.id) {
@@ -641,16 +811,17 @@ export function GateScreen({
     }
   };
 
-  // Live background sync every 8s while shift is OPEN and no frozen preview is awaiting confirmation
+  // Keep syncing through scheduled closure without refreshing a frozen preview.
+  const gateDayId = currentGateDay?.id;
   useEffect(() => {
-    if (!currentGateDay || currentGateDay.state !== 'OPEN' || activePreview) return;
+    if (!gateDayId || (!shiftOpen && !shiftClosing) || activePreview) return;
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible' && !busy) {
-        void loadEntries(currentGateDay.id, true);
+        void loadEntries(gateDayId, true);
       }
     }, 8000);
     return () => window.clearInterval(id);
-  }, [currentGateDay, activePreview, busy, loadEntries]);
+  }, [gateDayId, shiftOpen, shiftClosing, activePreview, busy, loadEntries]);
 
   /* ------------------------------------------------------------------------ */
   /* 30-Second Frozen Preview Countdown                                       */
@@ -693,7 +864,7 @@ export function GateScreen({
       }
       const pointId = selectedPointId || gatePoints[0]?.id;
       if (!pointId) {
-        throw new Error('No hay puntos de ingreso activos configurados en Estructura escolar.');
+        throw new Error('No hay puntos de ingreso activos para este colegio.');
       }
 
       if (
@@ -753,13 +924,12 @@ export function GateScreen({
     if (video && streamRef.current) video.srcObject = streamRef.current;
   }, []);
 
-
   useEffect(() => {
-    if (gateOperator && cameraOpen && (!channels.gateEnabled || currentGateDay?.state !== 'OPEN')) {
+    if (!shiftOpen && (cameraLive || (gateOperator && cameraOpen))) {
       stopCameraStream();
       setCameraOpen(false);
     }
-  }, [cameraOpen, channels.gateEnabled, currentGateDay?.state, gateOperator, stopCameraStream]);
+  }, [shiftOpen, cameraLive, cameraOpen, gateOperator, stopCameraStream]);
 
   useEffect(() => {
     return () => {
@@ -1098,19 +1268,19 @@ export function GateScreen({
   };
 
   const handleCloseShiftDay = async () => {
-    if (busy || !currentGateDay) return;
+    if (busy || !isAdmin || !shiftOpen || !gateDayId || gateDayId !== closeConfirmGateDayId) return;
     setBusy(true);
     setBanner(null);
     try {
       stopCameraStream();
       setCameraOpen(false);
       await gateApi(
-        `/days/${encodeURIComponent(currentGateDay.id)}/close?schoolId=${encodeURIComponent(school.id)}`,
+        `/days/${encodeURIComponent(gateDayId)}/close?schoolId=${encodeURIComponent(school.id)}`,
         { method: 'POST', body: {} }
       );
       setActiveContext(null);
       setActivePreview(null);
-      setCloseConfirmOpen(false);
+      setCloseConfirmGateDayId(null);
       soundFX.close();
       await loadContext(false);
       setBanner({
@@ -1126,88 +1296,81 @@ export function GateScreen({
     }
   };
 
-  const handleSubmitException = async (e: React.FormEvent) => {
+  const handleRegisterClosedArrival = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy || !currentGateDay) return;
+    if (busy || !currentGateDay || currentGateDay.state !== 'CLOSED' || currentGateDay.id !== closedArrivalGateDayId) return;
     const trimmedReason = excReason.trim();
     const trimmedCode = excStudentCode.trim();
-    if (!trimmedCode || trimmedReason.length < 10) {
+    const gatePointId = selectedPointId || gatePoints[0]?.id;
+    if (!gatePointId || trimmedCode.length < 2 || !excDeclaredTime || trimmedReason.length < 10) {
       setBanner({
         tone: 'warning',
-        title: 'Datos incompletos para la excepción',
-        desc: 'Ingresa el código institucional del estudiante y un motivo auditable de al menos 10 caracteres.',
+        title: 'Completa los datos del ingreso',
+        desc: 'Indica el punto de ingreso, el código del estudiante, la hora de llegada y el motivo.',
       });
       return;
     }
+    const body = { gateDayId: currentGateDay.id, gatePointId, studentCode: trimmedCode, declaredTime: excDeclaredTime, reason: trimmedReason };
+    const fingerprint = JSON.stringify(body);
+    const key = closedArrivalRetry.current?.body === fingerprint ? closedArrivalRetry.current.key : newUuid();
+    closedArrivalRetry.current = { body: fingerprint, key };
     setBusy(true);
     try {
-      await gateApi(`/exceptions?schoolId=${encodeURIComponent(school.id)}`, {
-        method: 'POST',
-        body: {
-          gateDayId: currentGateDay.id,
-          studentCode: trimmedCode,
-          declaredTime: excDeclaredTime,
-          reason: trimmedReason,
-        },
-      });
-      setExceptionOpen(false);
+      await gateApi(`/closed-arrivals?schoolId=${encodeURIComponent(school.id)}`, { method: 'POST', body, idempotencyKey: key });
+      closedArrivalRetry.current = null;
+      setClosedArrivalGateDayId(null);
       setExcStudentCode('');
+      setExcDeclaredTime('');
       setExcReason('');
       soundFX.success();
-      setBanner({
-        tone: 'success',
-        title: 'Excepción registrada para revisión administrativa',
-        desc: 'La hora declarada quedó auditada únicamente sobre el canal de puerta.',
-      });
-      await loadEntries(currentGateDay.id, true);
+      setBanner({ tone: 'success', title: 'Ingreso registrado como tardanza' });
+      await loadEntries(body.gateDayId, true);
     } catch (err) {
       const ex = err as Error;
-      setBanner({ tone: 'warning', title: 'No se pudo registrar la excepción', desc: ex.message });
+      setBanner({ tone: 'warning', title: 'No se pudo registrar el ingreso', desc: ex.message });
     } finally {
       setBusy(false);
     }
   };
 
-  const handleToggleChannel = async (field: 'gate' | 'class', nextVal: boolean) => {
-    if (busy || !isAdmin) return;
-    const nextGate = field === 'gate' ? nextVal : channels.gateEnabled;
-    const nextClass = field === 'class' ? nextVal : channels.classEnabled;
-    if (!nextGate && !nextClass) {
-      setBanner({
-        tone: 'warning',
-        title: 'Al menos un canal debe permanecer activo',
-        desc: 'El colegio debe mantener habilitado Control de puerta, Control de aula o ambos.',
-      });
-      return;
+  async function saveGateSettings(nextGate: boolean, write: { version: number; key: string }) {
+    if (!isAdmin) throw Object.assign(new Error('Solo un administrador puede guardar este ajuste.'), { status: 403 });
+    if (busy) throw new Error('Espera a que termine la operación en curso.');
+    if (!nextGate && !channels.classEnabled) {
+      throw Object.assign(new Error('El colegio debe mantener al menos un módulo de asistencia activo.'), { status: 422 });
     }
+
     setBusy(true);
     try {
-      const updated = await gateApi<{ gateEnabled: boolean; classEnabled: boolean; version: number }>(
+      const updated = await gateApi<typeof channels>(
         `/channels?schoolId=${encodeURIComponent(school.id)}`,
         {
           method: 'POST',
+          idempotencyKey: write.key,
           body: {
             gateEnabled: nextGate,
-            classEnabled: nextClass,
-            expectedVersion: channels.version,
-            reason: 'Actualización de módulos activos desde Control de puerta',
+            expectedVersion: write.version,
+            reason: 'Cambio desde Ajustes de Control de puerta',
           },
         }
       );
-      const normalized = {
-        gateEnabled: updated.gateEnabled !== false,
-        classEnabled: updated.classEnabled !== false,
-        version: Number(updated.version || channels.version + 1),
-      };
-      setChannels(normalized);
-      onChannelsUpdated?.(normalized);
-    } catch (err) {
-      const ex = err as Error;
-      setBanner({ tone: 'warning', title: 'No se pudo actualizar los canales', desc: ex.message });
+      if (updated.version < latestChannelsVersion.current) {
+        throw Object.assign(new Error('El ajuste cambió en otra sesión. Revisa el estado actual.'), { status: 409 });
+      }
+      applyChannels(updated);
+      if (!updated.gateEnabled) {
+        setActiveContext(null);
+        setActivePreview(null);
+      }
+      return updated.gateEnabled;
+    } catch (cause) {
+      const failure = cause as { status?: number; retryable?: boolean };
+      if (failure.status === 409 && !failure.retryable) void loadContext(true);
+      throw cause;
     } finally {
       setBusy(false);
     }
-  };
+  }
 
   /* ------------------------------------------------------------------------ */
   /* Derived Data: Omni-Bar Matches, Grades Structure, Filtered Rows          */
@@ -1215,7 +1378,7 @@ export function GateScreen({
 
   const enrichedRoster = useMemo(
     () =>
-      rosterItems.map((item) => {
+      (rosterReady ? rosterItems : []).map((item) => {
         const parsed = parseSectionParts(item.sectionLabel);
         return {
           ...item,
@@ -1227,7 +1390,7 @@ export function GateScreen({
           gradeOrder: parsed.gradeOrder,
         };
       }),
-    [rosterItems]
+    [rosterItems, rosterReady]
   );
 
   // Instant Omni-Bar candidate matches (prioritize NO_ENTRY so unarrived students can be registered in 1 keystroke!)
@@ -1238,7 +1401,10 @@ export function GateScreen({
     const q = omniQuery.trim();
     if (!q || operatorReadsQr) return [];
     return enrichedRoster
-      .filter((it) => matchesMultiTerm(q, `${it.naturalName} ${it.displayName} ${it.code} ${it.cleanSection}`))
+      .filter((it) => matchesMultiTerm(
+        q,
+        `${it.naturalName} ${it.displayName} ${it.code} ${it.sectionLabel} ${it.cleanSection} ${it.sectionShort === 'Única' ? '' : 'Sección'}`
+      ))
       .sort((a, b) => {
         if (a.status === 'NO_ENTRY' && b.status !== 'NO_ENTRY') return -1;
         if (a.status !== 'NO_ENTRY' && b.status === 'NO_ENTRY') return 1;
@@ -1282,68 +1448,56 @@ export function GateScreen({
     }
   }, [activePreview?.id, busy, cameraOpen, currentGateDay?.id, gateOperator, loading]);
 
-  // Grouped Grades + Sections for scalable `Por grados` accordion & dropdown
-  const gradesSummary = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        gradeLabel: string;
-        gradeOrder: number;
-        expected: number;
-        entries: number;
-        missing: number;
-        sections: Map<
-          string,
-          {
-            sectionShort: string;
-            cleanSection: string;
-            expected: number;
-            entries: number;
-            onTime: number;
-            late: number;
-            missingNames: string[];
-          }
-        >;
-      }
-    >();
+  const activeShiftId = currentShift?.id;
+  const activeCatalog = role === 'ADMIN' && isAdmin && sectionCatalog?.schoolId === school.id &&
+    sectionCatalog.schoolDay === schoolDay ? sectionCatalog : null;
 
-    for (const it of enrichedRoster) {
-      let g = map.get(it.gradeLabel);
-      if (!g) {
-        g = {
-          gradeLabel: it.gradeLabel,
-          gradeOrder: it.gradeOrder,
+  // Keep configured sections visible even when the gate roster has no students in them.
+  const gradesSummary = useMemo(() => {
+    const map = new Map<string, GradeProgress>();
+
+    function ensureSection(
+      sectionLabel: string,
+      parts: Pick<ReturnType<typeof parseSectionParts>, 'gradeLabel' | 'gradeOrder' | 'sectionShort'>
+    ) {
+      let grade = map.get(parts.gradeLabel);
+      if (!grade) {
+        grade = {
+          gradeLabel: parts.gradeLabel,
+          gradeOrder: parts.gradeOrder,
           expected: 0,
           entries: 0,
-          missing: 0,
           sections: new Map(),
         };
-        map.set(it.gradeLabel, g);
+        map.set(parts.gradeLabel, grade);
       }
-      g.expected += 1;
-      if (it.status === 'ENTRY') g.entries += 1;
-      else if (it.status === 'NO_ENTRY') g.missing += 1;
-
-      let sec = g.sections.get(it.sectionShort);
-      if (!sec) {
-        sec = {
-          sectionShort: it.sectionShort,
-          cleanSection: it.cleanSection,
+      let section = grade.sections.get(sectionLabel);
+      if (!section) {
+        section = {
+          sectionLabel,
+          sectionShort: parts.sectionShort,
           expected: 0,
           entries: 0,
-          onTime: 0,
-          late: 0,
-          missingNames: [],
+          counts: { ON_TIME: 0, LATE: 0, UNDETERMINED: 0, NO_ENTRY: 0, EXEMPT: 0 },
         };
-        g.sections.set(it.sectionShort, sec);
+        grade.sections.set(sectionLabel, section);
       }
-      sec.expected += 1;
-      if (it.status === 'ENTRY') {
-        sec.entries += 1;
-        if (it.punctuality === 'LATE') sec.late += 1;
-        else sec.onTime += 1;
-      } else if (it.status === 'NO_ENTRY') {
-        sec.missingNames.push(it.naturalName);
+      return { grade, section };
+    }
+
+    for (const { shiftId, sectionLabel } of activeCatalog?.sections ?? []) {
+      if (shiftId === activeShiftId) ensureSection(sectionLabel, parseSectionParts(sectionLabel));
+    }
+
+    for (const item of enrichedRoster) {
+      const { grade, section } = ensureSection(item.sectionLabel, item);
+      grade.expected += 1;
+      section.expected += 1;
+      const status = item.status === 'ENTRY' ? item.punctuality ?? 'UNDETERMINED' : item.status;
+      section.counts[status] += 1;
+      if (item.status === 'ENTRY') {
+        grade.entries += 1;
+        section.entries += 1;
       }
     }
 
@@ -1355,19 +1509,41 @@ export function GateScreen({
           a.sectionShort.localeCompare(b.sectionShort, 'es')
         ),
       }));
-  }, [enrichedRoster]);
+  }, [activeCatalog, activeShiftId, enrichedRoster]);
 
   const totalSectionsCount = useMemo(
     () => gradesSummary.reduce((acc, g) => acc + g.sectionsList.length, 0),
     [gradesSummary]
   );
 
-  // Filtered student rows for `En orden` mode
+  const filterGrade = gradesSummary.find((grade) => grade.gradeLabel === rosterFilter?.gradeLabel);
+  const currentFilter = rosterFilter && rosterFilter.gateDayId === currentGateDay?.id && filterGrade &&
+    (rosterFilter.sectionLabel === undefined || filterGrade.sections.has(rosterFilter.sectionLabel)) ? rosterFilter : null;
+  const scopedRoster = useMemo(() => {
+    if (!currentFilter) return enrichedRoster;
+    return enrichedRoster.filter((item) => item.gradeLabel === currentFilter.gradeLabel &&
+      (currentFilter.sectionLabel === undefined || item.sectionLabel === currentFilter.sectionLabel));
+  }, [enrichedRoster, currentFilter]);
+
+  const scopedMetrics = useMemo(() => {
+    if (!currentFilter) return metrics;
+    const totals = { expected: scopedRoster.length, entries: 0, noEntry: 0, late: 0, exempt: 0 };
+    for (const item of scopedRoster) {
+      if (item.status === 'ENTRY') {
+        totals.entries += 1;
+        if (item.punctuality === 'LATE') totals.late += 1;
+      } else if (item.status === 'NO_ENTRY') {
+        totals.noEntry += 1;
+      } else {
+        totals.exempt += 1;
+      }
+    }
+    return totals;
+  }, [metrics, currentFilter, scopedRoster]);
+
   const filteredStudentRows = useMemo(() => {
-    return enrichedRoster
+    return scopedRoster
       .filter((it) => {
-        if (selectedGradeFilter !== 'ALL' && it.gradeLabel !== selectedGradeFilter) return false;
-        if (selectedSectionFilter !== 'ALL' && it.cleanSection !== selectedSectionFilter) return false;
         if (statusTab === 'ALL_ENTRIES' && it.status !== 'ENTRY') return false;
         if (statusTab === 'MISSING' && it.status !== 'NO_ENTRY') return false;
         if (statusTab === 'LATE' && !(it.status === 'ENTRY' && it.punctuality === 'LATE')) return false;
@@ -1382,13 +1558,17 @@ export function GateScreen({
         if (b.arrivalTime) return 1;
         return a.naturalName.localeCompare(b.naturalName, 'es');
       });
-  }, [enrichedRoster, selectedGradeFilter, selectedSectionFilter, statusTab]);
+  }, [scopedRoster, statusTab]);
 
-  // Filtered grades for `Por grados` mode
-  const visibleGrades = useMemo(() => {
-    if (selectedGradeFilter === 'ALL') return gradesSummary;
-    return gradesSummary.filter((g) => g.gradeLabel === selectedGradeFilter);
-  }, [gradesSummary, selectedGradeFilter]);
+  const toggleRosterFilter = (gradeLabel: string, sectionLabel?: string) => {
+    if (!currentGateDay || !rosterReady) return;
+    soundFX.tick();
+    setRosterFilter((previous) => (
+      previous?.gateDayId === currentGateDay.id && previous.gradeLabel === gradeLabel && previous.sectionLabel === sectionLabel
+        ? null
+        : { gateDayId: currentGateDay.id, gradeLabel, sectionLabel }
+    ));
+  };
 
   /* ------------------------------------------------------------------------ */
   /* Render                                                                   */
@@ -1396,24 +1576,32 @@ export function GateScreen({
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1120px] py-12">
-        <div className="space-y-6 animate-pulse">
-          <div className="h-7 w-64 rounded-lg bg-[#EDE3DA]" />
-          <div className="h-12 w-80 rounded-xl bg-[#EDE3DA]" />
-          <div className="h-14 w-full rounded-2xl bg-white/80" />
-          <div className="space-y-3 pt-4">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <div key={n} className="h-12 w-full rounded-xl bg-white/60" />
-            ))}
-          </div>
+      <div className="mx-auto w-full max-w-[1360px] space-y-5 py-4" role="status">
+        <span className="sr-only">Cargando control de puerta…</span>
+        <div className="h-10 w-64 max-w-full rounded-lg bg-subtle motion-safe:animate-pulse" />
+        <div className="precision-surface h-[58px] rounded-[20px]" />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 xl:grid-cols-[minmax(0,35fr)_minmax(0,65fr)]">
+          <div className="precision-surface h-64 rounded-[20px] lg:col-span-4 xl:col-span-1" />
+          <div className="precision-surface h-64 rounded-[20px] lg:col-span-8 xl:col-span-1" />
         </div>
       </div>
     );
   }
 
-  const shiftOpen = currentGateDay?.state === 'OPEN';
-  const shiftClosed = currentGateDay?.state === 'CLOSED';
-  const lateFromStr = formatShortTime(currentShift?.schedule?.lateFrom);
+  const filterLabel = currentFilter?.sectionLabel
+    ? parseSectionParts(currentFilter.sectionLabel).cleanFull
+    : currentFilter?.gradeLabel;
+  const shiftStatus = channels.gateEnabled
+    ? SHIFT_STATUS[currentGateDay?.state ?? 'UNOPENED']
+    : { label: 'Control de puerta desactivado', tone: 'text-ink-secondary', dot: 'bg-ink-muted' };
+  const configuredSchedule = currentShift?.schedule;
+  const pinnedScheduleId = currentGateDay?.scheduleVersionId;
+  const shiftSchedule = pinnedScheduleId === undefined || pinnedScheduleId === configuredSchedule?.id
+    ? configuredSchedule
+    : null;
+  const lateFromStr = formatShortTime(shiftSchedule?.lateFrom);
+  const closeTimeStr = formatShortTime(shiftSchedule?.closeTime);
+  const canAdvanceClose = closeTimeStr !== '—' && serverClockStr !== '' && serverClockStr.slice(0, 5) < closeTimeStr;
   const safePhoto =
     activePreview?.photoAvailable && isSafePreviewPhotoUrl(activePreview.student.photoUrl, school.id)
       ? activePreview.student.photoUrl
@@ -1479,17 +1667,17 @@ export function GateScreen({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.2, ease: EASE_POP }}
-          className="mt-5 flex items-center justify-between rounded-xl border border-[#CBEAD9] bg-[#EDF8F2] px-4 py-2.5 text-xs text-[#146341]"
+          className="mt-5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#CBEAD9] bg-[#EDF8F2] px-4 py-2.5 text-xs text-[#146341]"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1D8F5E] text-white">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#1D8F5E] text-white">
               <Check className="h-3.5 w-3.5" />
             </span>
-            <span>
-              <strong>{confirmedStamp.name}</strong> ({confirmedStamp.section}) registrado correctamente
+            <span className="min-w-0 wrap-anywhere">
+              <strong className="text-[0.9375rem]">{confirmedStamp.name}</strong> ({confirmedStamp.section}) registrado correctamente
             </span>
           </div>
-          <span className="font-mono font-semibold">
+          <span className="font-mono text-[0.9375rem] font-semibold tabular-nums">
             {confirmedStamp.time} · {confirmedStamp.late ? 'Tardanza' : 'A tiempo'}
           </span>
         </motion.div>
@@ -1530,7 +1718,7 @@ export function GateScreen({
                     setFacingMode(next);
                     void startCameraStream(next);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-medium text-white/90 hover:bg-white/15"
+                  className={`${actionSize} inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 text-xs font-medium text-white/90 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-peach`}
                 >
                   <SwitchCamera className="h-3.5 w-3.5" />
                   <span>{facingMode === 'environment' ? 'Cámara trasera' : 'Cámara frontal'}</span>
@@ -1541,7 +1729,7 @@ export function GateScreen({
                     stopCameraStream();
                     setCameraOpen(false);
                   }}
-                  className="rounded-lg bg-white/10 p-1.5 text-white/80 hover:bg-white/20"
+                  className="inline-flex size-11 items-center justify-center rounded-lg bg-white/10 text-white/80 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-peach lg:size-10"
                   aria-label="Cerrar cámara"
                 >
                   <X className="h-4 w-4" />
@@ -1584,12 +1772,13 @@ export function GateScreen({
                     placeholder="Lector óptico directo (Enter)…"
                     autoComplete="off"
                     maxLength={256}
-                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs text-white placeholder:text-white/45 focus:border-[#E8B49A] focus:outline-none"
+                    className={`${actionSize} min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 text-base text-white placeholder:text-white/60 focus-visible:outline-2 focus-visible:outline-peach lg:text-sm`}
                   />
                   <button
                     type="submit"
                     disabled={busy || hwTokenInput.trim().length < 16}
-                    className="rounded-lg bg-wine px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                    aria-label="Leer código QR"
+                    className={`${actionSize} inline-flex items-center justify-center rounded-lg bg-wine px-3 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-peach disabled:opacity-40`}
                   >
                     <QrCode className="h-4 w-4" />
                   </button>
@@ -1602,10 +1791,10 @@ export function GateScreen({
     </AnimatePresence>
   );
   const gateSearch = (
-    <div>
-      <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <Search className="h-[17px] w-[17px] shrink-0 text-wine" />
+    <div className="relative" role="search" aria-label="Búsqueda de estudiantes en puerta">
+      <div className="flex min-h-[56px] items-center justify-between gap-3 px-4 sm:px-5">
+        <div className="flex min-w-0 flex-1 items-center gap-3 self-stretch">
+          <GateDesignIcon name="search" />
           <input
             ref={omniInputRef}
             type={operatorReadsQr && !activePreview ? "password" : "text"}
@@ -1614,6 +1803,7 @@ export function GateScreen({
             autoCapitalize={gateOperator ? "none" : undefined}
             spellCheck={gateOperator ? false : undefined}
             aria-label={gateOperator ? "Escanea el carné o busca un estudiante" : "Buscar estudiante en puerta"}
+            aria-keyshortcuts="F2 /"
             value={gateOperator && activePreview ? "" : omniQuery}
             onChange={(e) => setOmniQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -1649,14 +1839,18 @@ export function GateScreen({
               }
             }}
             placeholder={
-              gateOperator && operatorCanScan ? "Escanea el carné o busca un estudiante…" : currentGateDay
-                ? 'Busca un alumno por apellido o código para ver su hora o registrar su ingreso sin carnet…'
-                : currentShift?.isSchoolDay === false
-                  ? 'Hoy es día no lectivo en el calendario escolar…'
-                  : 'Abre el turno para habilitar la búsqueda y registro rápido…'
+              gateOperator && operatorCanScan ? 'Escanea el carné o busca un estudiante…' : rosterReady
+                ? 'Busca por nombre, apellido o código…'
+                : entriesLoading
+                  ? 'Cargando el padrón del turno…'
+                  : currentGateDay
+                    ? 'El padrón del turno no está disponible'
+                    : currentShift?.isSchoolDay === false
+                      ? 'Hoy es día no lectivo'
+                      : 'Abre el turno para habilitar la búsqueda…'
             }
-            disabled={gateOperator ? !operatorCanScan : !currentGateDay}
-            className="w-full bg-transparent text-[14px] font-medium text-ink placeholder:font-normal placeholder:text-[#9E8F88] focus:outline-none disabled:cursor-not-allowed"
+            disabled={gateOperator ? !operatorCanScan : !rosterReady}
+            className="min-w-0 flex-1 self-stretch bg-transparent text-base font-medium text-ink caret-wine placeholder:font-normal placeholder:text-ink-muted focus:outline-hidden disabled:cursor-not-allowed lg:text-[0.9375rem]"
           />
         </div>
 
@@ -1665,21 +1859,22 @@ export function GateScreen({
             <button
               type="button"
               onClick={() => setOmniQuery('')}
-              className="rounded-md px-2 py-0.5 text-xs font-medium text-ink-muted hover:text-ink"
+              className={`${actionSize} rounded-lg px-2 text-sm font-medium text-ink-secondary hover:text-wine focus-visible:outline-2 focus-visible:outline-wine`}
             >
               Limpiar
             </button>
-          ) : (
-            <kbd className="hidden rounded-md bg-[#F5EEE8] px-2 py-1 font-mono text-[11px] font-bold text-ink-secondary sm:inline-block">
-              F2
-            </kbd>
+          ) : rosterReady && (
+            <span className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+              <kbd className="rounded-md border border-hairline bg-tint px-2 py-1 font-mono text-xs text-ink-secondary">F2</kbd>
+              <kbd className="rounded-md border border-hairline bg-tint px-2 py-1 font-mono text-xs text-ink-secondary">/</kbd>
+            </span>
           )}
         </div>
       </div>
 
       {/* Docked Instant Result Rows */}
       <AnimatePresence initial={false}>
-        {omniQuery.trim().length > 0 && currentGateDay && (!gateOperator || (!activePreview && !operatorReadsQr && operatorCanScan && operatorRosterReady)) && (
+        {omniQuery.trim().length > 0 && rosterReady && (!gateOperator || (!activePreview && !operatorReadsQr && operatorCanScan && operatorRosterReady)) && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
@@ -1696,33 +1891,30 @@ export function GateScreen({
                 {omniMatches.map((m, idx) => {
                   const isSelected = idx === omniActiveIdx;
                   const canRegister = m.status === 'NO_ENTRY' && shiftOpen;
+                  const punctuality = PUNCTUALITY_BADGES[m.punctuality ?? 'UNDETERMINED'];
                   return (
                     <div
                       key={m.studentId}
                       role="option"
                       aria-selected={isSelected}
                       onMouseEnter={() => setOmniActiveIdx(idx)}
-                      className={`flex flex-col justify-between gap-2.5 px-4 py-2.5 transition-colors sm:flex-row sm:items-center sm:px-5 ${
-                        isSelected ? 'bg-[#F5EDE5]' : ''
+                      className={`flex flex-col justify-between gap-3 px-4 py-3 transition-colors focus-within:bg-wine-soft/60 sm:px-5 lg:flex-row lg:items-center ${
+                        isSelected ? 'bg-wine-soft/70' : ''
                       }`}
                     >
-                      <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#F2DFDF] text-[11px] font-bold text-wine">
                           {m.initials}
                         </span>
-                        <span className="text-[13.5px] font-semibold text-ink">{m.naturalName}</span>
-                        <span className="text-xs text-ink-secondary">{m.cleanSection}</span>
+                        <span className="text-base font-semibold text-ink wrap-anywhere">{m.naturalName}</span>
+                        <span className="text-[0.8125rem] text-ink-secondary wrap-anywhere">{m.cleanSection}</span>
                         {m.status === 'ENTRY' ? (
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              m.punctuality === 'LATE'
-                                ? 'bg-[#FEF0DB] text-[#9A520B]'
-                                : 'bg-[#E8F6EE] text-[#176B47]'
-                            }`}
-                          >
-                            ✓ Ingresó {formatLimaTime(m.arrivalTime)} ·{' '}
-                            {m.punctuality === 'LATE' ? 'Tardanza' : 'A tiempo'}
-                          </span>
+                          <>
+                            <span className="font-mono text-[0.9375rem] font-medium text-ink tabular-nums">{formatLimaTime(m.arrivalTime)}</span>
+                            <span className={`rounded-lg px-2.5 py-0.5 text-xs font-semibold ${punctuality.tone}`}>
+                              {punctuality.label}
+                            </span>
+                          </>
                         ) : m.status === 'EXEMPT' ? (
                           <span className="rounded-full bg-[#EFE7E0] px-2.5 py-0.5 text-[11px] font-medium text-[#6B5D57]">
                             Exento
@@ -1735,12 +1927,12 @@ export function GateScreen({
                       </div>
 
                       {canRegister && (
-                        <div className="flex items-center gap-2 sm:shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
                           <select
                             value={manualReasonIdx}
                             onChange={(e) => setManualReasonIdx(Number(e.target.value))}
                             aria-label="Motivo de ingreso sin carnet"
-                            className="rounded-lg border border-[#E3D6CC] bg-white px-2.5 py-1.5 text-xs font-medium text-[#4A3F3B] focus:border-wine focus:outline-none"
+                            className={`${actionSize} glass-control max-w-full rounded-lg px-2.5 text-sm font-medium text-ink-secondary focus-visible:outline-2 focus-visible:outline-wine`}
                           >
                             {MANUAL_REASONS.map((r, rIdx) => (
                               <option key={r.short} value={rIdx}>
@@ -1752,7 +1944,7 @@ export function GateScreen({
                             type="button"
                             disabled={busy}
                             onClick={() => void handleStartManualPreview(m)}
-                            className="inline-flex items-center gap-1.5 rounded-[9px] bg-wine px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#651D30] disabled:opacity-50"
+                            className={`${actionSize} inline-flex items-center gap-1.5 rounded-lg bg-wine px-3.5 text-sm font-semibold text-white transition-colors hover:bg-wine-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine disabled:opacity-50`}
                           >
                             <Check className="h-3.5 w-3.5" />
                             <span>Registrar ingreso</span>
@@ -1773,7 +1965,7 @@ export function GateScreen({
     </div>
   );
   return (
-    <div className={gateOperator ? "mx-auto w-full max-w-[1108px] pb-14 pt-1" : "mx-auto max-w-[1120px] pb-14 pt-1"}>
+    <div className={gateOperator ? "mx-auto w-full max-w-[1108px] pb-14 pt-1" : "mx-auto w-full max-w-[1360px] pb-14 pt-1"}>
       {gateOperator ? (
         <GateOperatorConsole
           key={currentGateDay?.id ?? currentShift?.id ?? school.id}
@@ -1792,10 +1984,10 @@ export function GateScreen({
           ) : undefined}
           status={!channels.gateEnabled ? { label: 'Control de puerta desactivado', tone: 'text-ink-secondary', dot: 'bg-ink-muted' }
             : shiftOpen ? { label: 'Recepción abierta', tone: 'bg-[#e8f2ea] text-[#235438]', dot: 'bg-[#2b7a4b]' }
-            : { label: shiftClosed ? 'Turno cerrado' : currentShift?.isSchoolDay === false ? 'Día no lectivo' : 'Recepción sin abrir', tone: 'text-ink-secondary', dot: 'bg-ink-muted' }}
-          scheduleLabel={channels.gateEnabled && shiftOpen && currentShift?.schedule?.closeTime ? "Cierra a las " + formatShortTime(currentShift?.schedule.closeTime) : ""}
+            : currentShift?.isSchoolDay === false ? { label: 'Día no lectivo', tone: 'text-ink-secondary', dot: 'bg-ink-muted' } : shiftStatus}
+          scheduleLabel={channels.gateEnabled && shiftOpen && shiftSchedule?.closeTime ? "Cierra a las " + formatShortTime(shiftSchedule.closeTime) : ""}
           closeLabel={currentGateDay?.closedAt ? "Cerrado a las " + formatShortTime(formatLimaTime(currentGateDay.closedAt))
-            : currentShift?.schedule?.closeTime ? "Cierre automático a las " + formatShortTime(currentShift?.schedule.closeTime) : ""}
+            : shiftSchedule?.closeTime ? "Cierre automático a las " + formatShortTime(shiftSchedule.closeTime) : ""}
           controls={<>
             {gatePoints.length > 1 && operatorCanScan && (
               <select value={selectedPointId} onChange={event => setSelectedPointId(event.target.value)}
@@ -1813,7 +2005,7 @@ export function GateScreen({
             </button>}
             {channels.gateEnabled && shiftClosed && currentGateDay && (
               <button type="button" className={workspaceButton} disabled={busy || gatePoints.length === 0}
-                onClick={() => setExceptionOpen(true)}>
+                onClick={() => setClosedArrivalGateDayId(currentGateDay.id)}>
                 <Plus size={16} aria-hidden="true" />Registrar ingreso
               </button>
             )}
@@ -1855,18 +2047,34 @@ export function GateScreen({
           }}
         />
       ) : (<>
-      {/* -------------------------------------------------------------------- */}
-      {/* 1. PURE EDITORIAL HEADER (Figma 57:122 — Zero KPI Boxes!)            */}
-      {/* -------------------------------------------------------------------- */}
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-2.5">
-          {/* Shift Segmented Switch + Schedule Context */}
-          <div className="flex flex-wrap items-center gap-3">
+      <header className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="font-serif text-[2rem] leading-tight font-semibold tracking-[-0.03em] text-ink sm:text-[2.125rem]">
+              Control de puerta
+            </h1>
+            <p className="mt-1 text-sm text-ink-secondary">{formatSchoolDay(schoolDay)}</p>
+          </div>
+          <div className="glass-control inline-flex min-h-[50px] shrink-0 items-center gap-2.5 rounded-xl px-3 py-1.5 leading-tight">
+            <Clock size={18} strokeWidth={1.8} className="shrink-0 text-wine" aria-hidden="true" />
+            <dl>
+              <dt className="text-xs text-ink-secondary">Hora del servidor</dt>
+              <dd className="font-mono text-base font-medium text-ink tabular-nums">{serverClockStr || '—'}</dd>
+            </dl>
+          </div>
+        </div>
+
+        <div className="precision-surface relative z-10 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 rounded-[18px] px-3.5 py-3 sm:px-4">
+          <div className="flex min-w-0 max-w-full flex-col items-start gap-1.5">
+            <span role="status" className={`inline-flex items-center gap-2 text-[0.8125rem] font-semibold ${shiftStatus.tone}`}>
+              <span className={`size-1.5 shrink-0 rounded-full ${shiftStatus.dot}`} aria-hidden="true" />
+              {shiftStatus.label}
+            </span>
             {shifts.length > 0 && (
               <div
                 role="tablist"
                 aria-label="Seleccionar turno escolar"
-                className="inline-flex items-center gap-0.5 rounded-[10px] bg-[#F1E9E2] p-1"
+                className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-hairline bg-subtle p-1"
               >
                 {shifts.map((sh) => {
                   const active = sh.id === currentShift?.id;
@@ -1877,7 +2085,7 @@ export function GateScreen({
                       role="tab"
                       aria-selected={active}
                       onClick={() => void handleSelectShift(sh.id)}
-                      className={`relative rounded-[7px] px-3 py-1 text-xs transition-colors ${
+                      className={`relative min-h-11 rounded-lg px-3 py-1 text-[0.8125rem] transition-colors focus-visible:outline-2 focus-visible:outline-wine lg:min-h-8 ${
                         active ? 'font-semibold text-wine' : 'font-medium text-ink-secondary hover:text-ink'
                       }`}
                     >
@@ -1896,38 +2104,32 @@ export function GateScreen({
                 })}
               </div>
             )}
+          </div>
 
-            {/* Status Pill */}
-            {shiftOpen ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E7F5EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#176B47]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1D8F5E] animate-pulse" />
-                Abierto
-              </span>
-            ) : shiftClosed ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFE7E0] px-2.5 py-0.5 text-[11px] font-semibold text-[#5C4F4A]">
-                Turno cerrado
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF0DB] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A520B]">
-                Turno sin abrir
-              </span>
-            )}
+          <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 leading-tight sm:gap-x-5">
+            <div className="flex items-center gap-2.5 sm:border-l sm:border-hairline sm:pl-5">
+              <ClockAlert size={18} strokeWidth={1.8} className="shrink-0 text-[#9a520b]" aria-hidden="true" />
+              <div>
+                <dt className="text-[0.8125rem] text-ink-secondary">Tardanza desde</dt>
+                <dd className="mt-1 font-mono text-base font-medium text-ink tabular-nums">{lateFromStr}</dd>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 border-l border-hairline pl-4 sm:pl-5">
+              <CalendarClock size={18} strokeWidth={1.8} className="shrink-0 text-wine" aria-hidden="true" />
+              <div>
+                <dt className="text-[0.8125rem] text-ink-secondary">Cierre automático</dt>
+                <dd className="mt-1 font-mono text-base font-medium text-wine tabular-nums">{closeTimeStr}</dd>
+              </div>
+            </div>
+          </dl>
 
-            <span className="text-xs text-ink-muted">
-              {gradesSummary.length > 0
-                ? `${gradesSummary.length} ${gradesSummary.length === 1 ? 'grado' : 'grados'} · ${totalSectionsCount} ${
-                    totalSectionsCount === 1 ? 'sección' : 'secciones'
-                  }`
-                : schoolDay || 'Jornada escolar'}
-              {lateFromStr !== '—' ? ` · Corte ${lateFromStr}` : ''}
-            </span>
-
+          <div className="relative ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2.5">
             {gatePoints.length > 1 && (
               <select
                 value={selectedPointId}
                 onChange={(e) => setSelectedPointId(e.target.value)}
                 aria-label="Punto de ingreso"
-                className="rounded-lg border border-[#E5D9CF] bg-white px-2.5 py-1 text-xs font-medium text-ink focus:border-wine focus:outline-none"
+                className={`${actionSize} glass-control min-w-0 max-w-full truncate rounded-lg px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-wine`}
               >
                 {gatePoints.map((pt) => (
                   <option key={pt.id} value={pt.id}>
@@ -1936,151 +2138,84 @@ export function GateScreen({
                 ))}
               </select>
             )}
-          </div>
 
-          {/* Giant Editorial Count */}
-          <div className="flex items-baseline gap-3.5">
-            <span className="font-serif text-[44px] font-semibold leading-none tracking-[-0.03em] text-ink sm:text-[48px]">
-              {currentGateDay ? metrics.entries : '—'}
-            </span>
-            <span className="font-serif text-lg font-normal text-ink-secondary sm:text-[20px]">
-              {currentGateDay
-                ? `de ${metrics.expected} estudiantes hoy`
-                : currentShift?.isSchoolDay === false
-                  ? currentShift.dayReason || 'Día no lectivo en calendario'
-                  : 'Abre el turno para iniciar el registro de puerta'}
-            </span>
-          </div>
-        </div>
-
-        {/* Quiet Right Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {serverClockStr && (
-            <span className="hidden items-center gap-1.5 rounded-lg border border-[#EAE0D8] bg-[#FAF5F0] px-2.5 py-1.5 font-mono text-xs font-medium text-ink-secondary lg:inline-flex">
-              <Clock className="h-3.5 w-3.5 text-ink-muted" />
-              {serverClockStr}
-            </span>
-          )}
-
-          {shiftOpen && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !cameraOpen;
-                setCameraOpen(next);
-                if (next) {
-                  void startCameraStream(facingMode);
-                } else {
-                  stopCameraStream();
-                }
-              }}
-              className={`inline-flex items-center gap-2 rounded-[10px] border px-3.5 py-2 text-xs font-medium transition-all ${
-                cameraOpen
-                  ? 'border-wine bg-wine-soft/70 text-wine'
-                  : 'border-[#E5D9CF] bg-white text-[#3A2F2C] hover:border-wine/40'
-              }`}
-            >
-              <Camera className="h-3.5 w-3.5" />
-              <span>{cameraOpen ? 'Ocultar cámara' : 'Usar cámara'}</span>
-            </button>
-          )}
-
-          {!currentGateDay && isAdmin && currentShift?.isSchoolDay !== false && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleOpenShiftDay()}
-              className="inline-flex items-center gap-2 rounded-[10px] bg-wine px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#651D30] disabled:opacity-50"
-            >
-              <DoorOpen className="h-3.5 w-3.5" />
-              <span>Abrir turno</span>
-            </button>
-          )}
-
-          {shiftOpen && isAdmin && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setCloseConfirmOpen(true)}
-              className="inline-flex items-center gap-2 rounded-[10px] bg-[#2B0D16] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#3F1522] disabled:opacity-50"
-            >
-              <Lock className="h-3.5 w-3.5 text-[#F6E4DC]" />
-              <span>Cerrar turno</span>
-            </button>
-          )}
-
-          {shiftClosed && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setExceptionOpen(true)}
-              className="inline-flex items-center gap-2 rounded-[10px] border border-[#E5D9CF] bg-white px-3.5 py-2 text-xs font-semibold text-wine transition-colors hover:bg-wine-soft/40"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Registrar excepción</span>
-            </button>
-          )}
-
-          {isAdmin && (
-            <div className="relative">
+            {shiftOpen && isAdmin && (
               <button
                 type="button"
-                onClick={() => setChannelsMenuOpen((v) => !v)}
-                title="Módulos activos del colegio"
-                aria-label="Módulos activos del colegio"
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-[#E5D9CF] bg-white text-ink-secondary transition-colors hover:border-wine/35 hover:text-wine"
+                disabled={busy}
+                onClick={() => setCloseConfirmGateDayId(gateDayId ?? null)}
+                className={`${toolbarAction} ${toolbarSecondary}`}
               >
-                <Settings2 className="h-4 w-4" />
+                <LockKeyhole size={18} strokeWidth={1.8} className="shrink-0 text-wine" aria-hidden="true" />
+                <span>{canAdvanceClose ? 'Adelantar cierre' : 'Cerrar turno'}</span>
               </button>
+            )}
 
-              <AnimatePresence>
-                {channelsMenuOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                    transition={{ duration: 0.16, ease: EASE_POP }}
-                    className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-[#E5D9CF] bg-white p-4 shadow-[0_14px_34px_rgba(30,20,18,0.12)]"
-                  >
-                    <div className="flex items-center justify-between pb-2.5">
-                      <span className="text-xs font-semibold text-ink">Canales activos del colegio</span>
-                      <button
-                        type="button"
-                        onClick={() => setChannelsMenuOpen(false)}
-                        className="rounded-md p-0.5 text-ink-muted hover:text-ink"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <div className="space-y-2.5 border-t border-[#F1E8E0] pt-2.5 text-xs">
-                      <label className="flex cursor-pointer items-center justify-between py-1">
-                        <span className="font-medium text-ink">Control de puerta</span>
-                        <input
-                          type="checkbox"
-                          checked={channels.gateEnabled}
-                          disabled={busy}
-                          onChange={(e) => void handleToggleChannel('gate', e.target.checked)}
-                          className="h-4 w-4 accent-[#7A243A]"
-                        />
-                      </label>
-                      <label className="flex cursor-pointer items-center justify-between py-1">
-                        <span className="font-medium text-ink">Asistencia en aula</span>
-                        <input
-                          type="checkbox"
-                          checked={channels.classEnabled}
-                          disabled={busy}
-                          onChange={(e) => void handleToggleChannel('class', e.target.checked)}
-                          className="h-4 w-4 accent-[#7A243A]"
-                        />
-                      </label>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
+            {shiftOpen && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !cameraOpen;
+                  setCameraOpen(next);
+                  if (next) {
+                    void startCameraStream(facingMode);
+                  } else {
+                    stopCameraStream();
+                  }
+                }}
+                aria-pressed={cameraOpen}
+                className={`${toolbarAction} border ${
+                  cameraOpen
+                    ? 'border-wine/30 bg-wine-soft text-wine hover:bg-wine-soft/75'
+                    : 'border-wine-deep bg-wine-deep text-white hover:border-wine-hover hover:bg-wine-hover active:bg-wine'
+                }`}
+              >
+                <Camera size={18} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+                <span>{cameraOpen ? 'Ocultar cámara' : 'Usar cámara'}</span>
+              </button>
+            )}
+
+            {channels.gateEnabled && !currentGateDay && isAdmin && currentShift?.isSchoolDay !== false && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleOpenShiftDay()}
+                className={`${toolbarAction} bg-wine-deep text-white hover:bg-wine-hover active:bg-wine`}
+              >
+                <DoorOpen size={18} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+                <span>Abrir turno</span>
+              </button>
+            )}
+
+            {shiftClosed && (
+              <button
+                type="button"
+                disabled={busy || gatePoints.length === 0}
+                onClick={() => setClosedArrivalGateDayId(gateDayId ?? null)}
+                className={`${toolbarAction} ${toolbarSecondary}`}
+              >
+                <Plus size={18} strokeWidth={1.8} className="shrink-0 text-wine" aria-hidden="true" />
+                <span>Registrar ingreso</span>
+              </button>
+            )}
+
+            {isAdmin && (
+              <SettingsDialog
+                title="Ajustes de Control de puerta"
+                description="Configura cómo se registran los ingresos al colegio."
+                label="Control de puerta"
+                hint="Permite al personal de puerta registrar ingresos."
+                enabled={channels.gateEnabled}
+                version={channels.version}
+                triggerClassName={`${toolbarAction} ${toolbarSecondary}`}
+                disabled={busy}
+                confirmation={(enabled) => `El control de puerta está ${enabled ? 'activado' : 'desactivado'}.`}
+                onSave={saveGateSettings}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      </header>
 
       {/* -------------------------------------------------------------------- */}
       {/* FEEDBACK BANNER OR CONFIRMED STAMP                                   */}
@@ -2098,7 +2233,10 @@ export function GateScreen({
       {/* 2. SIGNATURE UNIVERSAL OMNI-BAR + 30s FROZEN IDENTITY PASS           */}
       {/*    (21st CommandMenu keyboard & spring height-morph pattern)         */}
       {/* -------------------------------------------------------------------- */}
-      <div className="mt-6 overflow-hidden rounded-2xl border border-[#DECFC3] bg-white shadow-[0_8px_24px_-4px_rgba(46,20,26,0.06)] transition-shadow focus-within:border-wine/65 focus-within:shadow-[0_10px_28px_-4px_rgba(122,36,58,0.11)]">
+      <div
+        onPointerMove={handlePointerGlow}
+        className="precision-surface spotlight-surface mt-6 rounded-[20px] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-wine/60"
+      >
         {activePreview ? (
           /* 30-SECOND FROZEN INSTITUTIONAL VERIFICATION PASS */
           <motion.div
@@ -2107,12 +2245,12 @@ export function GateScreen({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: EASE_POP }}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#5B1629] to-[#7A243A] px-4 py-2.5 text-white sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-wine px-4 py-2.5 text-white sm:px-5">
               <div className="flex items-center gap-2 text-[11px] font-bold tracking-[0.08em] uppercase">
                 <ShieldCheck className="h-4 w-4 text-[#9BF0C7]" />
                 <span>Identidad verificada · Ficha congelada</span>
               </div>
-              <div className="flex items-center gap-3 font-mono text-xs">
+              <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
                 <span className="text-[#F3D3C6]">{activePreview.student.code}</span>
                 <span className="rounded-md bg-white/15 px-2 py-0.5 font-semibold text-white">
                   00:{String(previewRemainingSec).padStart(2, '0')}s
@@ -2123,13 +2261,13 @@ export function GateScreen({
             {/* Smooth 30s countdown hairline */}
             <div className="h-1 w-full bg-[#F2E8E1]">
               <div
-                className="h-full bg-wine transition-all duration-300"
+                className="h-full bg-wine motion-safe:transition-[width] motion-safe:duration-300"
                 style={{ width: `${Math.min(100, (previewRemainingSec / 30) * 100)}%` }}
               />
             </div>
 
             <div className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
-              <div className="flex items-center gap-4">
+              <div className="flex min-w-0 items-center gap-4">
                 <div className="flex h-[74px] w-[66px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E6D8CE] bg-[#F5ECE6]">
                   {safePhoto && !photoBroken ? (
                     <img
@@ -2146,8 +2284,8 @@ export function GateScreen({
                   )}
                 </div>
 
-                <div className="space-y-1">
-                  <h2 className="font-serif text-lg font-semibold text-ink sm:text-xl">
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-base font-semibold text-ink wrap-anywhere">
                     {formatNaturalName(activePreview.student.displayName)}
                   </h2>
                   <p className="text-xs font-medium text-ink-secondary">
@@ -2163,19 +2301,20 @@ export function GateScreen({
                     >
                       ● {activePreview.suggestedPunctuality === 'LATE' ? 'Tardanza' : 'A tiempo'}
                     </span>
-                    <span className="font-mono text-[11px] text-ink-muted">
-                      Hora servidor: {formatLimaTime(activePreview.observedAt)}
+                    <span className="inline-flex flex-wrap items-baseline gap-1.5 text-[0.8125rem] text-ink-secondary">
+                      Hora del servidor
+                      <span className="font-mono text-[0.9375rem] text-ink tabular-nums">{formatLimaTime(activePreview.observedAt)}</span>
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 sm:shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleCancelPreview()}
-                  className="rounded-xl border border-[#E3D6CC] bg-white px-3.5 py-2.5 text-xs font-semibold text-ink-secondary transition-colors hover:bg-[#FAF5F0] disabled:opacity-50"
+                  className={`${actionSize} glass-control rounded-xl px-3.5 text-sm font-semibold text-ink-secondary transition-colors hover:text-wine focus-visible:outline-2 focus-visible:outline-wine disabled:opacity-50`}
                 >
                   Cancelar <kbd className="ml-1 font-mono text-[10px] opacity-70">Esc</kbd>
                 </button>
@@ -2183,7 +2322,7 @@ export function GateScreen({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleConfirmPreview()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-wine px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#651D30] disabled:opacity-50"
+                  className={`${actionSize} inline-flex items-center gap-2 rounded-xl bg-wine px-4 text-sm font-semibold text-white transition-colors hover:bg-wine-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine disabled:opacity-50`}
                 >
                   <Check className="h-4 w-4" />
                   <span>Confirmar ingreso</span>
@@ -2197,443 +2336,347 @@ export function GateScreen({
         )}
       </div>
 
-      {/* -------------------------------------------------------------------- */}
-      {/* 3. SCALABLE TABS + COMPACT GRADE DROPDOWN + VIEW SWITCH              */}
-      {/*    (Figma 57:122 — Zero horizontal pill overflow!)                   */}
-      {/* -------------------------------------------------------------------- */}
-      <div className="mt-7">
-        <div className="flex flex-col justify-between gap-3 border-b border-[#EDE3DA] sm:flex-row sm:items-center">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-6 overflow-x-auto">
-            {(
-              [
-                { id: 'ALL_ENTRIES' as StatusTab, label: 'Ingresos', count: metrics.entries },
-                {
-                  id: 'MISSING' as StatusTab,
-                  label: shiftClosed ? 'Sin ingreso' : 'Faltan llegar',
-                  count: metrics.noEntry,
-                },
-                { id: 'LATE' as StatusTab, label: 'Tardanzas', count: metrics.late },
-                { id: 'EXEMPT' as StatusTab, label: 'Exentos', count: metrics.exempt },
-              ] as const
-            ).map((t) => {
-              const active = viewMode === 'ORDER' && statusTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    soundFX.tick();
-                    setStatusTab(t.id);
-                    if (viewMode !== 'ORDER') setViewMode('ORDER');
-                  }}
-                  className={`relative flex shrink-0 items-center gap-2 pb-2.5 text-[13.5px] transition-colors ${
-                    active ? 'font-semibold text-ink' : 'font-medium text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <span>{t.label}</span>
-                  <span
-                    className={`font-mono text-xs ${
-                      active ? 'font-semibold text-wine' : 'text-[#A69891]'
-                    }`}
-                  >
-                    {currentGateDay ? t.count : 0}
-                  </span>
-                  {active && (
-                    <motion.span
-                      layoutId="gate-status-underline"
-                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                      className="absolute inset-x-0 bottom-0 h-[2px] bg-wine"
-                    />
-                  )}
-                </button>
-              );
-            })}
+      <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12 xl:grid-cols-[minmax(0,35fr)_minmax(0,65fr)]">
+        <section
+          onPointerMove={handlePointerGlow}
+          className="precision-surface spotlight-surface flex min-w-0 flex-col rounded-[20px] lg:col-span-4 xl:col-span-1"
+          aria-labelledby="gate-progress-heading"
+        >
+          <div className="relative border-b border-wine/[0.08] px-4 py-4 sm:px-6">
+            <h2 id="gate-progress-heading" className="font-serif text-xl font-semibold tracking-[-0.02em] text-ink">
+              Avance por grado y sección
+            </h2>
+            <ul className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-secondary">
+              {PROGRESS_TICKS.filter(({ id }) => {
+                if (id === 'EXEMPT') return rosterReady && metrics.exempt > 0;
+                if (id === 'UNDETERMINED') return rosterReady && metrics.entries > metrics.onTime + metrics.late;
+                return true;
+              }).map(({ id, label, tone }) => (
+                <li key={id} className="inline-flex items-center gap-1.5">
+                  <span className={`h-3 w-[5px] rounded-sm ${tone}`} aria-hidden="true" />
+                  {label}
+                </li>
+              ))}
+            </ul>
           </div>
 
-          {/* Right Filter Controls: Compact Grade Select + View Mode Toggle */}
-          <div className="flex flex-wrap items-center gap-2.5 pb-2">
-            {gradesSummary.length > 0 && (
-              <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5D9CF] bg-white px-2.5 py-1 text-xs">
-                <span className="text-ink-muted">Grado:</span>
-                <select
-                  value={selectedGradeFilter}
-                  onChange={(e) => {
-                    setSelectedGradeFilter(e.target.value);
-                    setSelectedSectionFilter('ALL');
-                  }}
-                  aria-label="Filtrar por grado"
-                  className="bg-transparent font-semibold text-ink focus:outline-none"
-                >
-                  <option value="ALL">Todos ({gradesSummary.length})</option>
-                  {gradesSummary.map((g) => (
-                    <option key={g.gradeLabel} value={g.gradeLabel}>
-                      {g.gradeLabel} ({g.entries}/{g.expected})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {selectedSectionFilter !== 'ALL' && (
-              <button
-                type="button"
-                onClick={() => setSelectedSectionFilter('ALL')}
-                className="inline-flex items-center gap-1 rounded-lg bg-wine-soft px-2.5 py-1 text-xs font-semibold text-wine"
-              >
-                <span>{selectedSectionFilter}</span>
-                <X className="h-3 w-3" />
-              </button>
-            )}
-
+          {entriesLoading && !rosterReady ? (
+            <div className="relative space-y-3 px-4 py-5 motion-safe:animate-pulse sm:px-6" aria-hidden="true">
+              {[0, 1, 2].map((row) => <div key={row} className="h-10 rounded-lg bg-subtle/65" />)}
+            </div>
+          ) : gradesSummary.length > 0 ? (
             <div
-              role="group"
-              aria-label="Modo de visualización"
-              className="inline-flex items-center gap-0.5 rounded-lg bg-[#F1E9E2] p-0.5"
+              role="region"
+              aria-label="Detalle del avance"
+              tabIndex={0}
+              className="relative max-h-80 flex-1 space-y-3 overflow-y-auto px-3 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wine sm:px-4 lg:max-h-[30rem]"
             >
-              {(
-                [
-                  { id: 'ORDER' as ListViewMode, label: 'En orden' },
-                  { id: 'GRADES' as ListViewMode, label: 'Por grados' },
-                ] as const
-              ).map((m) => {
-                const active = viewMode === m.id;
+              {gradesSummary.map((grade) => {
+                const gradeSelected = currentFilter?.gradeLabel === grade.gradeLabel && currentFilter.sectionLabel === undefined;
                 return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      soundFX.morph();
-                      setViewMode(m.id);
-                    }}
-                    className={`relative rounded-[6px] px-2.5 py-1 text-[11.5px] transition-colors ${
-                      active ? 'font-semibold text-wine' : 'font-medium text-ink-secondary hover:text-ink'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="gate-view-mode-pill"
-                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                        className="absolute inset-0 rounded-[6px] bg-white shadow-[0_1px_2px_rgba(30,20,18,0.06)]"
-                      />
-                    )}
-                    <span className="relative z-10">{m.label}</span>
-                  </button>
+                  <div key={grade.gradeLabel}>
+                    <h3>
+                      <button
+                        type="button"
+                        aria-controls="gate-arrivals-list"
+                        aria-pressed={gradeSelected}
+                        disabled={!rosterReady}
+                        onClick={() => toggleRosterFilter(grade.gradeLabel)}
+                        className={`${actionSize} ${rosterFilterFeedback} flex w-full items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 text-left text-[0.9375rem] font-semibold ${
+                          gradeSelected ? 'border-wine bg-wine-soft text-wine' : `${rosterFilterIdle} bg-subtle/70`
+                        }`}
+                      >
+                        <span className="min-w-0 wrap-anywhere">{grade.gradeLabel}</span>
+                        {grade.expected > 0 && (
+                          <span className="shrink-0 font-mono text-[0.9375rem] text-wine tabular-nums">
+                            {grade.entries}/{grade.expected}
+                          </span>
+                        )}
+                      </button>
+                    </h3>
+
+                    <ul aria-label={`Secciones de ${grade.gradeLabel}`} className="mt-1.5 ml-3 divide-y divide-hairline/70 border-l border-hairline pl-2.5 sm:ml-4 sm:pl-3">
+                      {grade.sectionsList.map((section) => {
+                        const sectionSelected = currentFilter?.gradeLabel === grade.gradeLabel &&
+                          currentFilter.sectionLabel === section.sectionLabel;
+                        const hasRoster = section.expected > 0;
+                        const { ON_TIME: onTime, LATE: late, UNDETERMINED: unclassified, NO_ENTRY: missing, EXEMPT: exempt } = section.counts;
+                        const details = hasRoster ? [
+                          late > 0 && `${late} ${late === 1 ? 'tardanza' : 'tardanzas'}`,
+                          unclassified > 0 && `${unclassified} sin clasificación`,
+                          missing > 0 && `${missing} sin ingreso`,
+                          exempt > 0 && `${exempt} ${exempt === 1 ? 'exento' : 'exentos'}`,
+                          section.entries === section.expected && 'Ingresos completos',
+                        ].filter(Boolean).join(' · ') : currentGateDay && !rosterReady
+                          ? 'Padrón del turno no disponible'
+                          : 'Sin padrón en este turno';
+                        return (
+                          <li key={section.sectionLabel} className="py-0.5">
+                            <button
+                              type="button"
+                              aria-controls="gate-arrivals-list"
+                              aria-pressed={sectionSelected}
+                              disabled={!rosterReady}
+                              onClick={() => toggleRosterFilter(grade.gradeLabel, section.sectionLabel)}
+                              className={`${actionSize} ${rosterFilterFeedback} relative flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border py-1 pr-2.5 pl-6 text-left ${
+                                sectionSelected ? 'border-wine bg-wine-soft text-wine' : rosterFilterIdle
+                              }`}
+                            >
+                              {sectionSelected && (
+                                <Check className="absolute top-1/2 left-1.5 size-3.5 -translate-y-1/2" strokeWidth={2.25} aria-hidden="true" />
+                              )}
+                              <span className="min-w-0 basis-32 grow">
+                                <span className="block text-sm leading-tight font-semibold wrap-anywhere">Sección {section.sectionShort}</span>
+                                <span className="mt-0.5 block text-xs text-ink-secondary wrap-anywhere">
+                                  {hasRoster && <span className="sr-only">{onTime} a tiempo. </span>}
+                                  {details}
+                                </span>
+                              </span>
+                              {hasRoster && (
+                                <span className="ml-auto flex min-w-0 max-w-full items-center gap-2.5">
+                                  <StudentProgressTicks counts={section.counts} />
+                                  <span className="shrink-0 font-mono text-[0.9375rem] font-medium tabular-nums">
+                                    {section.entries}/{section.expected}
+                                  </span>
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
                 );
               })}
             </div>
-          </div>
-        </div>
-
-        {/* ------------------------------------------------------------------ */}
-        {/* LIST BODY: EMPTY / LOADING / ORDER VIEW / GRADES ACCORDION VIEW    */}
-        {/* ------------------------------------------------------------------ */}
-        {!currentGateDay ? (
-          <div className="py-16 text-center">
-            {currentShift?.isSchoolDay === false ? (
-              <>
-                <p className="font-serif text-lg text-ink">
-                  Hoy es día no lectivo según el calendario escolar
-                </p>
-                <p className="mt-1.5 text-xs text-ink-muted">
-                  {currentShift.dayReason ? `${currentShift.dayReason}. ` : ''}
-                  Si hay una actividad extraordinaria, habilita esta fecha en{' '}
-                  <strong className="font-semibold text-ink-secondary">Horarios y calendario</strong> para
-                  abrir el turno de puerta.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="font-serif text-lg text-ink">El turno aún no ha sido abierto hoy</p>
-                <p className="mt-1 text-xs text-ink-muted">
-                  {isAdmin
-                    ? 'Haz clic en «Abrir turno» arriba para fijar el padrón esperado y comenzar a recibir ingresos.'
-                    : 'Solicita al administrador la apertura del turno escolar.'}
-                </p>
-              </>
-            )}
-          </div>
-        ) : entriesLoading ? (
-          <div className="flex items-center justify-center gap-2 py-14 text-xs text-ink-muted">
-            <RefreshCw className="h-4 w-4 animate-spin text-wine" />
-            <span>Actualizando registros del turno…</span>
-          </div>
-        ) : viewMode === 'GRADES' ? (
-          /* INFINITE-SCALE EXPANDABLE GRADE ACCORDION (Figma 57:122) */
-          <div className="mt-2 divide-y divide-[#F1E8E0]">
-            {visibleGrades.length === 0 ? (
-              <div className="py-12 text-center text-xs text-ink-muted">
-                No hay grados registrados en este turno.
-              </div>
-            ) : (
-              visibleGrades.map((g) => {
-                const isExpanded = Boolean(expandedGrades[g.gradeLabel]);
-                const pct = g.expected > 0 ? Math.round((g.entries / g.expected) * 100) : 0;
-                const isComplete = g.missing === 0 && g.expected > 0;
-                const compactSectionsSummary = g.sectionsList
-                  .slice(0, 4)
-                  .map((s) => `${s.sectionShort} ${s.entries}/${s.expected}`)
-                  .join('  ·  ');
-                const extraSections =
-                  g.sectionsList.length > 4 ? `  ·  +${g.sectionsList.length - 4} más` : '';
-
-                return (
-                  <div
-                    key={g.gradeLabel}
-                    className={`transition-colors ${
-                      isExpanded
-                        ? 'my-1.5 rounded-xl border border-[#E6D9CE] bg-[#F8F2EC]'
-                        : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundFX.tick();
-                        setExpandedGrades((prev) => ({
-                          ...prev,
-                          [g.gradeLabel]: !prev[g.gradeLabel],
-                        }));
-                      }}
-                      className="grid w-full grid-cols-1 items-center gap-2 px-3 py-3.5 text-left sm:grid-cols-[220px_1fr_200px_165px] sm:gap-4"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        {isExpanded ? (
-                          <ChevronDown className="h-4 w-4 shrink-0 text-wine" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" />
-                        )}
-                        <span
-                          className={`text-[14px] font-semibold ${
-                            isExpanded ? 'text-wine' : 'text-ink'
-                          }`}
-                        >
-                          {g.gradeLabel}
-                        </span>
-                      </div>
-
-                      <div
-                        className={`truncate text-xs ${
-                          isExpanded ? 'font-medium text-wine' : 'font-mono text-ink-secondary'
-                        }`}
-                      >
-                        {isExpanded
-                          ? `${g.sectionsList.length} ${
-                              g.sectionsList.length === 1 ? 'sección desplegada' : 'secciones desplegadas'
-                            }`
-                          : `${compactSectionsSummary}${extraSections}`}
-                      </div>
-
-                      <div className="hidden items-center gap-2.5 sm:flex">
-                        <div className="h-[5px] w-36 overflow-hidden rounded-full bg-[#EAE0D7]">
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              isComplete ? 'bg-[#1D8F5E]' : 'bg-wine'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="font-mono text-[11.5px] text-ink-muted">{pct}%</span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 sm:justify-end">
-                        <span className="font-mono text-[13.5px] font-bold text-ink">
-                          {g.entries} / {g.expected}
-                        </span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                            isComplete
-                              ? 'bg-[#E6F5ED] text-[#176B47]'
-                              : 'bg-[#F2EAE3] text-[#6B5D57]'
-                          }`}
-                        >
-                          {isComplete ? 'Completo' : `${g.missing} faltan`}
-                        </span>
-                      </div>
-                    </button>
-
-                    <AnimatePresence initial={false}>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.2, ease: EASE_POP }}
-                          className="overflow-hidden"
-                        >
-                          <div className="space-y-1.5 px-3 pb-3 pt-0.5 sm:pl-9">
-                            {g.sectionsList.map((sec) => {
-                              const secMissing = sec.missingNames.length;
-                              const detailText =
-                                secMissing === 0
-                                  ? `Todos ingresaron · ${sec.onTime} a tiempo${
-                                      sec.late > 0 ? `, ${sec.late} ${sec.late === 1 ? 'tardanza' : 'tardanzas'}` : ''
-                                    }`
-                                  : `Faltan: ${sec.missingNames.slice(0, 3).join(', ')}${
-                                      secMissing > 3 ? ` (+${secMissing - 3})` : ''
-                                    }`;
-                              return (
-                                <div
-                                  key={sec.cleanSection}
-                                  className="flex flex-col justify-between gap-2 rounded-lg bg-white px-3.5 py-2.5 text-xs sm:flex-row sm:items-center"
-                                >
-                                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
-                                    <span className="w-40 shrink-0 font-semibold text-ink">
-                                      Sección {sec.sectionShort}
-                                    </span>
-                                    <span
-                                      className={`truncate ${
-                                        secMissing > 0 ? 'text-wine' : 'text-ink-secondary'
-                                      }`}
-                                    >
-                                      {detailText}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center justify-between gap-4 sm:shrink-0 sm:justify-end">
-                                    <span className="font-mono font-semibold text-ink">
-                                      {sec.entries} / {sec.expected}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        soundFX.tick();
-                                        setSelectedGradeFilter(g.gradeLabel);
-                                        setSelectedSectionFilter(sec.cleanSection);
-                                        setStatusTab(secMissing > 0 ? 'MISSING' : 'ALL_ENTRIES');
-                                        setViewMode('ORDER');
-                                      }}
-                                      className="font-semibold text-wine hover:underline"
-                                    >
-                                      Ver lista →
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        ) : (
-          /* SERENE 4-COLUMN CHRONOLOGICAL / FILTERED STUDENT LIST */
-          <div className="divide-y divide-[#F2EAE3]">
-            {filteredStudentRows.length === 0 ? (
-              <div className="py-14 text-center text-xs text-ink-muted">
-                {statusTab === 'ALL_ENTRIES'
-                  ? 'Aún no se han registrado ingresos en este filtro.'
-                  : statusTab === 'MISSING'
-                    ? 'Todos los estudiantes de este filtro ya registraron su ingreso.'
-                    : 'Sin registros para esta pestaña.'}
-              </div>
-            ) : (
-              filteredStudentRows.map((row) => {
-                const isLate = row.status === 'ENTRY' && row.punctuality === 'LATE';
-                const isEntry = row.status === 'ENTRY';
-                const canQuickRegister = row.status === 'NO_ENTRY' && shiftOpen;
-                return (
-                  <div
-                    key={row.studentId}
-                    className="group grid grid-cols-1 items-center gap-2 px-1 py-3.5 transition-colors hover:bg-white/55 sm:grid-cols-[1fr_210px_160px_190px] sm:gap-4"
-                  >
-                    {/* Col 1: Avatar + Student Name */}
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                          isLate
-                            ? 'bg-[#FEF0DB] text-[#9A520B]'
-                            : isEntry
-                              ? 'bg-[#E7F5EE] text-[#176B47]'
-                              : 'bg-[#F4ECE6] text-[#5C4F4A]'
-                        }`}
-                      >
-                        {row.initials}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-[14px] font-medium text-ink">{row.naturalName}</p>
-                        <p className="font-mono text-[10.5px] text-ink-muted sm:hidden">{row.cleanSection}</p>
-                      </div>
-                    </div>
-
-                    {/* Col 2: Section */}
-                    <div className="hidden truncate text-[13px] text-ink-secondary sm:block">
-                      {row.cleanSection}
-                    </div>
-
-                    {/* Col 3: Method */}
-                    <div
-                      className={`hidden text-[12.5px] sm:block ${
-                        row.method === 'MANUAL' ? 'font-medium text-wine' : 'text-ink-muted'
-                      }`}
-                    >
-                      {isEntry ? methodLabel(row.method) : row.status === 'EXEMPT' ? 'Exención' : 'En espera'}
-                    </div>
-
-                    {/* Col 4: Time + Status / Quick Register */}
-                    <div className="flex items-center justify-between gap-3 sm:justify-end">
-                      {isEntry ? (
-                        <>
-                          <span className="font-mono text-[13px] font-medium text-ink">
-                            {formatLimaTime(row.arrivalTime)}
-                          </span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              isLate ? 'bg-[#FEF0DB] text-[#9A520B]' : 'bg-[#E8F6EE] text-[#176B47]'
-                            }`}
-                          >
-                            {isLate ? 'Tardanza' : 'A tiempo'}
-                          </span>
-                        </>
-                      ) : canQuickRegister ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleStartManualPreview(row)}
-                          className="rounded-lg border border-[#E3D6CC] bg-white px-3 py-1 text-xs font-semibold text-wine transition-colors hover:border-wine hover:bg-wine hover:text-white"
-                        >
-                          Registrar →
-                        </button>
-                      ) : (
-                        <span className="rounded-full bg-[#EFE7E0] px-2.5 py-0.5 text-[11px] font-medium text-[#6B5D57]">
-                          {row.status === 'EXEMPT' ? 'Exento' : shiftClosed ? 'Sin ingreso' : 'Pendiente'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        )}
-
-        {/* Quiet 1-Line Footer */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0E8E0] pt-3.5 text-xs text-ink-muted">
-          <div className="flex items-center gap-2">
-            <span
-              className={`h-2 w-2 rounded-full ${shiftOpen ? 'bg-[#1D8F5E]' : 'bg-[#B8A9A1]'}`}
-            />
-            <span>
-              {shiftOpen
-                ? `${metrics.onTime} a tiempo · ${metrics.late} ${
-                    metrics.late === 1 ? 'tardanza' : 'tardanzas'
-                  } · Sincronización automática en vivo`
-                : 'Control de puerta independiente de Asistencia en aula'}
-            </span>
-          </div>
-          {currentGateDay && (
-            <button
-              type="button"
-              onClick={() => void loadEntries(currentGateDay.id, false)}
-              className="font-medium text-wine hover:underline"
-            >
-              Actualizar ahora →
-            </button>
+          ) : (
+            <p className="relative flex-1 px-4 py-6 text-sm text-ink-secondary sm:px-6">
+              {rosterReady
+                ? 'No hay estudiantes en el padrón de este turno.'
+                : currentGateDay
+                  ? 'El padrón del turno no está disponible.'
+                  : 'El avance se muestra al abrir el turno.'}
+            </p>
           )}
-        </div>
+
+          {(gradesSummary.length > 0 || activeCatalog?.sections === null) && (
+            <footer className="relative border-t border-wine/[0.08] px-4 py-2.5 text-xs text-ink-secondary sm:px-6">
+              {gradesSummary.length > 0 && (
+                <p>
+                  {gradesSummary.length} {gradesSummary.length === 1 ? 'grado' : 'grados'} · {totalSectionsCount}{' '}
+                  {totalSectionsCount === 1 ? 'sección' : 'secciones'}
+                </p>
+              )}
+              {activeCatalog?.sections === null && <p role="status">No se pudieron cargar las secciones configuradas.</p>}
+            </footer>
+          )}
+        </section>
+
+        <section
+          onPointerMove={handlePointerGlow}
+          className="precision-surface spotlight-surface flex min-w-0 flex-col rounded-[20px] lg:col-span-8 xl:col-span-1"
+          aria-labelledby="gate-arrivals-heading"
+        >
+          <div className="relative flex min-w-0 flex-wrap items-start justify-between gap-2.5 px-4 pt-4 pb-1 sm:px-6">
+            <div className="min-w-0">
+              <h2 id="gate-arrivals-heading" className="font-serif text-xl font-semibold tracking-[-0.02em] text-ink">
+                Registros del turno
+              </h2>
+              <p className="mt-0.5 text-[0.8125rem] text-ink-secondary">
+                {filterLabel ? 'Ingresos registrados de la selección' : 'Ingresos registrados del turno'}
+              </p>
+            </div>
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-4 gap-y-2">
+              {rosterReady && (!currentFilter || scopedMetrics.expected > 0) && (
+                <span className="font-mono text-base font-medium text-wine tabular-nums">
+                  {scopedMetrics.entries}/{scopedMetrics.expected}
+                </span>
+              )}
+              {filterLabel && (
+                <button
+                  type="button"
+                  onClick={() => setRosterFilter(null)}
+                  aria-label={`Quitar filtro de ${filterLabel}`}
+                  className={`${actionSize} inline-flex max-w-full items-center gap-2 rounded-lg bg-wine-soft px-3 py-1 text-left text-sm font-semibold text-wine transition-colors hover:bg-wine-soft/70 focus-visible:outline-2 focus-visible:outline-wine`}
+                >
+                  <span className="min-w-0 wrap-anywhere">{filterLabel}</span>
+                  <X className="size-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Estado del ingreso"
+            className="relative flex flex-wrap items-center gap-x-5 border-b border-wine/[0.08] px-4 sm:px-6"
+          >
+            {([
+              { id: 'ALL_ENTRIES', label: 'Ingresos', count: scopedMetrics.entries },
+              { id: 'MISSING', label: shiftClosed ? 'Sin ingreso' : 'Faltan llegar', count: scopedMetrics.noEntry },
+              { id: 'LATE', label: 'Tardanzas', count: scopedMetrics.late },
+              { id: 'EXEMPT', label: 'Exentos', count: scopedMetrics.exempt },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-controls="gate-arrivals-list"
+                aria-pressed={statusTab === tab.id}
+                onClick={() => {
+                  soundFX.tick();
+                  setStatusTab(tab.id);
+                }}
+                className={`${actionSize} inline-flex items-center gap-1.5 border-b-2 text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wine ${
+                  statusTab === tab.id
+                    ? 'border-wine font-semibold text-ink'
+                    : 'border-transparent font-medium text-ink-secondary hover:text-wine'
+                }`}
+              >
+                {tab.label}
+                {rosterReady && (
+                  <span className="font-mono text-xs font-medium text-wine tabular-nums">{tab.count}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div
+            id="gate-arrivals-list"
+            role="region"
+            aria-label="Lista de estudiantes"
+            aria-busy={entriesLoading}
+            tabIndex={0}
+            className="relative max-h-[27rem] min-w-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wine"
+          >
+            {!currentGateDay ? (
+              <div className="max-w-[64ch] px-4 py-8 sm:px-6">
+                {currentShift?.isSchoolDay === false ? (
+                  <>
+                    <p className="text-base font-semibold text-ink">Hoy es día no lectivo según el calendario escolar</p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                      {currentShift.dayReason ? `${currentShift.dayReason}. ` : ''}
+                      Si hay una actividad extraordinaria, habilita esta fecha en{' '}
+                      <strong className="font-semibold">Horarios y calendario</strong> para abrir el turno de puerta.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-base font-semibold text-ink">El turno aún no ha sido abierto hoy</p>
+                    <p className="mt-1.5 text-sm text-ink-secondary">
+                      {isAdmin
+                        ? 'Haz clic en «Abrir turno» arriba para fijar el padrón esperado y comenzar a recibir ingresos.'
+                        : 'Solicita al administrador la apertura del turno escolar.'}
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : entriesLoading && !rosterReady ? (
+              <div className="divide-y divide-hairline" role="status">
+                <span className="sr-only">Cargando registros del turno…</span>
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="flex items-center justify-between gap-3 px-4 py-4 motion-safe:animate-pulse sm:px-6">
+                    <div className="h-4 w-40 max-w-[60%] rounded bg-subtle" />
+                    <div className="h-4 w-16 rounded bg-subtle" />
+                  </div>
+                ))}
+              </div>
+            ) : !rosterReady ? (
+              <p className="px-4 py-8 text-sm text-ink-secondary sm:px-6">No se pudieron cargar los registros del turno.</p>
+            ) : currentFilter && scopedMetrics.expected === 0 ? (
+              <p className="px-4 py-8 text-sm text-ink-secondary sm:px-6" role="status">
+                La selección no tiene padrón en este turno.
+              </p>
+            ) : filteredStudentRows.length === 0 ? (
+              <p className="px-4 py-8 text-sm text-ink-secondary sm:px-6" role="status">
+                {statusTab === 'ALL_ENTRIES'
+                  ? 'Aún no se han registrado ingresos en esta selección.'
+                  : statusTab === 'MISSING'
+                    ? 'No hay estudiantes sin ingreso en esta selección.'
+                    : 'Sin registros para este estado.'}
+              </p>
+            ) : (
+              <ul className="divide-y divide-wine/[0.07]">
+                {filteredStudentRows.map((row) => {
+                  const isEntry = row.status === 'ENTRY';
+                  const canQuickRegister = row.status === 'NO_ENTRY' && shiftOpen;
+                  const punctuality = PUNCTUALITY_BADGES[row.punctuality ?? 'UNDETERMINED'];
+                  return (
+                    <li
+                      key={row.studentId}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-tint sm:px-6"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="hidden size-8 shrink-0 place-items-center rounded-full bg-wine-soft text-xs font-semibold text-wine sm:grid" aria-hidden="true">
+                          {row.initials}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-base leading-snug font-semibold text-ink wrap-anywhere">{row.naturalName}</p>
+                          <p className="mt-0.5 text-[0.8125rem] leading-snug text-ink-secondary wrap-anywhere">
+                            {row.cleanSection}
+                            {isEntry && row.method && (
+                              <span className={row.method === 'MANUAL' ? 'font-medium text-wine' : ''}>
+                                {' · '}{methodLabel(row.method)}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex max-w-[7.5rem] flex-wrap items-center justify-end gap-x-4 gap-y-1 sm:max-w-none">
+                        {isEntry ? (
+                          <>
+                            <span className="whitespace-nowrap font-mono text-base font-medium text-ink tabular-nums">
+                              {formatLimaTime(row.arrivalTime)}
+                            </span>
+                            <span className={`min-w-[5.625rem] rounded-lg px-2.5 py-1 text-center text-xs font-semibold ${punctuality.tone}`}>
+                              {punctuality.label}
+                            </span>
+                          </>
+                        ) : canQuickRegister ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleStartManualPreview(row)}
+                            aria-label={`Registrar ingreso de ${row.naturalName}`}
+                            className={`${actionSize} inline-flex items-center gap-0.5 rounded-lg border border-hairline bg-white px-2.5 text-sm font-semibold text-wine transition-colors hover:border-wine/40 hover:bg-wine-soft/35 focus-visible:outline-2 focus-visible:outline-wine disabled:opacity-50`}
+                          >
+                            Registrar <ChevronRight className="size-4" aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                            row.status === 'EXEMPT' ? 'bg-subtle text-ink-secondary' : 'bg-[#fcecef] text-[#8c1d35]'
+                          }`}>
+                            {row.status === 'EXEMPT' ? 'Exento' : shiftClosed ? 'Sin ingreso' : 'Pendiente'}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {currentGateDay && (
+            <footer className="relative flex flex-wrap items-center justify-between gap-x-3 border-t border-wine/[0.08] px-4 py-1 text-xs text-ink-secondary sm:px-6">
+              {(shiftOpen || shiftClosing) && rosterReady && (
+                <span className="inline-flex items-center gap-2">
+                  <span className="size-1.5 rounded-full bg-[#2b7a4b]" aria-hidden="true" />
+                  Sincronización automática
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={entriesLoading}
+                onClick={() => void loadEntries(currentGateDay.id, false)}
+                className={`${actionSize} ml-auto inline-flex items-center gap-2 rounded-lg px-2 text-[0.8125rem] font-semibold text-wine transition-colors hover:bg-wine-soft/50 focus-visible:outline-2 focus-visible:outline-wine disabled:opacity-50`}
+              >
+                <GateDesignIcon name="refresh" />
+                {entriesLoading ? 'Actualizando…' : 'Actualizar ahora'}
+              </button>
+            </footer>
+          )}
+        </section>
       </div>
 
       </>)}
@@ -2642,7 +2685,7 @@ export function GateScreen({
       {/* CLOSE SHIFT CONFIRMATION MODAL                                       */}
       {/* -------------------------------------------------------------------- */}
       <AnimatePresence>
-        {closeConfirmOpen && currentGateDay && (
+        {isAdmin && shiftOpen && gateDayId && closeConfirmGateDayId === gateDayId && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -2656,7 +2699,9 @@ export function GateScreen({
               transition={{ duration: 0.18, ease: EASE_POP }}
               className="w-full max-w-md rounded-2xl border border-[#E5D9CF] bg-white p-6 shadow-xl"
             >
-              <h2 className="font-serif text-xl font-semibold text-ink">Cerrar turno de puerta</h2>
+              <h2 className="font-serif text-xl font-semibold text-ink">
+                {canAdvanceClose ? 'Adelantar cierre de puerta' : 'Cerrar turno de puerta'}
+              </h2>
               <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
                 Se cerrará el turno <strong>{currentShift?.name}</strong> con{' '}
                 <strong>{metrics.entries}</strong> ingresos confirmados de{' '}
@@ -2668,7 +2713,7 @@ export function GateScreen({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setCloseConfirmOpen(false)}
+                  onClick={() => setCloseConfirmGateDayId(null)}
                   className="rounded-xl border border-[#E3D6CC] px-4 py-2 text-xs font-semibold text-ink-secondary hover:bg-[#FAF5F0]"
                 >
                   Cancelar
@@ -2686,7 +2731,7 @@ export function GateScreen({
           </motion.div>
         )}
 
-        {exceptionOpen && currentGateDay && (
+        {shiftClosed && closedArrivalGateDayId && closedArrivalGateDayId === gateDayId && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -2694,16 +2739,16 @@ export function GateScreen({
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
           >
             <motion.form
-              onSubmit={(e) => void handleSubmitException(e)}
+              onSubmit={(e) => void handleRegisterClosedArrival(e)}
               initial={{ opacity: 0, scale: 0.96, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={{ duration: 0.18, ease: EASE_POP }}
               className="w-full max-w-md rounded-2xl border border-[#E5D9CF] bg-white p-6 shadow-xl"
             >
-              <h2 className="font-serif text-xl font-semibold text-ink">Excepción posterior al cierre</h2>
+              <h2 className="font-serif text-xl font-semibold text-ink">Registrar ingreso con el turno cerrado</h2>
               <p className="mt-1.5 text-xs text-ink-secondary">
-                Registra una llegada extemporánea sustentada para revisión administrativa.
+                Al guardar, el ingreso se agrega al turno como tardanza con la hora de llegada y el motivo indicados.
               </p>
               <div className="mt-4 space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
@@ -2712,6 +2757,7 @@ export function GateScreen({
                     <input
                       type="text"
                       required
+                      minLength={2}
                       maxLength={64}
                       value={excStudentCode}
                       onChange={(e) => setExcStudentCode(e.target.value)}
@@ -2720,7 +2766,7 @@ export function GateScreen({
                     />
                   </label>
                   <label className="block space-y-1 font-medium text-ink">
-                    <span>Hora declarada</span>
+                    <span>Hora de llegada</span>
                     <input
                       type="time"
                       required
@@ -2731,7 +2777,7 @@ export function GateScreen({
                   </label>
                 </div>
                 <label className="block space-y-1 font-medium text-ink">
-                  <span>Motivo documentado (mín. 10 caracteres)</span>
+                  <span>Motivo del registro (mínimo 10 caracteres)</span>
                   <textarea
                     rows={3}
                     required
@@ -2739,7 +2785,7 @@ export function GateScreen({
                     maxLength={400}
                     value={excReason}
                     onChange={(e) => setExcReason(e.target.value)}
-                    placeholder="Ej.: Cita médica acreditada con constancia física en portería"
+                    placeholder="Ej. Llegó tras una cita y presentó una constancia en portería."
                     className="w-full rounded-lg border border-[#E3D6CC] px-3 py-2 text-xs focus:border-wine focus:outline-none"
                   />
                 </label>
@@ -2748,7 +2794,7 @@ export function GateScreen({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setExceptionOpen(false)}
+                  onClick={() => setClosedArrivalGateDayId(null)}
                   className="rounded-xl border border-[#E3D6CC] px-4 py-2 text-xs font-semibold text-ink-secondary hover:bg-[#FAF5F0]"
                 >
                   Cancelar
@@ -2758,7 +2804,7 @@ export function GateScreen({
                   disabled={busy}
                   className="rounded-xl bg-wine px-4 py-2 text-xs font-semibold text-white hover:bg-[#651D30] disabled:opacity-50"
                 >
-                  Enviar excepción
+                  Registrar ingreso
                 </button>
               </div>
             </motion.form>

@@ -385,19 +385,25 @@ var SchoolCredentials = (function () {
       window.setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
     }
 
+    async function loadCatalog(path, filters, signal) {
+      const items = [];
+      let cursor;
+      do {
+        const page = await requestJson('GET', path, { params: { ...filters, limit: 100, cursor }, signal });
+        if (Array.isArray(page?.items)) items.push(...page.items);
+        cursor = page?.nextCursor;
+      } while (cursor);
+      return items;
+    }
+
     return {
       loadCatalogs(signal) {
         return Promise.all([
-          requestJson('GET', '/api/v1/academic-years', { params: { limit: 100 }, signal }),
-          requestJson('GET', '/api/v1/structure', { params: { kind: 'LEVEL', limit: 100 }, signal }),
-          requestJson('GET', '/api/v1/structure', { params: { kind: 'GRADE', limit: 100 }, signal }),
-          requestJson('GET', '/api/v1/structure', { params: { kind: 'SECTION', limit: 100 }, signal }),
-        ]).then(([years, levels, grades, sections]) => ({
-          years: Array.isArray(years && years.items) ? years.items : [],
-          levels: Array.isArray(levels && levels.items) ? levels.items : [],
-          grades: Array.isArray(grades && grades.items) ? grades.items : [],
-          sections: Array.isArray(sections && sections.items) ? sections.items : [],
-        }));
+          loadCatalog('/api/v1/academic-years', {}, signal),
+          loadCatalog('/api/v1/structure', { kind: 'LEVEL' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'GRADE' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'SECTION' }, signal),
+        ]).then(([years, levels, grades, sections]) => ({ years, levels, grades, sections }));
       },
       listCredentials(params, signal) {
         return requestJson('GET', '/api/v1/credentials', { params, signal });
@@ -993,32 +999,29 @@ var SchoolCredentials = (function () {
       const gradeById = new Map(catalogs.grades.map((g) => [g.id, g]));
       const levelById = new Map(catalogs.levels.map((l) => [l.id, l]));
 
-      const filteredSections = catalogs.sections.filter((sec) => {
-        if (yId && sec.academicYearId !== yId) return false;
-        const g = gradeById.get(sec.gradeId);
-        if (lId && g && g.levelId !== lId) return false;
-        return true;
+      const sectionOptions = catalogs.sections.flatMap((section) => {
+        if (section.academicYearId !== yId) return [];
+        const grade = gradeById.get(section.parentId);
+        if (!grade || (lId && grade.parentId !== lId)) return [];
+
+        const level = levelById.get(grade.parentId);
+        const label = [section.name, grade.name, !lId && level?.name].filter(Boolean).join(' · ');
+        return [{ id: section.id, label }];
       });
 
-      const formatSec = (sec) => {
-        const g = gradeById.get(sec.gradeId);
-        const l = g ? levelById.get(g.levelId) : null;
-        return [l && l.name, g && g.name, sec.name].filter(Boolean).join(' · ') || sec.name;
-      };
-
-      const optsHtml = filteredSections
-        .map((sec) => `<option value="${escapeHtml(sec.id)}">${escapeHtml(formatSec(sec))}</option>`)
+      const optsHtml = sectionOptions
+        .map(({ id, label }) => `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`)
         .join('');
 
       sectionSelect.innerHTML = '<option value="">Todas</option>' + optsHtml;
-      if (preferredSection && filteredSections.some((s) => s.id === preferredSection)) {
+      if (preferredSection && sectionOptions.some((section) => section.id === preferredSection)) {
         sectionSelect.value = preferredSection;
       }
 
       const batchSecSelect = node('credBatchSection');
       const prevBatchSec = batchSecSelect.value;
       batchSecSelect.innerHTML = '<option value="">Seleccionar sección</option>' + optsHtml;
-      if (prevBatchSec && filteredSections.some((s) => s.id === prevBatchSec)) {
+      if (prevBatchSec && sectionOptions.some((section) => section.id === prevBatchSec)) {
         batchSecSelect.value = prevBatchSec;
       } else if (sectionSelect.value) {
         batchSecSelect.value = sectionSelect.value;
@@ -1167,10 +1170,10 @@ var SchoolCredentials = (function () {
       const btn = event.target.closest('[data-download-batch]');
       if (!btn || busy || forbidden) return;
       const bid = btn.dataset.downloadBatch;
+      const forPrint = btn.hasAttribute('data-print');
       if (downloadAbort) downloadAbort.abort();
       downloadAbort = new AbortController();
       setBusy(true);
-      const forPrint = btn.hasAttribute('data-print');
       try {
         await api.downloadBatchPdf(bid, downloadAbort.signal, () => disposed, forPrint);
       } catch (err) {

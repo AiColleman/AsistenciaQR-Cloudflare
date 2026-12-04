@@ -914,7 +914,7 @@ export class ImportService {
 
       const secMatch = resolveSection(levelVal, gradeVal, sectionVal, shiftVal);
       if (secMatch.kind === 'LEVEL_NOT_FOUND') {
-        reject(`Nivel educativo no configurado en el colegio: '${levelVal}'. Crea primero el nivel y su turno en Estructura escolar.`);
+        reject(`El nivel educativo '${levelVal}' no está configurado en el colegio.`);
         continue;
       }
       if (secMatch.kind === 'INVALID_GRADE') {
@@ -926,7 +926,7 @@ export class ImportService {
         continue;
       }
       if (secMatch.kind === 'NO_SHIFT_FOR_LEVEL') {
-        reject(`El nivel ${secMatch.levelName} no tiene turnos configurados en Estructura escolar`);
+        reject(`El nivel ${secMatch.levelName} no tiene turnos activos en el colegio`);
         continue;
       }
       if (secMatch.kind === 'SHIFT_NOT_FOUND') {
@@ -934,7 +934,7 @@ export class ImportService {
         continue;
       }
       if (secMatch.kind === 'GRADE_INACTIVE') {
-        reject(`El grado ${secMatch.gradeName} en ${secMatch.levelName} está desactivado en Estructura escolar`);
+        reject(`El grado ${secMatch.gradeName} de ${secMatch.levelName} está desactivado`);
         continue;
       }
       if (secMatch.kind === 'PLANNED_SHIFT_CONFLICT') {
@@ -1576,7 +1576,7 @@ export class ImportService {
           if (foundGrade) {
             if (!foundGrade.active) {
               throw new ConflictError(
-                `El grado '${pending.gradeName}' está desactivado en Estructura escolar; reactívelo antes de confirmar`
+                `El grado '${pending.gradeName}' está desactivado`
               );
             }
             gradeId = String(foundGrade.id);
@@ -1597,7 +1597,7 @@ export class ImportService {
               );
               if (!reselectGrade.rows[0]?.active) {
                 throw new ConflictError(
-                  `El grado '${pending.gradeName}' está desactivado en Estructura escolar`
+                  `El grado '${pending.gradeName}' está desactivado`
                 );
               }
               gradeId = String(reselectGrade.rows[0].id);

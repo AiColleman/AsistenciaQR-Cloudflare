@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import {
-  Building2,
   Calendar,
   CalendarClock,
   ClipboardCheck,
@@ -34,16 +33,13 @@ import { CommandPalette } from '@/ui/components/CommandPalette';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
+import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 import { CalendarScreen } from '@/ui/screens/calendar/CalendarScreen';
 import { FamilyPortalWorkspace } from '@/ui/screens/family/FamilyPortalWorkspace';
 import { StaffScreen } from '@/ui/screens/staff/StaffScreen';
-import { SchoolStructureScreen } from '@/ui/screens/SchoolStructureScreen';
-import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
-
-const AdminClassroomScreen = dynamic(() => import('@/ui/screens/AdminClassroomScreen').then(module => module.AdminClassroomScreen));
 
 const TeacherClassroomScreen = dynamic(() => import('@/ui/screens/classroom/TeacherClassroomScreen').then(module => module.TeacherClassroomScreen));
-
+const AdminClassroomScreen = dynamic(() => import('@/ui/screens/AdminClassroomScreen').then(module => module.AdminClassroomScreen));
 const WorkspaceModuleHost = dynamic(() => import('@/ui/components/WorkspaceModuleHost').then(module => module.WorkspaceModuleHost));
 
 type ActiveSection =
@@ -52,7 +48,6 @@ type ActiveSection =
   | 'aula'
   | 'supervision'
   | 'estudiantes'
-  | 'estructura'
   | 'horarios'
   | 'personal'
   | 'hoy'
@@ -73,7 +68,6 @@ const SECTION_LABELS: Record<ActiveSection, string> = {
   aula: 'Asistencia en aula',
   supervision: 'Reportes',
   estudiantes: 'Estudiantes',
-  estructura: 'Estructura escolar',
   horarios: 'Horarios y calendario',
   personal: 'Personal del colegio',
   hoy: 'Hoy',
@@ -92,18 +86,90 @@ function defaultSectionForRole(role: WorkspaceRole, school: WorkspaceSchool): Ac
   if (role === 'CONTROL_STAFF') return school.gateEnabled === false && hasStaffClassroom(school) ? 'aula' : 'puerta';
   if (role === 'TEACHER') {
     if (school.classEnabled !== false) return 'aula';
-    const hasGate = school.contexts.some(context => context.role === 'TEACHER' && context.capabilities.includes('gate'));
-    return school.gateEnabled !== false && hasGate ? 'puerta' : 'inicio';
+    return navigationItemsForRole(school, role)[0]?.id ?? 'inicio';
   }
   return 'hoy';
+}
+
+function navigationItemsForRole(school: WorkspaceSchool | null, role: WorkspaceRole, portalBadge = 0) {
+  if (!school) return [];
+  const gateEnabled = school.gateEnabled !== false;
+  const classEnabled = school.classEnabled !== false;
+
+  if (role === 'ADMIN') {
+    const items = [{ id: 'inicio' as ActiveSection, label: 'Inicio', icon: LayoutDashboard, badge: 0 }];
+    items.push({ id: 'puerta', label: 'Control de puerta', icon: LogIn, badge: 0 });
+    items.push({ id: 'aula', label: 'Monitor de aulas', icon: ClipboardCheck, badge: 0 });
+    items.push(
+      { id: 'supervision', label: 'Reportes', icon: ShieldCheck, badge: 0 },
+      { id: 'estudiantes', label: 'Estudiantes', icon: Users, badge: 0 },
+      { id: 'horarios', label: 'Horarios y calendario', icon: CalendarClock, badge: 0 },
+      { id: 'personal', label: 'Personal del colegio', icon: UserCog, badge: 0 }
+    );
+    return items;
+  }
+
+  if (role === 'GUARDIAN') {
+    return [
+      { id: 'hoy' as ActiveSection, label: 'Hoy', icon: Clock, badge: 0 },
+      { id: 'calendario' as ActiveSection, label: 'Calendario', icon: Calendar, badge: portalBadge },
+      { id: 'historial' as ActiveSection, label: 'Historial', icon: History, badge: 0 },
+      { id: 'perfil' as ActiveSection, label: 'Mis datos', icon: User, badge: 0 },
+    ];
+  }
+
+  if (role === 'TEACHER') {
+    const items: Array<{ id: ActiveSection; label: string; icon: typeof DoorOpen; badge: number }> = [];
+    if (classEnabled) items.push({ id: 'aula', label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 });
+    const hasGate = school.contexts.some((c) => c.role === 'TEACHER' && c.capabilities.includes('gate'));
+    if (hasGate && gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
+    return items;
+  }
+
+  if (!gateEnabled && hasStaffClassroom(school)) {
+    return [{ id: 'aula' as ActiveSection, label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 }];
+  }
+  return [{ id: 'puerta' as ActiveSection, label: 'Control de puerta', icon: LogIn, badge: 0 }];
+}
+
+type WorkspaceView = {
+  role: WorkspaceRole | null;
+  section: ActiveSection;
+  studentsTab: StudentsTab;
+};
+
+const STUDENTS_TABS: readonly StudentsTab[] = ['roster', 'import', 'credentials', 'guardians'];
+const STUDENTS_DESTINATIONS = new Map<string, StudentsTab>([
+  ['estudiantes', 'roster'],
+  ['importar', 'import'],
+  ['carnets', 'credentials'],
+  ['familias', 'guardians'],
+]);
+
+function readSavedView(key: string): Partial<WorkspaceView> | null {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function availableSection(school: WorkspaceSchool, role: WorkspaceRole, section: ActiveSection | undefined) {
+  if (section === 'aula' && role === 'CONTROL_STAFF' && hasStaffClassroom(school)) return section;
+  return navigationItemsForRole(school, role).find(item => item.id === section)?.id;
 }
 
 export function WorkspaceShell() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'expired' | 'forbidden' | 'unavailable' | 'offline'>('loading');
   const [payload, setPayload] = useState<WorkspacePayload | null>(null);
-  const [activeRole, setActiveRole] = useState<WorkspaceRole | null>(null);
-  const [requestedSection, setActiveSection] = useState<ActiveSection>('inicio');
-  const [studentsTab, setStudentsTab] = useState<StudentsTab>('roster');
+  const [navigation, setNavigation] = useState<WorkspaceView & { storageKey: string | null }>({
+    role: null,
+    section: 'inicio',
+    studentsTab: 'roster',
+    storageKey: null,
+  });
+  const { role: activeRole, section: requestedSection, studentsTab } = navigation;
   const [pendingStudent, setPendingStudent] = useState<{ id: string } | null>(null);
   const [portalBadge, setPortalBadge] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -120,16 +186,39 @@ export function WorkspaceShell() {
       setStatus(res.status);
       return;
     }
-    setPayload(res.data);
-    const firstSchool = res.data.schools[0];
+    const params = new URLSearchParams(window.location.search);
+    const openCalendar = params.get('tab') === 'horarios';
+    const linkedSchoolId = openCalendar ? params.get('schoolId') : null;
+    const firstSchool = linkedSchoolId
+      ? res.data.schools.find((item) => item.id === linkedSchoolId && item.roles.includes('ADMIN'))
+      : res.data.schools[0];
+    if (linkedSchoolId && !firstSchool) {
+      setStatus('forbidden');
+      return;
+    }
+    setPayload(linkedSchoolId && firstSchool ? { ...res.data, schools: [firstSchool] } : res.data);
     if (firstSchool) {
-      setActiveRole((prevRole) => {
-        const nextRole =
-          prevRole && firstSchool.roles.includes(prevRole) ? prevRole : firstSchool.roles[0] || null;
-        if (nextRole && nextRole !== prevRole) {
-          setActiveSection(defaultSectionForRole(nextRole, firstSchool));
-        }
-        return nextRole;
+      const storageKey = `workspace-view:${res.data.accountId}:${firstSchool.id}`;
+      const entry = window.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      const restored = entry?.type === 'reload' ? readSavedView(storageKey) : null;
+      setNavigation((prev) => {
+        if (prev.storageKey === storageKey && prev.role && firstSchool.roles.includes(prev.role)) return prev;
+
+        const defaultRole = openCalendar && firstSchool.roles.includes('ADMIN')
+          ? 'ADMIN' : firstSchool.roles[0] || null;
+        const saved = prev.storageKey === null ? restored : null;
+        const savedRole = firstSchool.roles.find(role => role === saved?.role);
+        const nextRole = savedRole ?? defaultRole;
+        const savedSection = savedRole ? availableSection(firstSchool, savedRole, saved?.section) : undefined;
+        const defaultSection = nextRole ? defaultSectionForRole(nextRole, firstSchool) : 'inicio';
+        return {
+          storageKey,
+          role: nextRole,
+          section: savedSection ?? (!prev.storageKey && openCalendar && nextRole === 'ADMIN' ? 'horarios' : defaultSection),
+          studentsTab: savedSection === 'estudiantes'
+            ? (STUDENTS_TABS.find(tab => tab === saved?.studentsTab) ?? 'roster')
+            : 'roster',
+        };
       });
     }
     setStatus('ready');
@@ -139,6 +228,16 @@ export function WorkspaceShell() {
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
+
+  useEffect(() => {
+    const { storageKey, role, section, studentsTab } = navigation;
+    if (status !== 'ready' || !storageKey || !role) return;
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify({ role, section, studentsTab }));
+    } catch {
+      // The workspace can still open when browser storage is disabled.
+    }
+  }, [navigation, status]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -155,51 +254,11 @@ export function WorkspaceShell() {
   const schoolId = school?.id;
   const role: WorkspaceRole = activeRole || school?.roles?.[0] || 'ADMIN';
   const classEnabled = school?.classEnabled !== false;
-  const activeSection = school && ((requestedSection === 'aula' && !classEnabled && role !== 'ADMIN') || (role === 'TEACHER' && requestedSection === 'inicio'))
-    ? defaultSectionForRole(role, school)
+  const activeSection = school && (requestedSection === 'aula' || (role === 'TEACHER' && requestedSection === 'inicio'))
+    ? availableSection(school, role, requestedSection) ?? defaultSectionForRole(role, school)
     : requestedSection;
 
-  const navItems = useMemo(() => {
-    if (!school) return [];
-    const gateEnabled = school.gateEnabled !== false;
-    const classEnabled = school.classEnabled !== false;
-
-    if (role === 'ADMIN') {
-      const items = [{ id: 'inicio' as ActiveSection, label: 'Inicio', icon: LayoutDashboard, badge: 0 }];
-      if (gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: LogIn, badge: 0 });
-      items.push({ id: 'aula', label: 'Monitor de aulas', icon: ClipboardCheck, badge: 0 });
-      items.push(
-        { id: 'supervision', label: 'Reportes', icon: ShieldCheck, badge: 0 },
-        { id: 'estudiantes', label: 'Estudiantes', icon: Users, badge: 0 },
-        { id: 'estructura', label: 'Estructura escolar', icon: Building2, badge: 0 },
-        { id: 'horarios', label: 'Horarios y calendario', icon: CalendarClock, badge: 0 },
-        { id: 'personal', label: 'Personal del colegio', icon: UserCog, badge: 0 }
-      );
-      return items;
-    }
-
-    if (role === 'GUARDIAN') {
-      return [
-        { id: 'hoy' as ActiveSection, label: 'Hoy', icon: Clock, badge: 0 },
-        { id: 'calendario' as ActiveSection, label: 'Calendario', icon: Calendar, badge: portalBadge },
-        { id: 'historial' as ActiveSection, label: 'Historial', icon: History, badge: 0 },
-        { id: 'perfil' as ActiveSection, label: 'Mis datos', icon: User, badge: 0 },
-      ];
-    }
-
-    if (role === 'TEACHER') {
-      const items: Array<{ id: ActiveSection; label: string; icon: typeof DoorOpen; badge: number }> = [];
-      if (classEnabled) items.push({ id: 'aula', label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 });
-      const hasGate = school.contexts.some((c) => c.role === 'TEACHER' && c.capabilities.includes('gate'));
-      if (hasGate && gateEnabled) items.push({ id: 'puerta', label: 'Control de puerta', icon: DoorOpen, badge: 0 });
-      return items;
-    }
-
-    if (!gateEnabled && hasStaffClassroom(school)) {
-      return [{ id: 'aula' as ActiveSection, label: 'Asistencia en aula', icon: ClipboardCheck, badge: 0 }];
-    }
-    return [{ id: 'puerta' as ActiveSection, label: 'Control de puerta', icon: LogIn, badge: 0 }];
-  }, [school, role, portalBadge]);
+  const navItems = useMemo(() => navigationItemsForRole(school, role, portalBadge), [school, role, portalBadge]);
 
   const initials = useMemo(() => {
     const name = payload?.displayName || '';
@@ -217,21 +276,12 @@ export function WorkspaceShell() {
     setMobileMenuOpen(false);
     setPendingStudent(extra?.studentId ? { id: extra.studentId } : null);
 
-    if (target === 'importar') {
-      setStudentsTab('import');
-      setActiveSection('estudiantes');
-    } else if (target === 'carnets') {
-      setStudentsTab('credentials');
-      setActiveSection('estudiantes');
-    } else if (target === 'familias') {
-      setStudentsTab('guardians');
-      setActiveSection('estudiantes');
-    } else if (target === 'estudiantes') {
-      setStudentsTab('roster');
-      setActiveSection('estudiantes');
-    } else {
-      setActiveSection(target as ActiveSection);
-    }
+    const tab = STUDENTS_DESTINATIONS.get(target);
+    setNavigation(prev => ({
+      ...prev,
+      section: tab ? 'estudiantes' : target as ActiveSection,
+      studentsTab: tab ?? prev.studentsTab,
+    }));
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -413,8 +463,7 @@ export function WorkspaceShell() {
               value={role}
               onChange={(e) => {
                 const next = e.target.value as WorkspaceRole;
-                setActiveRole(next);
-                setActiveSection(defaultSectionForRole(next, school));
+                setNavigation(prev => ({ ...prev, role: next, section: defaultSectionForRole(next, school) }));
               }}
               aria-label="Cambiar perfil"
               className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white focus:outline-none"
@@ -595,7 +644,7 @@ export function WorkspaceShell() {
                   refreshToken={refreshToken}
                   onChangeTab={(nextTab) => {
                     setPendingStudent(null);
-                    setStudentsTab(nextTab);
+                    setNavigation(prev => ({ ...prev, studentsTab: nextTab }));
                   }}
                   onAccessFailure={setStatus}
                 />
@@ -643,17 +692,6 @@ export function WorkspaceShell() {
               >
                 <ReportsScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus}
                   onNavigateModule={handleNavigate} />
-              </motion.div>
-            ) : activeSection === 'estructura' && role === 'ADMIN' ? (
-              <motion.div
-                key="school-structure"
-                initial={{ opacity: 0, y: 7 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2 }}
-                className="min-w-0"
-              >
-                <SchoolStructureScreen key={school.id} school={school} refreshToken={refreshToken} onAccessFailure={setStatus} />
               </motion.div>
             ) : activeSection === 'horarios' && role === 'ADMIN' ? (
               <motion.div

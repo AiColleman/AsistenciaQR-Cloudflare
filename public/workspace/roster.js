@@ -48,21 +48,25 @@ var SchoolRoster = (function () {
       return body;
     }
 
+    async function loadCatalog(path, params, signal) {
+      const items = [];
+      let cursor;
+      do {
+        const page = await getJson(path, { ...params, limit: 100, cursor }, signal);
+        if (Array.isArray(page?.items)) items.push(...page.items);
+        cursor = page?.nextCursor;
+      } while (cursor);
+      return items;
+    }
+
     return {
       loadCatalogs(signal) {
         return Promise.all([
-          getJson('/api/v1/academic-years', { limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'LEVEL', limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'GRADE', limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'SHIFT', limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'SECTION', limit: 100 }, signal),
-        ]).then(([years, levels, grades, shifts, sections]) => ({
-          years: Array.isArray(years && years.items) ? years.items : [],
-          levels: Array.isArray(levels && levels.items) ? levels.items : [],
-          grades: Array.isArray(grades && grades.items) ? grades.items : [],
-          shifts: Array.isArray(shifts && shifts.items) ? shifts.items : [],
-          sections: Array.isArray(sections && sections.items) ? sections.items : [],
-        }));
+          loadCatalog('/api/v1/academic-years', {}, signal),
+          loadCatalog('/api/v1/structure', { kind: 'LEVEL' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'GRADE' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'SECTION' }, signal),
+        ]).then(([years, levels, grades, sections]) => ({ years, levels, grades, sections }));
       },
       loadRoster(filters, signal) {
         return getJson('/api/v1/roster', { ...filters, limit: 50 }, signal);
@@ -79,7 +83,7 @@ var SchoolRoster = (function () {
     let blocked = false;
     let generation = 0;
     let controller = null;
-    let catalogs = { years: [], levels: [], grades: [], shifts: [], sections: [] };
+    let catalogs = { years: [], levels: [], grades: [], sections: [] };
     let items = [];
     let nextCursor = null;
     let totalCount = 0;
@@ -101,7 +105,6 @@ var SchoolRoster = (function () {
             <label class="form-field">Nivel<select id="rosterLevel" name="levelId"><option value="">Todos</option></select></label>
             <label class="form-field">Grado<select id="rosterGrade" name="gradeId"><option value="">Todos</option></select></label>
             <label class="form-field">Sección<select id="rosterSection" name="sectionId"><option value="">Todas</option></select></label>
-            <label class="form-field">Turno<select id="rosterShift" name="shiftId"><option value="">Todos</option></select></label>
           </div>
           <div class="roster-search">
             <label class="search-field" for="rosterQuery">
@@ -118,7 +121,6 @@ var SchoolRoster = (function () {
               <th scope="col">Estudiante</th>
               <th scope="col">Código</th>
               <th scope="col">Grado y sección</th>
-              <th scope="col">Turno</th>
             </tr>
           </thead>
           <tbody id="rosterBody"></tbody>
@@ -144,7 +146,6 @@ var SchoolRoster = (function () {
     const levelSelect = node('rosterLevel');
     const gradeSelect = node('rosterGrade');
     const sectionSelect = node('rosterSection');
-    const shiftSelect = node('rosterShift');
     const queryInput = node('rosterQuery');
     const bodyEl = node('rosterBody');
     const countEl = node('rosterCount');
@@ -160,19 +161,18 @@ var SchoolRoster = (function () {
         levelId: levelSelect.value || undefined,
         gradeId: gradeSelect.value || undefined,
         sectionId: sectionSelect.value || undefined,
-        shiftId: shiftSelect.value || undefined,
         q: queryInput.value.trim() || undefined,
       };
     }
 
     function hasNarrowFilters() {
       const f = activeFilters();
-      return Boolean(f.levelId || f.gradeId || f.sectionId || f.shiftId || f.q);
+      return Boolean(f.levelId || f.gradeId || f.sectionId || f.q);
     }
 
     function renderMessageRow(title, description, retryable) {
       paginationEl.hidden = true;
-      bodyEl.innerHTML = `<tr><td colspan="4"><div class="roster-empty" role="status">
+      bodyEl.innerHTML = `<tr><td colspan="3"><div class="roster-empty" role="status">
         <span class="roster-empty-icon">${icon('record')}</span>
         <h3>${escape(title)}</h3>
         <p>${escape(description)}</p>
@@ -197,28 +197,22 @@ var SchoolRoster = (function () {
       const selectedYearId = yearSelect.value;
       const selectedLevelId = levelSelect.value;
       const prevGrade = gradeSelect.value;
-      const prevShift = shiftSelect.value;
       const prevSection = sectionSelect.value;
 
-      const grades = catalogs.grades.filter(g => !selectedLevelId || g.levelId === selectedLevelId);
-      gradeSelect.innerHTML = '<option value="">Todos</option>' + grades.map(g => `<option value="${escape(g.id)}">${escape(g.name)}</option>`).join('');
+      const yearSections = catalogs.sections.filter(section => section.academicYearId === selectedYearId);
+      const yearGradeIds = new Set(yearSections.map(section => section.parentId));
+      const grades = catalogs.grades.filter(grade => yearGradeIds.has(grade.id) && (!selectedLevelId || grade.parentId === selectedLevelId));
+      const levelNames = new Map(catalogs.levels.map(level => [level.id, level.name]));
+      const label = (name, levelId) => !selectedLevelId && levelNames.has(levelId) ? `${levelNames.get(levelId)} · ${name}` : name;
+      gradeSelect.innerHTML = '<option value="">Todos</option>' + grades.map(grade => `<option value="${escape(grade.id)}">${escape(label(grade.name, grade.parentId))}</option>`).join('');
       gradeSelect.value = grades.some(g => g.id === prevGrade) ? prevGrade : '';
 
-      const shifts = catalogs.shifts.filter(s => !selectedLevelId || s.levelId === selectedLevelId);
-      shiftSelect.innerHTML = '<option value="">Todos</option>' + shifts.map(s => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join('');
-      shiftSelect.value = shifts.some(s => s.id === prevShift) ? prevShift : '';
-
       const activeGradeId = gradeSelect.value;
-      const activeShiftId = shiftSelect.value;
-      const gradeSet = new Set(grades.map(g => g.id));
-      const sections = catalogs.sections.filter(sec => {
-        if (selectedYearId && sec.academicYearId !== selectedYearId) return false;
-        if (selectedLevelId && !gradeSet.has(sec.gradeId)) return false;
-        if (activeGradeId && sec.gradeId !== activeGradeId) return false;
-        if (activeShiftId && sec.shiftId !== activeShiftId) return false;
-        return true;
-      });
-      sectionSelect.innerHTML = '<option value="">Todas</option>' + sections.map(s => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join('');
+      const allowedGrades = new Map(grades.map(grade => [grade.id, grade]));
+      const sections = yearSections.filter(section => allowedGrades.has(section.parentId) && (!activeGradeId || section.parentId === activeGradeId));
+      sectionSelect.innerHTML = '<option value="">Todas</option>' + sections.map(section =>
+        `<option value="${escape(section.id)}">${escape(label(section.name, allowedGrades.get(section.parentId).parentId))}</option>`
+      ).join('');
       sectionSelect.value = sections.some(s => s.id === prevSection) ? prevSection : '';
     }
 
@@ -260,7 +254,7 @@ var SchoolRoster = (function () {
 
       bodyEl.innerHTML = items.map(item => {
         const name = `${item.familyNames}, ${item.givenNames}`.trim();
-        const groupLabel = `${item.gradeName} · ${item.sectionName}`;
+        const groupLabel = `${item.levelName} · ${item.gradeName} · ${item.sectionName}`;
         const inactiveNote = item.studentStatus === 'INACTIVE' ? '<span class="roster-student-meta">Desactivado (histórico)</span>' : '';
         return `<tr class="roster-data-row" data-student-code="${escape(item.studentCode)}" data-student-id="${escape(item.studentId)}">
           <td>
@@ -271,7 +265,6 @@ var SchoolRoster = (function () {
           </td>
           <td class="roster-code">${escape(item.studentCode)}</td>
           <td>${escape(groupLabel)}</td>
-          <td><span class="roster-shift-pill">${escape(item.shiftName)}</span></td>
         </tr>`;
       }).join('');
 
@@ -360,11 +353,14 @@ var SchoolRoster = (function () {
       populateDependentSelects();
       fetchRoster(false);
     });
-    shiftSelect.addEventListener('change', () => {
-      populateDependentSelects();
+    sectionSelect.addEventListener('change', () => {
+      const section = catalogs.sections.find(item => item.id === sectionSelect.value);
+      if (section) {
+        gradeSelect.value = section.parentId;
+        populateDependentSelects();
+      }
       fetchRoster(false);
     });
-    sectionSelect.addEventListener('change', () => fetchRoster(false));
 
     node('rosterFilters').addEventListener('submit', event => {
       event.preventDefault();

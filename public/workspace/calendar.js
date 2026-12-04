@@ -23,8 +23,8 @@ var SchoolCalendar = (function () {
       VERSION_CONFLICT:'La configuración cambió mientras revisabas. Actualiza la vista previa antes de confirmar.',
       PREVIEW_EXPIRED:'La vista previa venció. Actualízala y revisa el cambio nuevamente.',
       ATTENDANCE_IMPACT_CONFLICT:'Existen registros de asistencia. El cambio necesita revisión y no se ha aplicado.',
-      YEAR_NOT_OPEN:'Configura un año escolar abierto en Estructura escolar para continuar.',
-      YEAR_AMBIGUOUS:'Hay más de un año escolar abierto. Revisa Estructura escolar.',
+      YEAR_NOT_OPEN:'Usa Administrar años para verificar que haya un año escolar abierto para este período.',
+      YEAR_AMBIGUOUS:'Hay más de un año escolar abierto para este período. Revisa Administrar años.',
       IDEMPOTENCY_CONFLICT:'La clave de esta operación corresponde a otros datos. Actualiza antes de continuar.',
     };
     if (error && error.ambiguous) return 'No pudimos confirmar el resultado. Reintenta la misma operación para recuperar su resultado sin duplicarla.';
@@ -146,7 +146,7 @@ var SchoolCalendar = (function () {
       return `<dl class="calendar-hours">${[['Apertura','openTime'],['Tardanza desde','lateFrom'],['Cierre','closeTime']].map(([title,key]) => `<div><dt>${title}</dt><dd>${hours(item && item[key])}</dd></div>`).join('')}</dl>`;
     }
     function renderSchedules() {
-      node('cal-schedules').innerHTML = `<div class="calendar-section-heading"><h2>Horarios vigentes de ingreso</h2><p>Al ${short(data.schoolDay)}</p></div><div class="calendar-shift-schedules">${data.shifts.map(item => `<section><div class="calendar-section-heading"><h3>${escape(item.label)}</h3>${button('configure-schedule',`${icon('clock')}${item.current ? 'Cambiar horario' : 'Configurar'}`,item.id)}</div>${item.current ? milestones(item.current)+`<p class="calendar-subtle">Vigente desde ${short(item.current.effectiveFrom)}</p>` : '<p class="calendar-unset">Sin horario configurado</p>'}${item.upcoming.map(next => `<p class="calendar-future">Cambio programado desde ${short(next.effectiveFrom)} · ${hours(next.openTime)} / ${hours(next.lateFrom)} / ${hours(next.closeTime)}</p>`).join('')}</section>`).join('')}</div>${!data.shifts.length ? '<p>No hay turnos configurados. Revisa Estructura escolar.</p><button type="button" class="button secondary" data-page="administracion">Ir a Estructura escolar</button>' : ''}`;
+      node('cal-schedules').innerHTML = `<div class="calendar-section-heading"><h2>Horarios vigentes de ingreso</h2><p>Al ${short(data.schoolDay)}</p></div><div class="calendar-shift-schedules">${data.shifts.map(item => `<section><div class="calendar-section-heading"><h3>${escape(item.label)}</h3>${button('configure-schedule',`${icon('clock')}${item.current ? 'Cambiar horario' : 'Configurar'}`,item.id)}</div>${item.current ? milestones(item.current)+`<p class="calendar-subtle">Vigente desde ${short(item.current.effectiveFrom)}</p>` : '<p class="calendar-unset">Sin horario configurado</p>'}${item.upcoming.map(next => `<p class="calendar-future">Cambio programado desde ${short(next.effectiveFrom)} · ${hours(next.openTime)} / ${hours(next.lateFrom)} / ${hours(next.closeTime)}</p>`).join('')}</section>`).join('')}</div>${!data.shifts.length ? '<p>No hay turnos activos para este colegio.</p>' : ''}`;
     }
     function renderGrid(focusDate) {
       const first = `${data.month}-01`, end = new Date(Date.UTC(Number(data.month.slice(0,4)),Number(data.month.slice(5,7)),0)).toISOString().slice(0,10);
@@ -233,7 +233,7 @@ var SchoolCalendar = (function () {
     function openEditor(kind,id) {
       if(!data || busy || pending) return;
       if(kind==='DATE' && (id || selected)<data.schoolDay) {showDialog('Esta fecha ya pasó','<p>No se pueden configurar fechas anteriores. Escoge una fecha desde hoy en adelante.</p>',button('close','Entendido',null,'primary'));return;}
-      if(!data.shifts.length) {notice('Configura los turnos en Estructura escolar antes de continuar.',true);return;}
+      if(!data.shifts.length) {notice('No hay turnos activos para este colegio.',true);return;}
       editor={step:1,shiftId:id && kind==='SCHEDULE' ? id : shiftId,input:kind==='DATE' ? {kind,date:id || selected,scopeType:'SHIFT',shiftId,isSchoolDay:null,expectedRevision:data.revision} : {kind,shiftId:id || shiftId,effectiveFrom:data.schoolDay,openTime:'',lateFrom:'',closeTime:'',expectedRevision:data.revision}};
       renderEditor();
     }

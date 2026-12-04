@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createStaffHandlers } from '../../src/server/auth/staff_http.js';
+import { StaffInviteResultSchema } from '../../src/server/contracts/dtos/auth.js';
 import { ForbiddenError } from '../../src/server/contracts/errors.js';
 import type { AuthService } from '../../src/server/auth/auth_service.js';
 
@@ -116,7 +117,7 @@ describe('ST-08 Staff HTTP boundary (DEC-22)', () => {
     expect(guardianRejected.status).toBe(422);
   });
 
-  it('returns activationUrl only on fresh invite and never stores raw token in idempotency payload', async () => {
+  it.each(['TEACHER', 'CONTROL_STAFF'] as const)('returns a usable invitation for %s without storing its raw token in the idempotency payload', async (role) => {
     const { handlers, persistedStore } = buildDeps();
     const idem = randomUUID();
     const reqInit = {
@@ -131,7 +132,7 @@ describe('ST-08 Staff HTTP boundary (DEC-22)', () => {
         email: 'lucia@colegio.edu.pe',
         givenNames: 'Lucía',
         familyNames: 'Quispe',
-        roles: ['CONTROL_STAFF'],
+        roles: [role],
       }),
     };
 
@@ -141,7 +142,9 @@ describe('ST-08 Staff HTTP boundary (DEC-22)', () => {
     expect(first.headers.get('vary')).toBe('Cookie');
     expect(first.headers.get('x-content-type-options')).toBe('nosniff');
     expect(first.headers.get('referrer-policy')).toBe('no-referrer');
-    const body1 = await first.json();
+    const body1 = StaffInviteResultSchema.parse(await first.json());
+    expect(body1.status).toBe('ACCEPTED');
+    expect(body1.roles).toEqual([role]);
     expect(body1.activationUrl).toContain('/access?flow=invitation#token=');
     expect(body1.replayed).toBe(false);
 
@@ -152,7 +155,8 @@ describe('ST-08 Staff HTTP boundary (DEC-22)', () => {
 
     const replay = await handlers.invite(new Request(`http://localhost:3000/api/v1/staff/invitations?schoolId=${schoolId}`, reqInit));
     expect(replay.status).toBe(201);
-    const body2 = await replay.json();
+    const body2 = StaffInviteResultSchema.parse(await replay.json());
+    expect(body2.status).toBe('ACCEPTED');
     expect(body2.activationUrl).toBeNull();
     expect(body2.replayed).toBe(true);
   });
