@@ -26,6 +26,22 @@ describe('ST-02 HTTP boundaries', () => {
     }));
     expect(response.status).toBe(200);
   });
+  it('accepts empty MFA setup from the configured public origin behind a proxy', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://school.example.test');
+    try {
+      const { handlers, service } = fixture();
+      const setup = (origin: string) => handlers.setupMfa(new Request('http://localhost:3000/api/v1/auth/mfa/setup', {
+        method: 'POST', headers: { Origin: origin, Cookie: 'school_session=current' },
+      }));
+      expect((await setup('http://localhost:3000')).status).toBe(403);
+      expect(service.setupMfa).not.toHaveBeenCalled();
+      expect((await setup('https://school.example.test')).status).toBe(200);
+      expect(service.setupMfa).toHaveBeenCalledWith('current');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('requires same origin and strict fields before accepting an invitation; success uses a real Ack', async () => {
     const { handlers, service } = fixture();
     expect((await handlers.acceptInvite(request({}, 'https://foreign.test'))).status).toBe(403);

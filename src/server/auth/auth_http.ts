@@ -24,9 +24,20 @@ class LoginLimitError extends AppError {
   constructor(readonly retryAfter: number) { super('Espera antes de volver a intentarlo.'); }
 }
 
+export function requireSameOrigin(request: Request): void {
+  const configuredUrl = process.env.NODE_ENV === 'production' ? process.env.APP_URL?.trim() : undefined;
+  const expectedUrl = configuredUrl || request.url;
+  if (!URL.canParse(expectedUrl)) throw new ForbiddenError();
+  const url = new URL(expectedUrl);
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password ||
+      request.headers.get('origin') !== url.origin) {
+    throw new ForbiddenError();
+  }
+}
+
 export function requireJsonOrigin(request: Request): void {
-  if (request.headers.get('origin') !== new URL(request.url).origin ||
-      request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+  requireSameOrigin(request);
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new ForbiddenError();
   }
 }

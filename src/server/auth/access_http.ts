@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { AuthService } from './auth_service.js';
-import { configuredSecret, consumeLoginAttempt, readJson, requireJsonOrigin, sessionToken } from './auth_http.js';
+import { configuredSecret, consumeLoginAttempt, readJson, requireJsonOrigin, requireSameOrigin, sessionToken } from './auth_http.js';
 import { AckSchema, InviteAcceptSchema, RecoveryCompleteSchema, RecoveryInputSchema, MfaSetupSchema, SessionViewSchema } from '../contracts/dtos/auth.js';
 import { FamilyCodeRedeemSchema } from '../contracts/dtos/guardian.js';
-import { AppError, DependencyUnavailableError, ForbiddenError, ValidationError } from '../contracts/errors.js';
+import { AppError, DependencyUnavailableError, ValidationError } from '../contracts/errors.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { getAppPool } from '../db/pool.js';
 import { SystemClock } from '../utils/clock.js';
@@ -33,9 +33,8 @@ export function createAccessHandlers(deps: AccessDependencies) {
       const correlation = resolveCorrelationId(request.headers.get('x-correlation-id') ?? undefined);
       const headers = new Headers({ 'Cache-Control': 'private, no-store', 'x-correlation-id': correlation });
       try {
-        if (allowEmpty && !request.body) {
-          if (request.headers.get('origin') !== new URL(request.url).origin) throw new ForbiddenError();
-        } else requireJsonOrigin(request);
+        if (allowEmpty && !request.body) requireSameOrigin(request);
+        else requireJsonOrigin(request);
         const result = await action(request, correlation);
         return Response.json(result.body, { status: result.status ?? 200, headers });
       } catch (error) {

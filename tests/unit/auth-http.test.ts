@@ -65,6 +65,26 @@ describe('ST01 auth HTTP boundary', () => {
     expect(limit).not.toHaveBeenCalled();
   });
 
+  it('checks the configured public origin for requests behind the production proxy', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://school.example.test');
+    try {
+      const { handlers, service } = fixture();
+      const login = (origin: string, contentType = 'application/json') => handlers.login(new Request('http://localhost:3000/api/v1/auth/login', {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': contentType }, body: JSON.stringify(credentials),
+      }));
+      for (const origin of ['https://foreign.example.test', 'http://localhost:3000']) {
+        expect((await login(origin)).status).toBe(403);
+      }
+      expect((await login('https://school.example.test', 'text/plain')).status).toBe(403);
+      expect(service.login).not.toHaveBeenCalled();
+      expect((await login('https://school.example.test')).status).toBe(200);
+      expect(service.login).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('validates the strict input and does not echo submitted credentials', async () => {
     const { handlers, service } = fixture();
     const response = await handlers.login(post('auth/login', { ...credentials, role: 'ADMIN' }));
