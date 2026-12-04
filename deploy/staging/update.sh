@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+config=/etc/asistenciaqr
+registry=ghcr.io/josechocce/asistenciaqr
+runtime_env="$config/staging.env"
+failed_release=/var/lib/asistenciaqr-cd/failed-digest
+services=(web gate-worker)
+
+exec 9>/run/lock/asistenciaqr-staging-update.lock
+flock -n 9 || exit 0
+
+compose() {
+  ASISTENCIAQR_IMAGE="$1" docker compose --project-directory "$config" \
+    --env-file "$runtime_env" -f "$config/compose.yml" -f "$config/compose.tls.yml" "${@:2}"
+}
+
+verify_services() {
+  local image=$1 service container worker
+  for service in "${services[@]}"; do
+    container=$(compose "$image" ps -q "$service") || return 1
+    [[ -n "$container" ]] || return 1
+    [[ $(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$container") == "$image true" ]] || return 1
+  done
+  worker=$container
+  curl --fail --silent --max-time 5 http://127.0.0.1:3000/login >/dev/null || return 1
+  docker logs --tail 100 "$worker" 2>&1 | awk '/"worker":"gate-closure"/ { found=1 } END { exit !found }'
+}
+
+migration_manifest() {
+  docker run --pull never --rm --network none --entrypoint sh "$1" -ec '
+    cd /app/db/migrations
+    find . -type f -exec sha256sum {} + | LC_ALL=C sort
+  '
+}
+
+mapfile -t configured_images < <(sed -n 's/^ASISTENCIAQR_IMAGE=//p' "$runtime_env")
+if [[ ${#configured_images[@]} != 1 ]]; then
+  echo 'The staging environment must define one image reference.' >&2
+  exit 1
+fi
+previous=${configured_images[0]}
+if [[ $previous != 'asistenciaqr-staging:arm64-staging-check' && ! $previous =~ ^ghcr\.io/josechocce/asistenciaqr@sha256:[0-9a-f]{64}$ ]]; then
+  echo 'The running staging image must use its approved digest or the original local pilot image.' >&2
+  exit 1
+fi
+
+# Reconcile an interrupted rollout against the last saved image.
+if ! verify_services "$previous"; then
+  compose "$previous" up -d --wait --wait-timeout 100 --pull never "${services[@]}"
+  verify_services "$previous"
+fi
+
+pull_output=$(docker --config "$config/cd-registry" pull --platform linux/arm64 "$registry:staging")
+digest=$(awk '/^Digest: sha256:/ { print $2 }' <<< "$pull_output")
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+candidate="$registry@$digest"
+[[ $candidate != "$previous" ]] || exit 0
+if [[ -f "$failed_release" && $(<"$failed_release") == "$digest" ]]; then
+  echo 'Staging update paused: this digest already failed verification.' >&2
+  exit 1
+fi
+[[ $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$candidate") == linux/arm64 ]]
+
+old_migrations=$(migration_manifest "$previous")
+new_migrations=$(migration_manifest "$candidate")
+if [[ -z "$old_migrations" || "$old_migrations" != "$new_migrations" ]]; then
+  echo 'Staging update paused: the migration files changed.' >&2
+  exit 1
+fi
+
+replacement=$(mktemp "$config/.staging-image.XXXXXX")
+rollback_required=false
+finish() {
+  local result=$?
+  trap - EXIT
+  rm -f -- "$replacement"
+  if [[ $rollback_required == true ]] && grep -Fxq "ASISTENCIAQR_IMAGE=$previous" "$runtime_env"; then
+    printf '%s\n' "$digest" > "$failed_release" || echo 'Could not save the rejected digest.' >&2
+    echo "Restoring the previous image: $previous" >&2
+    compose "$previous" up -d --wait --wait-timeout 100 --pull never "${services[@]}" && verify_services "$previous" \
+      || echo 'Rollback health verification failed.' >&2
+  fi
+  exit "$result"
+}
+trap finish EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+awk -v image="$candidate" '/^ASISTENCIAQR_IMAGE=/ { $0="ASISTENCIAQR_IMAGE=" image } { print }' \
+  "$runtime_env" > "$replacement"
+chmod --reference="$runtime_env" "$replacement"
+chown --reference="$runtime_env" "$replacement"
+
+rollback_required=true
+compose "$candidate" up -d --wait --wait-timeout 100 --pull never "${services[@]}"
+verify_services "$candidate"
+mv -f -- "$replacement" "$runtime_env"
+rollback_required=false
+printf 'Staging update verified for %s\n' "$candidate"

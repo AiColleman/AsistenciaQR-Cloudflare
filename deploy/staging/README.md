@@ -45,3 +45,18 @@ docker compose --env-file /etc/asistenciaqr/staging.env -f deploy/staging/compos
 ```
 
 Las dos instancias persistentes reciben las credenciales del usuario de aplicación. El secreto del migrador se suministra solo al servicio puntual.
+
+## Activar la actualización automática
+
+En APP, preparar el acceso de lectura a GHCR en `/etc/asistenciaqr/cd-registry`, de uso exclusivo de root. Ingresar el token de lectura en `docker login` por entrada estándar. Instalar `update.sh` como `/usr/local/sbin/asistenciaqr-staging-update` y las dos unidades `asistenciaqr-cd` en `/etc/systemd/system/`.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl start asistenciaqr-cd.service
+sudo journalctl -u asistenciaqr-cd.service -n 30 --no-pager
+sudo systemctl enable --now asistenciaqr-cd.timer
+```
+
+El actualizador guarda la nueva versión después de comprobar la web y una ejecución del cierre de Puerta. Si falla la comprobación, repone los dos servicios con la imagen anterior y deja el digest fallido en `/var/lib/asistenciaqr-cd/failed-digest`. Una imagen posterior puede actualizarse. Un cambio en los archivos de migración pausa la actualización automática para revisar compatibilidad y aplicar el procedimiento de esquema antes de publicar el servicio.
+
+Se puede comprobar la actualización y la recuperación en un contenedor temporal con `docker run --rm --network none --pull never --entrypoint bash -v "$PWD/deploy/staging:/candidate:ro" postgres:18 /candidate/test-update.sh`.

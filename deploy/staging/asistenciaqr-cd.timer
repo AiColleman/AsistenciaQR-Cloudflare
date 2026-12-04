@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for an approved AsistenciaQR staging image
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+Unit=asistenciaqr-cd.service
+
+[Install]
+WantedBy=timers.target
