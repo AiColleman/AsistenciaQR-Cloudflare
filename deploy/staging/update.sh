@@ -46,8 +46,22 @@ if [[ $previous != 'asistenciaqr-staging:arm64-staging-check' && ! $previous =~ 
   exit 1
 fi
 
+ensure_previous_image() {
+  if docker image inspect "$previous" >/dev/null 2>&1; then
+    return
+  fi
+  if [[ $previous == "$registry@"* ]] &&
+    docker --config "$config/cd-registry" pull --platform linux/arm64 "$previous" >/dev/null &&
+    docker image inspect "$previous" >/dev/null 2>&1; then
+    return
+  fi
+  echo "Staging update paused: cannot restore the previous image $previous." >&2
+  return 1
+}
+
 # Reconcile an interrupted rollout against the last saved image.
 if ! verify_services "$previous"; then
+  ensure_previous_image
   compose "$previous" up -d --wait --wait-timeout 100 --pull never "${services[@]}"
   verify_services "$previous"
 fi
@@ -57,6 +71,8 @@ digest=$(awk '/^Digest: sha256:/ { print $2 }' <<< "$pull_output")
 [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
 candidate="$registry@$digest"
 [[ $candidate != "$previous" ]] || exit 0
+# Pulling the staging tag can remove the old digest reference from the local store.
+ensure_previous_image
 if [[ -f "$failed_release" && $(<"$failed_release") == "$digest" ]]; then
   echo 'Staging update paused: this digest already failed verification.' >&2
   exit 1

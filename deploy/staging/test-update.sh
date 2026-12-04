@@ -8,7 +8,7 @@ if [[ ! -f /.dockerenv || -e /etc/asistenciaqr || -S /var/run/docker.sock ]]; th
 fi
 mkdir -p /etc/asistenciaqr /run/lock /var/lib/asistenciaqr-cd /tmp/fake-bin
 export PATH="/tmp/fake-bin:$PATH"
-export old=asistenciaqr-staging:arm64-staging-check
+export old="ghcr.io/josechocce/asistenciaqr@sha256:$(printf '%064x' 2)"
 export digest=sha256:0000000000000000000000000000000000000000000000000000000000000001
 export approved="ghcr.io/josechocce/asistenciaqr@$digest"
 
@@ -19,13 +19,33 @@ case "$1" in
     compose)
         if [[ " $* " == *' ps -q '* ]]; then printf '%s\n' "${@: -1}"; exit; fi
         [[ " $* " == *' up '* && " $* " == *' web gate-worker '* ]]
+        if [[ "$ASISTENCIAQR_IMAGE" == "$old" ]]; then test -f /tmp/previous-available; fi
         printf '%s\n' "$ASISTENCIAQR_IMAGE" | tee /tmp/running >>/tmp/rollouts
         ;;
     inspect) printf '%s true\n' "$(cat /tmp/running)" ;;
     logs) printf '%s\n' '{"worker":"gate-closure"}' ;;
-    --config) touch /tmp/pulled; printf 'Digest: %s\n' "$digest" ;;
-    image) echo linux/arm64 ;;
+    --config)
+        case "${@: -1}" in
+            "$old")
+                [[ "$scenario" != missing_unavailable ]] || exit 1
+                touch /tmp/previous-available
+                ;;
+            ghcr.io/josechocce/asistenciaqr:staging)
+                touch /tmp/pulled
+                if [[ "$scenario" == missing_recovered || "$scenario" == missing_unavailable || "$scenario" == failure ]]; then
+                    rm -f /tmp/previous-available
+                fi
+                printf 'Digest: %s\n' "$digest"
+                ;;
+            *) exit 2 ;;
+        esac
+        ;;
+    image)
+        if [[ "${@: -1}" == "$old" ]]; then test -f /tmp/previous-available; fi
+        echo linux/arm64
+        ;;
     run)
+        if [[ " $* " == *" $old "* ]]; then test -f /tmp/previous-available; fi
         if [[ "$scenario" == migration && " $* " == *" $approved "* ]]; then
             echo 'def changed.sql'
         else
@@ -48,21 +68,22 @@ if bash "$update"; then exit 1; fi
 [[ ! -e /tmp/pulled && ! -e /tmp/rollouts ]]
 grep -Fx 'ASISTENCIAQR_IMAGE=ghcr.io/josechocce/asistenciaqr:staging' /etc/asistenciaqr/staging.env >/dev/null
 echo CD_TEST_PASSED=mutable_reference
-for scenario in success migration failure; do
+for scenario in success migration missing_recovered missing_unavailable failure; do
     export scenario
     printf 'ASISTENCIAQR_IMAGE=%s\nAPP_URL=https://staging.invalid\n' "$old" >/etc/asistenciaqr/staging.env
     chmod 600 /etc/asistenciaqr/staging.env
     printf '%s\n' "$old" > /tmp/running
+    touch /tmp/previous-available
     : > /tmp/rollouts
     if bash "$update"; then
-        [[ "$scenario" == success ]]
+        [[ "$scenario" == success || "$scenario" == missing_recovered ]]
         grep -Fx "ASISTENCIAQR_IMAGE=$approved" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$approved" && $(cat /tmp/rollouts) == "$approved" ]]
     else
-        [[ "$scenario" != success ]]
+        [[ "$scenario" != success && "$scenario" != missing_recovered ]]
         grep -Fx "ASISTENCIAQR_IMAGE=$old" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$old" ]]
-        if [[ "$scenario" == migration ]]; then
+        if [[ "$scenario" == migration || "$scenario" == missing_unavailable ]]; then
             test ! -s /tmp/rollouts
         else
             [[ $(wc -l </tmp/rollouts) == 2 ]]

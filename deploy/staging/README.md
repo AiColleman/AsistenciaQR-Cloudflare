@@ -57,6 +57,8 @@ sudo journalctl -u asistenciaqr-cd.service -n 30 --no-pager
 sudo systemctl enable --now asistenciaqr-cd.timer
 ```
 
+Antes de reemplazar los servicios, el actualizador comprueba que la imagen anterior esté disponible. Si falta, la descarga desde GHCR por su digest exacto. Si no puede recuperarla, pausa la actualización y conserva los servicios existentes. Conserva en GHCR las imágenes que correspondan a despliegues activos para que puedan recuperarse.
+
 El actualizador guarda la nueva versión después de comprobar la web y una ejecución del cierre de Puerta. Si falla la comprobación, repone los dos servicios con la imagen anterior y deja el digest fallido en `/var/lib/asistenciaqr-cd/failed-digest`. Una imagen posterior puede actualizarse. Un cambio en los archivos de migración pausa la actualización automática para revisar compatibilidad y aplicar el procedimiento de esquema antes de publicar el servicio.
 
 Se puede comprobar la actualización y la recuperación en un contenedor temporal con `docker run --rm --network none --pull never --entrypoint bash -v "$PWD/deploy/staging:/candidate:ro" postgres:18 /candidate/test-update.sh`.
