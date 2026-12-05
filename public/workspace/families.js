@@ -63,14 +63,15 @@ var SchoolFamilies = (function () {
     return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${cells.join('')}</svg>`;
   }
 
-  function downloadBase64Pdf(doc, base64, fileName) {
+  function downloadBase64Artifact(doc, base64, fileName) {
+    const type = fileName.endsWith('.zip') ? 'application/zip' : 'application/pdf';
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    downloadPdf(doc, new Blob([bytes], { type: 'application/pdf' }), fileName);
+    downloadArtifact(doc, new Blob([bytes], { type }), fileName);
   }
 
-  function downloadPdf(doc, blob, fileName) {
+  function downloadArtifact(doc, blob, fileName) {
     const url = URL.createObjectURL(blob);
     const a = doc.createElement('a');
     a.href = url;
@@ -100,6 +101,7 @@ var SchoolFamilies = (function () {
 
     const state = {
       loading: true,
+      loaded: false,
       error: '',
       banner: null,
       mfaVerified: false,
@@ -114,7 +116,7 @@ var SchoolFamilies = (function () {
       viewMode: 'students', // 'students' | 'guardians'
       selectedId: '',
       search: '',
-      sectionFilter: 'ALL',
+      rosterFilters: {},
       coverageFilter: 'ALL',
       deferredRender: false,
       pendingFlyerKey: null,
@@ -133,7 +135,7 @@ var SchoolFamilies = (function () {
         cache: 'no-store',
         signal: abortCtrl.signal,
         headers: {
-          Accept: opts?.pdf ? 'application/pdf, application/json' : 'application/json',
+          Accept: opts?.documentType ? opts.documentType + ', application/json' : 'application/json',
           ...(opts && opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...(opts && opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
         },
@@ -147,12 +149,12 @@ var SchoolFamilies = (function () {
         return { ok: false, status: 0, message: 'No pudimos conectar con el servidor. Verifica tu conexión.' };
       }
       let payload = null;
-      if (opts?.pdf && response.ok) {
+      if (opts?.documentType && response.ok) {
         try {
-          if (!response.headers.get('Content-Type')?.startsWith('application/pdf')) throw new Error();
+          if (response.headers.get('Content-Type')?.split(';')[0] !== opts.documentType) throw new Error();
           return { ok: true, data: await response.blob() };
         } catch {
-          return { ok: false, status: response.status, message: 'No pudimos leer el PDF. Intenta descargar el mismo lote otra vez.' };
+          return { ok: false, status: response.status, message: 'No pudimos leer el archivo. Intenta descargar el mismo lote otra vez.' };
         }
       }
       try {
@@ -212,19 +214,26 @@ var SchoolFamilies = (function () {
       const seq = ++loadSeq;
       state.loading = true;
       state.error = '';
-      if (!state.students.length && !state.guardians.length) safeRender();
+      const refresh = root.querySelector('#stFamRefreshing');
+      if (refresh) refresh.hidden = false;
+      if (!state.loaded) safeRender();
 
       const res = await api(`/api/v1/families?schoolId=${encodeURIComponent(schoolId)}`);
       if (disposed || seq !== loadSeq || res.aborted) return;
 
       state.loading = false;
+      const activeRefresh = root.querySelector('#stFamRefreshing');
+      if (activeRefresh) activeRefresh.hidden = true;
       if (!res.ok) {
-        state.error = res.message;
+        if (state.loaded) {
+          state.banner = { tone: 'error', title: 'No pudimos actualizar el padrón familiar', body: res.message };
+        } else state.error = res.message;
         safeRender();
         return;
       }
 
       const d = res.data || {};
+      state.loaded = true;
       state.mfaVerified = Boolean(d.mfaVerified);
       state.schoolName = String(d.schoolName || '');
       state.academicYearId = d.academicYearId || null;
@@ -237,8 +246,17 @@ var SchoolFamilies = (function () {
       safeRender();
     }
 
+    function studentMatchesSection(stu) {
+      const selected = state.rosterFilters;
+      if (!Object.values(selected).some(Boolean)) return true;
+      const section = state.sections.find(s => s.id === stu.sectionId);
+      return Boolean(section && (!selected.shiftId || section.shiftId === selected.shiftId)
+        && (!selected.gradeId || section.gradeId === selected.gradeId)
+        && (!selected.sectionId || section.id === selected.sectionId));
+    }
+
     function studentMatches(stu) {
-      if (state.sectionFilter !== 'ALL' && stu.sectionId !== state.sectionFilter) return false;
+      if (!studentMatchesSection(stu)) return false;
       const links = activeLinksForStudent(stu.id);
       const guardians = links.map((l) => getGuardian(l.guardianId)).filter(Boolean);
       const hasActivePortal = guardians.some((g) => g.portalActive);
@@ -261,7 +279,7 @@ var SchoolFamilies = (function () {
       if (!links.length) return false;
       const students = links.map((l) => getStudent(l.studentId)).filter(Boolean);
 
-      if (state.sectionFilter !== 'ALL' && !students.some((s) => s.sectionId === state.sectionFilter)) {
+      if (Object.values(state.rosterFilters).some(Boolean) && !students.some(studentMatchesSection)) {
         return false;
       }
       if (state.coverageFilter === 'UNCOVERED') return false;
@@ -583,11 +601,34 @@ var SchoolFamilies = (function () {
     }
 
     function renderShell() {
-      if (state.loading) {
+      if (state.loading && !state.loaded) {
         root.innerHTML = `
-          <section class="state-panel" aria-busy="true">
-            <h2>Cargando apoderados y vínculos</h2>
-            <p>Estamos consultando la cobertura familiar del padrón escolar.</p>
+          <section class="app-loading-panel app-loading-family" aria-label="Apoderados y vínculos">
+            <header class="app-loading-family-header">
+              <h2>Apoderados y vínculos</h2>
+              <span class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Cargando el padrón familiar…</span>
+            </header>
+            <div class="app-loading-family-body" aria-hidden="true">
+              <div class="app-loading-family-main">
+                <div class="app-loading-family-controls">${[0, 1, 2].map(() => '<div class="app-loading-family-control"><span class="app-loading-line" style="--loading-width: 72%"></span></div>').join('')}</div>
+                <table class="app-loading-family-table">
+                  <thead><tr><th>Estudiante y sección</th><th>Apoderados vinculados</th><th>Acceso familiar</th></tr></thead>
+                  <tbody>${[76, 59, 71, 63].map(width => `<tr>
+                    <td><div class="app-loading-family-person"><span class="app-loading-line app-loading-family-avatar"></span><div>
+                      <span class="app-loading-line" style="--loading-width: ${width}%"></span>
+                      <span class="app-loading-line" style="--loading-width: 47%; --loading-height: 7px"></span>
+                    </div></div></td>
+                    <td><span class="app-loading-line" style="--loading-width: 55%"></span></td>
+                    <td><span class="app-loading-line" style="--loading-width: 58%; --loading-height: 16px"></span></td>
+                  </tr>`).join('')}</tbody>
+                </table>
+              </div>
+              <div class="app-loading-family-detail">
+                <span class="app-loading-line" style="--loading-width: 63%; --loading-height: 12px"></span>
+                <div class="app-loading-family-card"><span class="app-loading-line" style="--loading-width: 80%"></span><span class="app-loading-line" style="--loading-width: 65%"></span></div>
+                <span class="app-loading-line" style="--loading-width: 42%"></span>
+              </div>
+            </div>
           </section>`;
         return;
       }
@@ -624,14 +665,11 @@ var SchoolFamilies = (function () {
           </div>`
         : '';
 
-      const sectionOptionsHtml = state.sections
-        .map((sec) => `<option value="${escapeHtml(sec.id)}" ${state.sectionFilter === sec.id ? 'selected' : ''}>${escapeHtml(sec.label)}</option>`)
-        .join('');
-
       root.innerHTML = `
         <div class="st-fam-shell">
           ${mfaBannerHtml}
           ${actionBannerHtml}
+          <span id="stFamRefreshing" class="app-loading-caption" role="status" ${state.loading ? '' : 'hidden'}><span class="app-loading-dots" aria-hidden="true"><i></i></span>Actualizando el padrón familiar…</span>
 
           <div class="st-fam-toolbar">
             <div class="st-fam-actions">
@@ -658,6 +696,24 @@ var SchoolFamilies = (function () {
             </div>
           </div>
 
+          ${state.flyerBatches.length ? `
+            <details class="st-fam-flyer-history">
+              <summary>Lotes de volantes <span>${state.flyerBatches.length}</span></summary>
+              <p class="st-fam-flyer-hint">Descarga el archivo original. Los códigos reemitidos o usados no vuelven a activarse.</p>
+              <ul>
+                ${state.flyerBatches.map(batch => `
+                  <li>
+                    <div>
+                      <strong>${escapeHtml(batch.scopeLabel)}</strong>
+                      <span>${escapeHtml(flyerPageCount(batch.generatedCount))} · Emitido ${escapeHtml(flyerDate(batch.issuedAt))} · Vence ${escapeHtml(flyerDate(batch.expiresAt))}</span>
+                    </div>
+                    <button type="button" class="st-fam-btn is-sm" data-fam-download-batch="${escapeHtml(batch.id)}">Descargar ${batch.fileName.endsWith('.zip') ? 'ZIP' : 'PDF'}</button>
+                  </li>`).join('')}
+              </ul>
+              <p id="stFamFlyerDownloadStatus" class="st-fam-flyer-hint" role="status" hidden></p>
+            </details>
+          ` : ''}
+
           <section class="st-fam-directory">
             <div class="st-fam-main">
               <div class="st-fam-main-head">
@@ -670,10 +726,6 @@ var SchoolFamilies = (function () {
 
               <div class="st-fam-filters">
                 <input class="st-fam-input" id="stFamSearch" type="search" placeholder="Buscar estudiante, código, apoderado o celular…" value="${escapeHtml(state.search)}">
-                <select class="st-fam-select" id="stFamSectionFilter" aria-label="Filtrar por sección">
-                  <option value="ALL">Todas las secciones</option>
-                  ${sectionOptionsHtml}
-                </select>
                 <select class="st-fam-select" id="stFamCoverageFilter" aria-label="Filtrar por cobertura">
                   <option value="ALL" ${state.coverageFilter === 'ALL' ? 'selected' : ''}>Todos los estados</option>
                   <option value="UNCOVERED" ${state.coverageFilter === 'UNCOVERED' ? 'selected' : ''}>Sin apoderado</option>
@@ -681,6 +733,11 @@ var SchoolFamilies = (function () {
                   <option value="ACTIVE_PORTAL" ${state.coverageFilter === 'ACTIVE_PORTAL' ? 'selected' : ''}>Portal activo</option>
                 </select>
                 <button class="st-fam-btn is-sm" type="button" data-fam-reset-filters>Limpiar</button>
+                <div class="st-fam-roster-filters" role="group" aria-label="Filtros de matrícula">
+                  <label class="st-fam-field">Turno <select class="st-fam-select" id="stFamRosterShift"></select></label>
+                  <label class="st-fam-field">Grado <select class="st-fam-select" id="stFamRosterGrade"></select></label>
+                  <label class="st-fam-field">Sección <select class="st-fam-select" id="stFamRosterSection"></select></label>
+                </div>
               </div>
 
               <div class="st-fam-list-head" id="stFamListHead" aria-hidden="true"></div>
@@ -690,24 +747,6 @@ var SchoolFamilies = (function () {
 
             <aside class="st-fam-inspector" id="stFamInspector" aria-live="polite"></aside>
           </section>
-
-          ${state.flyerBatches.length ? `
-            <details class="st-fam-flyer-history">
-              <summary>Lotes de volantes <span>${state.flyerBatches.length}</span></summary>
-              <p class="st-fam-flyer-hint">Descarga el PDF original. Los códigos reemitidos o usados no vuelven a activarse.</p>
-              <ul>
-                ${state.flyerBatches.map(batch => `
-                  <li>
-                    <div>
-                      <strong>${escapeHtml(batch.scopeLabel)}</strong>
-                      <span>${escapeHtml(flyerPageCount(batch.generatedCount))} · Emitido ${escapeHtml(flyerDate(batch.issuedAt))} · Vence ${escapeHtml(flyerDate(batch.expiresAt))}</span>
-                    </div>
-                    <button type="button" class="st-fam-btn is-sm" data-fam-download-batch="${escapeHtml(batch.id)}">Descargar PDF</button>
-                  </li>`).join('')}
-              </ul>
-              <p id="stFamFlyerDownloadStatus" class="st-fam-flyer-hint" role="status" hidden></p>
-            </details>
-          ` : ''}
 
           <div class="st-fam-note">
             Cada nuevo vínculo se activa con el código de un volante familiar de un solo uso. El Portal familiar permite consultar la asistencia de los estudiantes vinculados.
@@ -725,6 +764,10 @@ var SchoolFamilies = (function () {
               <div class="st-fam-dialog-body">
                 <div class="st-fam-alert" id="stFamFlyerAlert" role="alert" hidden></div>
                 <fieldset class="st-fam-flyer-filters" id="stFamFlyerFilters">
+                  <div class="st-fam-field">
+                    <label for="stFamFlyerShift">Turno</label>
+                    <select class="st-fam-select" id="stFamFlyerShift"></select>
+                  </div>
                   <div class="st-fam-field">
                     <label for="stFamFlyerLevel">Nivel</label>
                     <select class="st-fam-select" id="stFamFlyerLevel"></select>
@@ -745,6 +788,7 @@ var SchoolFamilies = (function () {
                     </select>
                   </div>
                 </fieldset>
+                <p id="stFamFlyerFormat" class="st-fam-flyer-hint"></p>
                 <div id="stFamFlyerReview" hidden>
                   <p id="stFamFlyerCount" class="st-fam-flyer-count" role="status"></p>
                   <p id="stFamFlyerReplacements" class="st-fam-flyer-hint" hidden></p>
@@ -866,24 +910,44 @@ var SchoolFamilies = (function () {
       alertEl.hidden = !message;
     }
 
-    function populateFlyerFilters(selectedSection) {
-      const level = root.querySelector('#stFamFlyerLevel');
-      const grade = root.querySelector('#stFamFlyerGrade');
-      const section = root.querySelector('#stFamFlyerSection');
+    function populateSectionFilters(prefix, selection) {
+      const field = name => root.querySelector('#' + prefix + name);
+      const shift = field('Shift');
+      const level = field('Level');
+      const grade = field('Grade');
+      const section = field('Section');
       function fill(select, allLabel, items, value) {
-        const options = new Map(items);
+        const options = new Map(items.filter(([key]) => key));
+        const desired = selection ? value || '' : select.value;
         select.innerHTML = `<option value="">${allLabel}</option>` +
           Array.from(options, ([key, label]) =>
             `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('');
-        select.value = options.has(value) ? value : '';
+        select.value = options.has(desired) ? desired : '';
       }
-      fill(level, 'Todos los niveles', state.sections.map(s => [s.levelId, s.levelName]), selectedSection?.levelId ?? level.value);
-      const levelSections = state.sections.filter(s => !level.value || s.levelId === level.value);
-      fill(grade, 'Todos los grados', levelSections.map(s => [s.gradeId, level.value ? s.gradeName : s.levelName + ' · ' + s.gradeName]),
-        selectedSection?.gradeId ?? grade.value);
+      fill(shift, 'Todos los turnos', state.sections.map(s => [s.shiftId, s.shiftName]), selection?.shiftId);
+      const shiftSections = state.sections.filter(s => !shift.value || s.shiftId === shift.value);
+      if (level) fill(level, 'Todos los niveles', shiftSections.map(s => [s.levelId, s.levelName]), selection?.levelId);
+      const levelId = level?.value || '';
+      const levelSections = shiftSections.filter(s => !levelId || s.levelId === levelId);
+      const showGradeLevel = new Set(levelSections.map(s => s.levelId)).size > 1;
+      fill(grade, 'Todos los grados', levelSections.map(s => [s.gradeId, showGradeLevel ? s.levelName + ' · ' + s.gradeName : s.gradeName]),
+        selection?.gradeId);
       const gradeSections = levelSections.filter(s => !grade.value || s.gradeId === grade.value);
-      fill(section, 'Todas las secciones', gradeSections.map(s => [s.id, grade.value ? s.sectionName : s.label]),
-        selectedSection?.id ?? section.value);
+      const isRoster = prefix === 'stFamRoster';
+      section.disabled = isRoster && !grade.value;
+      fill(section, section.disabled ? 'Elige un grado' : 'Todas las secciones',
+        section.disabled ? [] : gradeSections.map(s => [s.id, isRoster ? s.sectionName : s.label]),
+        selection?.sectionId);
+      return { shiftId: shift.value, levelId, gradeId: grade.value, sectionId: section.value };
+    }
+
+    function populateFlyerFilters(selection) {
+      const selected = populateSectionFilters('stFamFlyer', selection);
+      root.querySelector('#stFamFlyerFormat').textContent = selected.sectionId
+        ? 'PDF de la sección · Una hoja A4 por estudiante.'
+        : (Object.values(selected).some(Boolean) ? '' : 'Todo el colegio · ') +
+          'ZIP con un PDF por sección, organizado por nivel y grado.';
+      return selected;
     }
 
     function renderFlyerReview() {
@@ -895,12 +959,12 @@ var SchoolFamilies = (function () {
       const submit = root.querySelector('#stFamFlyerSubmit');
       area.hidden = !review;
       submit.disabled = !state.academicYearId || Boolean(review && count === 0);
-      submit.textContent = review ? 'Generar y descargar PDF' : 'Revisar lote';
+      submit.textContent = review ? 'Generar y descargar ' + (state.flyerReview.selection.archiveBySection ? 'ZIP' : 'PDF') : 'Revisar lote';
       rows.hidden = !count;
       replacements.hidden = true;
       if (!review) return;
       root.querySelector('#stFamFlyerCount').textContent = count
-        ? flyerPageCount(count) + ' · ' + review.scopeLabel
+        ? flyerPageCount(count) + ' · ' + review.scopeLabel + ' · ' + review.sectionCount + (review.sectionCount === 1 ? ' sección' : ' secciones')
         : 'No hay estudiantes que coincidan con estos filtros.';
       if (!count) return;
 
@@ -930,12 +994,12 @@ var SchoolFamilies = (function () {
       const pending = state.pendingFlyerKey && state.flyerReview?.selection;
       const mode = root.querySelector('#stFamFlyerMode');
       if (pending && pending.academicYearId === state.academicYearId) {
-        populateFlyerFilters({ id: pending.sectionId || '', levelId: pending.levelId || '', gradeId: pending.gradeId || '' });
+        populateFlyerFilters(pending);
         mode.value = pending.mode;
         renderFlyerReview();
         showFlyerAlert('Reintenta la descarga para recuperar el mismo lote.');
       } else {
-        populateFlyerFilters(state.sections.find(s => s.id === state.sectionFilter));
+        populateFlyerFilters(state.rosterFilters);
         mode.value = 'PENDING_ONLY';
         showFlyerAlert();
         clearFlyerReview();
@@ -951,17 +1015,20 @@ var SchoolFamilies = (function () {
       const filters = root.querySelector('#stFamFlyerFilters');
       const current = state.flyerReview;
       if (current && !current.result.pageCount) return;
+      const selected = current ? null : populateFlyerFilters();
       const selection = current?.selection ?? {
         academicYearId: state.academicYearId,
-        levelId: root.querySelector('#stFamFlyerLevel').value || null,
-        gradeId: root.querySelector('#stFamFlyerGrade').value || null,
-        sectionId: root.querySelector('#stFamFlyerSection').value || null,
+        shiftId: selected.shiftId || null,
+        levelId: selected.levelId || null,
+        gradeId: selected.gradeId || null,
+        sectionId: selected.sectionId || null,
+        archiveBySection: !selected.sectionId,
         mode: root.querySelector('#stFamFlyerMode').value,
       };
       showFlyerAlert();
       busy = true;
       button.disabled = filters.disabled = true;
-      button.textContent = current ? 'Generando PDF…' : 'Revisando lote…';
+      button.textContent = current ? 'Generando archivo…' : 'Revisando lote…';
       const path = '/api/v1/families/flyers' + (current ? '' : '/preview') + '?schoolId=' + encodeURIComponent(schoolId);
       const res = current
         ? await api(path, {
@@ -993,10 +1060,12 @@ var SchoolFamilies = (function () {
       }
 
       const batch = res.data.batch;
-      if (res.data.pdfBase64) downloadBase64Pdf(doc, res.data.pdfBase64, batch?.fileName || 'volantes-familiares.pdf');
+      const artifact = res.data.archiveBase64 || res.data.pdfBase64;
+      const format = res.data.archiveBase64 ? 'ZIP' : 'PDF';
+      if (artifact) downloadBase64Artifact(doc, artifact, batch?.fileName || 'volantes-familiares.' + format.toLowerCase());
       state.banner = {
-        tone: res.data.pdfBase64 ? 'success' : 'error',
-        title: res.data.pdfBase64 ? 'PDF de volantes listo' : 'El PDF no se descargó',
+        tone: artifact ? 'success' : 'error',
+        title: artifact ? format + ' de volantes listo' : 'El archivo no se descargó',
         body: batch
           ? flyerPageCount(batch.generatedCount) + '. Puedes volver a descargar el archivo en Lotes de volantes.'
           : 'Revisa Lotes de volantes para consultar las descargas disponibles.',
@@ -1185,10 +1254,10 @@ var SchoolFamilies = (function () {
         });
       }
 
-      const secEl = root.querySelector('#stFamSectionFilter');
-      if (secEl) {
-        secEl.addEventListener('change', (e) => {
-          state.sectionFilter = e.target.value;
+      state.rosterFilters = populateSectionFilters('stFamRoster', state.rosterFilters);
+      for (const field of root.querySelectorAll('[id^="stFamRoster"]')) {
+        field.addEventListener('change', () => {
+          state.rosterFilters = populateSectionFilters('stFamRoster');
           updateListAndInspector();
         });
       }
@@ -1298,13 +1367,11 @@ var SchoolFamilies = (function () {
       const resetBtn = event.target.closest('[data-fam-reset-filters]');
       if (resetBtn) {
         state.search = '';
-        state.sectionFilter = 'ALL';
+        state.rosterFilters = populateSectionFilters('stFamRoster', {});
         state.coverageFilter = 'ALL';
         const s = root.querySelector('#stFamSearch');
-        const sec = root.querySelector('#stFamSectionFilter');
         const cov = root.querySelector('#stFamCoverageFilter');
         if (s) s.value = '';
-        if (sec) sec.value = 'ALL';
         if (cov) cov.value = 'ALL';
         updateListAndInspector();
         return;
@@ -1343,12 +1410,13 @@ var SchoolFamilies = (function () {
         batchButton.disabled = true;
         status.hidden = false;
         status.textContent = 'Preparando la descarga…';
-        api('/api/v1/families/flyers/' + encodeURIComponent(batch.id) + '/pdf?schoolId=' + encodeURIComponent(schoolId), { pdf: true })
+        const documentType = batch.fileName.endsWith('.zip') ? 'application/zip' : 'application/pdf';
+        api('/api/v1/families/flyers/' + encodeURIComponent(batch.id) + '/pdf?schoolId=' + encodeURIComponent(schoolId), { documentType })
           .then(res => {
             if (disposed || res.aborted) return;
             batchButton.disabled = false;
-            status.textContent = res.ok ? 'PDF original listo para descargar.' : res.message;
-            if (res.ok) downloadPdf(doc, res.data, batch.fileName);
+            status.textContent = res.ok ? 'Archivo original listo para descargar.' : res.message;
+            if (res.ok) downloadArtifact(doc, res.data, batch.fileName);
           });
         return;
       }
@@ -1384,7 +1452,7 @@ var SchoolFamilies = (function () {
             await loadDirectory();
             return;
           }
-          downloadBase64Pdf(doc, res.data.pdfBase64, res.data.batch?.fileName || 'volante-familiar.pdf');
+          downloadBase64Artifact(doc, res.data.pdfBase64, res.data.batch?.fileName || 'volante-familiar.pdf');
           state.banner = {
             tone: 'success',
             title: `Volante QR descargado para ${stu ? stu.label : 'el estudiante'}`,

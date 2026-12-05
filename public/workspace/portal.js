@@ -1021,7 +1021,7 @@ var SchoolPortal = (function () {
       if (disposed) return;
 
       if (state.loadingProfile) {
-        root.innerHTML = `<div class="st-por"><section class="st-por-banner-state" aria-busy="true"><h3>Cargando portal familiar</h3><p>Verificando tus vínculos vigentes y la configuración del colegio.</p></section></div>`;
+        root.innerHTML = `<div class="st-por"><section class="st-por-banner-state"><h3 class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Cargando portal familiar…</h3><p>Verificando tus vínculos vigentes y la configuración del colegio.</p></section></div>`;
         return;
       }
 
@@ -1040,7 +1040,7 @@ var SchoolPortal = (function () {
           <button type="button" class="st-por-btn-outline" data-por-goto="perfil">Ver mis datos</button>
         </section>`;
       } else if (state.loadingOverview && !state.overview) {
-        bodyHtml = `<section class="st-por-banner-state" aria-busy="true"><h3>Consultando asistencia</h3><p>Obteniendo registros vigentes de Puerta y Aula desde el servidor.</p></section>`;
+        bodyHtml = `<section class="st-por-banner-state"><h3 class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Consultando asistencia…</h3><p>Obteniendo registros vigentes de Puerta y Aula desde el servidor.</p></section>`;
       } else if (state.error && !state.overview) {
         bodyHtml = `<section class="st-por-banner-state" role="alert"><h3>No pudimos consultar al estudiante</h3><p>${escapeHtml(state.error)}</p><button type="button" class="st-por-btn-solid" data-por-action="retry">Volver a intentar</button></section>`;
       } else if (state.overview) {

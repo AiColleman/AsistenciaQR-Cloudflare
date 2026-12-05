@@ -1450,7 +1450,7 @@ var SchoolClassroom = (function () {
     function render() {
       if (disposed) return;
       if (!board) {
-        root.innerHTML = '<section class="class-module"><section class="state-panel" aria-busy="true"><h2>Cargando asistencia en aula</h2><p>Consultando las secciones del día y su estado en tiempo real.</p></section></section>';
+        root.innerHTML = '<section class="class-module"><section class="state-panel"><h2 class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Cargando asistencia en aula…</h2><p>Consultando las secciones del día y su estado en tiempo real.</p></section></section>';
         return;
       }
 

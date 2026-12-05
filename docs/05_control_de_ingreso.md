@@ -24,9 +24,9 @@ Un preview consumido se reconcilia aunque ya haya vencido: devuelve el ingreso e
 
 ## 4. Cierre general
 
-A la hora configurada se dejan de crear previews ordinarios. Los previos pueden confirmarse hasta vencer (máximo 30 s bajo DT inicial). El estado pasa OPEN→CLOSING→CLOSED; un job recuperable finaliza después de esa ventana. No crea ausencias de aula. Si hubo indisponibilidad, calidad REQUIRES_REVIEW; las faltas de datos de puerta no se comunican como ausencias.
+A la hora configurada de cierre del control de puerta del turno se dejan de crear previews ordinarios. Los previos pueden confirmarse hasta vencer (máximo 30 s bajo DT inicial). El estado pasa OPEN→CLOSING→CLOSED; un job recuperable finaliza después de esa ventana. Al cerrar, los estudiantes esperados sin ingreso confirmado se identifican automáticamente como `NO_ENTRY` o «falta de ingreso» (DEC-16). Mientras el control está abierto, la falta de registro es provisional. No crea ausencias de aula. Si hubo indisponibilidad, calidad REQUIRES_REVIEW; las faltas de datos de puerta no se comunican como ausencias.
 
-No depende de un navegador abierto. Registro después del cierre: solicitud de excepción con hora declarada y motivo; decide ADMIN. La excepción puede crear/corregir un ingreso auditado sin cambiar el aula. Hora declarada y hora de autorización quedan separadas.
+No depende de un navegador abierto. Después del cierre del turno de hoy, ADMIN y el personal de Puerta con alcance en ese turno y punto pueden registrar una tardanza directamente con la hora de llegada y el motivo. El ingreso, la auditoría y el evento se guardan en la misma operación. La hora de llegada y la hora del registro quedan separadas. Las correcciones de ingresos existentes y de jornadas anteriores se tramitan mediante revisión administrativa.
 
 ## 5. Sin carnet, identidad dudosa y contingencia
 
@@ -36,4 +36,4 @@ Ante timeout, conservar clave de operación no sensible en memoria y consultar r
 
 ## 6. Justificación y reporte
 
-Llegada tarde justificada sigue LATE; se añade motivo y estado de justificación. NO_ENTRY se calcula desde padrón esperado, calendario y registros, con calidad de jornada visible. Exentos no cuentan como incumplimiento. Correcciones invalidan/rectifican el registro, mantienen eventos y respetan unicidad. El carnet impreso puede mostrar nombre/foto: token opaco no vuelve anónimo al carnet físico.
+Llegada tarde justificada sigue LATE; se añade motivo y estado de justificación. NO_ENTRY se calcula desde padrón esperado, calendario y registros, con calidad de jornada visible; DEC-16 no admite exenciones individuales en nuevas jornadas. Correcciones invalidan/rectifican el registro, mantienen eventos y respetan unicidad. El carnet impreso puede mostrar nombre/foto: token opaco no vuelve anónimo al carnet físico.

@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingCaption } from '../components/LoadingState';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft, Check, ChevronRight, CircleAlert, ClipboardList, Clock3, LayoutGrid, List, UserRound,
@@ -316,8 +317,8 @@ export function AdminClassroomScreen({ school, refreshToken, onAccessFailure, on
             </div>}
           </div>
 
-          {!visibleItems.length ? <p className="mx-4 my-2 rounded-xl border border-dashed border-hairline p-5 text-sm text-ink-secondary sm:mx-5" role="status">
-            {!board ? (error ? 'No hay datos del monitor disponibles.' : 'Cargando secciones…') : attention ? 'Ninguna sección requiere atención en este turno.' : !board.calendarInfo.isSchoolDay ? 'Hoy no hay clases programadas.' : 'Aún no hay listas para este turno.'}
+          {!board && !error ? <LoadingCaption label="Cargando secciones…" className="mx-4 my-2 p-5 sm:mx-5" /> : !visibleItems.length ? <p className="mx-4 my-2 rounded-xl border border-dashed border-hairline p-5 text-sm text-ink-secondary sm:mx-5" role="status">
+            {!board ? 'No hay datos del monitor disponibles.' : attention ? 'Ninguna sección requiere atención en este turno.' : !board.calendarInfo.isSchoolDay ? 'Hoy no hay clases programadas.' : 'Aún no hay listas para este turno.'}
           </p> : <>
             {showMap && <div className="mx-4 hidden overflow-hidden rounded-xl border border-hairline sm:mx-5 sm:block">
               <table className="w-full table-fixed border-collapse text-left text-xs">

@@ -142,7 +142,7 @@ var SchoolStudents = (function () {
       if (disposed || blocked || busy || pending) return;
       const version = ++generation;if (reads) reads.abort();reads = new AbortController();clearPhoto();
       root.setAttribute('aria-busy','true');
-      if (!append) {items = [];renderRows();node('studentCount').textContent = '';node('listMessage').hidden = false;node('listMessage').innerHTML = '<h3>Cargando estudiantes</h3><p>Espera un momento mientras se obtiene la información.</p>';}
+      if (!append) {items = [];renderRows();node('studentCount').textContent = '';node('listMessage').hidden = false;node('listMessage').innerHTML = '<h3 class="app-loading-caption"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Cargando estudiantes…</h3><p>Espera un momento mientras se obtiene la información.</p>';}
       try {
         const result = await api.load({...filters(),...(append ? {cursor:nextCursor} : {})},reads.signal);
         if (disposed || blocked || version !== generation) return;

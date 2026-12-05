@@ -6,6 +6,8 @@ import { StudentService } from '../../src/server/students/student_service.js';
 import { StructureService } from '../../src/server/structure/structure_service.js';
 import { GateService } from '../../src/server/gate/gate_service.js';
 import { ClassroomService } from '../../src/server/classroom/classroom_service.js';
+import { CredentialService } from '../../src/server/credentials/credential_service.js';
+import { FamilyService } from '../../src/server/families/family_service.js';
 import {
   ForbiddenError,
   ValidationError,
@@ -199,6 +201,83 @@ describe('T-STU-03: Asignación histórica del padrón de asistencia (RF-STU-03,
       familyNames: 'SinteticoB',
     });
     secondStudentId = second.id;
+  });
+
+  it('incorpora de forma atómica después de importar y corrige la sección inicial sin alterar una jornada fijada', async () => {
+    const placement = { academicYearId, sectionId: section1AId, validFrom: '2026-03-01' };
+    const identity = { code: 'STU-ROSTER-NEW', givenNames: 'Estudiante', familyNames: 'Sintético' };
+    const correlationId = '00000000-0000-4000-8000-000000000100';
+    const active = await studentService.createEnrollment(adminAccountId, schoolId, {
+      ...placement, studentId: activeStudentId, reason: 'Matrícula inicial del fixture',
+    });
+    await expect(studentService.incorporateStudent(adminAccountId, schoolId, {
+      ...placement, student: identity,
+    }, correlationId)).rejects.toMatchObject({ code: 'ROSTER_IMPORT_REQUIRED' });
+
+    const job = await pool.query(
+      `INSERT INTO app.import_jobs
+       (school_id, academic_year_id, kind, file_name, file_fingerprint, status, commit_summary)
+       VALUES ($1, $2, 'ROSTER', 'fixture.xlsx', $3, 'COMMITTED', $4) RETURNING id`,
+      [schoolId, academicYearId, '0'.repeat(64), JSON.stringify({ rows: [{ status: 'COMMITTED', enrollmentId: active.id }] })],
+    );
+    try {
+      await expect(studentService.incorporateStudent(adminAccountId, schoolId, {
+        ...placement, validFrom: '2025-12-01', student: identity,
+      }, correlationId)).rejects.toBeInstanceOf(ValidationError);
+      const afterFailure = await pool.query('SELECT id FROM app.students WHERE school_id = $1 AND code = $2', [schoolId, identity.code]);
+      expect(afterFailure.rowCount).toBe(0);
+
+      const created = await studentService.incorporateStudent(adminAccountId, schoolId, {
+        ...placement, student: identity,
+      }, correlationId);
+      expect(created.enrollment).toMatchObject({ studentId: created.student.id, sectionId: section1AId });
+      const roster = await studentService.listRoster(adminAccountId, schoolId, { academicYearId, shiftId, sectionId: section1AId });
+      expect(roster.items).toContainEqual(expect.objectContaining({
+        studentId: created.student.id, academicYearId, shiftId, sectionId: section1AId,
+      }));
+      const cards = await new CredentialService(pool, clock, authService).listCredentials(adminAccountId, schoolId, {
+        academicYearId, sectionId: section1AId, search: identity.code,
+      });
+      expect(cards.items).toContainEqual(expect.objectContaining({
+        studentId: created.student.id, sectionId: section1AId, credential: null,
+      }));
+      const families = await new FamilyService(pool, clock, authService).getFamilyDirectory(adminAccountId, schoolId);
+      expect(families.students).toContainEqual(expect.objectContaining({
+        id: created.student.id, sectionId: section1AId, pendingCodeId: null,
+      }));
+      const search = await studentService.listStudents(adminAccountId, schoolId, { search: 'Estudiante Sintético' });
+      expect(search.items.some(item => item.id === created.student.id)).toBe(true);
+      const reused = await studentService.incorporateStudent(adminAccountId, schoolId, {
+        ...placement, studentId: secondStudentId,
+      }, correlationId);
+      expect(reused.student.id).toBe(secondStudentId);
+      expect(reused.enrollment.studentId).toBe(secondStudentId);
+
+      const changed = await studentService.transferRosterEnrollment(adminAccountId, schoolId, created.enrollment.id, {
+        newSectionId: section1BId, effectiveDate: placement.validFrom, expectedVersion: 1,
+      }, correlationId);
+      expect(changed.previousEnrollment.sectionId).toBe(section1AId);
+      expect(changed.newEnrollment).toMatchObject({ id: created.enrollment.id, sectionId: section1BId, version: 2 });
+
+      const gateDay = await gateService.createGateDay(adminAccountId, schoolId, { schoolDay: '2026-04-10', shiftId });
+      const gateRoster = await pool.query('SELECT section_id FROM app.gate_expected WHERE gate_day_id = $1 AND student_id = $2',
+        [gateDay.id, created.student.id]);
+      expect(gateRoster.rows).toEqual([{ section_id: section1BId }]);
+      const sessions = await classroomService.listClassSessions(adminAccountId, schoolId, { schoolDay: '2026-04-10', sectionId: section1BId });
+      const classroomRoster = await pool.query('SELECT student_id FROM app.class_roster WHERE session_id = $1 AND student_id = $2',
+        [sessions.items[0].id, created.student.id]);
+      expect(classroomRoster.rows).toEqual([{ student_id: created.student.id }]);
+      await expect(studentService.transferRosterEnrollment(adminAccountId, schoolId, active.id, {
+        newSectionId: section1BId, effectiveDate: '2026-04-10', expectedVersion: 1,
+      }, correlationId)).rejects.toMatchObject({ code: 'FIXED_ROSTER_CONFLICT' });
+      const fixed = await pool.query(
+        'SELECT section_id FROM app.gate_expected WHERE gate_day_id = $1 AND student_id = $2',
+        [gateDay.id, activeStudentId],
+      );
+      expect(fixed.rows[0].section_id).toBe(section1AId);
+    } finally {
+      await pool.query('DELETE FROM app.import_jobs WHERE id = $1', [job.rows[0].id]);
+    }
   });
 
   describe('TC-STU-03-P: Escenario Positivo — Matrícula inicial, cambio de sección futuro e inmutabilidad histórica', () => {

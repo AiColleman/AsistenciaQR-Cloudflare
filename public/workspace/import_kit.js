@@ -294,57 +294,14 @@ var ImportKit = (function () {
     return `Ej. en tu archivo: ${vals.join(' · ')}`;
   }
 
-  // --- Modern institutional staged loader (non-generic) ---
   function createLoader(container, opts) {
-    const steps = Array.isArray(opts.steps) && opts.steps.length
-      ? opts.steps
-      : ['Leyendo estructura del archivo', 'Verificando seguridad y formato', 'Preparando resultados'];
-    let activeStep = 0;
-    let disposed = false;
-
-    const metaBits = [opts.fileName, opts.rowCount ? `${opts.rowCount} filas` : ''].filter(Boolean).join(' · ');
-
-    const render = () => {
-      if (disposed || !container) return;
-      container.innerHTML = `<div class="ik-loader" role="status" aria-live="polite" aria-busy="true">
-        <div class="ik-loader-track" aria-hidden="true"><span class="ik-loader-wave"></span></div>
-        <div class="ik-loader-body">
-          <div class="ik-loader-head">
-            <span class="ik-loader-orb" aria-hidden="true"><span class="ik-loader-orb-core"></span></span>
-            <div class="ik-loader-copy">
-              <strong class="ik-loader-title">${escHtml(opts.title || 'Procesando archivo…')}</strong>
-              <p class="ik-loader-sub">${escHtml(opts.subtitle || 'Verificando datos antes de aplicar cambios.')}</p>
-            </div>
-            ${metaBits ? `<span class="ik-loader-chip">${escHtml(metaBits)}</span>` : ''}
-          </div>
-          <ol class="ik-loader-steps">
-            ${steps.map((label, i) => {
-              const cls = i < activeStep ? 'is-done' : i === activeStep ? 'is-active' : 'is-pending';
-              const icon = i < activeStep
-                ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
-                : '<span class="ik-step-dot" aria-hidden="true"></span>';
-              return `<li class="ik-loader-step ${cls}"><span class="ik-step-badge">${icon}</span><span>${escHtml(label)}</span></li>`;
-            }).join('')}
-          </ol>
-        </div>
-      </div>`;
-    };
-
-    render();
-    const timer = window.setInterval(() => {
-      if (disposed) return;
-      if (activeStep < steps.length - 1) {
-        activeStep++;
-        render();
-      }
-    }, 850);
-
-    return {
-      stop() {
-        disposed = true;
-        window.clearInterval(timer);
-      },
-    };
+    const meta = [opts.fileName, opts.rowCount ? `${opts.rowCount} filas` : ''].filter(Boolean).join(' · ');
+    container.innerHTML = `<div class="ik-loader" role="status">
+      <strong class="ik-loader-title">${escHtml(opts.title || 'Procesando archivo…')}</strong>
+      ${meta ? `<p class="ik-loader-meta">${escHtml(meta)}</p>` : ''}
+      <div class="app-loading-track" aria-hidden="true"></div>
+    </div>`;
+    return { stop() { container.replaceChildren(); } };
   }
 
   return {

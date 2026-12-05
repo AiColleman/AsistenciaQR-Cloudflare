@@ -64,6 +64,14 @@
   margin-bottom: 20px;
 }
 
+.school-roster .roster-movement-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 8px;
+}
+
 .school-roster .button {
   display: inline-flex;
   min-height: 42px;
@@ -259,6 +267,10 @@
 
 .school-roster .roster-data-row td:first-child {
   padding-left: 28px;
+}
+
+.school-roster .roster-shift {
+  color: var(--ink-secondary);
 }
 
 .school-roster .roster-student-btn {

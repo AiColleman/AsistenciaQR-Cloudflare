@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import { encodeQrMatrix } from '../../src/server/credentials/qr_matrix.js';
 import { FileSystemPdfCardStorage } from '../../src/server/credentials/card_pdf_storage.js';
 import { createCredentialHandlers } from '../../src/server/credentials/credential_http.js';
@@ -78,6 +79,29 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
         await expect(
           storage.readPdfArtifact(schoolId, artifact.artifactPath, '0'.repeat(64))
         ).rejects.toBeInstanceOf(NotFoundError);
+      } finally {
+        rmSync(tempRoot, { recursive: true, force: true });
+      }
+    });
+
+    it('prints the institutional level and supports layouts with and without a student photo', async () => {
+      const tempRoot = mkdtempSync(path.join(tmpdir(), 'cred-photo-test-'));
+      try {
+        const storage = new FileSystemPdfCardStorage(tempRoot);
+        const photo = await sharp({
+          create: { width: 100, height: 150, channels: 3, background: '#843947' },
+        }).png().toBuffer();
+        const params = { schoolId, studentId, credentialId, token: 'ab'.repeat(32) };
+        for (const [shiftLabel, studentPhoto] of [
+          ['Primaria · Mañana', photo],
+          ['Secundaria · Tarde', undefined],
+        ] as const) {
+          const artifact = await storage.generateCardPdf({ ...params, shiftLabel, studentPhoto });
+          const pdf = (await storage.readPdfArtifact(schoolId, artifact.artifactPath, artifact.checksum)).toString('latin1');
+          expect(pdf).toContain('CONTROL DE ASISTENCIA');
+          expect(pdf).toContain(shiftLabel.startsWith('Primaria') ? 'PRIMARIA' : 'SECUNDARIA');
+          expect(pdf.includes('/DCTDecode')).toBe(Boolean(studentPhoto));
+        }
       } finally {
         rmSync(tempRoot, { recursive: true, force: true });
       }
@@ -183,11 +207,13 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
         recordCardDownloadAudit: vi.fn().mockResolvedValue(undefined),
         getBatchArtifact: vi.fn().mockResolvedValue({
           batchId,
-          sectionLabel: '1-A',
+          academicYearName: '2026', levelName: 'Primaria', sectionLabel: '1 A',
           pdfArtifactPath: `/storage/schools/${schoolId}/batches/${batchId}.pdf`,
           pdfChecksum: 'c'.repeat(64),
         }),
         recordBatchDownloadAudit: vi.fn().mockResolvedValue(undefined),
+        previewCardBatches: vi.fn().mockResolvedValue({ sections: [{ sectionId, sectionName: 'A', gradeName: '1', levelName: 'Primaria', totalStudents: 2 }], totalStudents: 2 }),
+        getBatchArchiveGroups: vi.fn().mockResolvedValue([{ batchId, sectionId, academicYearName: '2026', levelName: 'Primaria', gradeName: '1.° Grado', sectionName: 'A' }]),
       };
       identify = vi.fn().mockResolvedValue({ accountId: actorId, roles: ['ADMIN'], mfaRequired: true, mfaVerified: true });
       authorize = vi.fn().mockResolvedValue(undefined);
@@ -215,6 +241,58 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
         body: JSON.stringify(body),
       });
     }
+
+    it('previews eligible groups by school, shift or section behind the existing authorization boundary', async () => {
+      const yearId = '00000000-0000-4000-8000-000000000010';
+      const request = (extra: string) => new Request(`http://school.test/api/v1/credentials/batches/preview?schoolId=${schoolId}&academicYearId=${yearId}&${extra}`, { headers: { cookie: 'school_session=opaque-session' } });
+      for (const extra of ['scope=school', `scope=section&sectionId=${sectionId}`, `scope=shift&shiftId=${sectionId}&forceReissue=true`]) {
+        const response = await handlers.previewBatches(request(extra));
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ totalStudents: 2, archiveBatchLimit: 80 });
+      }
+      expect(service.previewCardBatches).toHaveBeenLastCalledWith(actorId, schoolId, { academicYearId: yearId, scope: 'shift', shiftId: sectionId, forceReissue: true });
+      for (const extra of ['scope=section', 'scope=shift', `scope=school&sectionId=${sectionId}`, 'scope=school&forceReissue=1']) {
+        expect((await handlers.previewBatches(request(extra))).status).toBe(422);
+      }
+      authorize.mockRejectedValueOnce(new ForbiddenError());
+      expect((await handlers.previewBatches(request('scope=school'))).status).toBe(403);
+      identify.mockResolvedValueOnce({ accountId: actorId, mfaRequired: true, mfaVerified: false });
+      expect((await handlers.previewBatches(request('scope=school'))).status).toBe(403);
+      expect(service.previewCardBatches).toHaveBeenCalledTimes(3);
+    });
+
+    it('passes explicit missing-only batches while preserving existing caller defaults and idempotency hashing', async () => {
+      expect((await handlers.createBatch(postJson('/batches', { sectionId, missingOnly: true }))).status).toBe(201);
+      expect(service.createCardBatch).toHaveBeenLastCalledWith(actorId, schoolId, expect.objectContaining({ missingOnly: true, forceReissue: false }));
+      const missingHash = runIdempotent.mock.calls[0][0].requestHash;
+      expect((await handlers.createBatch(postJson('/batches', { sectionId }))).status).toBe(201);
+      expect(service.createCardBatch).toHaveBeenLastCalledWith(actorId, schoolId, expect.objectContaining({ missingOnly: undefined, forceReissue: false }));
+      expect(runIdempotent.mock.calls[1][0].requestHash).not.toBe(missingHash);
+      expect((await handlers.createBatch(postJson('/batches', { sectionId, missingOnly: true, forceReissue: true }))).status).toBe(422);
+    });
+
+    it('returns a private ZIP with safe level/grade/section folders only after all artifacts verify', async () => {
+      const request = (body: unknown = { batchIds: [batchId], format: 'a4', scope: 'school' }, headers = {}) => postJson('/batches/archive', body, headers);
+      const response = await handlers.downloadBatchArchive(request());
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('application/zip');
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('content-disposition')).toContain('carnets-a4-colegio.zip');
+      const bytes = Buffer.from(await response.arrayBuffer());
+      expect(bytes.readUInt32LE(0)).toBe(0x04034b50);
+      expect(bytes.toString('utf8')).toContain('primaria/1.-grado/a/carnets-a4-1.-grado-a.pdf');
+      expect(readPdf).toHaveBeenCalledWith(schoolId, `/storage/schools/${schoolId}/batches/${batchId}.pdf`, 'c'.repeat(64));
+      expect(service.recordBatchDownloadAudit).toHaveBeenCalledTimes(1);
+      service.recordBatchDownloadAudit.mockClear();
+      readPdf.mockRejectedValueOnce(new NotFoundError());
+      expect((await handlers.downloadBatchArchive(request())).status).toBe(404);
+      expect(service.recordBatchDownloadAudit).not.toHaveBeenCalled();
+      expect((await handlers.downloadBatchArchive(request(undefined, { origin: 'http://elsewhere.test' }))).status).toBe(403);
+      expect((await handlers.downloadBatchArchive(request({ batchIds: [batchId, batchId], format: 'a4', scope: 'school' }))).status).toBe(422);
+      expect((await handlers.downloadBatchArchive(request({ batchIds: Array(81).fill(batchId), format: 'a4', scope: 'school' }))).status).toBe(422);
+      authorize.mockRejectedValueOnce(new ForbiddenError());
+      expect((await handlers.downloadBatchArchive(request())).status).toBe(403);
+    });
 
     it('list enforces auth/MFA/ADMIN and returns sanitized rows without tokens or artifact paths', async () => {
       const ok = await handlers.list(
@@ -306,14 +384,14 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
       expect(reissueJson.pdfArtifactPath).toBeUndefined();
     });
 
-    it('batches requires reason >= 10 chars when forceReissue is true and streams private PDF with secure headers', async () => {
+    it('accepts bulk reissue without a typed reason and names private PDFs by classroom', async () => {
       const badBatch = await handlers.createBatch(
         postJson('/batches', { sectionId, forceReissue: true, reason: 'corto' })
       );
       expect(badBatch.status).toBe(422);
 
       const okBatch = await handlers.createBatch(
-        postJson('/batches', { sectionId, forceReissue: false })
+        postJson('/batches', { sectionId, forceReissue: true })
       );
       expect(okBatch.status).toBe(201);
       const batchJson = await okBatch.json();
@@ -353,6 +431,7 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
       );
       expect(batchPdfRes.status).toBe(200);
       expect(batchPdfRes.headers.get('content-type')).toBe('application/pdf');
+      expect(batchPdfRes.headers.get('content-disposition')).toBe('attachment; filename="lote-carnets-2026-primaria-1-a.pdf"');
       expect(service.recordBatchDownloadAudit).toHaveBeenCalledTimes(1);
     });
 
@@ -371,7 +450,7 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
         }
         service.getBatchPrintData = vi.fn().mockResolvedValue({
           batchId, schoolName: 'Colegio de prueba', academicYearName: '2027', levelName: 'Secundaria',
-          sectionLabel: '5 B', groupLabel: '5 B', shiftLabel: 'Secundaria · Tarde', cards,
+          sectionLabel: 'B', groupLabel: '5 B', shiftLabel: 'Secundaria · Tarde', cards,
         });
         readPdf.mockImplementation(storage.readPdfArtifact.bind(storage));
         const response = await handlers.downloadBatchPdf(new Request(

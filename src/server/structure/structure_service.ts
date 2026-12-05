@@ -186,7 +186,7 @@ export class StructureService {
       this.checkVersion(current,input.expectedVersion);
       const row = (await client.query(`UPDATE app.schools SET name=$1,support_contact=$2,version=version+1,updated_at=NOW()
         WHERE id=$3 RETURNING *`, [input.name,input.supportContact,schoolId])).rows[0];
-      await this.audit(client,actorId,schoolId,'SCHOOL_CONFIG_UPDATED','SCHOOL',schoolId,input.reason,correlationId,{ name: row.name, supportContact: row.support_contact });
+      await this.audit(client,actorId,schoolId,'SCHOOL_CONFIG_UPDATED','SCHOOL',schoolId,input.reason ?? 'Actualización de la configuración institucional',correlationId,{ name: row.name, supportContact: row.support_contact });
       return { name: row.name, timezone: 'America/Lima' as const, supportContact: row.support_contact, version: Number(row.version) };
     },context,sessionToken);
   }
@@ -227,7 +227,7 @@ export class StructureService {
       );
       const row = (await client.query(`UPDATE app.academic_years SET name=$1,start_date=$2,end_date=$3,status=$4,version=version+1
         WHERE id=$5 AND school_id=$6 RETURNING *`, [input.name ?? current.name,start,end,input.status ?? current.status,yearId,schoolId])).rows[0];
-      await this.audit(client,actorId,schoolId,'ACADEMIC_YEAR_UPDATED','ACADEMIC_YEAR',yearId,input.reason,correlationId,{
+      await this.audit(client,actorId,schoolId,'ACADEMIC_YEAR_UPDATED','ACADEMIC_YEAR',yearId,input.reason ?? 'Actualización del año escolar',correlationId,{
         name: row.name,status: row.status,initialRosterAlignment: initialRosterAlignment.enrollments,
         unfixedPlanIds: initialRosterAlignment.unfixedPlanIds,
       });
@@ -307,7 +307,7 @@ export class StructureService {
       this.checkVersion(found.row,input.expectedVersion);
       const row = (await client.query(`UPDATE app.${this.catalog(found.kind)} SET name=$1,active=$2,version=version+1 WHERE id=$3 AND school_id=$4 RETURNING *`,
         [input.name ?? found.row.name,input.active ?? found.row.active,structureId,schoolId])).rows[0];
-      await this.audit(client,actorId,schoolId,`STRUCTURE_${found.kind}_UPDATED`,found.kind,structureId,input.reason,correlationId,{ name: row.name,active: row.active });
+      await this.audit(client,actorId,schoolId,`STRUCTURE_${found.kind}_UPDATED`,found.kind,structureId,input.reason ?? 'Actualización de la estructura escolar',correlationId,{ name: row.name,active: row.active });
       return this.mapItem(found.kind,row);
     },context);
   }

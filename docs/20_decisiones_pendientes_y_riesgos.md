@@ -2,17 +2,23 @@
 
 ## 1. Lo que no se vuelve a discutir
 
-Independencia de controles; una asistencia de aula al día; primaria mañana/secundaria tarde; cuatro roles; tutor como asignación; ciclo iniciar/cerrar; familia con historial separado; notificaciones fase 2; generación directa y aprobación visual. Estos acuerdos están en documento 01.
+Independencia de controles; una asistencia de aula al día; primaria mañana/secundaria tarde; cuatro roles; tutor como asignación; ciclo iniciar/cerrar; familia con historial separado; notificaciones fase 2; generación con Figma Make y aprobación visual. Estos acuerdos están en documento 01.
+
+DEC-16: todos los estudiantes esperados deben registrar asistencia; no se contemplan exenciones individuales en nuevas jornadas. La falta de ingreso se determina tras el cierre de puerta y no genera falta de aula. La adaptación de software y contratos permanece pendiente; ver [ADR-14](adr/ADR-14.md).
+
+DEC-17: una lista de aula por sección y día, sin horas de aula configuradas por el administrador. Su adaptación técnica está pendiente; ver [ADR-15](adr/ADR-15.md).
+
+DEC-18: al cerrar el aula, quien no tenga registro queda como «No registrado» y no se cuenta como falta. La adaptación del código, contratos y reportes está pendiente; el tratamiento de resultados históricos no se ha decidido. Ver [ADR-15](adr/ADR-15.md).
 
 ## 2. Pendientes sin inventar aprobaciones
 
 | ID | Dato/decisión | Propuesta de trabajo | Cuándo bloquea | Responsable |
 |---|---|---|---|---|
-| DP-01 | Horas reales por turno y aula | Configurables; ejemplos sintéticos solamente. | Piloto real, no desarrollo. | Colegio |
-| DP-02 | Procedimiento de puntualidad en aula | ROLL_CALL por defecto; AT_ARRIVAL configurable. | Aceptación operativa del piloto. | Colegio/propietario |
+| DP-01 | Horas reales de ingreso por turno | Configurables para puerta; aula no requiere horas configuradas por el administrador (DEC-17). | Piloto real, no desarrollo. | Colegio |
+| DP-02 | Procedimiento de puntualidad en aula | Resuelto: el propietario confirmó que no existe tardanza en aula. Adaptación técnica pendiente; no modifica puerta. | Implementación y aceptación operativa. | Colegio/propietario |
 | DP-03 | Autoaprobación cuando registrador es tutor | Prohibida; ADMIN resuelve. | Si se pide permitirla, antes de cambiar regla. | Propietario |
 | DP-04 | Plazo para solicitar/corregir historia | Mismo año abierto por defecto; ADMIN puede autorizar año cerrado con motivo. | Configuración real. | Colegio |
-| DP-05 | Nombre/logo/padrón y número de secciones | Datos sintéticos claramente identificados. | Importación y diseño institucional final. | Colegio |
+| DP-05 | Nombre, logo, secciones y formato del padrón (DEC-19) | Obtener encabezados y filas sintéticas con el formato del colegio. Confirmar código estable y si los niveles están en uno o varios archivos. | Compatibilidad con el archivo del colegio y piloto real. | Colegio |
 | DP-06 | Responsable de datos, fundamento, conservación y proveedores | Completar ficha institucional; sin plazos legales inventados. | Carga real. | Colegio |
 | DP-07 | Hosting, región, costo autorizado y continuidad | App Node portable; Supabase candidato; presupuesto operativo por acordar. | Despliegue real. | Propietario/colegio |
 | DP-08 | Identidad/contacto familiar y recuperación alternativa | Email verificado + asistencia institucional documentada. | Alta real de familias sin correo. | Colegio |

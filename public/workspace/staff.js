@@ -259,7 +259,7 @@ var SchoolStaff = (function () {
 
       if (state.loading && !state.items.length && !state.error) {
         root.innerHTML =
-          '<section class="state-panel" aria-busy="true"><h2>Cargando personal del colegio</h2><p>Obteniendo cuentas e invitaciones vigentes.</p></section>';
+          '<section class="state-panel"><h2 class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Cargando personal del colegio…</h2><p>Obteniendo cuentas e invitaciones vigentes.</p></section>';
         return;
       }
 

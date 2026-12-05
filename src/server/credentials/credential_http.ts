@@ -14,12 +14,15 @@ import { getAppPool } from '../db/pool.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { SystemClock } from '../utils/clock.js';
 import { FileSystemPdfCardStorage, renderBatchPrintPdf } from './card_pdf_storage.js';
-import { CredentialService } from './credential_service.js';
+import { CredentialService, serializeBatchPrintSnapshot } from './credential_service.js';
+import { createBatchArchive, MAX_ARCHIVE_BATCHES } from './credential_archive.js';
 
 type Resource =
   | 'list'
   | 'issue'
   | 'batches'
+  | 'previewBatches'
+  | 'downloadBatchArchive'
   | 'reissue'
   | 'revoke'
   | 'downloadCardPdf'
@@ -58,6 +61,23 @@ const listQuerySchema = z
 
 const schoolOnlyQuerySchema = z.object({ schoolId: uuid }).strict();
 const batchPdfQuerySchema = schoolOnlyQuerySchema.extend({ format: z.literal('pvc').optional() });
+const batchPreviewQuerySchema = z.object({
+  schoolId: uuid,
+  academicYearId: uuid,
+  scope: z.enum(['section', 'shift', 'school']),
+  sectionId: uuid.optional(),
+  shiftId: uuid.optional(),
+  forceReissue: z.enum(['true', 'false']).optional().default('false').transform((v) => v === 'true'),
+}).strict().superRefine((v, ctx) => {
+  if ((v.scope === 'section') !== Boolean(v.sectionId) || (v.scope === 'shift') !== Boolean(v.shiftId)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Selecciona una sección o turno para el alcance elegido.' });
+  }
+});
+const batchArchiveBodySchema = z.object({
+  batchIds: z.array(uuid).min(1).max(MAX_ARCHIVE_BATCHES),
+  format: z.enum(['a4', 'pvc']),
+  scope: z.enum(['section', 'shift', 'school']),
+}).strict().refine((v) => new Set(v.batchIds).size === v.batchIds.length, 'Selecciona lotes distintos.');
 
 const issueBodySchema = z
   .object({
@@ -69,11 +89,15 @@ const batchBodySchema = z
   .object({
     sectionId: uuid,
     forceReissue: z.boolean().optional().default(false),
+    missingOnly: z.boolean().optional(),
     reason: z.string().trim().max(300).optional(),
   })
   .strict()
   .superRefine((val, ctx) => {
-    if (val.forceReissue && (!val.reason || val.reason.trim().length < 10)) {
+    if (val.forceReissue && val.missingOnly) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['missingOnly'], message: 'Solo faltantes no admite reemisión.' });
+    }
+    if (val.forceReissue && val.reason && val.reason.length < 10) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['reason'],
@@ -215,7 +239,7 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
     try {
       const url = new URL(request.url);
       const method = request.method;
-      const isRead = resource === 'list' || resource === 'downloadCardPdf' || resource === 'downloadBatchPdf';
+      const isRead = resource === 'list' || resource === 'previewBatches' || resource === 'downloadCardPdf' || resource === 'downloadBatchPdf';
       const allowed = isRead ? ['GET'] : ['POST'];
       if (!allowed.includes(method)) {
         return Response.json(
@@ -256,12 +280,29 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
         return Response.json(result, { status: 200, headers });
       }
 
+      if (resource === 'previewBatches') {
+        const { schoolId, ...input } = batchPreviewQuerySchema.parse(rawQuery);
+        await deps.authorize(actorId, schoolId);
+        const preview = await deps.service().previewCardBatches(actorId, schoolId, input);
+        return Response.json({ ...preview, archiveBatchLimit: MAX_ARCHIVE_BATCHES }, { status: 200, headers });
+      }
+
       const query = (resource === 'downloadBatchPdf' ? batchPdfQuerySchema : schoolOnlyQuerySchema).parse(rawQuery);
       const schoolId = query.schoolId;
       await deps.authorize(actorId, schoolId);
 
       const segments = url.pathname.split('/').filter(Boolean);
       const service = deps.service();
+
+      if (resource === 'downloadBatchArchive') {
+        const input = batchArchiveBodySchema.parse(await readJson(request));
+        const bytes = await createBatchArchive(service, actorId, schoolId, input, deps.readPdf);
+        const archiveHeaders = new Headers(headers);
+        archiveHeaders.set('Content-Type', 'application/zip');
+        const scopeLabel = { section: 'seccion', shift: 'turno', school: 'colegio' }[input.scope];
+        archiveHeaders.set('Content-Disposition', `attachment; filename="carnets-${input.format}-${scopeLabel}.zip"`);
+        return new Response(new Uint8Array(bytes), { status: 200, headers: archiveHeaders });
+      }
 
       if (resource === 'downloadCardPdf') {
         // /api/v1/credentials/{id}/card
@@ -284,12 +325,12 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
         if ('format' in query && query.format === 'pvc') {
           const info = await service.getBatchPrintData(actorId, schoolId, batchId);
           const pdfBytes = await renderBatchPrintPdf(info, (path, checksum) => deps.readPdf(schoolId, path, checksum));
-          const current = await service.getBatchPrintData(actorId, schoolId, batchId);
-          if (JSON.stringify(info) !== JSON.stringify(current)) {
+          const current = await service.getBatchPrintData(actorId, schoolId, batchId, false);
+          if (serializeBatchPrintSnapshot(info) !== serializeBatchPrintSnapshot(current)) {
             throw new ConflictError('Las credenciales del lote cambiaron. Vuelve a descargar para imprenta.');
           }
           await service.recordBatchDownloadAudit(actorId, schoolId, batchId, 'pvc');
-          const filename = [info.academicYearName, info.levelName, info.sectionLabel].map(safeFilenamePart).join('-').toLowerCase();
+          const filename = [info.academicYearName, info.levelName, info.groupLabel].map(safeFilenamePart).join('-').toLowerCase();
           const pdfHeaders = new Headers(headers);
           pdfHeaders.set('Content-Type', 'application/pdf');
           pdfHeaders.set('Content-Disposition', `attachment; filename="carnets-pvc-${filename}.pdf"`);
@@ -298,11 +339,13 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
         const info = await service.getBatchArtifact(actorId, schoolId, batchId);
         const pdfBytes = await deps.readPdf(schoolId, info.pdfArtifactPath, info.pdfChecksum);
         await service.recordBatchDownloadAudit(actorId, schoolId, info.batchId);
+        const filename = [info.academicYearName, info.levelName, info.sectionLabel]
+          .filter((part): part is string => Boolean(part)).map(safeFilenamePart).join('-').toLowerCase();
         const pdfHeaders = new Headers(headers);
         pdfHeaders.set('Content-Type', 'application/pdf');
         pdfHeaders.set(
           'Content-Disposition',
-          `attachment; filename="lote-carnets-${safeFilenamePart(info.sectionLabel)}.pdf"`
+          `attachment; filename="lote-carnets-${filename}.pdf"`
         );
         return new Response(new Uint8Array(pdfBytes), { status: 200, headers: pdfHeaders });
       }
@@ -353,6 +396,7 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
             const batch = await service.createCardBatch(actorId, schoolId, {
               sectionId: body.sectionId,
               forceReissue: body.forceReissue,
+              missingOnly: body.missingOnly,
               reason: body.reason,
             });
             return {
@@ -451,6 +495,8 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
     list: handle('list'),
     issue: handle('issue'),
     createBatch: handle('batches'),
+    previewBatches: handle('previewBatches'),
+    downloadBatchArchive: handle('downloadBatchArchive'),
     reissue: handle('reissue'),
     revoke: handle('revoke'),
     downloadCardPdf: handle('downloadCardPdf'),

@@ -299,7 +299,10 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
           const original = await deps.familyService().readFamilyFlyerBatch(session.accountId, schoolId, persisted.batch.id);
           pdfBase64 = original.pdfBuffer.toString('base64');
         }
-        return jsonResponse({ ...persisted, pdfBase64, replayed }, 201, correlationId);
+        const isArchive = persisted.batch?.fileName.endsWith('.zip');
+        return jsonResponse({
+          ...persisted, ...(isArchive ? { archiveBase64: pdfBase64 } : { pdfBase64 }), replayed,
+        }, 201, correlationId);
       } catch (err) {
         return handleError(err, correlationId);
       }
@@ -312,7 +315,7 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
         const batchId = extractPathId(request, /\/families\/flyers\/([^/]+)\/pdf\/?$/);
         const { fileName, pdfBuffer } = await deps.familyService().readFamilyFlyerBatch(session.accountId, schoolId, batchId);
         const headers = privateHeaders(correlationId);
-        headers.set('Content-Type', 'application/pdf');
+        headers.set('Content-Type', fileName.endsWith('.zip') ? 'application/zip' : 'application/pdf');
         headers.set('Content-Disposition', 'attachment; filename="' + fileName + '"');
         return new Response(new Uint8Array(pdfBuffer), { status: 200, headers });
       } catch (err) {

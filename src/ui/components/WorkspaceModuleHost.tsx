@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { LoadingCaption, LoadingState } from './LoadingState';
 import type { WorkspaceRole, WorkspaceSchool } from '@/ui/lib/workspace-api';
 
 export type EmbeddedModuleKey =
@@ -69,7 +69,7 @@ interface ModuleAssetSpec {
 const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
   supervision: {
     styles: ['/workspace/supervision.css?v=2', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/supervision.js?v=2'],
+    scripts: ['/workspace/supervision.js?v=b00e51db8544'],
     globalName: 'SchoolSupervision',
   },
   gate: {
@@ -79,32 +79,32 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
   },
   classroom: {
     styles: ['/workspace/classroom.css?v=2', '/workspace/classroom_polish.css?v=1'],
-    scripts: ['/workspace/classroom.js?v=1'],
+    scripts: ['/workspace/classroom.js?v=f8e31dfbb45a'],
     globalName: 'SchoolClassroom',
   },
   roster: {
-    styles: ['/workspace/roster.css?v=4', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/roster.js?v=4'],
+    styles: ['/workspace/roster.css?v=2107503e890c', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/roster.js?v=1d8409a8fe3c'],
     globalName: 'SchoolRoster',
   },
   imports: {
-    styles: ['/workspace/import_kit.css?v=1', '/workspace/imports.css?v=3', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/import_kit.js?v=1', '/workspace/imports.js?v=3'],
+    styles: ['/workspace/import_kit.css?v=72d31eb57eff', '/workspace/imports.css?v=24468c85b942', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/import_kit.js?v=2d51cc73d0ba', '/workspace/imports.js?v=13d1e297787c'],
     globalName: 'SchoolImports',
   },
   credentials: {
-    styles: ['/workspace/credentials.css?v=4', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/credentials.js?v=3'],
+    styles: ['/workspace/credentials.css?v=cbd21e595b5e', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/credentials.js?v=e9157439c1d5'],
     globalName: 'SchoolCredentials',
   },
   families: {
-    styles: ['/workspace/families.css?v=5', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/families.js?v=5'],
+    styles: ['/workspace/families.css?v=42af350113ec', '/workspace/admin_polish.css?v=1'],
+    scripts: ['/workspace/families.js?v=18357f646f93'],
     globalName: 'SchoolFamilies',
   },
   portal: {
     styles: ['/workspace/portal.css?v=1', '/workspace/portal_polish.css?v=1'],
-    scripts: ['/workspace/portal.js?v=4'],
+    scripts: ['/workspace/portal.js?v=8256d0e3f291'],
     globalName: 'SchoolPortal',
   },
 };
@@ -171,6 +171,8 @@ interface WorkspaceModuleHostProps {
   onReturnToClassroomMonitor?: () => void;
   onOpenStudent?: (code: string, studentId: string) => void;
   onOpenImport?: (yearId?: string) => void;
+  onEnrollmentAction?: (mode: 'create' | 'transfer', context: import('@/ui/screens/roster-enrollment').RosterActionContext) => void;
+  onRosterYearChange?: (yearId: string) => void;
   onBackToRoster?: (confirmed: boolean, yearId?: string) => void;
   onNavigatePortal?: (view: PortalView) => void;
   onPortalPendingBadge?: (count: number) => void;
@@ -191,6 +193,8 @@ export function WorkspaceModuleHost({
   onAccessFailure,
   onOpenStudent,
   onOpenImport,
+  onEnrollmentAction,
+  onRosterYearChange,
   onBackToRoster,
   onNavigatePortal,
   onPortalPendingBadge,
@@ -251,7 +255,7 @@ export function WorkspaceModuleHost({
         } else if (moduleKey === 'gate' || moduleKey === 'classroom') {
           ctrl = mod.mount({ ...common, onChannelsUpdated });
         } else if (moduleKey === 'roster') {
-          ctrl = mod.mount({ ...common, initialYearId, onOpenStudent, onOpenImport });
+          ctrl = mod.mount({ ...common, initialYearId, onOpenStudent, onOpenImport, onEnrollmentAction, onRosterYearChange });
         } else if (moduleKey === 'imports') {
           ctrl = mod.mount({ ...common, initialYearId: initialYearId || '', onBackToRoster });
         } else if (moduleKey === 'portal') {
@@ -304,11 +308,9 @@ export function WorkspaceModuleHost({
   const exportOnly = moduleKey === 'supervision' && supervisionEntry?.view === 'export';
   return (
     <div className={exportOnly ? 'relative' : 'relative min-h-[320px]'}>
-      {loading && (
-        <div className="glass-sheet flex items-center justify-center gap-3 rounded-[24px] p-12 text-sm text-ink-muted">
-          <RefreshCw className="h-4 w-4 animate-spin text-wine" />
-          <span>Cargando módulo…</span>
-        </div>
+      {loading && (exportOnly
+        ? <LoadingCaption label="Preparando exportación…" />
+        : <LoadingState label="Cargando módulo…" />
       )}
       {loadError && (
         <div role="alert" className="glass-sheet rounded-[24px] p-8 text-sm text-rose-800">

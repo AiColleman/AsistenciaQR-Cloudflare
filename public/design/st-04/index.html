@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ST-04 · Calendario escolar · Revisión 02</title>
+  <link rel="stylesheet" href="./styles.css?v=02">
+  <script src="./calendar-model.js" defer></script>
+  <script src="./review.js?v=02" defer></script>
+</head>
+<body>
+  <svg class="symbol-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18M7 15h3M14 15h3"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></symbol>
+    <symbol id="i-range" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 6v12M16 6v12M11 12h2"/></symbol>
+    <symbol id="i-gate" viewBox="0 0 24 24"><path d="M4 21V5l12-2v18M4 21h16M16 7h4v14M12 12v2"/></symbol>
+    <symbol id="i-class" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 8h10M7 12h6"/></symbol>
+  </svg>
+  <a class="skip" href="#contenido">Ir al contenido</a>
+  <div class="review-bar">
+    <p><strong>ST-04 / Revisión 02</strong><span>Propuesta de escritorio · datos ficticios</span></p>
+    <label for="scenario">Revisar estado</label>
+    <select id="scenario">
+      <option value="ready">Contenido disponible</option><option value="loading">Cargando</option>
+      <option value="empty">Sin configuración</option><option value="invalid">Horario inválido</option>
+      <option value="retroactive">Suspensión retroactiva</option><option value="overlap">Excepciones contradictorias</option>
+      <option value="server">Servidor no disponible</option><option value="offline">Sin conexión</option>
+      <option value="session">Sesión vencida</option><option value="permission">Sin permiso</option>
+      <option value="conflict">Conflicto de versión</option><option value="success">Confirmación de ejemplo</option>
+    </select>
+  </div>
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="brand"><span>I.E.P.</span><strong>María Parado<br>de Bellido</strong><small>Asistencia escolar</small></div>
+      <nav aria-label="Navegación de ejemplo">
+        <span>Mi espacio</span><span>Asistencia</span><span>Estudiantes</span><span>Estructura escolar</span>
+        <span class="current" aria-current="page">Configuración <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></span>
+      </nav>
+      <p class="side-note">Espacio de administración<br><small>Vista de demostración</small></p>
+    </aside>
+    <div class="main-area">
+      <header class="topbar">
+        <p>Administración <span>/</span> <strong>Calendario escolar</strong></p>
+        <div class="account"><span aria-hidden="true">AD</span><div>Cuenta de ejemplo<small>Administración</small></div></div>
+      </header>
+      <main id="contenido" tabindex="-1">
+        <div class="heading">
+          <div><h1>Horarios y calendario</h1><p>Cada jornada, en su contexto.</p></div>
+          <button class="button primary" id="new-exception"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Nueva excepción</button>
+        </div>
+        <div class="workspace-controls">
+          <div class="tabs" role="tablist" aria-label="Configuración escolar">
+            <button id="tab-calendar" role="tab" aria-selected="true" aria-controls="panel-calendar">Calendario</button>
+            <button id="tab-schedules" role="tab" aria-selected="false" aria-controls="panel-schedules" tabindex="-1">Horarios</button>
+            <button id="tab-exemptions" role="tab" aria-selected="false" aria-controls="panel-exemptions" tabindex="-1">Exenciones</button>
+          </div>
+          <div class="context-controls">
+            <span class="year-reference">2026 <span>· ejemplo</span></span>
+            <label class="sr-only" for="level">Nivel y turno</label>
+            <select id="level"><option value="primary">Primaria · Mañana</option><option value="secondary">Secundaria · Tarde</option></select>
+          </div>
+        </div>
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div id="content-area">
+          <section id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar">
+            <div class="calendar-toolbar">
+              <div class="month-navigation">
+                <h2 id="month-title"></h2>
+                <div class="month-arrows">
+                  <button id="previous-month" class="icon-button" aria-label="Mes anterior"><svg class="icon reverse" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+                  <button id="next-month" class="icon-button" aria-label="Mes siguiente"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+                </div>
+                <button class="button quiet" data-open="jump-dialog">Ir a fecha</button>
+              </div>
+              <div class="selection-mode" role="group" aria-label="Modo de selección">
+                <button id="mode-day" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Un día</button>
+                <button id="mode-range" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-range"/></svg>Intervalo</button>
+              </div>
+            </div>
+            <div class="calendar-caption"><p id="selection-help">Selecciona una fecha para ver puerta y aula.</p><button class="text-button" data-open="history-dialog"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>Historial</button></div>
+            <div class="calendar-workspace" id="calendar-workspace">
+              <div class="calendar-surface">
+                <div class="weekdays" aria-hidden="true"><span>Lunes</span><span>Martes</span><span>Miércoles</span><span>Jueves</span><span>Viernes</span><span>Sábado</span><span>Domingo</span></div>
+                <div id="calendar-grid" class="calendar-grid" role="group" aria-label="Calendario de ejemplo" aria-describedby="calendar-instructions"></div>
+                <p class="sr-only" id="calendar-instructions">Usa las flechas para recorrer fechas y Enter para seleccionar. En modo intervalo, selecciona primero el inicio y después el final.</p>
+                <div class="calendar-bottom"><div class="legend"><span><i class="dot holiday"></i>Feriado</span><span><i class="dot suspended"></i>Suspensión</span><span><i class="dot selected"></i>Selección</span></div><span>Condiciones de ejemplo</span></div>
+              </div>
+              <aside id="day-panel" class="day-panel" aria-labelledby="selected-title" hidden>
+                <div class="panel-title"><h2 id="selected-title" tabindex="-1"></h2><button id="close-panel" class="icon-button" aria-label="Cerrar detalle"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+                <p id="selection-description" class="muted"></p>
+                <div class="current-conditions" id="current-conditions"></div>
+                <form id="change-form">
+                  <h3>Preparar un cambio</h3>
+                  <label for="change-context">Aplicar a</label>
+                  <select id="change-context"><option value="classroom">Solo aula</option><option value="gate">Solo puerta</option><option value="both">Puerta y aula</option></select>
+                  <label for="change-type">Condición propuesta</label>
+                  <select id="change-type"><option value="suspended">Suspender jornada</option><option value="school">Día lectivo</option><option value="holiday">Feriado</option></select>
+                  <div class="impact-mini" id="impact-mini" aria-live="polite"></div>
+                  <label for="change-reason">Motivo del ejemplo</label>
+                  <textarea id="change-reason" rows="2" maxlength="240" required placeholder="Describe por qué cambiaría la jornada"></textarea>
+                  <p id="draft-warning" class="draft-warning" hidden></p>
+                  <button type="submit" class="button primary full" id="preview-button">Previsualizar cambio<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+                  <p class="prototype-note">Simulación local. No modifica registros.</p>
+                </form>
+              </aside>
+            </div>
+            <div id="selection-bar" class="selection-bar" hidden><div><strong id="selection-label"></strong><span id="selection-count"></span></div><div><button id="clear-selection" class="text-button">Limpiar selección</button><button id="show-selection" class="button secondary">Ver detalle<svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></div></div>
+            <p id="calendar-announcement" class="sr-only" aria-live="polite"></p>
+          </section>
+          <section id="panel-schedules" class="secondary-panel" role="tabpanel" aria-labelledby="tab-schedules" hidden>
+            <div class="section-heading"><div><h2>Horarios del turno</h2><p data-level-label>Primaria · Mañana</p></div><button class="text-button" data-open="history-dialog"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>Ver versiones</button></div>
+            <div class="schedule-row"><svg class="large-icon" aria-hidden="true"><use href="#i-gate"/></svg><div><h3>Puerta</h3><p>Control de ingreso al colegio</p></div><dl><div><dt>Apertura</dt><dd>Sin configurar</dd></div><div><dt>Tardanza</dt><dd>Sin configurar</dd></div><div><dt>Cierre</dt><dd>Sin configurar</dd></div></dl></div>
+            <div class="schedule-row"><svg class="large-icon" aria-hidden="true"><use href="#i-class"/></svg><div><h3>Aula</h3><p>Asistencia diaria por sección</p></div><dl><div><dt>Horario</dt><dd>Sin configurar</dd></div><div><dt>Modalidad de puntualidad</dt><dd>Sin configurar</dd></div></dl></div>
+            <p class="information-note">Cada contexto tiene su propia configuración. Los horarios reales están pendientes; una nueva versión se aplica a jornadas futuras sin recalcular el historial.</p>
+          </section>
+          <section id="panel-exemptions" class="secondary-panel" role="tabpanel" aria-labelledby="tab-exemptions" hidden>
+            <div class="section-heading"><div><h2>Exenciones previas</h2><p data-level-label>Primaria · Mañana</p></div></div>
+            <div class="empty-state"><svg class="large-icon" aria-hidden="true"><use href="#i-calendar"/></svg><h3>Sin exenciones de ejemplo</h3><p>Las exenciones se revisan por fecha, vigencia y contexto. Esta propuesta no contiene información de estudiantes.</p></div>
+            <p class="information-note">Una justificación conserva el registro original: no convierte una ausencia en presencia ni una tardanza en puntualidad.</p>
+          </section>
+        </div>
+        <footer><span>Puerta y aula conservan registros independientes.</span><span>Prototipo · sin cambios reales</span></footer>
+      </main>
+    </div>
+  </div>
+  <dialog id="jump-dialog" aria-labelledby="jump-title">
+    <form id="jump-form"><div class="dialog-heading"><h2 id="jump-title">Ir a una fecha</h2><button type="button" class="icon-button" data-close="jump-dialog" aria-label="Cerrar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><label for="jump-date">Fecha del año de ejemplo</label><input id="jump-date" type="date" min="2026-01-01" max="2026-12-31" required><div class="dialog-actions"><button type="button" class="button secondary" data-close="jump-dialog">Cancelar</button><button class="button primary" type="submit">Mostrar en calendario</button></div></form>
+  </dialog>
+  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
+    <div class="dialog-heading"><div><h2 id="preview-title">Así cambiaría la jornada</h2><p id="preview-subtitle"></p></div><button class="icon-button" data-close="preview-dialog" aria-label="Cerrar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="preview-scope"><span id="preview-scope"></span><span id="preview-level"></span></div>
+    <div class="comparison" id="comparison"></div>
+    <details class="date-breakdown"><summary>Ver el cambio por fecha</summary><div id="preview-dates" class="preview-dates"></div></details>
+    <dl class="reason-summary"><dt>Motivo</dt><dd id="preview-reason"></dd></dl>
+    <p class="information-note">Vista previa ilustrativa. Los días sin jornada y los contextos no seleccionados se conservan. El historial real no se consulta ni se modifica.</p>
+    <div class="dialog-actions"><button class="button secondary" id="back-to-draft">Volver a editar</button><button class="button primary" id="confirm-example">Confirmar ejemplo</button></div>
+  </dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title"><div class="dialog-heading"><div><h2 id="history-title">Versiones de configuración</h2><p>Los cambios conservan la información anterior.</p></div><button class="icon-button" data-close="history-dialog" aria-label="Cerrar"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="history-entry"><div><strong>Versión de ejemplo</strong><p>Sin fecha de vigencia real</p></div><span class="tag">Referencia</span></div><div class="dialog-actions"><button class="button secondary" data-close="history-dialog">Cerrar</button></div></dialog>
+  <noscript>Activa JavaScript para explorar esta propuesta de calendario.</noscript>
+</body>
+</html>

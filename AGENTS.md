@@ -19,7 +19,7 @@ Prioridad: instrucción posterior del propietario > DEC confirmadas > reglas v3 
 - No notificaciones de asistencia en fase 1; sí correo de identidad cuando se configure.
 - Sin datos reales de menores en pruebas, IA, Stitch, memoria externa, logs o capturas públicas.
 - Avance estrictamente tarea por tarea: ejecutar y cerrar cada tarea de forma individual y secuencial (por ejemplo, las 6 tareas de 00_fundacion.md se abordan una a una); prohibido agrupar, adelantar o dar por avanzadas tareas en paralelo sin verificación, evidencia y commit de la tarea previa.
-- Pruebas rápidas y enfocadas por tarea: durante la ejecución tarea por tarea, correr únicamente la prueba enfocada del módulo correspondiente (1 a 2 segundos). Prohibido correr en cada tarea pruebas pesadas que levantan servidores web completos (como audit-http-ops-01.test.ts de 35s); la suite global completa se ejecuta únicamente al cerrar un bloque o hito completo de producto.
+- Pruebas rápidas y enfocadas por tarea: durante la ejecución tarea por tarea, correr únicamente la prueba enfocada del módulo de backend correspondiente (1 a 2 segundos). Prohibido correr pruebas de frontend (ni en prototipos ni en integración) ni pruebas manuales de teclado real por instrucción explícita del propietario (2026-11-23). Prohibido correr en cada tarea pruebas pesadas que levantan servidores web completos (como audit-http-ops-01.test.ts de 35s); la suite global completa se ejecuta únicamente al cerrar un bloque o hito completo de producto.
 - Verificar visualmente, abrir el navegador o generar capturas solo cuando el propietario lo solicite explícitamente. Por defecto, comprobar código y comportamiento con pruebas enfocadas; no interpretar una solicitud de implementación o corrección como autorización para inspección visual automática.
 
 ## Ejecución por tarea
@@ -29,14 +29,14 @@ Prioridad: instrucción posterior del propietario > DEC confirmadas > reglas v3 
 3. Construir unidad verificable. Para reglas críticas escribir pruebas de comportamiento antes/junto al código. Usar PostgreSQL real en integridad/concurrencia/RLS.
 4. Implementar errores, permisos y recuperación, no solo recorrido feliz. Si hay UI, seguir el flujo de referencia local y aprobación visual explícita.
 5. Ejecutar verificaciones necesarias (usando la prueba enfocada del módulo, 1–2 segundos; no levantar suites pesadas de servidor HTTP en cada paso); corregir fallos y revisar exposición de datos/secretos.
-6. Registrar evidencia real, actualizar trazabilidad y estado. DONE solo con aceptación completa; si falta aprobación visual, REVIEW.
+6. Registrar evidencia real, actualizar trazabilidad y estado. En diseño (`-D`), `DONE` requiere aprobación explícita del propietario. En integración (`-I`), una vez aprobado su `-D` y superadas las pruebas enfocadas de backend + `typecheck` + verificación independiente de seguridad (`PASS`), cerrar directamente en `DONE`; la revisión visual integral y mejoras UX se realizarán al terminar todas las pantallas consolidadas de Fase 1 mediante una simulación completa con dataset sintético realista (instrucción del propietario del 2026-11-24).
 7. Continuar con la siguiente tarea elegible dentro de lo autorizado, una por una. No pedir permiso por cada cambio técnico reversible; sí para cambio de alcance, diseño que requiere aprobación y gastos/despliegue no autorizados.
 
 No desarrollar todas las capas de todo el producto antes de validar un recorrido: integrar pantalla y backend de una capacidad cuando sus dependencias estén listas. No agrupar tareas para ocultar aceptación incumplida; cada tarea se cierra con su propia evidencia y commit antes de iniciar la siguiente. Trabajo adicional no definido requiere requisito y trazabilidad.
 
 ## Generación directa de frontend
 
-Codex genera las pantallas directamente tomando la landing aprobada en public/landing/index.html como base visual. Para cambios visibles, revisar estados y presentar la revisión al usuario antes de integrar; guardar brief, archivo/revisión y aprobación explícita. Implementar la revisión aprobada, conectar contratos reales cuando corresponda y validar funcionamiento. Silencio no es aprobación. Stitch MCP ya no es obligatorio por instrucción posterior del propietario. Se conserva prompts/stitch como ruta histórica de briefs; sus IDs ST no cambian.
+Codex/agente genera las pantallas directamente tomando la landing aprobada en `public/landing/index.html` y las decisiones de `design/frontend-decisions.md` como base visual. Para cambios visibles, preparar prototipo local en `public/design/` con brief en `design/ST-*/` y presentar la revisión al propietario antes de integrar; silencio no es aprobación. Stitch MCP y Figma Make quedan descartados y las carpetas legadas `prompts/` y `design/ST-04/figma-preview/` fueron retiradas por `DEC-20` (`docs/adr/ADR-17.md`), que consolida el alcance frontend pendiente de Fase 1 en 6 superficies operativas reales (`ST-12`, `ST-15`, `ST-08`, `ST-10`, `ST-23`, `ST-26`) y habilita interruptores independientes de Puerta y Aula por colegio.
 
 ## Integridad técnica
 
@@ -44,7 +44,13 @@ Idempotency-Key en escrituras de negocio, hash de cuerpo y recuperación por cla
 
 ## Harness, ODDM/TDD y continuidad
 
-Si el editor tiene Gentle AI/Gentle Shell, Engram u otro harness configurado, inspeccionar sus instrucciones y capacidades reales. Adaptar este backlog a su ciclo sin inventar comandos. Mantener un único ID de tarea y referencia entre registros; no crear un backlog paralelo con estados divergentes. Una memoria auxiliar no reemplaza los archivos versionados del proyecto. Guardar solo contexto técnico saneado.
+Trabajar obligatoriamente con el ecosistema y el harness instalado de **Gentle AI**. Mantener un único ID de tarea y referencia entre registros; no crear un backlog ni un flujo de agentes paralelo. Una memoria auxiliar no reemplaza los archivos versionados del proyecto. Guardar solo contexto técnico saneado.
+
+- Respetar los roles del ecosistema indicados por el propietario: **orquestador, worker, apply y verify**. Comprobar sus nombres, contratos y mecanismo real de invocación en la configuración vigente antes de delegar; no inventar comandos ni equivalencias entre roles.
+- No sustituir esos roles por subagentes genéricos de Codex con instrucciones improvisadas. Cuando Gentle AI use las herramientas nativas de Codex como transporte, ejecutar los roles y contratos del harness mediante ese transporte, sin crear otra metodología. Si un rol o mecanismo no está disponible, informar la limitación antes de sustituirlo; no afirmar que se usó.
+- Ejecutar únicamente pruebas nuevas o afectadas por la implementación y regresiones de comportamientos compartidos que el cambio haya modificado. No ejecutar módulos ajenos ni la suite global por tarea.
+- No repetir conjuntos ya aprobados entre orquestador, worker y verify por costumbre. Cada repetición debe aportar evidencia nueva y justificarse por un cambio, fallo o requisito concreto del harness. La verificación independiente debe enfocarse en el cambio y sus riesgos concretos.
+- Informar por separado pruebas nuevas, regresiones y reejecuciones. El número de casos distintos no representa el total de ejecuciones ni el costo del trabajo.
 
 ## Reporte de cierre
 

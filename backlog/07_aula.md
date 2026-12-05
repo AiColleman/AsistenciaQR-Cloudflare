@@ -38,14 +38,14 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-CLA-01](07_aula.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Iniciar atómicamente, fijar propietario, horario, modalidad y snapshot.
+**Objetivo:** Iniciar atómicamente y fijar propietario y padrón para una lista por sección y día, sin exigir horas de aula configuradas por el administrador (DEC-17). La modalidad sigue pendiente por DP-02.
 
 **Lectura necesaria:** [06](../docs/06_asistencia_diaria_en_aula.md), [12](../docs/12_modelo_de_datos_y_transacciones.md).
 
 **Pasos de implementación:**
 
 1. Crear/recuperar sesión diaria mediante unicidad y bloqueo SQL.
-2. Fijar owner, ownershipVersion, horario y snapshot; probar dos iniciadores.
+2. Fijar owner, ownershipVersion y padrón; probar dos iniciadores. Adaptar la dependencia actual de horario de aula sin borrar historia.
 3. Implementar/verificar operaciones `startClassSession`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-CLA-02-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
@@ -114,7 +114,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-## T-CLA-05 — Puntualidad por procedimiento
+## T-CLA-05 — Presencia sin puntualidad de aula
 
 **Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
 
@@ -122,21 +122,21 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-CLA-04](07_aula.md), [T-SCH-03](02_estructura.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Aplicar AT_ARRIVAL o ROLL_CALL fijado al abrir, con fuente y evidencia.
+**Objetivo:** Registrar presencia en aula sin calcular ni aceptar tardanza o puntualidad; conservar los resultados históricos. La adaptación está en curso por decisión posterior del propietario.
 
 **Lectura necesaria:** [06](../docs/06_asistencia_diaria_en_aula.md), [07](../docs/07_supervision_y_portal_familiar.md).
 
 **Pasos de implementación:**
 
-1. Derivar puntualidad por modo fijado, no por un if único sobre la hora de lectura.
-2. Registrar evidencia/fuente y UNDETERMINED; probar contadores y correcciones.
-3. Implementar/verificar operaciones `confirmClass`, con autorización por objeto y errores del contrato.
+1. Evitar cálculos de puntualidad por horario en las vistas previas y la confirmación de aula.
+2. Rechazar solicitudes para declarar puntualidad en aula sin alterar registros históricos o reglas de puerta.
+3. Adaptar y verificar `confirmClass` y `declarePunctuality`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-CLA-05-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** ROLL_CALL puede marcar puntual aunque la lectura sea posterior al horario.
+**Aceptación positiva:** La presencia en aula se registra sin clasificar puntualidad, independientemente de la hora o de horarios históricos.
 
-**Negativo/fallo obligatorio:** Sin observación suficiente no asigna tarde ni puntual automáticamente.
+**Negativo/fallo obligatorio:** No se crean tardanzas ni declaraciones de puntualidad de aula; puerta conserva su comportamiento propio.
 
 **Entregables:** Implementación/configuración del comportamiento y pruebas proporcionales; Migración/contrato actualizado cuando corresponda; evidencia de resultado.
 
@@ -206,19 +206,19 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-CLA-07](07_aula.md), [T-CLA-05](07_aula.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Producir preview de presentes/pendientes/exentos y futuros ausentes con versión.
+**Objetivo:** Producir un resumen versionado de presentes y estudiantes sin registrar; conservar los datos históricos de exención hasta decidir su tratamiento (DEC-16 y DEC-18).
 
 **Lectura necesaria:** [06](../docs/06_asistencia_diaria_en_aula.md), [13](../docs/13_api_y_contratos.md).
 
 **Pasos de implementación:**
 
-1. Calcular resumen desde servidor, incluyendo nombres de futuros ausentes.
+1. Calcular resumen desde servidor, incluyendo nombres de estudiantes sin registrar.
 2. Vincular TTL, sessionVersion y rosterVersion; detectar preview QR pendiente.
 3. Implementar/verificar operaciones `previewClassClose`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-CLA-08-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** Responsable revisa nombres de quienes quedarían ausentes.
+**Aceptación positiva:** Responsable revisa nombres de quienes quedarían como «No registrado».
 
 **Negativo/fallo obligatorio:** Preview QR pendiente o incidencia abierta bloquea preparación efectiva del cierre.
 
@@ -234,19 +234,19 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-CLA-08](07_aula.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Convertir pendientes esperados en ausentes y cerrar con responsable/hora.
+**Objetivo:** Cerrar con responsable/hora y conservar a los estudiantes sin registro como «No registrado», sin contarlos como falta (DEC-18). La adaptación del código está pendiente.
 
 **Lectura necesaria:** [06](../docs/06_asistencia_diaria_en_aula.md), [12](../docs/12_modelo_de_datos_y_transacciones.md).
 
 **Pasos de implementación:**
 
 1. Serializar cierre y confirmación mediante fila de sesión.
-2. Convertir pendientes y cerrar en un único commit, con rollback/timeout probados.
+2. Conservar los resultados y cerrar en un único commit, con rollback/timeout probados.
 3. Implementar/verificar operaciones `closeClassSession`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-CLA-09-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** Una confirmación revisada produce CLOSED y ausencias sin hora ficticia.
+**Aceptación positiva:** Una confirmación revisada produce CLOSED y mantiene a los estudiantes sin registro como «No registrado», sin crear faltas.
 
 **Negativo/fallo obligatorio:** Resumen obsoleto o registro concurrente impide cierre basado en conteos viejos.
 

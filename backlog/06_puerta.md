@@ -10,13 +10,13 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-SCH-03](02_estructura.md), [T-SCH-04](02_estructura.md), [T-STU-03](03_estudiantes.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Crear día por turno/calendario con snapshot esperado y exenciones.
+**Objetivo:** Crear día por turno/calendario con snapshot de estudiantes esperados, sin exenciones individuales nuevas (DEC-16).
 
 **Lectura necesaria:** [02](../docs/02_glosario_y_modelo_escolar.md), [05](../docs/05_control_de_ingreso.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Crear día por turno/calendario con snapshot esperado y exenciones.
+1. Resolver el comportamiento: crear día por turno/calendario con snapshot de estudiantes esperados sin exenciones individuales nuevas.
 2. Implementar reglas y validaciones del caso: Turnos mañana/tarde tienen controles propios.
 3. Implementar/verificar operaciones `listGateDays`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-GAT-01-P/N, más casos cruzados pertinentes.
@@ -150,19 +150,19 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-GAT-04](06_puerta.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Cerrar lecturas por horario, resolver previews previos y mantener NO_ENTRY separado.
+**Objetivo:** Cerrar lecturas por horario, resolver previews previos y determinar automáticamente NO_ENTRY para estudiantes esperados sin ingreso confirmado; no generar ausencia de aula (DEC-16).
 
 **Lectura necesaria:** [05](../docs/05_control_de_ingreso.md), [18](../docs/18_despliegue_costos_y_operacion.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Cerrar lecturas por horario, resolver previews previos y mantener NO_ENTRY separado.
-2. Implementar reglas y validaciones del caso: Job repetido cierra una vez; no crea ausencias de aula.
+1. Resolver el comportamiento: cerrar puerta al horario configurado, resolver previews y determinar automáticamente quién no registró ingreso, sin generar ausencias de aula.
+2. Implementar reglas y validaciones del caso: al cierre se identifica automáticamente la falta de ingreso de quienes no registraron; el job repetido cierra una vez y no crea ausencias de aula.
 3. Implementar/verificar operaciones `runInternalJob`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-GAT-06-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** Job repetido cierra una vez; no crea ausencias de aula.
+**Aceptación positiva:** Al cierre se identifica automáticamente la falta de ingreso de quienes no registraron; el job repetido cierra una vez y no crea ausencias de aula.
 
 **Negativo/fallo obligatorio:** Caída general marca revisión y no genera conclusiones falsas.
 

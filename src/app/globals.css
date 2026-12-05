@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../public/workspace/loading.css";
 @import "../../public/workspace/selects.css";
 
 @theme inline {

@@ -1,8 +1,10 @@
 'use client';
 
+import { LoadingCaption } from '../components/LoadingState';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import {
   Calendar,
   CalendarClock,
@@ -158,6 +160,31 @@ function readSavedView(key: string): Partial<WorkspaceView> | null {
 function availableSection(school: WorkspaceSchool, role: WorkspaceRole, section: ActiveSection | undefined) {
   if (section === 'aula' && role === 'CONTROL_STAFF' && hasStaffClassroom(school)) return section;
   return navigationItemsForRole(school, role).find(item => item.id === section)?.id;
+}
+
+function WorkspaceBrand({ isFamily }: { isFamily: boolean }) {
+  return (
+    <div className="flex flex-col items-center text-center">
+      <span className="grid size-11 place-items-center rounded-lg bg-[#f8eee3] p-1 lg:size-[52px]">
+        <Image
+          src="/workspace/school-crest.png"
+          alt=""
+          width={52}
+          height={52}
+          sizes="(min-width: 1024px) 52px, 44px"
+          className="size-full object-contain mix-blend-multiply"
+        />
+      </span>
+      <span className="mt-2.5 block font-serif text-xl font-medium leading-[1.12] tracking-[-0.02em] text-[#fffaf6] lg:text-[22px]">
+        María Parado
+        <br />
+        de Bellido
+      </span>
+      <span className="mt-1.5 block text-xs text-[#f0d9cf]">
+        {isFamily ? 'Portal familiar' : 'Asistencia escolar'}
+      </span>
+    </div>
+  );
 }
 
 export function WorkspaceShell() {
@@ -343,11 +370,8 @@ export function WorkspaceShell() {
     return (
       <div className="workspace-ambient-bg flex min-h-screen items-center justify-center p-6">
         <div className="glass-sheet w-full max-w-md rounded-3xl p-8 text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-wine-soft text-wine">
-            <RefreshCw className="h-5 w-5 animate-spin" />
-          </div>
-          <h1 className="mt-4 font-serif text-2xl font-medium text-ink">Preparando tu espacio</h1>
-          <p className="mt-1.5 text-sm text-ink-muted">Verificando sesión institucional…</p>
+          <h1 className="font-serif text-2xl font-medium text-ink">Preparando tu espacio</h1>
+          <LoadingCaption label="Verificando sesión institucional…" className="mt-2" />
         </div>
       </div>
     );
@@ -399,19 +423,9 @@ export function WorkspaceShell() {
       <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-white/10 bg-gradient-to-b from-[#5d182d] via-[#481222] to-[#340b17] px-4 py-7 text-[#fff8f3] shadow-[4px_0_32px_-16px_rgba(52,11,23,0.45)] lg:flex">
         <a
           href="/"
-          className="mb-7 block border-b border-white/12 px-2.5 pb-6 transition-opacity hover:opacity-90"
+          className="mb-5 block border-b border-white/12 px-2.5 pb-5 transition-opacity hover:opacity-90"
         >
-          <span className="block text-[10.5px] font-semibold uppercase tracking-[0.2em] text-peach">
-            I.E.P.
-          </span>
-          <span className="mt-1.5 block font-serif text-[22px] font-medium leading-[1.16] tracking-[-0.02em] text-[#fffaf6]">
-            María Parado
-            <br />
-            de Bellido
-          </span>
-          <span className="mt-2.5 block text-xs text-[#f0d9cf]/70">
-            {role === 'GUARDIAN' ? 'Portal familiar' : 'Asistencia escolar'}
-          </span>
+          <WorkspaceBrand isFamily={role === 'GUARDIAN'} />
         </a>
 
         <nav aria-label="Navegación principal" className="flex-1 space-y-1 overflow-y-auto">
@@ -505,23 +519,18 @@ export function WorkspaceShell() {
               transition={{ type: 'spring', stiffness: 320, damping: 32 }}
               className="relative z-10 flex h-full w-[268px] flex-col bg-gradient-to-b from-[#5d182d] to-[#340b17] p-5 text-[#fff8f3]"
             >
-              <div className="mb-5 flex items-start justify-between border-b border-white/12 pb-4">
-                <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-peach">
-                    I.E.P.
-                  </span>
-                  <p className="mt-1 font-serif text-xl font-medium">María Parado de Bellido</p>
-                </div>
+              <div className="relative mb-4 border-b border-white/12 px-10 pb-4">
+                <WorkspaceBrand isFamily={role === 'GUARDIAN'} />
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-lg p-1.5 text-peach hover:bg-white/10"
+                  className="absolute -right-1 -top-1 grid size-11 place-items-center rounded-lg text-peach hover:bg-white/10"
                   aria-label="Cerrar menú"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              <nav className="space-y-1">
+              <nav aria-label="Navegación principal" className="min-h-0 flex-1 space-y-1 overflow-y-auto">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const active = activeSection === item.id;
@@ -594,7 +603,7 @@ export function WorkspaceShell() {
                 aria-label="Actualizar"
                 className="glass-control inline-flex h-9 w-9 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:border-wine/25 hover:bg-white/95 hover:text-wine disabled:opacity-50"
               >
-                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />
               </button>
 
               <button

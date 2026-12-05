@@ -226,9 +226,9 @@ Requisito: RF-STU-02 · Fase 1 · Estado: NO EJECUTADO.
 
 Requisito: RF-STU-03 · Fase 1 · Estado: NO EJECUTADO.
 
-**Preparación:** fixtures sintéticos y permisos/estado necesarios para matrícula histórica; fijar reloj si la regla depende del tiempo.
+**Preparación:** padrón sintético con estudiante consultable por sección y fecha y una jornada con padrón fijado.
 
-**Acción y resultado esperado:** Cambio de sección futuro no mueve asistencias pasadas.
+**Acción y resultado esperado:** Confirmar una diferencia de sección del archivo con vigencia explícita. El estudiante es consultable en el grupo correcto por fecha y los padrones ya fijados conservan su historia.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -236,9 +236,9 @@ Requisito: RF-STU-03 · Fase 1 · Estado: NO EJECUTADO.
 
 Requisito: RF-STU-03 · Fase 1 · Estado: NO EJECUTADO.
 
-**Preparación:** fixtures sintéticos y permisos/estado necesarios para matrícula histórica; fijar reloj si la regla depende del tiempo.
+**Preparación:** padrón sintético con asignación vigente y una jornada con padrón fijado.
 
-**Acción y resultado esperado:** Matrícula incompatible o cambio silencioso del padrón abierto se rechaza.
+**Acción y resultado esperado:** Intentar confirmar una asignación incompatible o reescribir un padrón fijado. Se rechaza la operación y se conservan las asistencias.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -248,7 +248,7 @@ Requisito: RF-STU-04 · Fase 1 · Estado: NO EJECUTADO.
 
 **Preparación:** fixtures sintéticos y permisos/estado necesarios para preview de importación; fijar reloj si la regla depende del tiempo.
 
-**Acción y resultado esperado:** Preview enumera altas, modificaciones y rechazos por fila.
+**Acción y resultado esperado:** Previsualizar el padrón. El informe distingue altas, coincidencias, diferencias y rechazos, muestra totales por sección y conserva los datos persistidos.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -258,7 +258,7 @@ Requisito: RF-STU-04 · Fase 1 · Estado: NO EJECUTADO.
 
 **Preparación:** fixtures sintéticos y permisos/estado necesarios para preview de importación; fijar reloj si la regla depende del tiempo.
 
-**Acción y resultado esperado:** Fórmulas/macros, encabezados incompatibles y cruces de colegio se rechazan.
+**Acción y resultado esperado:** Rechazar fórmulas, macros, encabezados incompatibles y cruces de colegio. Reportar por fila los códigos repetidos y secciones desconocidas.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -268,7 +268,7 @@ Requisito: RF-STU-05 · Fase 1 · Estado: NO EJECUTADO.
 
 **Preparación:** fixtures sintéticos y permisos/estado necesarios para commit de importación; fijar reloj si la regla depende del tiempo.
 
-**Acción y resultado esperado:** Reintentar commit no duplica alumnos y devuelve informe reproducible.
+**Acción y resultado esperado:** Confirmar el padrón, reintentar la confirmación y subir el mismo archivo otra vez. Se guardan alumno y asignación juntos, el reintento recupera el informe y la recarga reconoce coincidencias.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -278,7 +278,7 @@ Requisito: RF-STU-05 · Fase 1 · Estado: NO EJECUTADO.
 
 **Preparación:** fixtures sintéticos y permisos/estado necesarios para commit de importación; fijar reloj si la regla depende del tiempo.
 
-**Acción y resultado esperado:** Cambios desde preview no se sobrescriben; filas rechazadas no desaparecen del informe.
+**Acción y resultado esperado:** Introducir un cambio concurrente desde preview y una fila rechazada. Se bloquea el conflicto, queda el rechazo en el informe y la omisión de un alumno conserva su estado.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -286,9 +286,9 @@ Requisito: RF-STU-05 · Fase 1 · Estado: NO EJECUTADO.
 
 Requisito: RF-STU-06 · Fase 1 · Estado: NO EJECUTADO.
 
-**Preparación:** fixtures sintéticos y permisos/estado necesarios para promoción y cierre anual; fijar reloj si la regla depende del tiempo.
+**Preparación:** año de asistencia abierto con padrón, asistencias históricas y administrador autorizado.
 
-**Acción y resultado esperado:** Promoción genera nuevo grupo anual e historial anterior consultable.
+**Acción y resultado esperado:** Cerrar el año con motivo y versión. Conservar padrón y asistencias consultables por actor autorizado.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -296,9 +296,9 @@ Requisito: RF-STU-06 · Fase 1 · Estado: NO EJECUTADO.
 
 Requisito: RF-STU-06 · Fase 1 · Estado: NO EJECUTADO.
 
-**Preparación:** fixtures sintéticos y permisos/estado necesarios para promoción y cierre anual; fijar reloj si la regla depende del tiempo.
+**Preparación:** año cerrado y versión obsoleta para un intento de cierre autorizado.
 
-**Acción y resultado esperado:** No copia asistencias ni elimina año anterior al promover.
+**Acción y resultado esperado:** Intentar modificar el padrón del año cerrado o cerrar con versión obsoleta. Rechazar ambas escrituras y preservar la historia.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -508,7 +508,7 @@ Requisito: RF-GAT-06 · Fase 1 · Estado: NO EJECUTADO.
 
 **Preparación:** fixtures sintéticos y permisos/estado necesarios para cierre y calidad de puerta; fijar reloj si la regla depende del tiempo.
 
-**Acción y resultado esperado:** Job repetido cierra una vez; no crea ausencias de aula.
+**Acción y resultado esperado:** Al cierre se identifica automáticamente la falta de ingreso de quienes no registraron; el job repetido cierra una vez y no crea ausencias de aula.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 
@@ -826,7 +826,7 @@ Requisito: RF-COR-02 · Fase 1 · Estado: NO EJECUTADO.
 
 Requisito: RF-COR-03 · Fase 1 · Estado: NO EJECUTADO.
 
-**Preparación:** fixtures sintéticos y permisos/estado necesarios para exenciones y justificaciones; fijar reloj si la regla depende del tiempo.
+**Preparación:** fixtures sintéticos y permisos/estado necesarios para justificaciones; fijar reloj si la regla depende del tiempo. Las exenciones individuales nuevas no forman parte del alcance objetivo (DEC-16).
 
 **Acción y resultado esperado:** Ausencia justificada sigue en total de ausencias con desglose.
 
@@ -836,7 +836,7 @@ Requisito: RF-COR-03 · Fase 1 · Estado: NO EJECUTADO.
 
 Requisito: RF-COR-03 · Fase 1 · Estado: NO EJECUTADO.
 
-**Preparación:** fixtures sintéticos y permisos/estado necesarios para exenciones y justificaciones; fijar reloj si la regla depende del tiempo.
+**Preparación:** fixtures sintéticos y permisos/estado necesarios para justificaciones; fijar reloj si la regla depende del tiempo. Las exenciones individuales nuevas no forman parte del alcance objetivo (DEC-16).
 
 **Acción y resultado esperado:** Justificar no transforma tarde en puntual ni ausencia en presencia.
 
@@ -998,7 +998,7 @@ Requisito: RF-POR-02 · Fase 1 · Estado: NO EJECUTADO.
 
 **Preparación:** fixtures sintéticos y permisos/estado necesarios para resumen familiar separado; fijar reloj si la regla depende del tiempo.
 
-**Acción y resultado esperado:** Días futuros/no lectivos/exentos no inflan faltas.
+**Acción y resultado esperado:** Días futuros o no lectivos no inflan faltas; registros históricos de exención no se reclasifican sin decisión explícita.
 
 **Evidencia requerida:** datos/estado inicial, petición o acción, respuesta y estado persistido; comando/entorno/commit. Usar PostgreSQL real cuando participen constraints o transacciones.
 

@@ -16,7 +16,7 @@ Rama: `feature/fundacion-v3`. Entrega: `single-pr` como unidad visual coherente;
 
 - **T-UX-00-I / entrega landing** · S1–S5 · inline tras mapa delegado inicial; corrección local de entrada inline · REVIEW · implementación de landing verificada; commit `39932e1`. Corrección de entrada: RED de orden incorrecto y GREEN 6/6; commit identificable por `fix(landing): coordinate initial hero reveal`. El alcance completo del ID sigue pendiente de navegación autenticada, roles y estados; no se cierra con esta entrega parcial.
 - **T-UX-00-I / demo de Puerta** · S6 · inline · DONE · `d3d5152` · [Evidencia](../../control/evidencias/T-UX-00-I.md).
-- **T-UX-00-I / revisión final de landing** · S7 · inline · DONE local · [Evidencia](../../control/evidencias/T-UX-00-I.md).
+- **T-UX-00-I / revisión final de landing** · S7 · inline · DONE local · `7e1df2f` · [Evidencia](../../control/evidencias/T-UX-00-I.md).
 
 ## Log
 

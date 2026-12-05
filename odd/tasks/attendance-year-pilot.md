@@ -8,7 +8,7 @@ Scope existing 2027 synthetic roster, Puerta, Aula and an isolated local rehears
 
 ## Tasks
 - T1 · S1 · inline implementation after bounded explorer mapping · complete · 13fee47
-- T2 · S2 · inline · isolated copy running and independently verified · work-unit commit follows
+- T2 · S2 · inline · complete · 72c24ec
 
 ## Log
 - L1 (2026-12-02). HAZLO, Y EXPLICAME DE BUEVO COMO FUNCIONA EL SISTEMA A DETALLE ESO DE AO ELECTIVO COMO LEE LA PUERTA Y AULA O RECONOCE ESE PADRON Y NO OTROS , Y&#x20;

@@ -255,7 +255,7 @@ var SchoolSupervision = (function () {
         payload = null;
         notice();
         renderFilters();
-        showState('Consultando asistencia', `Cargando los registros de ${channel === 'GATE' ? 'Puerta' : 'Aula'}.`);
+        board.innerHTML = `<section class="supervision-state"><h3 class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Consultando asistencia de ${channel === 'GATE' ? 'Puerta' : 'Aula'}…</h3></section>`;
       }
       try {
         const response = await request(resource('supervision/dashboard', {

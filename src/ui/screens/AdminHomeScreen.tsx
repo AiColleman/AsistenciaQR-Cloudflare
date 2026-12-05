@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingCaption } from '../components/LoadingState';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { ArrowRight, CalendarDays, Check, ChevronDown, ClipboardCheck, Clock, ClockAlert, LogIn } from 'lucide-react';
@@ -260,7 +261,7 @@ export function AdminHomeScreen({ school, refreshToken, onNavigateModule, onAcce
           </span>}
         </div>
         {!enabled ? <p className="text-sm text-ink-secondary">Este colegio tiene desactivado el control de Puerta.</p>
-          : !current ? <p role="status" className="text-sm text-ink-secondary">Cargando la jornada…</p>
+          : !current ? <LoadingCaption label="Cargando la jornada…" />
           : !overview ? <div role="alert" className="space-y-2">
             <p className="text-sm text-ink-secondary">No se pudo consultar la jornada de Puerta.</p>
             <button type="button" onClick={retry} className={workspaceButton}>Volver a intentar</button>

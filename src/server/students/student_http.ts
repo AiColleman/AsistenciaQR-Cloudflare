@@ -3,7 +3,7 @@ import { z, ZodError } from 'zod';
 import { AuthService } from '../auth/auth_service.js';
 import { configuredSecret, readJson, requireJsonOrigin, sessionToken } from '../auth/auth_http.js';
 import type { SessionView } from '../contracts/dtos/auth.js';
-import type { Student } from '../contracts/dtos/student.js';
+import { RosterIncorporationSchema, RosterTransferSchema, type Student } from '../contracts/dtos/student.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { AppError, DependencyUnavailableError, ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
 import { getAppPool } from '../db/pool.js';
@@ -13,7 +13,7 @@ import { MAX_PHOTO_BYTES } from './image_sanitizer.js';
 import { StudentService } from './student_service.js';
 import type { StudentMutationContext } from './student_transactions.js';
 
-type Resource = 'students' | 'student' | 'deactivate' | 'photos' | 'photo' | 'content' | 'roster';
+type Resource = 'students' | 'student' | 'deactivate' | 'photos' | 'photo' | 'content' | 'roster' | 'enrollments' | 'enrollment';
 export interface StudentHttpDependencies {
   identify: (token: string) => Promise<SessionView>;
   authorize: (actorId: string, schoolId: string) => Promise<void>;
@@ -63,7 +63,8 @@ export function createStudentHandlers(deps: StudentHttpDependencies) {
     try {
       const url = new URL(request.url), method = request.method;
       const allowed = resource === 'students' ? ['GET', 'POST'] : resource === 'student' ? ['GET', 'PATCH']
-        : resource === 'deactivate' || resource === 'photos' ? ['POST'] : ['GET'];
+        : resource === 'enrollment' ? ['PATCH']
+        : resource === 'deactivate' || resource === 'photos' || resource === 'enrollments' ? ['POST'] : ['GET'];
       if (!allowed.includes(method)) return Response.json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Método no permitido.', correlationId, retryable: false } }, { status: 405, headers: new Headers([...headers, ['Allow', allowed.join(', ')]]) });
       const writing = method !== 'GET';
       if (writing) {
@@ -82,7 +83,8 @@ export function createStudentHandlers(deps: StudentHttpDependencies) {
           : resource === 'content' ? ['schoolId', 'photoId', 'expires'] : ['schoolId'];
       if (Object.keys(raw).some(key => !allowedQuery.includes(key))) throw new ValidationError('Parámetro no permitido para esta operación.');
       const query = querySchema.parse(raw);
-      const id = resource === 'students' || resource === 'roster' ? undefined : uuid.parse(url.pathname.split('/').at(resource === 'student' ? -1 : resource === 'content' ? -3 : -2));
+      const id = resource === 'students' || resource === 'roster' || resource === 'enrollments' ? undefined
+        : uuid.parse(url.pathname.split('/').at(resource === 'student' || resource === 'enrollment' ? -1 : resource === 'content' ? -3 : -2));
       await deps.authorize(session.accountId, query.schoolId);
       const service = deps.service(), actor = session.accountId, school = query.schoolId;
       const photoView = (photo: { id: string; createdAt?: string }, fresh = false) => {
@@ -139,6 +141,13 @@ export function createStudentHandlers(deps: StudentHttpDependencies) {
         operationName: `student.${resource}.${method.toLowerCase()}`, httpStatus: status };
       let body: unknown;
       if (resource === 'students') body = view(await service.createStudent(actor, school, input as never, correlationId, context));
+      else if (resource === 'enrollments') {
+        const result = await service.incorporateStudent(actor, school, RosterIncorporationSchema.parse(input), correlationId, context);
+        body = { student: view(result.student), enrollment: result.enrollment };
+      }
+      else if (resource === 'enrollment') {
+        body = await service.transferRosterEnrollment(actor, school, id!, RosterTransferSchema.parse(input), correlationId, context);
+      }
       else if (resource === 'student') body = view(await service.updateStudent(actor, school, id!, input as never, correlationId, context));
       else if (resource === 'deactivate') { await service.deactivateStudent(actor, school, id!, input as never, correlationId, context); body = { status: 'OK' }; }
       else body = photoView(await service.uploadPhoto(actor, school, id!, photo!.buffer, photo!.mime, correlationId, context));
@@ -148,7 +157,7 @@ export function createStudentHandlers(deps: StudentHttpDependencies) {
       return Response.json({ error: { code: safe.code, message: safe.message, correlationId, retryable: safe.retryable } }, { status: safe.statusCode, headers });
     }
   };
-  return { students: handle('students'), student: handle('student'), deactivate: handle('deactivate'), photos: handle('photos'), photo: handle('photo'), content: handle('content'), roster: handle('roster') };
+  return { students: handle('students'), student: handle('student'), deactivate: handle('deactivate'), photos: handle('photos'), photo: handle('photo'), content: handle('content'), roster: handle('roster'), enrollments: handle('enrollments'), enrollment: handle('enrollment') };
 }
 
 export const studentHttp = createStudentHandlers({

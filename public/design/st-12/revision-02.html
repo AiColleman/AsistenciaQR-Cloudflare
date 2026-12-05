@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es-PE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Control de puerta · Propuesta 1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap">
+  <link rel="stylesheet" href="./revision-02.css">
+  <script src="./revision-02.js" defer></script>
+</head>
+<body>
+  <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 21v-7h6v7"/></symbol>
+    <symbol id="icon-gate" viewBox="0 0 24 24"><path d="M4 21h16M6 21V4h12v17M10 12h1.5"/></symbol>
+    <symbol id="icon-students" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M20 21v-2a4 4 0 0 0-3.87-3.87M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/><circle cx="10" cy="7.5" r="3.5"/></symbol>
+    <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
+    <symbol id="icon-reports" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-4m5 4V7m5 9V9"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+    <symbol id="icon-camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.2"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Contexto de la aplicación">
+      <div class="school-mark">
+        <span class="school-prefix">I.E.P.</span>
+        <span class="school-name">María Parado<br>de Bellido</span>
+        <span class="school-product">Asistencia escolar</span>
+      </div>
+      <ul class="workspace-nav" aria-label="Módulos de referencia">
+        <li><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg>Inicio</li>
+        <li aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-gate"/></svg>Puerta</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#icon-students"/></svg>Estudiantes</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>Horarios</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#icon-reports"/></svg>Supervisión y reportes</li>
+      </ul>
+      <div class="workspace-role">
+        <span class="role-initials" aria-hidden="true">AD</span>
+        Administración
+      </div>
+    </aside>
+
+    <div class="workspace-main">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <p class="breadcrumb"><span>I.E.P. María Parado de Bellido</span><span class="breadcrumb-separator" aria-hidden="true">/</span><strong>Puerta</strong></p>
+          <span class="sample-label">Prototipo · Datos ficticios</span>
+        </div>
+      </header>
+
+      <main id="contenido" class="screen">
+        <header class="page-heading">
+          <h1>Control de puerta</h1>
+          <div class="heading-meta">
+            <time datetime="2026-11-26">Jueves, 26 de noviembre</time>
+            <span class="shift-state" id="shift-state"><span aria-hidden="true"></span><span id="shift-state-label">Turno abierto</span></span>
+          </div>
+        </header>
+
+        <div class="control-line">
+          <div class="shift-picker glass-control" role="group" aria-label="Seleccionar turno">
+            <button type="button" data-shift="morning" aria-pressed="true">Primaria · Mañana</button>
+            <button type="button" data-shift="afternoon" aria-pressed="false">Secundaria · Tarde</button>
+          </div>
+          <div class="actions">
+            <span class="server-clock glass-control" title="Hora del servidor en la muestra">
+              <svg class="icon" aria-hidden="true"><use href="#icon-clock"/></svg>
+              <span class="sr-only">Hora del servidor</span>
+              <time id="server-clock">08:03:27</time>
+            </span>
+            <button class="button glass-control" id="camera-toggle" type="button" aria-expanded="false" aria-controls="camera-panel">
+              <svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>
+              <span id="camera-label">Usar cámara</span>
+            </button>
+            <button class="button button-dark" id="shift-action" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg>
+              <span id="shift-action-label">Cerrar turno</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="precision-surface camera-panel" id="camera-panel" aria-labelledby="camera-heading" hidden>
+          <div class="camera-frame" aria-hidden="true"><span></span></div>
+          <div>
+            <h2 id="camera-heading">Vista de cámara</h2>
+            <p>Lectura de ejemplo para revisar la ficha de confirmación.</p>
+            <button class="button button-primary" id="simulate-scan" type="button">Simular lectura</button>
+            <p id="camera-message" role="status"></p>
+          </div>
+        </section>
+
+        <div class="precision-surface spotlight-surface omni-surface">
+          <div id="quick-search" role="search" aria-label="Búsqueda de estudiantes">
+            <div class="search-line">
+              <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"/></svg>
+              <label class="sr-only" for="student-search">Buscar por nombre, apellido, código o sección</label>
+              <input id="student-search" type="search" placeholder="Busca por nombre, apellido o código…" autocomplete="off" aria-keyshortcuts="F2 /" aria-controls="search-results">
+              <div class="keycaps" id="search-keys" aria-hidden="true"><kbd>F2</kbd><kbd>/</kbd></div>
+              <button class="button button-text" id="clear-search" type="button" hidden>Limpiar</button>
+            </div>
+            <div class="search-results" id="search-results" hidden></div>
+            <p class="sr-only" id="search-announcement" role="status"></p>
+          </div>
+
+          <div id="verification" aria-labelledby="verification-title" hidden>
+            <div class="verification-heading">
+              <span><svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>Ficha de verificación</span>
+              <span class="mono" id="verification-countdown">00:30</span>
+            </div>
+            <div class="verification-track" aria-hidden="true"><div id="verification-progress"></div></div>
+            <div class="verification-body">
+              <div class="verification-identity">
+                <span class="student-avatar verification-avatar" id="verification-initials" aria-hidden="true"></span>
+                <div>
+                  <h2 id="verification-title"></h2>
+                  <p id="verification-section"></p>
+                  <p id="verification-code" class="mono"></p>
+                </div>
+              </div>
+              <div class="verification-actions">
+                <button class="button glass-control" type="button" id="cancel-verification">Cancelar <kbd>Esc</kbd></button>
+                <button class="button button-primary" type="button" id="confirm-entry"><svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg>Confirmar ingreso</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="notice" id="notice" role="status" hidden></p>
+
+        <div class="precision-surface spotlight-surface arrival-sheet">
+          <section class="progress-panel" aria-labelledby="progress-heading">
+            <div class="panel-heading progress-heading">
+              <h2 id="progress-heading">Avance por grado y sección</h2>
+              <ul class="legend" aria-label="Significado de los trazos">
+                <li><span class="tick on-time" aria-hidden="true"></span>A tiempo</li>
+                <li><span class="tick late" aria-hidden="true"></span>Tardanza</li>
+                <li><span class="tick pending" aria-hidden="true"></span>Sin ingreso</li>
+                <li id="excused-legend" hidden><span class="tick excused" aria-hidden="true"></span>Exento</li>
+              </ul>
+            </div>
+            <div class="progress-list" id="progress-list" role="region" aria-label="Detalle del avance" tabindex="0"></div>
+          </section>
+
+          <section class="arrivals-panel" aria-labelledby="arrivals-heading">
+            <div class="panel-heading arrivals-heading">
+              <div>
+                <h2 id="arrivals-heading">Registros del turno</h2>
+                <p class="arrivals-summary" id="arrivals-summary"></p>
+              </div>
+              <button class="button filter-chip" id="clear-scope" type="button" hidden>
+                <span id="scope-label"></span>
+                <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+              </button>
+            </div>
+            <div class="status-filters" role="group" aria-label="Estado del ingreso">
+              <button type="button" data-status="entries" aria-pressed="true" aria-controls="arrivals-list">Ingresos <span class="mono"></span></button>
+              <button type="button" data-status="pending" aria-pressed="false" aria-controls="arrivals-list"><span id="pending-label">Faltan llegar</span> <span class="mono"></span></button>
+              <button type="button" data-status="late" aria-pressed="false" aria-controls="arrivals-list">Tardanzas <span class="mono"></span></button>
+              <button type="button" data-status="excused" aria-pressed="false" aria-controls="arrivals-list">Exentos <span class="mono"></span></button>
+            </div>
+            <div class="arrivals-list" id="arrivals-list" role="region" aria-label="Lista de estudiantes" tabindex="0"></div>
+            <footer class="sheet-footer">
+              <p id="arrival-order">Ingresos más recientes primero</p>
+              <button class="button button-text" type="button" id="reset-sample">Reiniciar muestra</button>
+            </footer>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="close-dialog" aria-labelledby="close-title">
+    <form method="dialog">
+      <h2 id="close-title">Cerrar turno</h2>
+      <p>La lista quedará disponible para consulta en esta muestra.</p>
+      <div class="dialog-actions">
+        <button class="button glass-control" value="cancel" autofocus>Cancelar</button>
+        <button class="button button-primary" value="close">Cerrar turno</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

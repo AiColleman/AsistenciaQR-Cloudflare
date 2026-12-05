@@ -1,21 +1,19 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   Camera,
   Edit3,
   FileSpreadsheet,
   IdCard,
   Lock,
-  Plus,
   User,
   UserCheck,
   UserX,
   X,
 } from 'lucide-react';
 import {
-  createStudentRecord,
   deactivateStudentRecord,
   fetchStudentPhoto,
   fetchStudentRecord,
@@ -25,6 +23,10 @@ import {
   type WorkspaceSchool,
 } from '@/ui/lib/workspace-api';
 import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
+import {
+  defaultRosterDate, IncorporationPlacement, SectionTransfer, useRosterWrite,
+  type IncorporatedStudent, type Placement, type RosterActionContext,
+} from '@/ui/screens/roster-enrollment';
 
 export type StudentsTab = 'roster' | 'import' | 'credentials' | 'guardians';
 
@@ -45,18 +47,22 @@ export function StudentsScreen({
   onChangeTab,
   onAccessFailure,
 }: StudentsScreenProps) {
+  const reduceMotion = useReducedMotion();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<StudentRecord | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [drawerMode, setDrawerMode] = useState<'view' | 'create' | 'edit' | 'deactivate'>('view');
+  const [drawerMode, setDrawerMode] = useState<'view' | 'create' | 'transfer' | 'edit' | 'deactivate'>('view');
   const [saving, setSaving] = useState(false);
   const [importYearId, setImportYearId] = useState<string>('');
   const [rosterYearId, setRosterYearId] = useState('');
   const [rosterRevision, setRosterRevision] = useState(0);
   const detailRequest = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const drawerOpen = activeTab === 'roster' && (drawerMode === 'create' || selected !== null);
+  const drawerOpen = activeTab === 'roster' && (drawerMode === 'create' || drawerMode === 'transfer' || selected !== null);
+  const [rosterAction, setRosterAction] = useState<RosterActionContext | null>(null);
+  const [placement, setPlacement] = useState<Placement>({ shiftId: '', gradeId: '', sectionId: '', date: '' });
+  const writeRoster = useRosterWrite(school.id);
 
   // Form state for create / edit / deactivate
   const [formCode, setFormCode] = useState('');
@@ -113,17 +119,22 @@ export function StudentsScreen({
     return () => controller.abort();
   }, [school.id, selected]);
 
-  function openCreateDrawer() {
+  function openRosterAction(mode: 'create' | 'transfer', context: RosterActionContext) {
     detailRequest.current?.abort();
     setError(null);
     setSelected(null);
+    setRosterAction(context);
+    setPlacement({
+      shiftId: context.shifts.length === 1 ? context.shifts[0].id : '',
+      gradeId: '', sectionId: '', date: defaultRosterDate(context, school.day),
+    });
     setFormCode('');
     setFormGiven('');
     setFormFamily('');
     setFormDocType('DNI');
     setFormDocNum('');
     setFormError(null);
-    setDrawerMode('create');
+    setDrawerMode(mode);
   }
 
   function openEditDrawer(st: StudentRecord) {
@@ -137,17 +148,19 @@ export function StudentsScreen({
 
   async function handleSubmitCreate(e: React.FormEvent) {
     e.preventDefault();
+    if (saving || !rosterAction || !placement.sectionId || !placement.date) return;
     setSaving(true);
     setFormError(null);
     try {
-      const created = await createStudentRecord(school.id, {
-        code: formCode.trim(),
-        givenNames: formGiven.trim(),
-        familyNames: formFamily.trim(),
-        documentType: formDocNum.trim() ? formDocType : null,
-        documentNumber: formDocNum.trim() || null,
+      const { student: created } = await writeRoster<IncorporatedStudent>('/api/v1/students/enrollments', 'POST', {
+        academicYearId: rosterAction.year.id, sectionId: placement.sectionId, validFrom: placement.date,
+        student: {
+          code: formCode.trim(), givenNames: formGiven.trim(), familyNames: formFamily.trim(),
+          documentType: formDocNum.trim() ? formDocType : undefined, documentNumber: formDocNum.trim() || null,
+        },
       });
-      setNotice(`Se registró a ${created.givenNames} ${created.familyNames}.`);
+      const section = rosterAction.sections.find(item => item.id === placement.sectionId)?.name;
+      setNotice(`Se incorporó a ${created.givenNames} ${created.familyNames} en ${section}.`);
       setSelected(created);
       setDrawerMode('view');
       setRosterRevision((revision) => revision + 1);
@@ -248,16 +261,6 @@ export function StudentsScreen({
           </p>
         </div>
 
-        {activeTab === 'roster' && (
-          <button
-            type="button"
-            onClick={openCreateDrawer}
-            className="btn-shine-pro inline-flex items-center gap-2 self-start rounded-2xl bg-wine px-4 py-2.5 text-xs font-semibold text-white shadow-[0_10px_24px_-10px_rgba(122,36,58,0.5)] hover:bg-wine-hover sm:self-auto"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Agregar estudiante</span>
-          </button>
-        )}
       </div>
 
       {/* Gliding Segmented Glass Tabs */}
@@ -271,13 +274,13 @@ export function StudentsScreen({
               role="tab"
               aria-selected={isCurrent}
               onClick={() => onChangeTab(tab.id)}
-              className={`relative inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
-                isCurrent ? 'text-wine' : 'text-ink-secondary hover:text-ink'
+              className={`relative inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine motion-safe:transition-[background-color,color,transform] motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
+                isCurrent ? 'text-wine' : 'text-ink-secondary hover:bg-wine-soft hover:text-wine'
               }`}
             >
               {isCurrent && (
                 <motion.span
-                  layoutId="students-subtab-pill"
+                  layoutId={reduceMotion ? undefined : 'students-subtab-pill'}
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                   className="absolute inset-0 rounded-xl bg-white shadow-[0_2px_10px_-2px_rgba(72,18,34,0.14)]"
                 />
@@ -315,11 +318,11 @@ export function StudentsScreen({
           refreshToken={refreshToken + rosterRevision}
           initialYearId={rosterYearId}
           onAccessFailure={onAccessFailure}
+          onEnrollmentAction={openRosterAction}
           onOpenStudent={(_code, studentId) => void openStudent(studentId)}
-          onOpenImport={(yearId) => {
-            setImportYearId(yearId || '');
-            if (yearId) setRosterYearId(yearId);
-            onChangeTab('import');
+          onRosterYearChange={(yearId) => {
+            setImportYearId(yearId);
+            setRosterYearId(yearId);
           }}
         />
       )}
@@ -378,7 +381,9 @@ export function StudentsScreen({
               <div className="flex shrink-0 items-center justify-between border-b border-wine/10 px-6 py-5">
                 <h2 id="student-ficha-title" className="font-serif text-xl font-medium text-ink">
                   {drawerMode === 'create'
-                    ? 'Nuevo estudiante'
+                    ? 'Agregar estudiante'
+                    : drawerMode === 'transfer'
+                      ? 'Cambiar de sección'
                     : drawerMode === 'edit'
                       ? 'Editar estudiante'
                       : drawerMode === 'deactivate'
@@ -398,7 +403,7 @@ export function StudentsScreen({
 
               <div className="flex-1 overflow-y-auto px-6 py-6">
                 {formError && (
-                  <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+                  <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
                     {formError}
                   </div>
                 )}
@@ -500,6 +505,10 @@ export function StudentsScreen({
                     onSubmit={drawerMode === 'create' ? handleSubmitCreate : handleSubmitEdit}
                     className="space-y-4"
                   >
+                    <fieldset disabled={saving} className="space-y-4">
+                    {drawerMode === 'create' && rosterAction && (
+                      <p className="text-sm text-ink-secondary">Usa esta opción después de importar el padrón del año lectivo seleccionado.</p>
+                    )}
                     {drawerMode === 'create' && (
                       <label className="block text-xs font-semibold text-ink-secondary">
                         Código del estudiante
@@ -553,6 +562,10 @@ export function StudentsScreen({
                         />
                       </label>
                     </div>
+                    {drawerMode === 'create' && rosterAction && (
+                      <IncorporationPlacement context={rosterAction} value={placement} onChange={setPlacement} />
+                    )}
+                    </fieldset>
                     <div className="flex gap-2.5 pt-4">
                       <button
                         type="button"
@@ -564,13 +577,26 @@ export function StudentsScreen({
                       </button>
                       <button
                         type="submit"
-                        disabled={saving}
+                        disabled={saving || (drawerMode === 'create' && (!placement.sectionId || !placement.date))}
                         className="flex-1 rounded-xl bg-wine py-2.5 text-xs font-semibold text-white hover:bg-wine-hover disabled:opacity-50"
                       >
-                        {saving ? 'Guardando…' : 'Guardar'}
+                        {saving ? 'Guardando…' : drawerMode === 'create' ? 'Incorporar estudiante' : 'Guardar'}
                       </button>
                     </div>
                   </form>
+                )}
+
+                {drawerMode === 'transfer' && rosterAction && (
+                  <SectionTransfer
+                    context={rosterAction} schoolId={school.id} day={school.day} saving={saving} onSaving={setSaving}
+                    onClose={closeStudentDialog}
+                    onSuccess={message => {
+                      dialog.current?.close();
+                      setDrawerMode('view');
+                      setNotice(message);
+                      setRosterRevision(revision => revision + 1);
+                    }}
+                  />
                 )}
 
                 {drawerMode === 'deactivate' && selected && (

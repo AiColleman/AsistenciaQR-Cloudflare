@@ -1,44 +1,20 @@
 # 16. Catálogo de superficies y evidencia de diseño
 
-El catálogo describe cobertura; el estado vigente y la aprobación de cada revisión se consultan en [control de implementación](../control/estado_implementacion.md) y [aprobaciones visuales](../control/aprobaciones_stitch.md). ST-00 tiene una propuesta local en REVIEW; esto no acredita integración ni aprobación del resto de superficies. El índice de tareas incluye diseño y posterior integración por separado.
+El estado vigente y la aprobación de cada revisión se consultan en [control de implementación](../control/estado_implementacion.md) y [aprobaciones visuales](../control/aprobaciones_stitch.md). Por **[DEC-20 (ADR-17)](adr/ADR-17.md)** del 2026-11-24 se retiró la carpeta legada `prompts/` (Stitch/Figma Make) y se conservaron las superficies implementadas hasta esa fecha (`Landing`, `ST-00` a `ST-07` y `ST-11`). Las 23 superficies restantes se consolidan en **6 pantallas operativas reales** (`ST-12`, `ST-15`, `ST-08`, `ST-10`, `ST-23` y `ST-26`), descartando `ST-20`, `ST-22` y `ST-30..34`.
 
-| ID | Superficie | Requisitos | Brief |
+## Mapa vigente de pantallas de Fase 1 (DEC-20)
+
+| ID canónico | Superficie real | Estado / Consolidación DEC-20 | Ubicación de brief |
 |---|---|---|---|
-| ST-00 | Sistema visual y navegación | RNF-04, RNF-10 | [Brief](../prompts/stitch/ST-00.md) |
-| ST-01 | Inicio de sesión | RF-IAM-01, RNF-02 | [Brief](../prompts/stitch/ST-01.md) |
-| ST-02 | Invitación recuperación y MFA | RF-IAM-02, RF-IAM-04 | [Brief](../prompts/stitch/ST-02.md) |
-| ST-03 | Estructura escolar y configuración | RF-SCH-01, RF-SCH-02 | [Brief](../prompts/stitch/ST-03.md) |
-| ST-04 | Horarios y calendario | RF-SCH-03, RF-SCH-04 | [Brief](../prompts/stitch/ST-04.md) |
-| ST-05 | Estudiantes y fotografía | RF-STU-01, RF-STU-02 | [Brief](../prompts/stitch/ST-05.md) |
-| ST-06 | Matrícula historial y promoción | RF-STU-03, RF-STU-06 | [Brief](../prompts/stitch/ST-06.md) |
-| ST-07 | Importación y revisión por fila | RF-STU-04, RF-STU-05 | [Brief](../prompts/stitch/ST-07.md) |
-| ST-08 | Usuarios roles y ámbitos | RF-IAM-03 | [Brief](../prompts/stitch/ST-08.md) |
-| ST-09 | Docentes tutores y reemplazos | RF-SCH-05 | [Brief](../prompts/stitch/ST-09.md) |
-| ST-10 | Apoderados y vínculos | RF-FAM-01, RF-FAM-02 | [Brief](../prompts/stitch/ST-10.md) |
-| ST-11 | Carnets y credenciales | RF-QR-01, RF-QR-02, RF-QR-03 | [Brief](../prompts/stitch/ST-11.md) |
-| ST-12 | Puerta contexto y cámara | RF-GAT-01, RF-GAT-02 | [Brief](../prompts/stitch/ST-12.md) |
-| ST-13 | Puerta ficha y confirmación | RF-GAT-03, RF-GAT-04, RF-GAT-05 | [Brief](../prompts/stitch/ST-13.md) |
-| ST-14 | Puerta consulta y excepciones | RF-GAT-06, RF-GAT-07 | [Brief](../prompts/stitch/ST-14.md) |
-| ST-15 | Selección de sección y sesión diaria | RF-CLA-01, RF-CLA-02 | [Brief](../prompts/stitch/ST-15.md) |
-| ST-16 | Aula escaneo y presencia | RF-CLA-03, RF-CLA-04, RF-CLA-05 | [Brief](../prompts/stitch/ST-16.md) |
-| ST-17 | Aula registro manual y rectificación abierta | RF-CLA-06, RF-CLA-07 | [Brief](../prompts/stitch/ST-17.md) |
-| ST-18 | Revisión y cierre del aula | RF-CLA-08, RF-CLA-09 | [Brief](../prompts/stitch/ST-18.md) |
-| ST-19 | Sesión finalizada e historial | RF-CLA-09, RF-CLA-11, RF-SUP-05 | [Brief](../prompts/stitch/ST-19.md) |
-| ST-20 | Transferencia de responsable | RF-CLA-10 | [Brief](../prompts/stitch/ST-20.md) |
-| ST-21 | Solicitudes y decisiones | RF-COR-01, RF-COR-02, RF-COR-03 | [Brief](../prompts/stitch/ST-21.md) |
-| ST-22 | Reapertura y enmienda de padrón | RF-CLA-12, RF-COR-04 | [Brief](../prompts/stitch/ST-22.md) |
-| ST-23 | Panel administrativo diario | RF-SUP-01, RF-OPS-09 | [Brief](../prompts/stitch/ST-23.md) |
-| ST-24 | Panel del tutor y discrepancias | RF-SUP-02, RF-SUP-03, RF-SUP-04 | [Brief](../prompts/stitch/ST-24.md) |
-| ST-25 | Reportes e indicadores | RF-REP-01, RF-REP-02, RF-REP-03, RF-REP-04 | [Brief](../prompts/stitch/ST-25.md) |
-| ST-26 | Familia estudiantes y hoy | RF-POR-01 | [Brief](../prompts/stitch/ST-26.md) |
-| ST-27 | Familia resumen y calendario | RF-POR-02, RF-POR-03 | [Brief](../prompts/stitch/ST-27.md) |
-| ST-28 | Familia historial y justificación | RF-POR-04, RF-COR-01 | [Brief](../prompts/stitch/ST-28.md) |
-| ST-29 | Perfil y contactos familiares | RF-FAM-02 | [Brief](../prompts/stitch/ST-29.md) |
-| ST-30 | Auditoría e historial administrativo | RF-OPS-01 | [Brief](../prompts/stitch/ST-30.md) |
-| ST-31 | Operación jobs y recuperación | RF-OPS-05, RF-OPS-07, RF-OPS-08, RF-OPS-09 | [Brief](../prompts/stitch/ST-31.md) |
-| ST-32 | Plantillas de carnet y reportes | RF-QR-02, RF-REP-04, RNF-10 | [Brief](../prompts/stitch/ST-32.md) |
-| ST-33 | Estados transversales y ayuda | RNF-04, RF-OPS-11 | [Brief](../prompts/stitch/ST-33.md) |
-| ST-34 | Privacidad y conservación | RF-OPS-06 | [Brief](../prompts/stitch/ST-34.md) |
+| Landing + ST-00..ST-02, ST-04..ST-07, ST-11 | Portada, Acceso (`ST-01`, `ST-02`), Marco (`ST-00`), Horarios (`ST-04`), Estudiantes (`ST-05`), Padrón (`ST-06`), Importación (`ST-07`), Carnets QR (`ST-11`) | **CONSTRUIDAS Y VIGENTES** | `design/ST-00..07/`, `design/ST-11/` |
+| ST-03 | Estructura escolar | **RETIRADA** por decisión del propietario (2026-11-30). Años lectivos en ST-04. | `design/ST-03/` |
+| **ST-12** *(consolida ST-12 + ST-13 + ST-14)* | **Puerta: escaneo en vivo, confirmación e ingresos del día** | **PENDIENTE (Pantalla 1 de 6)** — cámara + ficha/foto + botón Confirmar en una sola vista, más pestaña de ingresos del día y registro sin carnet | `design/ST-12/` |
+| **ST-15** *(consolida ST-15..19; descarta ST-20, ST-22)* | **Aula: lista diaria por sección y cierre** | **PENDIENTE (Pantalla 2 de 6)** — 1 lista diaria sin horarios de aula ni tardanza/falta (`DEC-17`/`DEC-18`), cierre con «No registrado» y consulta | `design/ST-15/` |
+| **ST-08** *(consolida ST-08 + ST-09)* | **Personal, roles y asignaciones** | **PENDIENTE (Pantalla 3 de 6)** — cuentas de personal (admin, puerta, docentes) y asignación de turnos, secciones y tutorías | `design/ST-08/` |
+| **ST-10** | **Apoderados y vínculos** | **PENDIENTE (Pantalla 4 de 6)** — vínculo verificado apoderado-estudiante y contacto validado (base de Fase 1 y notificaciones Fase 2) | `design/ST-10/` |
+| **ST-23** *(consolida ST-21 + ST-23 + ST-24 + ST-25)* | **Supervisión diaria y reportes** | **PENDIENTE (Pantalla 5 de 6)** — resumen separado Puerta/Aula por turno/sección, justificaciones y exportación CSV/PDF | `design/ST-23/` |
+| **ST-26** *(consolida ST-26 + ST-27 + ST-28 + ST-29)* | **Portal familiar unificado** | **PENDIENTE (Pantalla 6 de 6)** — selector de hijo(a), estado de Hoy (Puerta y Aula), calendario/historial mensual y contacto | `design/ST-26/` |
+| ~~ST-30..ST-34, ST-20, ST-22~~ | Pantallas técnicas de infraestructura / plantillas / purga | **DESCARTADAS EN FRONTEND (`DEC-20`)** — sus garantías siguen activas en backend | — |
 
 ## ST-00 — Sistema visual y navegación
 
@@ -80,25 +56,17 @@ Completar acceso verificado y proteger cuentas privilegiadas.
 
 **Tareas:** T-UX-02-D y T-UX-02-I. Datos ficticios; reglas de los documentos funcionales prevalecen sobre ejemplos visuales.
 
-## ST-03 — Estructura escolar y configuración
+## ST-03 — Estructura escolar (retirada)
 
-Configurar grupos y aulas físicas sin confundirlos.
-
-**Elementos:** Año; nivel; grado; sección; turno; salón; fechas de uso; punto de ingreso.
-
-**Recorrido:** Crear catálogos; asignar salón; revisar conflictos; desactivar sin borrar historia.
-
-**Estados específicos:** Grupo duplicado; salón ocupado en mismo turno; año cerrado; datos usados; vacío.
-
-**Tareas:** T-UX-03-D y T-UX-03-I. Datos ficticios; reglas de los documentos funcionales prevalecen sobre ejemplos visuales.
+Dirección crea el año lectivo en ST-04. Al confirmar la importación del padrón en ST-07, el sistema agrega los grados y las secciones faltantes. [Evidencia de retiro](../control/evidencias/T-UX-03-I.md).
 
 ## ST-04 — Horarios y calendario
 
 Configurar fechas de clase y horarios de ingreso por turno.
 
-**Elementos:** Calendario; días con y sin clases; turnos; apertura, tardanza y cierre de ingreso. No se configuran horas ni puntualidad para aula; ST-04 no gestiona exenciones individuales.
+**Elementos:** Administración de años lectivos, calendario, días con y sin clases, turnos y horarios de apertura, tardanza y cierre de ingreso. No se configuran horas ni puntualidad para aula; ST-04 no gestiona exenciones individuales.
 
-**Recorrido:** Configurar una fecha actual o futura o un horario de ingreso; previsualizar el impacto; confirmar; consultar historia.
+**Recorrido:** Abrir Administrar años para agregar un año antes de importar el padrón, editar sus datos o consultar el historial. Configurar fechas de clase y horarios de ingreso con vista previa y confirmación de los cambios.
 
 **Estados específicos:** Horario inválido; fecha pasada de solo consulta; impacto que requiere revisión; conflicto de versión; permisos o servicio no disponibles.
 
@@ -116,23 +84,23 @@ Administrar identidad institucional con fotografía privada.
 
 **Tareas:** T-UX-05-D y T-UX-05-I. Datos ficticios; reglas de los documentos funcionales prevalecen sobre ejemplos visuales.
 
-## ST-06 — Matrícula historial y promoción
+## ST-06 — Padrón de estudiantes
 
-Gestionar pertenencia al grupo y conservar historia anual.
+Consultar qué estudiantes están habilitados para registrar asistencia por QR.
 
-**Elementos:** Estudiante; sección; turno; fechas; historial; año destino; preview de promoción.
+**Elementos:** Año lectivo, nivel, grado, sección, turno, búsqueda por nombre/código y acción Importar padrón.
 
-**Recorrido:** Matricular; programar traslado; simular promoción; revisar; confirmar.
+**Recorrido:** Consultar el padrón y filtrar por grupo. Abrir la ficha en ST-05 para consulta individual o desactivación local. Iniciar la importación en ST-07.
 
-**Estados específicos:** Solapamiento; jornada ya abierta; alumno sin destino; año cerrado; cambios masivos.
+**Estados específicos:** Padrón sin importar, búsqueda sin coincidencias, año cerrado de solo consulta, carga, error, desconexión, sesión vencida y permiso insuficiente.
 
 **Tareas:** T-UX-06-D y T-UX-06-I. Datos ficticios; reglas de los documentos funcionales prevalecen sobre ejemplos visuales.
 
 ## ST-07 — Importación y revisión por fila
 
-Cargar datos con diagnóstico y confirmación explícita.
+Importar el padrón entregado por el colegio y otros datos operativos con diagnóstico y confirmación explícita.
 
-**Elementos:** Tipo; archivo; mapeo; filas válidas; cambios; rechazadas; selección de commit; resultado.
+**Elementos:** Año de asistencia, archivo, mapeo, sección resuelta por fila, totales por grupo, altas, coincidencias, diferencias, rechazos y resultado.
 
 **Recorrido:** Cargar; mapear; validar; revisar; confirmar parcial explícito o completo; descargar informe.
 
@@ -216,7 +184,7 @@ Verificar identidad y confirmar llegada sin sustitución accidental.
 
 Revisar ingresos y tramitar situaciones fuera del registro ordinario.
 
-**Elementos:** Entradas; sin ingreso; exentos; calidad de jornada; solicitudes; hora declarada; motivos.
+**Elementos:** Entradas; sin ingreso; calidad de jornada; solicitudes; hora declarada; motivos. Los datos históricos de exención requieren tratamiento específico pendiente (ADR-14).
 
 **Recorrido:** Consultar; filtrar; solicitar excepción/contingencia; ADMIN decide.
 
@@ -262,9 +230,9 @@ Resolver carnet ausente u omisión antes de cerrar sin perder trazabilidad.
 
 ## ST-18 — Revisión y cierre del aula
 
-Hacer explícito quién quedará ausente antes de finalizar.
+Mostrar quiénes aún no tienen registro antes de finalizar.
 
-**Elementos:** Presentes; pendientes; exentos; lista nominal de futuros ausentes; alertas; responsable; versión del resumen.
+**Elementos:** Presentes; estudiantes sin registrar; alertas; responsable; versión del resumen. Al cerrar, los estudiantes sin registro quedan como «No registrado» y no se cuentan como faltas (DEC-18). Los datos históricos de exención requieren tratamiento específico pendiente (ADR-14).
 
 **Recorrido:** Preparar resumen; revisar pendientes; volver a registrar o confirmar cierre.
 
@@ -376,7 +344,7 @@ Explorar el período sin mezclar controles ni ocultar pendientes.
 
 **Recorrido:** Filtrar; leer resumen; elegir fecha; abrir detalle.
 
-**Estados específicos:** Futuro; exención; falta justificada; tardanza indeterminada; solo teclado; falla de carga.
+**Estados específicos:** Futuro; falta justificada; tardanza indeterminada; solo teclado; falla de carga. Los datos históricos de exención requieren tratamiento específico pendiente (ADR-14).
 
 **Tareas:** T-UX-27-D y T-UX-27-I. Datos ficticios; reglas de los documentos funcionales prevalecen sobre ejemplos visuales.
 

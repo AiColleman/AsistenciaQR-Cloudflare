@@ -258,6 +258,31 @@
   margin: 18px 0 16px;
 }
 
+.st-fam-filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.st-fam-roster-filters {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+}
+
+.st-fam-roster-filters > label {
+  min-width: 0;
+}
+
+.st-fam-roster-filters select:disabled {
+  color: var(--ink-muted);
+  background: var(--bg-subtle);
+}
+
+#stFamFlyerFormat {
+  margin-block: 12px;
+}
+
 .st-fam-input,
 .st-fam-select,
 .st-fam-textarea {

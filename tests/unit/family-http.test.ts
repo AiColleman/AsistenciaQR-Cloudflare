@@ -232,6 +232,22 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
     expect((await otherRole.handlers.downloadFlyerBatch(new Request(url, init))).status).toBe(403);
   });
 
+  it('returns a saved family ZIP as a private attachment', async () => {
+    const { handlers, mockFamily: service } = buildFamilyDeps();
+    const archive = Buffer.from('504b030400', 'hex');
+    vi.mocked(service.readFamilyFlyerBatch).mockResolvedValueOnce({
+      fileName: 'volantes-familiares-colegio.zip', pdfBuffer: archive,
+    });
+    const response = await handlers.downloadFlyerBatch(new Request(
+      'http://localhost:3000/api/v1/families/flyers/' + batchId + '/pdf?schoolId=' + schoolId,
+      { headers: { cookie: 'school_session=tok' } },
+    ));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/zip');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(archive);
+  });
+
   it('enforces origin, rate-limit and conflict semantics on POST /api/v1/access/family-code', async () => {
     let rateRetry = 0;
     let shouldConflict = false;

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { StructureItem, Year } from '@/server/contracts/dtos/structure';
+import { LoadingCaption } from '@/ui/components/LoadingState';
 import { SettingsDialog } from '@/ui/components/SettingsDialog';
 import { newIdempotencyKey as newUuid } from '@/ui/lib/idempotency-key';
 import type { WorkspaceRole, WorkspaceSchool } from '@/ui/lib/workspace-api';
@@ -1576,8 +1577,8 @@ export function GateScreen({
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-[1360px] space-y-5 py-4" role="status">
-        <span className="sr-only">Cargando control de puerta…</span>
+      <div className="mx-auto w-full max-w-[1360px] space-y-5 py-4">
+        <LoadingCaption label="Cargando Control de puerta…" />
         <div className="h-10 w-64 max-w-full rounded-lg bg-subtle motion-safe:animate-pulse" />
         <div className="precision-surface h-[58px] rounded-[20px]" />
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 xl:grid-cols-[minmax(0,35fr)_minmax(0,65fr)]">

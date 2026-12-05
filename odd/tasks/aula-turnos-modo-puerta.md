@@ -8,7 +8,7 @@ Aula window and cutoff first, then school-level navigation and on-demand UI. Loc
 
 ## Tasks
 - T1 · S1 · inline after bounded map · verified and committed in `63320fd`
-- T2 · S2 · inline after bounded map · shared channel-save correction verified, ready to commit
+- T2 · S2 · inline after bounded map · shared channel-save correction verified and committed in `473484b`
 
 ## Log
 - L1. ENTONCES CONTROL DE AULA TAMBIEN QUE TENGA HORA DE INICIO Y FIN Y IMPLEMENTA ESO DE APGAR EL AULA, ME REFERIA SI AL IMPLENTAR ESO DE OCULTAR Y APARECER EL SISTEMA SE HARA LENTO?

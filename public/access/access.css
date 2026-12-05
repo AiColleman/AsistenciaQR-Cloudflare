@@ -436,3 +436,8 @@ svg {
 .field select:focus { border-color:var(--wine); }
 .field-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 @media(max-width:640px) { .field-row { grid-template-columns:1fr; } }
+
+.notice .notice-activity { display: none; }
+.notice[data-loading='true'] .notice-icon { display: none; }
+.notice[data-loading='true'] .notice-activity { display: inline-flex; align-self: center; }
+.notice [data-notice-copy]:empty { display: none; }

@@ -16,7 +16,7 @@ export const SchoolConfigInputSchema = z
     name: z.string().min(1, { message: 'El nombre es obligatorio' }).max(150),
     supportContact: z.string().max(250, { message: 'El contacto de soporte no puede exceder 250 caracteres' }),
     expectedVersion: z.number().int().min(1, { message: 'expectedVersion debe ser un entero >= 1' }),
-    reason: z.string().min(10, { message: 'El motivo debe tener al menos 10 caracteres' }).max(1000),
+    reason: z.string().min(10, { message: 'El motivo debe tener al menos 10 caracteres' }).max(1000).optional(),
   })
   .strict({ message: 'No se permiten campos adicionales en SchoolConfigInput' });
 
@@ -59,7 +59,7 @@ export const YearPatchSchema = z
     endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     status: YearStatusEnumSchema.optional(),
     expectedVersion: z.number().int().min(1),
-    reason: z.string().min(10).max(1000),
+    reason: z.string().min(10).max(1000).optional(),
   })
   .strict()
   .refine(
@@ -129,7 +129,7 @@ export const StructurePatchSchema = z
     name: z.string().min(1).max(100).optional(),
     active: z.boolean().optional(),
     expectedVersion: z.number().int().min(1),
-    reason: z.string().min(10).max(1000),
+    reason: z.string().min(10).max(1000).optional(),
   })
   .strict({ message: 'No se permiten campos adicionales en StructurePatch' });
 

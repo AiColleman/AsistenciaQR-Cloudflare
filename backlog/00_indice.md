@@ -18,9 +18,9 @@ Este backlog implementa el alcance acordado; todas las tareas están pendientes.
 | 10 | T-UX-01-D — Diseñar y aprobar Inicio de sesión | 1 | [14_frontend.md](14_frontend.md) |
 | 11 | T-UX-02-D — Diseñar y aprobar Invitación recuperación y MFA | 1 | [14_frontend.md](14_frontend.md) |
 | 12 | T-UX-03-D — Diseñar y aprobar Estructura escolar y configuración | 1 | [14_frontend.md](14_frontend.md) |
-| 13 | T-UX-04-D — Diseñar y aprobar Horarios calendario y exenciones | 1 | [14_frontend.md](14_frontend.md) |
+| 13 | T-UX-04-D — Diseñar y aprobar Horarios y calendario | 1 | [14_frontend.md](14_frontend.md) |
 | 14 | T-UX-05-D — Diseñar y aprobar Estudiantes y fotografía | 1 | [14_frontend.md](14_frontend.md) |
-| 15 | T-UX-06-D — Diseñar y aprobar Matrícula historial y promoción | 1 | [14_frontend.md](14_frontend.md) |
+| 15 | T-UX-06-D — Diseñar y aprobar Padrón de estudiantes | 1 | [14_frontend.md](14_frontend.md) |
 | 16 | T-UX-07-D — Diseñar y aprobar Importación y revisión por fila | 1 | [14_frontend.md](14_frontend.md) |
 | 17 | T-UX-08-D — Diseñar y aprobar Usuarios roles y ámbitos | 1 | [14_frontend.md](14_frontend.md) |
 | 18 | T-UX-09-D — Diseñar y aprobar Docentes tutores y reemplazos | 1 | [14_frontend.md](14_frontend.md) |
@@ -68,7 +68,7 @@ Este backlog implementa el alcance acordado; todas las tareas están pendientes.
 | 60 | T-UX-02-I — Integrar y validar Invitación recuperación y MFA | 1 | [14_frontend.md](14_frontend.md) |
 | 61 | T-FAM-01 — Vínculos verificados | 1 | [04_familias.md](04_familias.md) |
 | 62 | T-STU-02 — Fotografía privada | 1 | [03_estudiantes.md](03_estudiantes.md) |
-| 63 | T-STU-03 — Matrícula histórica | 1 | [03_estudiantes.md](03_estudiantes.md) |
+| 63 | T-STU-03 — Asignación histórica del padrón de asistencia | 1 | [03_estudiantes.md](03_estudiantes.md) |
 | 64 | T-UX-03-I — Integrar y validar Estructura escolar y configuración | 1 | [14_frontend.md](14_frontend.md) |
 | 65 | T-UX-09-I — Integrar y validar Docentes tutores y reemplazos | 1 | [14_frontend.md](14_frontend.md) |
 | 66 | T-CLA-01 — Sesiones diarias esperadas | 1 | [07_aula.md](07_aula.md) |
@@ -77,7 +77,7 @@ Este backlog implementa el alcance acordado; todas las tareas están pendientes.
 | 69 | T-OPS-06 — Privacidad y retención | 1 | [12_operacion.md](12_operacion.md) |
 | 70 | T-QR-01 — Emisión y activación segura | 1 | [05_credenciales.md](05_credenciales.md) |
 | 71 | T-STU-04 — Preview de importación | 1 | [03_estudiantes.md](03_estudiantes.md) |
-| 72 | T-STU-06 — Promoción y cierre anual | 1 | [03_estudiantes.md](03_estudiantes.md) |
+| 72 | T-STU-06 — Cierre del año de asistencia | 1 | [03_estudiantes.md](03_estudiantes.md) |
 | 73 | T-UX-05-I — Integrar y validar Estudiantes y fotografía | 1 | [14_frontend.md](14_frontend.md) |
 | 74 | T-CLA-02 — Inicio exclusivo de sesión | 1 | [07_aula.md](07_aula.md) |
 | 75 | T-GAT-02 — Contexto de escaneo general | 1 | [06_puerta.md](06_puerta.md) |
@@ -85,7 +85,7 @@ Este backlog implementa el alcance acordado; todas las tareas están pendientes.
 | 77 | T-QR-02 — Carnets individuales y lotes | 1 | [05_credenciales.md](05_credenciales.md) |
 | 78 | T-QR-03 — Revocación y reposición | 1 | [05_credenciales.md](05_credenciales.md) |
 | 79 | T-STU-05 — Commit de importación | 1 | [03_estudiantes.md](03_estudiantes.md) |
-| 80 | T-UX-06-I — Integrar y validar Matrícula historial y promoción | 1 | [14_frontend.md](14_frontend.md) |
+| 80 | T-UX-06-I — Integrar y validar Padrón de estudiantes | 1 | [14_frontend.md](14_frontend.md) |
 | 81 | T-UX-10-I — Integrar y validar Apoderados y vínculos | 1 | [14_frontend.md](14_frontend.md) |
 | 82 | T-UX-29-I — Integrar y validar Perfil y contactos familiares | 1 | [14_frontend.md](14_frontend.md) |
 | 83 | T-UX-34-I — Integrar y validar Privacidad y conservación | 1 | [14_frontend.md](14_frontend.md) |
@@ -118,7 +118,7 @@ Este backlog implementa el alcance acordado; todas las tareas están pendientes.
 | 110 | T-COR-02 — Decisión de corrección | 1 | [08_correcciones.md](08_correcciones.md) |
 | 111 | T-POR-01 — Portal familiar hoy | 1 | [10_portal.md](10_portal.md) |
 | 112 | T-SUP-01 — Panel general por contexto | 1 | [09_supervision.md](09_supervision.md) |
-| 113 | T-COR-03 — Exenciones y justificaciones | 1 | [08_correcciones.md](08_correcciones.md) |
+| 113 | T-COR-03 — Justificaciones | 1 | [08_correcciones.md](08_correcciones.md) |
 | 114 | T-COR-04 — Enmienda de padrón | 1 | [08_correcciones.md](08_correcciones.md) |
 | 115 | T-SUP-02 — Supervisión del tutor | 1 | [09_supervision.md](09_supervision.md) |
 | 116 | T-SUP-03 — Detección de discrepancias | 1 | [09_supervision.md](09_supervision.md) |
@@ -128,7 +128,7 @@ Este backlog implementa el alcance acordado; todas las tareas están pendientes.
 | 120 | T-POR-02 — Resumen familiar separado | 1 | [10_portal.md](10_portal.md) |
 | 121 | T-REP-01 — Cálculo de indicadores | 1 | [11_reportes.md](11_reportes.md) |
 | 122 | T-SUP-04 — Gestión de discrepancias | 1 | [09_supervision.md](09_supervision.md) |
-| 123 | T-UX-04-I — Integrar y validar Horarios calendario y exenciones | 1 | [14_frontend.md](14_frontend.md) |
+| 123 | T-UX-04-I — Integrar y validar Horarios y calendario | 1 | [14_frontend.md](14_frontend.md) |
 | 124 | T-UX-19-I — Integrar y validar Sesión finalizada e historial | 1 | [14_frontend.md](14_frontend.md) |
 | 125 | T-UX-21-I — Integrar y validar Solicitudes y decisiones | 1 | [14_frontend.md](14_frontend.md) |
 | 126 | T-UX-22-I — Integrar y validar Reapertura y enmienda de padrón | 1 | [14_frontend.md](14_frontend.md) |
