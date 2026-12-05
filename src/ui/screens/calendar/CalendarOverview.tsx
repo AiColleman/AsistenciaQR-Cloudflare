@@ -1,5 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
 import type { CalendarDayView } from '@/server/contracts/dtos/structure';
 import type { CalendarRead, CalendarSchedule, CalendarShift } from './calendar-api';
 import {
@@ -145,10 +145,9 @@ export function CalendarMonth({ view, shift, date, focusDay, onShift, onSelect, 
         <h2 id="school-calendar-title" className="text-lg font-semibold">Calendario lectivo</h2>
         <label className="relative inline-flex items-center">
           <span className="sr-only">Nivel y turno del calendario</span>
-          <select value={shift.id} onChange={event => onShift(event.target.value)} className={calendarButton + ' appearance-none pr-9'}>
+          <select value={shift.id} onChange={event => onShift(event.target.value)} className={calendarButton}>
             {view.shifts.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
           </select>
-          <ChevronDown size={15} aria-hidden="true" className="pointer-events-none absolute right-3 text-ink-muted" />
         </label>
       </div>
       <div className="grid min-w-0 min-[1320px]:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">

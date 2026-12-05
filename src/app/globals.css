@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../public/workspace/selects.css";
 
 @theme inline {
   --font-serif: 'Fraunces', Georgia, serif;

@@ -428,7 +428,7 @@ var SchoolStaff = (function () {
                 </div>
                 <label class="st-staff-status-select">
                   <span>Estado</span>
-                  <select id="st-staff-status-filter">
+                  <select id="st-staff-status-filter" data-select-status>
                     <option value="ALL"${state.statusFilter === 'ALL' ? ' selected' : ''}>Todas</option>
                     <option value="ACTIVE"${state.statusFilter === 'ACTIVE' ? ' selected' : ''}>Activas</option>
                     <option value="SUSPENDED"${state.statusFilter === 'SUSPENDED' ? ' selected' : ''}>Suspendidas</option>
