@@ -95,20 +95,14 @@
     .feedback:empty { display:none; }
     .feedback:not(:empty)::before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor; margin-top:7px; flex-shrink:0; }
     .feedback[data-tone="notice"] { color:#76553C; }
-    .activation { display:flex; align-items:center; justify-content:center; gap:6px; margin:0; padding-top:20px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
-    .activation .text-action { font-size:13px; }
     .view-back { display:flex; align-items:center; justify-content:center; gap:8px; margin:20px auto 0; }
     .view-back svg { width:16px; height:16px; }
     .view-description { margin:0 0 27px; color:var(--muted); font-size:14px; line-height:1.75; }
-    .activation-help { display:flex; align-items:flex-start; gap:11px; margin:24px 0 28px; padding:18px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); color:var(--muted); font-size:13px; line-height:1.75; }
-    .activation-help svg { width:19px; height:19px; color:var(--wine); margin-top:3px; }
-    .activation-help p { margin:0; }
-    .activation-help strong { display:block; margin-bottom:3px; color:var(--ink); font-weight:600; }
     .access-bottom { margin:0; text-align:center; color:#796255; font-size:11px; }
     @media(min-width:1480px) { .portal { margin:28px auto; min-height:calc(100svh - 56px); } }
     @media(max-width:1000px) { .portal { margin:0; min-height:100svh; border-radius:0; grid-template-columns:1fr 1.02fr; } .identity { padding:30px 28px 25px; } .access { padding:30px 30px 25px; } .brand-text { font-size:18px; } .story-heading { font-size:38px; margin-top:36px; } .story-copy { font-size:13px; } .credential-scene { margin-left:-25px; margin-right:-25px; } .design-state { display:none; } .label-row { flex-wrap:wrap; gap:6px; } }
-    @media(max-width:700px) { body { background:var(--ivory); } .portal { display:flex; flex-direction:column; box-shadow:none; } .identity { min-height:0; padding:23px 25px 22px; } .identity::after { inset:9px; } .brand-mark { width:35px; height:42px; font-size:13px; } .brand-text { font-size:18px; } .brand-place { font-size:10px; margin-top:3px; } .story-heading { margin:23px 0 0; max-width:185px; font-size:29px; } .story-heading br { display:none; } .story-copy,.identity-footer { display:none; } .credential-scene { position:absolute; width:150px; min-height:0; height:155px; bottom:1px; right:5px; margin:0; opacity:.92; pointer-events:none; } #threejs-card-stage { height:155px; } .credential-scene::before { left:8%; right:8%; top:70%; height:15px; filter:blur(9px); } .card-fallback { inset:23% 7%; padding:12px; border-radius:7px; } .card-fallback strong { font-size:13px; } .card-fallback span { font-size:6px; } .access { padding:22px 25px 24px; } .access-top { margin-bottom:26px; min-height:20px; } .design-state { display:block; font-size:10px; } .access-content { max-width:440px; margin:0 auto; padding:0 0 29px; } h1 { font-size:36px; } .intro { font-size:14px; margin-bottom:25px; } input { font-size:16px; } .activation { gap:10px; } .activation p { font-size:11px; } .activation .text-action { font-size:12px; } .access-bottom { margin-top:auto; } }
-    @media(max-width:370px) { .story-heading { max-width:190px; font-size:28px; } .credential-scene { width:135px; right:0; } .identity,.access { padding-left:20px; padding-right:20px; } .brand-text { font-size:16px; } .activation { align-items:flex-start; flex-direction:column; } }
+    @media(max-width:700px) { body { background:var(--ivory); } .portal { display:flex; flex-direction:column; box-shadow:none; } .identity { min-height:0; padding:23px 25px 22px; } .identity::after { inset:9px; } .brand-mark { width:35px; height:42px; font-size:13px; } .brand-text { font-size:18px; } .brand-place { font-size:10px; margin-top:3px; } .story-heading { margin:23px 0 0; max-width:185px; font-size:29px; } .story-heading br { display:none; } .story-copy,.identity-footer { display:none; } .credential-scene { position:absolute; width:150px; min-height:0; height:155px; bottom:1px; right:5px; margin:0; opacity:.92; pointer-events:none; } #threejs-card-stage { height:155px; } .credential-scene::before { left:8%; right:8%; top:70%; height:15px; filter:blur(9px); } .card-fallback { inset:23% 7%; padding:12px; border-radius:7px; } .card-fallback strong { font-size:13px; } .card-fallback span { font-size:6px; } .access { padding:22px 25px 24px; } .access-top { margin-bottom:26px; min-height:20px; } .design-state { display:block; font-size:10px; } .access-content { max-width:440px; margin:0 auto; padding:0 0 29px; } h1 { font-size:36px; } .intro { font-size:14px; margin-bottom:25px; } input { font-size:16px; }    .access-bottom { margin-top:auto; } }
+    @media(max-width:370px) { .story-heading { max-width:190px; font-size:28px; } .credential-scene { width:135px; right:0; } .identity,.access { padding-left:20px; padding-right:20px; } .brand-text { font-size:16px; } }
     .access { padding-top:29px; padding-bottom:23px; }
     .access-content { padding:22px 0 18px; }
     .welcome-title { margin:0 0 15px; padding:0 0 4px; font:500 clamp(42px,4vw,56px)/1.08 Fraunces,Georgia,serif; letter-spacing:-.035em; white-space:nowrap; }
@@ -119,14 +113,8 @@
     .entry-form .field { margin-bottom:17px; }
     .entry-form .recovery-row { margin-top:-4px; margin-bottom:20px; }
     .entry-form .feedback-slot { min-height:59px; padding-top:12px; }
-    .activation { justify-content:space-between; align-items:center; gap:18px; padding-top:18px; }
-    .activation-copy { max-width:260px; }
-    .activation-copy strong { display:block; margin-bottom:4px; color:var(--ink); font-size:13px; font-weight:600; }
-    .activation-copy p { margin:0; color:var(--muted); font-size:12px; line-height:1.65; }
-    .activation .text-action { display:flex; align-items:center; gap:7px; flex-shrink:0; font-size:12px; }
-    .activation .text-action svg { width:15px; height:15px; }
-    @media(max-width:1000px) and (min-width:701px) { .welcome-title { white-space:normal; font-size:44px; } .activation { align-items:flex-start; flex-direction:column; gap:11px; } .activation-copy { max-width:none; } }
-    @media(max-width:700px) { .access { padding-top:22px; padding-bottom:24px; } .access-content { padding:0 0 28px; } .welcome-title { font-size:clamp(35px,9.7vw,46px); } .welcome-copy { font-size:14px; line-height:1.75; margin-bottom:26px; } .activation { align-items:flex-start; flex-direction:column; gap:11px; } .activation-copy { max-width:none; } }
+    @media(max-width:1000px) and (min-width:701px) { .welcome-title { white-space:normal; font-size:44px; } }
+    @media(max-width:700px) { .access { padding-top:22px; padding-bottom:24px; } .access-content { padding:0 0 28px; } .welcome-title { font-size:clamp(35px,9.7vw,46px); } .welcome-copy { font-size:14px; line-height:1.75; margin-bottom:26px; } }
     @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important; animation:none!important; } }
 
     .entry-form .feedback-slot { min-height:0; padding-top:0; margin:0 0 22px; }
@@ -145,7 +133,6 @@
     #login-feedback[data-state="loading"] .state-copy strong { font-size:18px; }
     #preview-form[data-state="rate-limited"] .enter:disabled { opacity:1; background:#E9DBD0; color:#684C40; box-shadow:none; }
     #preview-form[data-state="offline"] .enter { background:var(--wine-deep); }
-    .entry-form .activation { margin-top:22px; }
     @media(max-width:700px) { #login-feedback { padding:16px; gap:12px; } #login-feedback .state-copy strong { font-size:19px; } }
   </style>
 </head>
@@ -186,7 +173,6 @@
             <div class="recovery-row"><a class="text-action" href="/access?flow=recovery">¿Olvidaste tu contraseña?</a></div>
             <button class="enter" id="login-submit" type="submit"><span class="button-label">Iniciar sesión</span><svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span class="button-activity app-loading-dots" aria-hidden="true"><i></i></span></button>
           </form>
-          <div class="activation"><div class="activation-copy"><strong>¿Aún no activaste tu cuenta?</strong><p>Comienza con la invitación que recibiste de la institución.</p></div><a class="text-action" href="/access?flow=invitation">Activar cuenta<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div>
           </div>
         </div>
         <div class="access-view" data-view="recovery" hidden>
@@ -201,15 +187,6 @@
             <button class="enter" id="recovery-submit" type="submit"><span class="button-label">Continuar</span><svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span class="button-activity app-loading-dots" aria-hidden="true"><i></i></span></button>
           </form>
           <div class="feedback-slot"><p id="recovery-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true" data-tone="notice"></p></div>
-          <button class="text-action view-back" type="button" data-show-view="login"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg>Volver a iniciar sesión</button>
-        </div>
-        <div class="access-view" data-view="activation" hidden>
-          <h2 class="view-title" id="activation-title" tabindex="-1">Activa tu cuenta</h2>
-          <p class="intro">Tu primer ingreso comienza con una invitación.</p>
-          <p class="view-description">Abre la invitación que recibiste de la institución y sigue los pasos para activar tu cuenta personal.</p>
-          <div class="activation-help"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg><p><strong>¿No encuentras tu invitación?</strong>Revisa la carpeta de correo no deseado o solicita ayuda a la institución.</p></div>
-          <button class="enter" id="invitation-help" type="button">Necesito ayuda con mi invitación</button>
-          <div class="feedback-slot"><p id="activation-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true" data-tone="notice"></p></div>
           <button class="text-action view-back" type="button" data-show-view="login"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg>Volver a iniciar sesión</button>
         </div>
         <div class="access-view" data-view="session" hidden>

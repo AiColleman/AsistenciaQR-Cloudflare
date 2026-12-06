@@ -101,7 +101,37 @@
     doc.getElementById('setup-details').hidden = true;
     env.clearTimeout(expiryTimer);
   }
-  function clearInputs() { view.querySelectorAll('input[type="password"],input[inputmode="numeric"]').forEach(input => { input.value = ''; }); }
+  function setPasswordVisibility(input, button, visible) {
+    input.type = visible ? 'text' : 'password';
+    button.setAttribute('aria-pressed',String(visible));
+    button.setAttribute('aria-label',visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    button.classList.toggle('is-visible',visible);
+  }
+  const passwordIds = ['new-password','confirm-password','reset-password','reset-confirm','family-password','family-confirm'];
+  passwordIds.forEach(id => {
+    const input = doc.getElementById(id);
+    if (!input) return;
+    input.dataset.passwordField = 'true';
+    const wrapper = doc.createElement('div');
+    wrapper.className = 'password-control';
+    input.before(wrapper);
+    wrapper.append(input);
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'password-toggle';
+    button.setAttribute('aria-label','Mostrar contraseña');
+    button.setAttribute('aria-pressed','false');
+    button.setAttribute('aria-controls',id);
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg>';
+    wrapper.append(button);
+    button.addEventListener('click',() => setPasswordVisibility(input,button,input.type === 'password'));
+  });
+  function clearInputs() {
+    view.querySelectorAll('input[type="password"],input[data-password-field],input[inputmode="numeric"]').forEach(input => {
+      input.value = '';
+      if (input.dataset.passwordField) setPasswordVisibility(input,input.parentElement.querySelector('.password-toggle'),false);
+    });
+  }
   function complete(result) {
     if (!alive) return;
     busy = false; primary.disabled = false;

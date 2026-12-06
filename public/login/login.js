@@ -222,9 +222,6 @@ var SchoolLogin = (function () {
       event.preventDefault();
       feedback('recovery-feedback','La recuperación aún no está habilitada. Solicita ayuda a la institución.','notice');
     });
-    doc.getElementById('invitation-help').addEventListener('click',() => {
-      feedback('activation-feedback','La activación asistida aún no está habilitada. Solicita ayuda a la institución.','notice');
-    });
     doc.getElementById('mfa-form').addEventListener('submit',async (event) => {
       event.preventDefault();
       if (busy) return;
