@@ -4,16 +4,24 @@ import { z } from 'zod';
 import type { IdentityMailConfig } from './identity_mail_config.js';
 
 export interface MailClaim { id: string; owner: string; fence: string; attempts: number; }
-export interface RecoveryMail { id: string; to: string; token: string; link: string; expiresAt: string; messageId: string; }
+export interface RecoveryMail { id: string; to: string; token: string; link: string; expiresAt: string; messageId: string; invitation?: true; }
+export type StaffInvitationEnqueue = (client: PoolClient, job: {
+  invitationId: string; email: string; token: string; expiresAt: Date; correlationId: string;
+}) => Promise<void>;
 export type MailFailure = 'SMTP_UNAVAILABLE' | 'PAYLOAD_INVALID' | 'PROCESSING_UNAVAILABLE' | 'EXPIRED';
 export class MailLeaseLost extends Error { constructor() { super('MAIL_LEASE_LOST'); } }
 export class MailPayloadInvalid extends Error { constructor() { super('MAIL_PAYLOAD_INVALID'); } }
 export class MailExpired extends Error { constructor() { super('MAIL_EXPIRED'); } }
-const payloadSchema = z.object({ email: z.string().email().max(254), token: z.string().regex(/^[a-f0-9]{64}$/).optional(), accountId: z.string().uuid().optional() }).strict();
+const payloadSchema = z.object({
+  email: z.string().email().max(254),
+  token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  accountId: z.string().uuid().optional(),
+  invitationId: z.string().uuid().optional(),
+}).strict();
 const owned = `id=$1 AND lease_owner=$2 AND fence=$3 AND state='SENDING' AND lease_until>clock_timestamp()`;
 
 export class RecoveryMailQueue {
-  constructor(private pool: Pool, readonly config: IdentityMailConfig) {}
+  constructor(private pool: Pool, readonly config: IdentityMailConfig, private includeInvitations = false) {}
   private seal(id: string, value: z.infer<typeof payloadSchema>): Buffer {
     const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', this.config.key, iv);
     cipher.setAAD(Buffer.from(`identity-recovery:v1:${id}`));
@@ -26,7 +34,9 @@ export class RecoveryMailQueue {
       const cipher = createDecipheriv('aes-256-gcm', this.config.key, value.subarray(1,13));
       cipher.setAAD(Buffer.from(`identity-recovery:v1:${id}`)); cipher.setAuthTag(value.subarray(13,29));
       const result = payloadSchema.parse(JSON.parse(Buffer.concat([cipher.update(value.subarray(29)),cipher.final()]).toString('utf8')));
-      if (Boolean(result.token) !== Boolean(result.accountId)) throw new Error();
+      if (result.invitationId ? !result.token || result.accountId : Boolean(result.token) !== Boolean(result.accountId)) {
+        throw new Error();
+      }
       return result;
     } catch { throw new MailPayloadInvalid(); }
   }
@@ -36,6 +46,16 @@ export class RecoveryMailQueue {
     const messageId = `<identity-recovery-${id}@${this.config.from.split('@')[1]}>`;
     await this.pool.query(`INSERT INTO app.identity_recovery_deliveries(id,correlation_id,payload,message_id) VALUES($1,$2,$3,$4)`, [id,correlationId,this.seal(id,{email}),messageId]);
     return id;
+  }
+  async enqueueInvitation(client: PoolClient, job: Parameters<StaffInvitationEnqueue>[1]): Promise<void> {
+    const id = randomUUID();
+    const payload = payloadSchema.parse({ email: job.email, token: job.token, invitationId: job.invitationId });
+    const messageId = `<identity-invitation-${id}@${this.config.from.split('@')[1]}>`;
+    await client.query(
+      `INSERT INTO app.identity_recovery_deliveries(id,correlation_id,payload,message_id,invitation_id,expires_at)
+       VALUES($1,$2,$3,$4,$5,$6)`,
+      [id, job.correlationId, this.seal(id, payload), messageId, job.invitationId, job.expiresAt],
+    );
   }
   async claim(owner: string): Promise<MailClaim | undefined> {
     z.string().uuid().parse(owner);
@@ -48,9 +68,10 @@ export class RecoveryMailQueue {
       FROM expired e WHERE q.id=e.id`);
     const result = await this.pool.query(`WITH candidate AS (
       SELECT id FROM app.identity_recovery_deliveries WHERE attempts<6 AND expires_at>clock_timestamp() AND available_at<=clock_timestamp()
+      AND ($2 OR invitation_id IS NULL)
       AND (state='PENDING' OR (state='SENDING' AND lease_until<=clock_timestamp())) ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
     ) UPDATE app.identity_recovery_deliveries q SET state='SENDING',lease_owner=$1,lease_until=clock_timestamp()+interval '60 seconds',
-      fence=q.fence+1,attempts=q.attempts+1,updated_at=clock_timestamp() FROM candidate c WHERE q.id=c.id RETURNING q.id,q.fence,q.attempts`, [owner]);
+      fence=q.fence+1,attempts=q.attempts+1,updated_at=clock_timestamp() FROM candidate c WHERE q.id=c.id RETURNING q.id,q.fence,q.attempts`, [owner, this.includeInvitations]);
     const row = result.rows[0];
     return row ? {id:row.id,owner,fence:String(row.fence),attempts:row.attempts} : undefined;
   }
@@ -70,7 +91,19 @@ export class RecoveryMailQueue {
       if (!row) throw new MailLeaseLost();
       if (!row.usable) throw new MailExpired();
       const payload = this.open(claim.id,row.payload);
-      if (!payload.token) {
+      if ((payload.invitationId ?? null) !== row.invitation_id) throw new MailPayloadInvalid();
+      if (payload.invitationId) {
+        const invitation = await client.query(
+          `SELECT id FROM app.invitations WHERE id=$1 AND lower(email)=$2 AND token_hash=$3
+           AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at>clock_timestamp()`,
+          [payload.invitationId, payload.email, createHash('sha256').update(payload.token!).digest('hex')],
+        );
+        if (!invitation.rowCount) {
+          await this.terminal(client, claim, 'IGNORED');
+          await client.query('COMMIT');
+          return undefined;
+        }
+      } else if (!payload.token) {
         const accounts = await client.query('SELECT id FROM app.accounts WHERE lower(email)=$1 AND active=TRUE ORDER BY id LIMIT 2 FOR UPDATE', [payload.email]);
         if (accounts.rowCount !== 1) { await this.terminal(client,claim,'IGNORED'); await client.query('COMMIT'); return undefined; }
         payload.accountId = accounts.rows[0].id; payload.token = randomBytes(32).toString('hex');
@@ -91,8 +124,14 @@ export class RecoveryMailQueue {
         [claim.id,claim.owner,claim.fence,this.seal(claim.id,payload),row.token_id]);
       if (!updated.rowCount) throw new MailLeaseLost();
       await client.query('COMMIT');
-      const link = new URL('/access?flow=reset',this.config.origin); link.hash = `token=${payload.token}`;
-      return {id:claim.id,to:payload.email,token:payload.token!,link:link.href,expiresAt:new Date(row.expires_at).toISOString(),messageId:row.message_id};
+      const link = new URL('/access', this.config.origin);
+      link.searchParams.set('flow', payload.invitationId ? 'invitation' : 'reset');
+      link.hash = `token=${payload.token}`;
+      return {
+        id: claim.id, to: payload.email, token: payload.token!, link: link.href,
+        expiresAt: new Date(row.expires_at).toISOString(), messageId: row.message_id,
+        ...(payload.invitationId ? { invitation: true as const } : {}),
+      };
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
   }

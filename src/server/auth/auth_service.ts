@@ -41,6 +41,7 @@ import {
   ConflictError,
   NotFoundError,
 } from '../contracts/errors.js';
+import type { StaffInvitationEnqueue } from './identity_mail_queue.js';
 
 export interface SessionTokenPayload {
   accountId: string;
@@ -295,7 +296,8 @@ export class AuthService {
     adminAccountId: string,
     schoolId: string,
     rawInput: InviteInput,
-    correlationId?: string
+    correlationId?: string,
+    enqueueInvitation?: StaffInvitationEnqueue
   ): Promise<{ ack: Ack; rawToken: string; expiresAt: string }> {
     const input = InviteInputSchema.parse(rawInput);
     const normalizedEmail = input.email.trim().toLowerCase();
@@ -407,6 +409,9 @@ export class AuthService {
         ]
       );
 
+      if (enqueueInvitation) {
+        await enqueueInvitation(client, { invitationId, email: normalizedEmail, token: rawToken, expiresAt, correlationId: corrId });
+      }
       await client.query('COMMIT');
 
       return {

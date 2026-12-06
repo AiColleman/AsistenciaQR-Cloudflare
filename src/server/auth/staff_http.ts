@@ -15,6 +15,8 @@ import {
   ValidationError,
 } from '../contracts/errors.js';
 import { getAppPool } from '../db/pool.js';
+import { readIdentityMailConfig } from './identity_mail_config.js';
+import { RecoveryMailQueue, type StaffInvitationEnqueue } from './identity_mail_queue.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { SystemClock } from '../utils/clock.js';
 
@@ -31,11 +33,34 @@ export interface StaffHttpDependencies {
   identify: (token: string) => Promise<SessionView>;
   authorizeAdmin: (actorId: string, schoolId: string) => Promise<void>;
   authService: () => AuthService;
+  resolveInvitationEnqueue?: () => StaffInvitationEnqueue | undefined;
   runIdempotent: <T>(ctx: StaffIdempotencyContext, work: () => Promise<T>) => Promise<T>;
 }
 
 const uuid = z.string().uuid();
 const schoolQuerySchema = z.object({ schoolId: uuid }).strict();
+
+function staffInvitationOrigin(request: Request): string {
+  const production = process.env.NODE_ENV === 'production';
+  const configured = process.env.APP_URL?.trim();
+  if (!production && !configured) return new URL(request.url).origin;
+
+  let url: URL;
+  try {
+    url = new URL(configured ?? '');
+  } catch {
+    throw new DependencyUnavailableError('Configura el dominio público de las invitaciones.');
+  }
+  const host = url.hostname.replace(/\.$/, '');
+  const loopback = host === 'localhost' || host.endsWith('.localhost') ||
+    /^127(?:\.\d{1,3}){3}$/.test(host) || host === '[::1]';
+  const validProtocol = url.protocol === 'https:' || (!production && loopback && url.protocol === 'http:');
+  if (!validProtocol || (production && loopback) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) {
+    throw new DependencyUnavailableError('Configura el dominio público de las invitaciones.');
+  }
+  return url.origin;
+}
 
 function parseQuery<T extends z.ZodTypeAny>(request: Request, schema: T): z.infer<T> {
   const url = new URL(request.url);
@@ -272,7 +297,7 @@ export function createStaffHandlers(deps: StaffHttpDependencies) {
 
         // El token crudo nunca se persiste en app.idempotency_records; solo se devuelve en la creación fresca.
         let freshActivationUrl: string | null = null;
-        const origin = new URL(request.url).origin;
+        const origin = staffInvitationOrigin(request);
 
         const persisted = await deps.runIdempotent(
           {
@@ -293,7 +318,8 @@ export function createStaffHandlers(deps: StaffHttpDependencies) {
                 givenNames: body.givenNames,
                 familyNames: body.familyNames,
               },
-              correlationId
+              correlationId,
+              deps.resolveInvitationEnqueue?.()
             );
             freshActivationUrl = `${origin}/access?flow=invitation#token=${encodeURIComponent(created.rawToken)}`;
             return {
@@ -398,5 +424,12 @@ export const staffHttp = createStaffHandlers({
   identify: (token) => getRuntimeAuth().getMe(token),
   authorizeAdmin: (actorId, schoolId) => getRuntimeAuth().assertAdminAccess(actorId, schoolId),
   authService: getRuntimeAuth,
+  resolveInvitationEnqueue: () => {
+    if (process.env.STAFF_INVITATION_MAIL_ENABLED !== 'true') return undefined;
+    const config = readIdentityMailConfig();
+    if (!config) throw new DependencyUnavailableError('El correo de invitación no está configurado.');
+    const queue = new RecoveryMailQueue(getAppPool(), config);
+    return (client, job) => queue.enqueueInvitation(client, job);
+  },
   runIdempotent: runPgIdempotent,
 });
