@@ -84,7 +84,7 @@ const MODULE_ASSETS: Record<EmbeddedModuleKey, ModuleAssetSpec> = {
   },
   roster: {
     styles: ['/workspace/roster.css?v=2107503e890c', '/workspace/admin_polish.css?v=1'],
-    scripts: ['/workspace/roster.js?v=1d8409a8fe3c'],
+    scripts: ['/workspace/roster.js?v=5d03ff97bd1d'],
     globalName: 'SchoolRoster',
   },
   imports: {

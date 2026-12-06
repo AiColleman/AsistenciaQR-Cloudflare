@@ -137,6 +137,7 @@ var SchoolRoster = (function () {
               <th scope="col">Estudiante</th>
               <th scope="col">Código</th>
               <th scope="col">Grado y sección</th>
+              <th scope="col">Turno</th>
             </tr>
           </thead>
           <tbody id="rosterBody"></tbody>
@@ -219,7 +220,7 @@ var SchoolRoster = (function () {
       if (retryable) displayedFilters = null;
       hideRosterLoading();
       paginationEl.hidden = true;
-      bodyEl.innerHTML = `<tr><td colspan="3"><div class="roster-empty" role="status">
+      bodyEl.innerHTML = `<tr><td colspan="4"><div class="roster-empty" role="status">
         <span class="roster-empty-icon">${icon('record')}</span>
         <h3>${escape(title)}</h3>
         <p>${escape(description)}</p>
