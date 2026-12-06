@@ -48,7 +48,8 @@ export function staffInvitationMail(message: RecoveryMail, origin: string) {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#faf5ef">
     <tr><td align="center" class="invite-outer" style="padding:48px 16px">
       <!--[if mso]><table role="presentation" width="552" align="center"><tr><td><![endif]-->
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:552px;background:#fff;border:1px solid #eae0d7;border-top:5px solid #7a243a;border-radius:14px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:552px;background:#fff;border:1px solid #eae0d7;border-radius:14px">
+        <tr aria-hidden="true"><td height="5" bgcolor="#7a243a" style="height:5px;font-size:0;line-height:0;border-radius:13px 13px 0 0">&nbsp;</td></tr>
         <tr><td class="invite-section invite-header" style="padding:31px 44px 28px;border-bottom:1px solid #eae0d7">
           <table role="presentation" cellspacing="0" cellpadding="0"><tr>
             <td height="100" valign="middle" style="padding-right:12px">
