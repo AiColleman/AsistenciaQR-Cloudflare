@@ -7,7 +7,7 @@ Requires=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/asistenciaqr-staging-update
-TimeoutStartSec=10min
+TimeoutStartSec=30min
 UMask=0077
 StateDirectory=asistenciaqr-cd
 StateDirectoryMode=0700

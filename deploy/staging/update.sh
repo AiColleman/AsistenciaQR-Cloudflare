@@ -41,6 +41,40 @@ migration_manifest() {
   '
 }
 
+apply_approved_migrations() {
+  local policy additions line path approved_versions='' pending status
+  [[ -s "$config/migration.env" && $(stat -c '%u:%a' "$config/migration.env") == 0:600 ]] || return 1
+  [[ -z $(comm -23 <(printf '%s\n' "$old_migrations") <(printf '%s\n' "$new_migrations")) ]] || return 1
+  additions=$(comm -13 <(printf '%s\n' "$old_migrations") <(printf '%s\n' "$new_migrations")) || return 1
+  [[ -n "$additions" ]] || return 1
+  policy=$(docker run --pull never --rm --network none --entrypoint sh "$candidate" -ec 'cat /app/db/automatic-migrations.sha256') || return 1
+  while IFS= read -r line; do
+    path=${line#*  }
+    [[ "$path" =~ ^\./[0-9]{3}_[a-z0-9_]+(\.down)?\.sql$ ]] || return 1
+    if [[ "$path" != *.down.sql ]]; then
+      grep -Fxq -- "$line" <<<"$policy" || return 1
+      approved_versions+=$'\n'"${path:2:-4}"
+    fi
+  done <<<"$additions"
+  [[ -n "$approved_versions" ]] || return 1
+
+  status=$(compose "$candidate" --env-file "$config/migration.env" --profile migration \
+    run --rm --no-deps --pull never migrate npm run db:status 2>/dev/null) || return 1
+  grep -Fq '[Migrator] Estado de migraciones:' <<<"$status" || return 1
+  pending=$(sed -n 's/^  - \([a-z0-9_]*\): PENDIENTE$/\1/p' <<<"$status")
+  [[ -n "$pending" ]] || return 0
+  while IFS= read -r line; do
+    grep -Fxq -- "$line" <<<"$approved_versions" || return 1
+  done <<<"$pending"
+
+  systemctl start asistenciaqr-backup.service || return 1
+  compose "$candidate" --env-file "$config/migration.env" --profile migration \
+    run --rm --no-deps --pull never migrate npm run db:migrate >/dev/null 2>&1 || return 1
+  status=$(compose "$candidate" --env-file "$config/migration.env" --profile migration \
+    run --rm --no-deps --pull never migrate npm run db:status 2>/dev/null) || return 1
+  grep -Fq '[Migrator] Estado de migraciones:' <<<"$status" && ! grep -Fq ': PENDIENTE' <<<"$status"
+}
+
 mapfile -t configured_images < <(sed -n 's/^ASISTENCIAQR_IMAGE=//p' "$runtime_env")
 if [[ ${#configured_images[@]} != 1 ]]; then
   echo 'The staging environment must define one image reference.' >&2
@@ -87,8 +121,12 @@ fi
 
 old_migrations=$(migration_manifest "$previous")
 new_migrations=$(migration_manifest "$candidate")
-if [[ -z "$old_migrations" || "$old_migrations" != "$new_migrations" ]]; then
-  echo 'Staging update paused: the migration files changed.' >&2
+if [[ -z "$old_migrations" || ( "$old_migrations" != "$new_migrations" && $(id -u) != 0 ) ]]; then
+  echo 'Staging update paused: cannot verify the migration baseline.' >&2
+  exit 1
+fi
+if [[ "$old_migrations" != "$new_migrations" ]] && ! apply_approved_migrations; then
+  echo 'Staging update paused: migration approval, backup or database verification failed.' >&2
   exit 1
 fi
 

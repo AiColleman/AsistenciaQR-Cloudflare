@@ -17,6 +17,21 @@ cat >/tmp/fake-bin/docker <<'MOCK'
 set -eu
 case "$1" in
     compose)
+        if [[ " $* " == *' run '* ]]; then
+            [[ "$scenario" == migration_approved ]]
+            if [[ "${@: -1}" == db:migrate ]]; then
+                [[ -e /tmp/backup-verified ]]
+                touch /tmp/migration-applied
+            else
+                printf '%s\n' '[Migrator] Estado de migraciones:'
+                if [[ -e /tmp/migration-applied ]]; then
+                    printf '  - %s: APLICADA (synthetic)\n' 056_staff_invitation_delivery
+                else
+                    printf '  - %s: PENDIENTE\n' 056_staff_invitation_delivery
+                fi
+            fi
+            exit
+        fi
         if [[ "$scenario" == mail_success ]]; then
             [[ " $* " == *' -f /etc/asistenciaqr/compose.identity-mail.yml '* ]]
         else
@@ -57,10 +72,16 @@ case "$1" in
         ;;
     run)
         if [[ " $* " == *" $old "* ]]; then test -f /tmp/previous-available; fi
-        if [[ "$scenario" == migration && " $* " == *" $approved "* ]]; then
+        if [[ "$scenario" == migration_approved && " $* " == *" $approved "* ]]; then
+            if [[ " $* " == *'cat /app/db/automatic-migrations.sha256'* ]]; then
+                echo 'def  ./056_staff_invitation_delivery.sql'
+            else
+                printf '%s\n' 'abc  ./fixed.sql' 'def  ./056_staff_invitation_delivery.sql' 'ghi  ./056_staff_invitation_delivery.down.sql' | LC_ALL=C sort
+            fi
+        elif [[ "$scenario" == migration && " $* " == *" $approved "* ]]; then
             echo 'def changed.sql'
         else
-            echo 'abc fixed.sql'
+            echo 'abc  ./fixed.sql'
         fi
         ;;
     *) exit 2 ;;
@@ -71,6 +92,12 @@ cat >/tmp/fake-bin/curl <<'MOCK'
 [[ "$scenario" != failure || $(cat /tmp/running) == "$old" ]]
 MOCK
 chmod +x /tmp/fake-bin/docker /tmp/fake-bin/curl
+cat >/tmp/fake-bin/systemctl <<'MOCK'
+#!/bin/bash
+[[ "$*" == 'start asistenciaqr-backup.service' && "$scenario" == migration_approved ]] || exit 1
+touch /tmp/backup-verified
+MOCK
+chmod +x /tmp/fake-bin/systemctl
 
 update=$(dirname "$0")/update.sh
 bash -n "$update"
@@ -79,8 +106,11 @@ if bash "$update"; then exit 1; fi
 [[ ! -e /tmp/pulled && ! -e /tmp/rollouts ]]
 grep -Fx 'ASISTENCIAQR_IMAGE=ghcr.io/josechocce/asistenciaqr:staging' /etc/asistenciaqr/staging.env >/dev/null
 echo CD_TEST_PASSED=mutable_reference
-for scenario in success mail_success migration missing_recovered missing_unavailable failure; do
+for scenario in success mail_success migration migration_approved missing_recovered missing_unavailable failure; do
     export scenario
+    rm -f /tmp/backup-verified /tmp/migration-applied
+    printf 'DATABASE_MIGRATION_URL=postgresql://synthetic\n' >/etc/asistenciaqr/migration.env
+    chmod 600 /etc/asistenciaqr/migration.env
     printf 'ASISTENCIAQR_IMAGE=%s\nAPP_URL=https://staging.invalid\n' "$old" >/etc/asistenciaqr/staging.env
     chmod 600 /etc/asistenciaqr/staging.env
     if [[ "$scenario" == mail_success ]]; then
@@ -92,11 +122,12 @@ for scenario in success mail_success migration missing_recovered missing_unavail
     touch /tmp/previous-available
     : > /tmp/rollouts
     if bash "$update"; then
-        [[ "$scenario" == success || "$scenario" == mail_success || "$scenario" == missing_recovered ]]
+        [[ "$scenario" == success || "$scenario" == mail_success || "$scenario" == migration_approved || "$scenario" == missing_recovered ]]
+        if [[ "$scenario" == migration_approved ]]; then test -f /tmp/migration-applied; fi
         grep -Fx "ASISTENCIAQR_IMAGE=$approved" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$approved" && $(cat /tmp/rollouts) == "$approved" ]]
     else
-        [[ "$scenario" != success && "$scenario" != mail_success && "$scenario" != missing_recovered ]]
+        [[ "$scenario" != success && "$scenario" != mail_success && "$scenario" != migration_approved && "$scenario" != missing_recovered ]]
         grep -Fx "ASISTENCIAQR_IMAGE=$old" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$old" ]]
         if [[ "$scenario" == migration || "$scenario" == missing_unavailable ]]; then
