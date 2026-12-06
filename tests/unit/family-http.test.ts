@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createFamilyHandlers } from '../../src/server/families/family_http.js';
 import { createAccessHandlers } from '../../src/server/auth/access_http.js';
@@ -109,6 +109,51 @@ function buildFamilyDeps(overrides?: { mfaVerified?: boolean; adminAllowed?: boo
 }
 
 describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('uses the configured public origin for flyers behind a proxy', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://school.example');
+    const { handlers, mockFamily } = buildFamilyDeps();
+    const response = await handlers.issueFlyers(new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: { cookie: 'school_session=tok', origin: 'https://school.example', 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+    }));
+    expect(response.status).toBe(201);
+    expect(mockFamily.issueFamilyFlyers).toHaveBeenCalledWith(adminId, schoolId, { mode: 'PENDING_ONLY' }, 'https://school.example', expect.any(String), undefined);
+  });
+
+  it('does not issue production flyers with a localhost public URL', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://localhost:3000');
+    const { handlers, mockFamily } = buildFamilyDeps();
+    const response = await handlers.issueFlyers(new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: { cookie: 'school_session=tok', origin: 'https://localhost:3000', 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+    }));
+    expect(response.status).toBe(503);
+    expect(mockFamily.issueFamilyFlyers).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { appUrl: undefined, origin: 'http://localhost:3000' },
+    { appUrl: 'http://school.example', origin: 'http://school.example' },
+    { appUrl: 'https://user:pass@school.example', origin: 'https://school.example' },
+    { appUrl: 'https://school.example/path', origin: 'https://school.example' },
+  ])('rejects an unsafe production flyer origin ($appUrl)', async ({ appUrl, origin }) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', appUrl);
+    const { handlers, mockFamily } = buildFamilyDeps();
+    const response = await handlers.issueFlyers(new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: { cookie: 'school_session=tok', origin, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+    }));
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(mockFamily.issueFamilyFlyers).not.toHaveBeenCalled();
+  });
   it('blocks anonymous (401) and non-admin (403) callers on GET /api/v1/families', async () => {
     const { handlers } = buildFamilyDeps({ adminAllowed: false });
     const anon = await handlers.list(new Request(`http://localhost:3000/api/v1/families?schoolId=${schoolId}`));
@@ -173,7 +218,7 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
   });
 
   it('returns the original PDF on flyer retry and keeps PDF and raw codes out of idempotency records', async () => {
-    const { handlers, persistedStore, transactionRevalidations } = buildFamilyDeps();
+    const { handlers, mockFamily, persistedStore, transactionRevalidations } = buildFamilyDeps();
     const idem = randomUUID();
     const init = {
       method: 'POST',
@@ -190,6 +235,7 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
       new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, init)
     );
     expect(first.status).toBe(201);
+    expect(mockFamily.issueFamilyFlyers).toHaveBeenCalledWith(adminId, schoolId, { mode: 'PENDING_ONLY' }, 'http://localhost:3000', expect.any(String), undefined);
     expect(first.headers.get('cache-control')).toBe('private, no-store');
     expect(first.headers.get('vary')).toBe('Cookie');
     expect(first.headers.get('x-content-type-options')).toBe('nosniff');
