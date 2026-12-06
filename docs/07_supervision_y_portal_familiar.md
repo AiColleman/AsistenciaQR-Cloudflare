@@ -23,7 +23,7 @@ Incidencia tiene tipo, referencias, responsable, estado OPEN/INVESTIGATING/RESOL
 
 1. **Hoy:** estudiante seleccionado, fecha local, ingreso y aula separados, horas y estado del proceso. Ausencia nunca se muestra para una sesión inconclusa. Texto claro si no había clases o el vínculo ya no permite consulta.
 2. **Resumen:** dos bloques, uno por control; filtro por año, mes o rango. Período inicial desde el comienzo de la matrícula en el año hasta hoy, no desde una fecha inventada.
-3. **Calendario:** día con dos indicadores legibles y leyenda; texto/iconos además de color. Distinguir futuro, no lectivo, exento, pendiente, en revisión, sin ingreso, presente y ausente.
+3. **Calendario:** día con dos indicadores legibles y leyenda; texto/iconos además de color. Distinguir futuro, no lectivo, pendiente, en revisión, sin ingreso, presente y ausente. Los datos históricos de exención, si existen, requieren tratamiento explícito sin reclasificación automática (ADR-14).
 4. **Historial:** fecha, sección histórica, ingreso, aula, puntualidad, justificación y corrección relevante. Paginación, detalle y constancia individual autorizada.
 
 Selector para varios hijos; no compartir cuentas institucionalmente como solución. El apoderado no ve datos de otros estudiantes, motivo interno de discrepancia, contacto personal del docente ni auditoría sensible. Nombre del responsable escolar puede mostrarse por política institucional; base de privacidad: rol/área responsable en portal y nombre completo solo en supervisión interna.
@@ -32,15 +32,15 @@ La consulta carga datos al abrir, cambiar filtros o actualizar; no se requiere W
 
 ## 4. Métricas exactas por alumno/período
 
-Construir universo por calendario, matrícula efectiva y exenciones del contexto. No sumar puerta+aula como días adicionales.
+Construir el universo de nuevas jornadas por calendario y matrícula efectiva, sin exenciones individuales (DEC-16). No sumar puerta+aula como días adicionales. El tratamiento de registros históricos de exención requiere decisión explícita antes de cambiar reportes.
 
-**Aula:** P=presentes, A=ausentes, X=exentos, Q=pendientes/en revisión. Para porcentaje de asistencia sobre resultados concluidos: `100*P/(P+A)`; mostrar junto a él Q y cobertura `(P+A)/(P+A+Q)` cuando el denominador sea >0. X no entra. Ausencias justificadas siguen dentro de A, desglosadas; una métrica alternativa exige nombre explícito. No anunciar asistencia de todo el período cuando existen pendientes ocultos.
+**Aula:** P=presentes, A=ausentes, Q=pendientes/en revisión. Para porcentaje de asistencia sobre resultados concluidos: `100*P/(P+A)`; mostrar junto a él Q y cobertura `(P+A)/(P+A+Q)` cuando el denominador sea >0. Ausencias justificadas siguen dentro de A, desglosadas; una métrica alternativa exige nombre explícito. No anunciar asistencia de todo el período cuando existen pendientes ocultos.
 
-**Puerta:** E=ingresos, N=sin ingreso en días concluidos normales; excluye exentos y jornadas en revisión, reportadas aparte. `100*E/(E+N)` se denomina «días con ingreso registrado», no «asistencia en aula». Jornadas todavía abiertas aparecen pendientes para esta tasa.
+**Puerta:** E=ingresos, N=sin ingreso en días concluidos normales; excluye jornadas en revisión, reportadas aparte. `100*E/(E+N)` se denomina «días con ingreso registrado», no «asistencia en aula». Jornadas todavía abiertas aparecen pendientes para esta tasa.
 
 **Puntualidad:** T=tardíos, O=puntuales, U=indeterminados entre presentes/ingresos. `100*T/(T+O)` mide tardanza entre registros clasificables. Mostrar U; no convertir null/UNDETERMINED en puntual. Denominador cero = N/A. Redondear a dos decimales en presentación, conservar conteos enteros.
 
-Ejemplo normativo: aula P=8, A=2 (una justificada), Q=1, X=1: asistencia sobre concluidos 80 %, pendientes 1, cobertura 10/11=90.91 %. La falta justificada no convierte el resultado en 90 %.
+Ejemplo normativo para nuevas jornadas: aula P=8, A=2 (una justificada), Q=1: asistencia sobre concluidos 80 %, pendientes 1, cobertura 10/11=90.91 %. La falta justificada no convierte el resultado en 90 %.
 
 ## 5. Reportes y archivos
 

@@ -1,7 +1,8 @@
 'use client';
 
+import { LoadingCaption } from '../../components/LoadingState';
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, Plus, Search } from 'lucide-react';
 import type { StaffAccountView, StaffDirectory, StaffInvitationView, StaffRoleEnum } from '@/server/contracts/dtos/auth';
 import { workspaceButton, workspacePrimary, workspaceSurface } from '@/ui/components/WorkspaceDialog';
 import { StaffAccountDialog, StaffInvitationForm, StaffPendingInvitation } from './StaffDialogs';
@@ -101,7 +102,7 @@ export function StaffScreen({ schoolId, channels, refreshToken, onAccessFailure 
           <p className="mt-1 text-sm text-ink-secondary">{error}</p>
           <button type="button" className={workspaceButton + ' mt-4'} onClick={reload}>Volver a intentar</button>
         </section>
-      ) : <p className={workspaceSurface + ' p-5 text-sm text-ink-muted'} role="status">Cargando personal del colegio…</p> : (
+      ) : <LoadingCaption label="Cargando personal del colegio…" className={workspaceSurface + ' p-5 text-sm text-ink-muted'} /> : (
         <section className={workspaceSurface} aria-label="Directorio del personal">
           {error && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-tint px-5 py-3">
             <p role="status" className="text-sm text-ink-secondary">El directorio muestra la última información disponible.</p>
@@ -117,19 +118,17 @@ export function StaffScreen({ schoolId, channels, refreshToken, onAccessFailure 
             </label>
             <label className="relative min-w-[10.5rem]">
               <span className="sr-only">Filtrar por rol</span>
-              <select className={staffField + ' appearance-none pr-9'} value={role} onChange={event => setRole(event.target.value as StaffRoleEnum | '')}>
+              <select className={staffField} value={role} onChange={event => setRole(event.target.value as StaffRoleEnum | '')}>
                 <option value="">Todos los roles</option>
                 {roleOrder.map(item => <option key={item} value={item}>{roleLabels[item]}</option>)}
               </select>
-              <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute top-3.5 right-3 text-ink-muted" />
             </label>
             <label className="relative min-w-[12rem]">
               <span className="sr-only">Filtrar por estado</span>
-              <select className={staffField + ' appearance-none pr-9'} value={status} onChange={event => setStatus(event.target.value as StaffStatus | '')}>
+              <select className={staffField} data-select-status value={status} onChange={event => setStatus(event.target.value as StaffStatus | '')}>
                 <option value="">Todos los estados</option>
                 {Object.entries(staffStatuses).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
               </select>
-              <ChevronDown size={14} aria-hidden="true" className="pointer-events-none absolute top-3.5 right-3 text-ink-muted" />
             </label>
           </div>
           <div className="overflow-x-auto">

@@ -58,7 +58,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Evidencia y cierre:** registrar commit/archivos, comandos ejecutados, entorno, resultados, límites y próxima tarea elegible. No inventar pruebas realizadas ni aprobaciones. Si es diseño/documentación sin código, justificar pruebas no aplicables y registrar comprobaciones reales. Aplicar la definición de terminado de docs/19.
 
-## T-COR-03 — Exenciones y justificaciones
+## T-COR-03 — Justificaciones
 
 **Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
 
@@ -66,15 +66,15 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Dependencias:** [T-COR-02](08_correcciones.md), [T-SCH-04](02_estructura.md), [T-OPS-03](12_operacion.md), [T-FND-03](00_fundacion.md), [T-FND-04](00_fundacion.md), [T-FND-05](00_fundacion.md)
 
-**Objetivo:** Exención previa por contexto; justificación conserva presencia/puntualidad.
+**Objetivo:** La justificación conserva presencia/puntualidad. DEC-16 retira las exenciones individuales del comportamiento objetivo; la adaptación del código y de los contratos previos queda pendiente.
 
 **Lectura necesaria:** [02](../docs/02_glosario_y_modelo_escolar.md), [07](../docs/07_supervision_y_portal_familiar.md), [10](../docs/10_correcciones_justificaciones_y_discrepancias.md).
 
 **Pasos de implementación:**
 
-1. Resolver el comportamiento: Exención previa por contexto; justificación conserva presencia/puntualidad.
+1. Resolver el comportamiento: la justificación conserva presencia/puntualidad; no crear exenciones individuales nuevas.
 2. Implementar reglas y validaciones del caso: Ausencia justificada sigue en total de ausencias con desglose.
-3. Implementar/verificar operaciones `createExemption`, `listExemptions`, `revokeExemption`, con autorización por objeto y errores del contrato.
+3. Revisar el impacto y compatibilidad de las operaciones existentes `createExemption`, `listExemptions` y `revokeExemption` antes de adaptar contratos o datos; conservar la evidencia histórica.
 4. Ejecutar el escenario positivo y el negativo TC-COR-03-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 

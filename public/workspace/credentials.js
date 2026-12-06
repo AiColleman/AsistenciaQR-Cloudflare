@@ -339,26 +339,28 @@ var SchoolCredentials = (function () {
       return json;
     }
 
-    async function downloadPdf(path, fallbackFilename, signal, isDisposed, params = {}) {
+    async function downloadFile(path, fallbackFilename, signal, isDisposed, { params, body, zipPart } = {}) {
       const query = new URLSearchParams({ schoolId, ...params });
       let response;
       try {
         response = await fetcher(`${path}?${query}`, {
-          method: 'GET',
+          method: body ? 'POST' : 'GET',
           credentials: 'same-origin',
           cache: 'no-store',
-          headers: { Accept: 'application/pdf, application/json' },
+          headers: body ? { Accept: 'application/zip, application/json', 'Content-Type': 'application/json' }
+            : { Accept: 'application/pdf, application/json' },
+          ...(body ? { body: JSON.stringify(body) } : {}),
           signal,
         });
       } catch (err) {
         if (err && err.name === 'AbortError') throw failure('cancelled', '');
-        throw failure('offline', 'No se pudo descargar el PDF por pérdida de conexión.');
+        throw failure('offline', 'Se perdió la conexión durante la descarga.');
       }
       if (isDisposed && isDisposed()) return;
       if (response.status === 401) throw failure('expired', 'Tu sesión expiró.');
-      if (response.status === 403) throw failure('forbidden', 'No tienes permiso para descargar este PDF.');
+      if (response.status === 403) throw failure('forbidden', 'No tienes permiso para descargar este archivo.');
       if (!response.ok) {
-        let errMsg = 'El archivo PDF no está disponible.';
+        let errMsg = 'El archivo no está disponible.';
         try {
           const j = await response.json();
           if (isObject(j) && isObject(j.error) && j.error.message) errMsg = String(j.error.message);
@@ -377,7 +379,7 @@ var SchoolCredentials = (function () {
       const objUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = objUrl;
-      link.download = filename;
+      link.download = zipPart ? filename.replace(/\.zip$/i, `-parte-${zipPart}.zip`) : filename;
       link.rel = 'noopener';
       document.body.appendChild(link);
       link.click();
@@ -385,19 +387,26 @@ var SchoolCredentials = (function () {
       window.setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
     }
 
+    async function loadCatalog(path, filters, signal) {
+      const items = [];
+      let cursor;
+      do {
+        const page = await requestJson('GET', path, { params: { ...filters, limit: 100, cursor }, signal });
+        if (Array.isArray(page?.items)) items.push(...page.items);
+        cursor = page?.nextCursor;
+      } while (cursor);
+      return items;
+    }
+
     return {
       loadCatalogs(signal) {
         return Promise.all([
-          requestJson('GET', '/api/v1/academic-years', { params: { limit: 100 }, signal }),
-          requestJson('GET', '/api/v1/structure', { params: { kind: 'LEVEL', limit: 100 }, signal }),
-          requestJson('GET', '/api/v1/structure', { params: { kind: 'GRADE', limit: 100 }, signal }),
-          requestJson('GET', '/api/v1/structure', { params: { kind: 'SECTION', limit: 100 }, signal }),
-        ]).then(([years, levels, grades, sections]) => ({
-          years: Array.isArray(years && years.items) ? years.items : [],
-          levels: Array.isArray(levels && levels.items) ? levels.items : [],
-          grades: Array.isArray(grades && grades.items) ? grades.items : [],
-          sections: Array.isArray(sections && sections.items) ? sections.items : [],
-        }));
+          loadCatalog('/api/v1/academic-years', {}, signal),
+          loadCatalog('/api/v1/structure', { kind: 'LEVEL' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'GRADE' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'SECTION' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'SHIFT' }, signal),
+        ]).then(([years, levels, grades, sections, shifts]) => ({ years, levels, grades, sections, shifts }));
       },
       listCredentials(params, signal) {
         return requestJson('GET', '/api/v1/credentials', { params, signal });
@@ -411,10 +420,14 @@ var SchoolCredentials = (function () {
           idempotencyKey,
         });
       },
-      createBatch(payload, idempotencyKey) {
+      previewBatches(params, signal) {
+        return requestJson('GET', '/api/v1/credentials/batches/preview', { params, signal });
+      },
+      createBatch(payload, idempotencyKey, signal) {
         return requestJson('POST', '/api/v1/credentials/batches', {
           body: payload,
           idempotencyKey,
+          signal,
         });
       },
       reissueCredential(credentialId, payload, idempotencyKey) {
@@ -430,11 +443,14 @@ var SchoolCredentials = (function () {
         });
       },
       downloadCardPdf(credentialId, code, signal, isDisposed) {
-        return downloadPdf(`/api/v1/credentials/${credentialId}/card`, `carnet-${code || 'estudiante'}.pdf`, signal, isDisposed);
+        return downloadFile(`/api/v1/credentials/${credentialId}/card`, `carnet-${code || 'estudiante'}.pdf`, signal, isDisposed);
       },
       downloadBatchPdf(batchId, signal, isDisposed, forPrint) {
         const filename = forPrint ? 'lote-carnets-pvc.pdf' : 'lote-carnets.pdf';
-        return downloadPdf(`/api/v1/credentials/batches/${batchId}/pdf`, filename, signal, isDisposed, forPrint ? { format: 'pvc' } : {});
+        return downloadFile(`/api/v1/credentials/batches/${batchId}/pdf`, filename, signal, isDisposed, { params: forPrint ? { format: 'pvc' } : {} });
+      },
+      downloadBatchArchive(batchIds, scope, format, signal, isDisposed, zipPart) {
+        return downloadFile('/api/v1/credentials/batches/archive', 'carnets.zip', signal, isDisposed, { body: { batchIds, scope, format }, zipPart });
       },
     };
   }
@@ -452,17 +468,22 @@ var SchoolCredentials = (function () {
     let activeAbort = null;
     let photoAbort = null;
     let downloadAbort = null;
-    let catalogs = { years: [], levels: [], grades: [], sections: [] };
+    let batchAbort = null;
+    let historyAbort = null;
+    let historyBatches = null;
+    let batchDispatch = null;
+    let batchStage = 'settings';
+    let catalogs = { years: [], levels: [], grades: [], sections: [], shifts: [] };
     let schoolName = 'I.E.P. María Parado de Bellido';
     let items = [];
-    let batches = [];
     let selectedStudentId = null;
     let selectedPhotoUrl = null;
     let pendingActionSnapshot = null;
 
     root.innerHTML = `<div class="school-credentials">
       <div class="cred-top-actions">
-        <button class="button primary button-primary" type="button" id="credOpenBatchBtn">${icon('layers')}Emitir lote por sección</button>
+        <button class="button primary button-primary" type="button" id="credOpenBatchBtn" aria-haspopup="dialog">${icon('layers')}Emitir carnets</button>
+        <button class="button secondary button-secondary" type="button" id="credOpenBatchHistory" aria-haspopup="dialog">Historial de lotes</button>
       </div>
 
       <div id="credStateBanner" class="cred-banner" role="alert" hidden>
@@ -533,13 +554,6 @@ var SchoolCredentials = (function () {
             </table>
           </div>
 
-          <details class="batch-ledger" id="credBatchLedger">
-            <summary>
-              <span>Lotes de impresión por sección</span>
-              <span id="credBatchCountBadge" class="batch-pill">0 lotes</span>
-            </summary>
-            <div class="batch-ledger-body" id="credBatchLedgerBody"></div>
-          </details>
         </section>
 
         <aside class="cred-studio" aria-label="Vista previa del carnet oficial">
@@ -612,40 +626,81 @@ var SchoolCredentials = (function () {
         </div>
       </dialog>
 
-      <dialog class="cred-dialog" id="credBatchDialog" aria-labelledby="credBatchTitle" aria-describedby="credBatchDesc">
-        <form method="dialog" id="credBatchForm" novalidate>
+      <dialog class="cred-dialog" id="credBatchDialog" aria-labelledby="credBatchTitle">
+        <form id="credBatchForm" novalidate>
           <header class="dialog-header">
-            <h2 id="credBatchTitle">Emitir lote de carnets por sección</h2>
-            <p id="credBatchDesc">Genera un archivo PDF imprimible para los estudiantes activos de la sección seleccionada.</p>
+            <h2 id="credBatchTitle" tabindex="-1">Emitir carnets</h2>
+            <p id="credBatchDesc"></p>
           </header>
           <div class="dialog-content">
+          <div id="credBatchSettings">
+            <label class="form-field">
+              Alcance
+              <select id="credBatchScope">
+                <option value="section">Una sección</option>
+                <option value="shift">Un turno</option>
+                <option value="school">Todo el colegio</option>
+              </select>
+            </label>
+            <label class="form-field" id="credBatchShiftField" hidden>
+              Turno
+              <select id="credBatchShift"></select>
+            </label>
+            <div id="credBatchSectionFields">
+            <div class="cred-batch-filters">
+              <label class="form-field">
+                Nivel
+                <select id="credBatchLevel"></select>
+              </label>
+              <label class="form-field">
+                Grado
+                <select id="credBatchGrade"></select>
+              </label>
+            </div>
             <label class="form-field">
               Sección destino
               <select id="credBatchSection" required><option value="">Seleccionar sección</option></select>
-              <span class="field-error" id="credBatchSectionError" role="alert" hidden></span>
             </label>
+            </div>
             <fieldset class="radio-fieldset">
-              <legend>Alcance de emisión</legend>
+              <legend>Carnets a emitir</legend>
               <label class="radio-option">
                 <input type="radio" name="credBatchMode" value="missing" checked>
                 <span><strong>Solo estudiantes sin carnet activo</strong><small>Conserva vigentes los carnets ya impresos y completa únicamente los faltantes.</small></span>
               </label>
               <label class="radio-option">
                 <input type="radio" name="credBatchMode" value="reissue">
-                <span><strong>Reemitir toda la sección</strong><small>Revoca los carnets anteriores de la sección y emite una nueva versión para todos.</small></span>
+                <span><strong>Reemitir todos</strong><small>Los carnets vigentes de los grupos seleccionados dejarán de funcionar.</small></span>
               </label>
             </fieldset>
-            <label class="form-field action-reason-field" id="credBatchReasonField" hidden>
-              Motivo de reemisión masiva
-              <textarea id="credBatchReason" rows="3" maxlength="300" placeholder="Explica por qué se reemplazan las credenciales vigentes (mínimo 10 caracteres)"></textarea>
-              <span class="field-error" id="credBatchReasonError" role="alert" hidden></span>
-            </label>
-            <p class="impact-note">Solo se incluirán estudiantes con estado activo en la sección elegida. El archivo PDF se genera en el servidor antes de habilitar la descarga.</p>
+          </div>
+          <div id="credBatchReview" hidden></div>
+          <div id="credBatchResult" hidden></div>
+          <p id="credBatchStatus" class="board-meta" role="status" hidden></p>
+          <p class="field-error" id="credBatchError" role="alert" hidden></p>
           </div>
           <footer class="dialog-footer">
-            <button class="button quiet" type="submit" value="cancel">Cancelar</button>
-            <button class="button primary button-primary" type="submit" value="confirm" id="credConfirmBatchBtn">Generar lote PDF</button>
+            <button class="button quiet" type="button" id="credBatchBack">Cancelar</button>
+            <button class="button primary button-primary" type="submit" id="credConfirmBatchBtn">Revisar emisión</button>
           </footer>
+        </form>
+      </dialog>
+
+      <dialog class="cred-dialog cred-history-dialog" id="credBatchHistory" aria-labelledby="credBatchHistoryTitle">
+        <header class="dialog-header">
+          <h2 id="credBatchHistoryTitle">Historial de lotes</h2>
+          <p id="credBatchCountBadge"></p>
+        </header>
+        <div class="dialog-content">
+          <label class="form-field">
+            Sección
+            <select id="credHistorySection"></select>
+          </label>
+          <p class="field-error" id="credHistoryError" role="alert" hidden></p>
+          <div id="credBatchLedgerBody"></div>
+        </div>
+        <form method="dialog" class="dialog-footer">
+          <button class="button secondary button-secondary" type="submit">Cerrar</button>
         </form>
       </dialog>
 
@@ -690,6 +745,7 @@ var SchoolCredentials = (function () {
     const inspectHost = node('credInspectHost');
     const inspectDialog = node('credInspectDialog');
     const batchDialog = node('credBatchDialog');
+    const batchHistory = node('credBatchHistory');
     const actionDialog = node('credActionDialog');
     const openBatchBtn = node('credOpenBatchBtn');
     const primaryActionBtn = node('credPrimaryActionBtn');
@@ -936,18 +992,24 @@ var SchoolCredentials = (function () {
     }
 
     function renderBatches() {
-      node('credBatchCountBadge').textContent = `${batches.length} ${batches.length === 1 ? 'lote' : 'lotes'}`;
+      if (!batchHistory.open) return;
       const body = node('credBatchLedgerBody');
-      if (!batches.length) {
-        body.innerHTML = '<p class="board-meta">Los lotes generados por sección aparecerán aquí con su total emitido y descarga PDF.</p>';
+      if (historyBatches === null) {
+        node('credBatchCountBadge').textContent = '';
+        body.innerHTML = '<p class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Consultando lotes…</p>';
         return;
       }
-      body.innerHTML = batches
+      node('credBatchCountBadge').textContent = historyBatches.length === 20 ? '20 lotes más recientes' : `${historyBatches.length} ${historyBatches.length === 1 ? 'lote' : 'lotes'}`;
+      if (!historyBatches.length) {
+        body.innerHTML = '<p class="board-meta" role="status">No hay lotes para esta selección.</p>';
+        return;
+      }
+      body.innerHTML = historyBatches
         .map(
           (b) => `<div class="batch-item">
             <div>
               <strong>${escapeHtml(b.sectionLabel)} · ${escapeHtml(String(b.totalStudents))} estudiantes</strong>
-              <span>${escapeHtml(formatDateTime(b.createdAt))} · Estado ${escapeHtml(b.status)}</span>
+              <span>${escapeHtml(formatDateTime(b.createdAt))}${b.status === 'COMPLETED' ? '' : ' · PDF no disponible'}</span>
             </div>
             <div class="batch-actions">
               <button class="button secondary button-secondary" type="button" data-download-batch="${escapeHtml(b.id)}" ${
@@ -993,36 +1055,60 @@ var SchoolCredentials = (function () {
       const gradeById = new Map(catalogs.grades.map((g) => [g.id, g]));
       const levelById = new Map(catalogs.levels.map((l) => [l.id, l]));
 
-      const filteredSections = catalogs.sections.filter((sec) => {
-        if (yId && sec.academicYearId !== yId) return false;
-        const g = gradeById.get(sec.gradeId);
-        if (lId && g && g.levelId !== lId) return false;
-        return true;
+      const sectionOptions = catalogs.sections.flatMap((section) => {
+        if (section.academicYearId !== yId) return [];
+        const grade = gradeById.get(section.parentId);
+        if (!grade || (lId && grade.parentId !== lId)) return [];
+
+        const level = levelById.get(grade.parentId);
+        const label = [section.name, grade.name, !lId && level?.name].filter(Boolean).join(' · ');
+        return [{ id: section.id, label }];
       });
 
-      const formatSec = (sec) => {
-        const g = gradeById.get(sec.gradeId);
-        const l = g ? levelById.get(g.levelId) : null;
-        return [l && l.name, g && g.name, sec.name].filter(Boolean).join(' · ') || sec.name;
-      };
-
-      const optsHtml = filteredSections
-        .map((sec) => `<option value="${escapeHtml(sec.id)}">${escapeHtml(formatSec(sec))}</option>`)
+      const optsHtml = sectionOptions
+        .map(({ id, label }) => `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`)
         .join('');
 
       sectionSelect.innerHTML = '<option value="">Todas</option>' + optsHtml;
-      if (preferredSection && filteredSections.some((s) => s.id === preferredSection)) {
+      if (preferredSection && sectionOptions.some((section) => section.id === preferredSection)) {
         sectionSelect.value = preferredSection;
       }
 
-      const batchSecSelect = node('credBatchSection');
-      const prevBatchSec = batchSecSelect.value;
-      batchSecSelect.innerHTML = '<option value="">Seleccionar sección</option>' + optsHtml;
-      if (prevBatchSec && filteredSections.some((s) => s.id === prevBatchSec)) {
-        batchSecSelect.value = prevBatchSec;
-      } else if (sectionSelect.value) {
-        batchSecSelect.value = sectionSelect.value;
-      }
+    }
+
+    function refreshBatchFilters(selection = {}) {
+      const level = node('credBatchLevel');
+      const grade = node('credBatchGrade');
+      const section = node('credBatchSection');
+      const yearSections = catalogs.sections.filter((item) => item.academicYearId === yearSelect.value && item.active !== false);
+      const usedGrades = new Set(yearSections.map((item) => item.parentId));
+      const yearGrades = catalogs.grades.filter((item) => usedGrades.has(item.id));
+      const usedLevels = new Set(yearGrades.map((item) => item.parentId));
+      const levels = catalogs.levels.filter((item) => usedLevels.has(item.id));
+      const previousLevel = selection.levelId ?? level.value;
+      const previousGrade = selection.gradeId ?? grade.value;
+      const previousSection = selection.sectionId ?? section.value;
+      const option = (item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`;
+
+      level.innerHTML = '<option value="">Todos los niveles</option>' + levels.map(option).join('');
+      if (levels.some((item) => item.id === previousLevel)) level.value = previousLevel;
+      const grades = yearGrades.filter((item) => !level.value || item.parentId === level.value);
+      grade.innerHTML = '<option value="">Todos los grados</option>' + grades.map((item) => {
+        const levelName = !level.value && levels.find((entry) => entry.id === item.parentId)?.name;
+        return option({ ...item, name: [item.name, levelName].filter(Boolean).join(' · ') });
+      }).join('');
+      if (grades.some((item) => item.id === previousGrade)) grade.value = previousGrade;
+      const gradeById = new Map(grades.map((item) => [item.id, item]));
+      const sections = yearSections.filter((item) => gradeById.has(item.parentId) && (!grade.value || item.parentId === grade.value));
+      section.innerHTML = `<option value="">${sections.length ? 'Seleccionar sección' : 'Sin secciones disponibles'}</option>` + sections.map((item) => {
+        const parentGrade = gradeById.get(item.parentId);
+        const levelName = !level.value && levels.find((entry) => entry.id === parentGrade.parentId)?.name;
+        return option({ ...item, name: [item.name, !grade.value && parentGrade.name, levelName].filter(Boolean).join(' · ') });
+      }).join('');
+      if (sections.some((item) => item.id === previousSection)) section.value = previousSection;
+      section.disabled = sections.length === 0;
+      node('credConfirmBatchBtn').disabled = section.disabled;
+      node('credBatchError').hidden = true;
     }
 
     function handleError(err, fallbackTitle) {
@@ -1057,7 +1143,7 @@ var SchoolCredentials = (function () {
       activeAbort = new AbortController();
       if (!keepBanner) hideBanner();
 
-      tableBody.innerHTML = '<tr><td colspan="4"><div class="cred-empty" role="status"><p>Consultando credenciales del padrón…</p></div></td></tr>';
+      tableBody.innerHTML = '<tr><td colspan="4"><div class="cred-empty"><span class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Consultando credenciales del padrón…</span></div></td></tr>';
       try {
         const res = await api.listCredentials(
           {
@@ -1072,7 +1158,6 @@ var SchoolCredentials = (function () {
         if (disposed || myGen !== loadGen) return;
         schoolName = (res && res.schoolName) || schoolName;
         items = Array.isArray(res && res.items) ? res.items : [];
-        batches = Array.isArray(res && res.batches) ? res.batches : [];
         if (selectedStudentId && !items.some((r) => r.studentId === selectedStudentId)) {
           selectedStudentId = items[0] ? items[0].studentId : null;
         } else if (!selectedStudentId && items[0]) {
@@ -1109,6 +1194,7 @@ var SchoolCredentials = (function () {
     function setBusy(nextBusy) {
       busy = nextBusy;
       openBatchBtn.disabled = busy || forbidden;
+      node('credOpenBatchHistory').disabled = busy || forbidden;
       node('credSearchBtn').disabled = busy || forbidden;
       renderStudio();
       if (forbidden) {
@@ -1138,7 +1224,6 @@ var SchoolCredentials = (function () {
     });
     sectionSelect.addEventListener('change', () => {
       if (busy) return;
-      if (sectionSelect.value) node('credBatchSection').value = sectionSelect.value;
       loadList();
     });
     statusSelect.addEventListener('change', () => {
@@ -1167,14 +1252,19 @@ var SchoolCredentials = (function () {
       const btn = event.target.closest('[data-download-batch]');
       if (!btn || busy || forbidden) return;
       const bid = btn.dataset.downloadBatch;
+      const forPrint = btn.hasAttribute('data-print');
+      const error = node('credHistoryError');
+      error.hidden = true;
       if (downloadAbort) downloadAbort.abort();
       downloadAbort = new AbortController();
       setBusy(true);
-      const forPrint = btn.hasAttribute('data-print');
       try {
         await api.downloadBatchPdf(bid, downloadAbort.signal, () => disposed, forPrint);
       } catch (err) {
-        handleError(err, forPrint ? 'No se pudo descargar el lote para imprenta' : 'No se pudo descargar el lote PDF');
+        if (disposed || err?.state === 'cancelled') return;
+        error.textContent = err?.message || 'No se pudo descargar el lote de carnets.';
+        error.hidden = false;
+        if (err?.state === 'expired' || err?.state === 'forbidden') handleError(err);
       } finally {
         if (!disposed) setBusy(false);
       }
@@ -1287,78 +1377,269 @@ var SchoolCredentials = (function () {
       }
     });
 
+    function batchMessage(id, text = '') {
+      const element = node(id);
+      element.textContent = text;
+      element.hidden = !text;
+    }
+
+    function batchGroup(section) {
+      return [section.levelName, section.gradeName, section.sectionName].filter(Boolean).join(' · ');
+    }
+
+    function setBatchStage(stage) {
+      batchStage = stage;
+      node('credBatchSettings').hidden = stage !== 'settings';
+      node('credBatchReview').hidden = stage !== 'review';
+      node('credBatchResult').hidden = stage !== 'result';
+      const submit = node('credConfirmBatchBtn');
+      submit.hidden = stage === 'working' || stage === 'result';
+      submit.disabled = false;
+      const back = node('credBatchBack');
+      back.textContent = stage === 'review' ? 'Volver' : stage === 'result' ? 'Cerrar' : 'Cancelar';
+      back.disabled = stage === 'working';
+      node('credBatchTitle').textContent = {
+        settings: 'Emitir carnets', review: 'Revisar emisión', working: 'Generando carnets', result: 'Resultado de emisión',
+      }[stage];
+      if (stage === 'settings') submit.textContent = 'Revisar emisión';
+      if (stage === 'review') submit.textContent = batchDispatch.forceReissue ? 'Confirmar reemisión' : 'Generar carnets';
+      if (batchDialog.open) node('credBatchTitle').focus();
+    }
+
+    function updateBatchScope() {
+      const scope = node('credBatchScope').value;
+      node('credBatchSectionFields').hidden = scope !== 'section';
+      node('credBatchShiftField').hidden = scope !== 'shift';
+      node('credConfirmBatchBtn').disabled = scope === 'section' && node('credBatchSection').disabled;
+      batchMessage('credBatchError');
+    }
+
     openBatchBtn.addEventListener('click', () => {
-      if (busy) return;
-      node('credBatchSectionError').hidden = true;
-      node('credBatchReasonError').hidden = true;
-      node('credBatchReason').value = '';
-      const missingRadio = root.querySelector('input[name="credBatchMode"][value="missing"]');
-      if (missingRadio) missingRadio.checked = true;
-      node('credBatchReasonField').hidden = true;
-      batchDialog.returnValue = '';
+      if (busy || forbidden) return;
+      batchDispatch = null;
+      const selectedSection = catalogs.sections.find((item) => item.id === sectionSelect.value);
+      const selectedGrade = catalogs.grades.find((item) => item.id === selectedSection?.parentId);
+      refreshBatchFilters({ levelId: selectedGrade?.parentId || levelSelect.value, gradeId: selectedGrade?.id || '', sectionId: selectedSection?.id || '' });
+      const shiftIds = new Set(catalogs.sections.filter((item) => item.academicYearId === yearSelect.value && item.active !== false).map((item) => item.shiftId));
+      const shifts = catalogs.shifts.filter((item) => item.active !== false && shiftIds.has(item.id));
+      node('credBatchShift').innerHTML = '<option value="">Seleccionar turno</option>' + shifts.map((item) => {
+        const levelName = catalogs.levels.find((level) => level.id === item.parentId)?.name;
+        return `<option value="${escapeHtml(item.id)}">${escapeHtml([levelName, item.name].filter(Boolean).join(' · '))}</option>`;
+      }).join('');
+      node('credBatchScope').value = 'section';
+      node('credBatchShift').value = selectedSection?.shiftId || '';
+      root.querySelector('input[name="credBatchMode"][value="missing"]').checked = true;
+      batchMessage('credBatchDesc', yearSelect.selectedOptions[0]?.textContent || '');
+      batchMessage('credBatchStatus');
+      setBatchStage('settings');
+      updateBatchScope();
       batchDialog.showModal();
     });
 
-    root.querySelectorAll('input[name="credBatchMode"]').forEach((radio) => {
-      radio.addEventListener('change', () => {
-        const isReissue = root.querySelector('input[name="credBatchMode"]:checked')?.value === 'reissue';
-        node('credBatchReasonField').hidden = !isReissue;
-      });
+    async function loadBatchHistory() {
+      if (historyAbort) historyAbort.abort();
+      const controller = new AbortController();
+      historyAbort = controller;
+      historyBatches = null;
+      batchMessage('credHistoryError');
+      renderBatches();
+      try {
+        const data = await api.listCredentials({ academicYearId: yearSelect.value, sectionId: node('credHistorySection').value, limit: 1 }, controller.signal);
+        if (disposed || historyAbort !== controller) return;
+        historyBatches = Array.isArray(data?.batches) ? data.batches : [];
+        renderBatches();
+      } catch (err) {
+        if (disposed || err?.state === 'cancelled' || historyAbort !== controller) return;
+        node('credBatchLedgerBody').replaceChildren();
+        batchMessage('credHistoryError', err?.message || 'No se pudo consultar el historial.');
+        if (err?.state === 'expired' || err?.state === 'forbidden') handleError(err);
+      }
+    }
+
+    node('credOpenBatchHistory').addEventListener('click', () => {
+      if (busy || forbidden) return;
+      const yearsSections = catalogs.sections.filter((item) => item.academicYearId === yearSelect.value);
+      const grades = new Map(catalogs.grades.map((item) => [item.id, item]));
+      const levels = new Map(catalogs.levels.map((item) => [item.id, item.name]));
+      const select = node('credHistorySection');
+      select.innerHTML = '<option value="">Todas las secciones</option>' + yearsSections.map((item) => {
+        const grade = grades.get(item.parentId);
+        const label = [levels.get(grade?.parentId), grade?.name, item.name].filter(Boolean).join(' · ');
+        return `<option value="${escapeHtml(item.id)}">${escapeHtml(label)}</option>`;
+      }).join('');
+      select.value = sectionSelect.value;
+      batchHistory.showModal();
+      void loadBatchHistory();
+    });
+    node('credHistorySection').addEventListener('change', () => { void loadBatchHistory(); });
+    batchHistory.addEventListener('close', () => { historyAbort?.abort(); });
+    node('credBatchScope').addEventListener('change', updateBatchScope);
+    node('credBatchLevel').addEventListener('change', () => refreshBatchFilters());
+    node('credBatchGrade').addEventListener('change', () => refreshBatchFilters());
+    node('credBatchSection').addEventListener('change', () => batchMessage('credBatchError'));
+    node('credBatchShift').addEventListener('change', () => batchMessage('credBatchError'));
+
+    node('credBatchBack').addEventListener('click', () => {
+      if (busy || batchStage === 'working') return;
+      if (batchStage === 'review') {
+        batchMessage('credBatchError');
+        setBatchStage('settings');
+      } else {
+        batchDialog.close();
+      }
+    });
+    batchDialog.addEventListener('cancel', (event) => {
+      if (busy || batchStage === 'working') event.preventDefault();
     });
 
-    node('credBatchForm').addEventListener('submit', (event) => {
-      if (event.submitter && event.submitter.value !== 'confirm') return;
-      node('credBatchSectionError').hidden = true;
-      node('credBatchReasonError').hidden = true;
-      const secId = node('credBatchSection').value;
-      const isReissue = root.querySelector('input[name="credBatchMode"]:checked')?.value === 'reissue';
-      const reason = node('credBatchReason').value.trim();
-      if (!secId) {
-        event.preventDefault();
-        node('credBatchSectionError').textContent = 'Selecciona una sección para emitir el lote.';
-        node('credBatchSectionError').hidden = false;
+    async function reviewBatch() {
+      const scope = node('credBatchScope').value;
+      const sectionId = scope === 'section' ? node('credBatchSection').value : undefined;
+      const shiftId = scope === 'shift' ? node('credBatchShift').value : undefined;
+      const forceReissue = root.querySelector('input[name="credBatchMode"]:checked')?.value === 'reissue';
+      if (!yearSelect.value || (scope === 'section' && !sectionId) || (scope === 'shift' && !shiftId)) {
+        batchMessage('credBatchError', !yearSelect.value ? 'Selecciona un año lectivo.' : scope === 'section' ? 'Selecciona una sección.' : 'Selecciona un turno.');
         return;
       }
-      if (isReissue && reason.length < 10) {
-        event.preventDefault();
-        node('credBatchReasonError').textContent = 'Ingresa un motivo de al menos 10 caracteres para reemitir la sección.';
-        node('credBatchReasonError').hidden = false;
+      const target = scope === 'school' ? 'Todo el colegio' : scope === 'shift' ? node('credBatchShift').selectedOptions[0]?.textContent : node('credBatchSection').selectedOptions[0]?.textContent;
+      setBusy(true);
+      node('credBatchSettings').inert = true;
+      node('credConfirmBatchBtn').disabled = true;
+      batchMessage('credBatchStatus', 'Calculando la emisión…');
+      batchAbort = new AbortController();
+      try {
+        const preview = await api.previewBatches({ academicYearId: yearSelect.value, scope, sectionId, shiftId, forceReissue }, batchAbort.signal);
+        if (disposed) return;
+        if (!preview.sections.length) {
+          batchMessage('credBatchError', forceReissue ? 'El alcance elegido no tiene estudiantes activos.' : 'No hay carnets pendientes de emitir en el alcance elegido.');
+          return;
+        }
+        if (!Number.isInteger(preview.archiveBatchLimit) || preview.archiveBatchLimit < 1) throw failure('unavailable', 'No se pudo confirmar el tamaño de los paquetes.');
+        batchDispatch = { scope, forceReissue, target, archiveBatchLimit: preview.archiveBatchLimit, jobs: preview.sections.map((section) => ({ section, key: newUuid(), result: null, error: '' })) };
+        node('credBatchReview').innerHTML = `<p class="cred-batch-summary"><strong>${escapeHtml(target)}</strong><span>${preview.sections.length} ${preview.sections.length === 1 ? 'sección' : 'secciones'} · ${preview.totalStudents} ${preview.totalStudents === 1 ? 'estudiante' : 'estudiantes'}</span></p>
+          ${forceReissue ? '<p class="impact-note">Los carnets vigentes de estos grupos quedarán revocados al reemitir.</p>' : '<p class="board-meta">Se emitirán los carnets faltantes de los estudiantes activos.</p>'}`;
+        setBatchStage('review');
+      } catch (err) {
+        if (disposed || err?.state === 'cancelled') return;
+        batchMessage('credBatchError', err?.message || 'No se pudo calcular la emisión.');
+        if (err?.state === 'expired' || err?.state === 'forbidden') handleError(err);
+      } finally {
+        batchAbort = null;
+        if (!disposed) {
+          node('credBatchSettings').inert = false;
+          node('credConfirmBatchBtn').disabled = false;
+          batchMessage('credBatchStatus');
+          setBusy(false);
+        }
       }
+    }
+
+    function renderBatchResult() {
+      const completed = batchDispatch.jobs.filter((job) => job.result);
+      const pending = batchDispatch.jobs.filter((job) => !job.result);
+      const total = completed.reduce((sum, job) => sum + job.result.totalStudents, 0);
+      const single = batchDispatch.scope === 'section';
+      const parts = [];
+      for (let start = 0; start < completed.length; start += batchDispatch.archiveBatchLimit) {
+        parts.push(completed.slice(start, start + batchDispatch.archiveBatchLimit).map((job) => job.result.batchId));
+      }
+      batchDispatch.parts = parts;
+      const label = pending.length ? (completed.length ? 'Emisión parcial' : 'Emisión pendiente') : (single ? 'Lote listo' : 'Carnets listos');
+      node('credBatchResult').innerHTML = `<p class="cred-batch-summary"><strong>${escapeHtml(batchDispatch.target)}</strong><span>${completed.length} ${completed.length === 1 ? 'sección lista' : 'secciones listas'} · ${total} ${total === 1 ? 'estudiante' : 'estudiantes'}</span></p>
+        ${parts.map((ids, index) => `<div class="cred-batch-downloads">
+          ${parts.length > 1 ? `<span class="board-meta">Parte ${index + 1} de ${parts.length} · ${ids.length} secciones</span>` : ''}
+          <button class="button primary button-primary" type="button" data-batch-format="a4" data-batch-part="${index}">${single ? 'Descargar PDF A4' : 'Descargar ZIP A4'}</button>
+          <button class="button secondary button-secondary" type="button" data-batch-format="pvc" data-batch-part="${index}">${single ? 'Descargar para imprenta' : 'Descargar ZIP para imprenta'}</button>
+        </div>`).join('')}
+        ${!single && completed.length ? `<details class="cred-batch-pending"><summary>Descargar PDF por sección</summary>
+          ${completed.map((job) => `<div class="batch-item"><strong>${escapeHtml(batchGroup(job.section))}</strong><div class="batch-actions">
+            <button class="button secondary button-secondary" type="button" data-batch-format="a4" data-batch-id="${escapeHtml(job.result.batchId)}">Descargar PDF A4</button>
+            <button class="button secondary button-secondary" type="button" data-batch-format="pvc" data-batch-id="${escapeHtml(job.result.batchId)}">Descargar para imprenta</button>
+          </div></div>`).join('')}
+        </details>` : ''}
+        ${pending.length ? `<details class="cred-batch-pending"><summary>${pending.length} ${pending.length === 1 ? 'sección pendiente' : 'secciones pendientes'}</summary>
+          <ul>${pending.map((job) => `<li><strong>${escapeHtml(batchGroup(job.section))}</strong>${job.error ? `<span>${escapeHtml(job.error)}</span>` : ''}</li>`).join('')}</ul>
+        </details><button class="button secondary button-secondary" type="button" id="credRetryBatch">Reintentar pendientes</button>` : ''}`;
+      setBatchStage('result');
+      node('credBatchTitle').textContent = label;
+    }
+
+    async function issueBatches() {
+      if (!batchDispatch || busy) return;
+      const { jobs, forceReissue } = batchDispatch;
+      const pending = jobs.filter((job) => !job.result);
+      setBusy(true);
+      setBatchStage('working');
+      batchMessage('credBatchError');
+      batchAbort = new AbortController();
+      try {
+        for (const [index, job] of pending.entries()) {
+          if (disposed) return;
+          batchMessage('credBatchStatus', `${index + 1} de ${pending.length} · ${batchGroup(job.section)}`);
+          try {
+            const result = await api.createBatch({ sectionId: job.section.sectionId, forceReissue, ...(forceReissue ? {} : { missingOnly: true }) }, job.key, batchAbort.signal);
+            if (!result?.batchId) throw failure('unavailable', 'No se confirmó la generación del lote.');
+            job.result = result;
+            job.error = '';
+          } catch (err) {
+            if (disposed || err?.state === 'cancelled') return;
+            job.error = err?.message || 'No se pudo generar el lote de esta sección.';
+            if (['expired', 'forbidden', 'offline', 'unavailable'].includes(err?.state)) {
+              if (err?.state === 'expired' || err?.state === 'forbidden') handleError(err);
+              break;
+            }
+          }
+        }
+        if (disposed) return;
+        batchMessage('credBatchStatus');
+        renderBatchResult();
+        if (jobs.some((job) => job.result)) void loadList(true);
+      } finally {
+        batchAbort = null;
+        if (!disposed) setBusy(false);
+      }
+    }
+
+    node('credBatchForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (busy) return;
+      batchMessage('credBatchError');
+      if (batchStage === 'settings') void reviewBatch();
+      if (batchStage === 'review') void issueBatches();
     });
 
-    batchDialog.addEventListener('close', async () => {
-      if (batchDialog.returnValue !== 'confirm' || disposed) return;
-      const secId = node('credBatchSection').value;
-      const forceReissue = root.querySelector('input[name="credBatchMode"]:checked')?.value === 'reissue';
-      const reason = node('credBatchReason').value.trim();
-      if (!secId) return;
+    node('credBatchResult').addEventListener('click', async (event) => {
+      if (busy || !batchDispatch) return;
+      if (event.target.closest('#credRetryBatch')) {
+        await issueBatches();
+        return;
+      }
+      const button = event.target.closest('[data-batch-format]');
+      if (!button) return;
+      const format = button.dataset.batchFormat;
+      const partIndex = Number(button.dataset.batchPart);
+      const batchIds = batchDispatch.parts[partIndex];
+      const pdfId = button.dataset.batchId || (batchDispatch.scope === 'section' ? batchIds?.[0] : null);
+      if (!pdfId && !batchIds?.length) return;
       setBusy(true);
-      hideBanner();
+      batchMessage('credBatchError');
+      batchMessage('credBatchStatus', pdfId ? 'Preparando PDF…' : 'Preparando ZIP…');
+      downloadAbort = new AbortController();
       try {
-        const res = await api.createBatch(
-          { sectionId: secId, forceReissue, ...(reason ? { reason } : {}) },
-          newUuid()
-        );
-        if (disposed) return;
-        node('credBatchLedger').open = true;
-        if (res && res.omittedCount > 0) {
-          showBanner(
-            'Lote generado con observaciones',
-            `Se incluyeron ${res.totalStudents} estudiantes activos en el PDF y se omitieron ${res.omittedCount} registros inactivos.`,
-            'warning'
-          );
+        if (pdfId) {
+          await api.downloadBatchPdf(pdfId, downloadAbort.signal, () => disposed, format === 'pvc');
         } else {
-          showBanner(
-            'Lote de carnets listo para descargar',
-            `Se compiló el archivo PDF de la sección con ${res.totalStudents} estudiantes.`,
-            'success'
-          );
+          await api.downloadBatchArchive(batchIds, batchDispatch.scope, format, downloadAbort.signal, () => disposed, batchDispatch.parts.length > 1 ? partIndex + 1 : undefined);
         }
-        await loadList(true);
       } catch (err) {
-        handleError(err, 'No se pudo generar el lote de carnets');
+        if (disposed || err?.state === 'cancelled') return;
+        batchMessage('credBatchError', err?.message || 'No se pudo descargar el archivo.');
+        if (err?.state === 'expired' || err?.state === 'forbidden') handleError(err);
       } finally {
-        if (!disposed) setBusy(false);
+        if (!disposed) {
+          batchMessage('credBatchStatus');
+          setBusy(false);
+        }
       }
     });
 
@@ -1372,10 +1653,13 @@ var SchoolCredentials = (function () {
         if (activeAbort) activeAbort.abort();
         if (photoAbort) photoAbort.abort();
         if (downloadAbort) downloadAbort.abort();
+        if (batchAbort) batchAbort.abort();
+        if (historyAbort) historyAbort.abort();
         cleanupTiltMain();
         cleanupTiltLarge();
         if (inspectDialog.open) inspectDialog.close();
         if (batchDialog.open) batchDialog.close();
+        if (batchHistory.open) batchHistory.close();
         if (actionDialog.open) actionDialog.close();
         root.replaceChildren();
       },

@@ -73,11 +73,13 @@ export type EditGuardianContactInput = z.infer<typeof EditGuardianContactInputSc
 export const IssueFamilyFlyersInputSchema = z
   .object({
     academicYearId: z.string().uuid().optional(),
+    shiftId: z.string().uuid().nullable().optional(),
     levelId: z.string().uuid().nullable().optional(),
     gradeId: z.string().uuid().nullable().optional(),
     sectionId: z.string().uuid().nullable().optional(),
     studentId: z.string().uuid().nullable().optional(),
     mode: z.enum(['PENDING_ONLY', 'ALL_STUDENTS']).default('PENDING_ONLY'),
+    archiveBySection: z.boolean().optional(),
     previewFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   })
   .strict();

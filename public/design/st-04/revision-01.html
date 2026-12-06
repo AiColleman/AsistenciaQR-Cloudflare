@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ST-04 · Horarios y calendario · Revisión 01</title>
+  <link rel="stylesheet" href="./revision-01.css">
+  <script src="./revision-01.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#contenido">Ir al contenido</a>
+  <div class="review-bar">
+    <div><strong>ST-04 / Revisión 01</strong><span>Propuesta de escritorio · datos ficticios</span></div>
+    <label for="scenario">Revisar estado</label>
+    <select id="scenario">
+      <option value="ready">Contenido disponible</option><option value="loading">Cargando</option>
+      <option value="empty">Sin configuración</option><option value="invalid">Horario inválido</option>
+      <option value="retroactive">Suspensión retroactiva</option><option value="overlap">Excepciones contradictorias</option>
+      <option value="server">Servidor no disponible</option><option value="offline">Sin conexión</option>
+      <option value="session">Sesión vencida</option><option value="permission">Sin permiso</option>
+      <option value="conflict">Conflicto de versión</option><option value="success">Confirmación de ejemplo</option>
+    </select>
+  </div>
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="brand"><span>I.E.P.</span><strong>María Parado<br>de Bellido</strong><small>Asistencia escolar</small></div>
+      <nav aria-label="Navegación de ejemplo"><span>Mi espacio</span><span>Asistencia</span><span>Estudiantes</span><span>Estructura escolar</span><span class="current" aria-current="page">Configuración <b>→</b></span></nav>
+      <p class="side-note">Espacio de administración<br><small>Vista de demostración</small></p>
+    </aside>
+    <div class="main-area">
+      <header class="topbar"><p>Administración <span>/</span> <strong>Horarios y calendario</strong></p><div class="account"><span aria-hidden="true">AD</span><div>Cuenta de ejemplo<small>Administración</small></div></div></header>
+      <main id="contenido" tabindex="-1">
+        <div class="heading"><div><h1>Horarios y calendario</h1><p>Organiza los días de asistencia y sus condiciones para cada turno.</p></div><button class="button primary" data-open="change-dialog">Configurar una fecha <span aria-hidden="true">+</span></button></div>
+        <section class="context" aria-label="Contexto de consulta">
+          <div class="context-intro"><span>Año escolar de ejemplo</span><strong>2026 <small>Referencia</small></strong></div>
+          <label>Nivel y turno<select id="level"><option value="primary">Primaria · Mañana</option><option value="secondary">Secundaria · Tarde</option></select></label>
+          <div class="context-note"><span class="context-mark" aria-hidden="true"></span><p>Una misma fecha puede tener condiciones distintas en puerta y aula.</p></div>
+        </section>
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div id="content-area">
+          <div class="section-title"><div><h2>Calendario escolar</h2><p>Calendario de ejemplo. Selecciona un día para consultar su configuración.</p></div><button class="text-button" data-open="history-dialog">Ver historial de versiones <span aria-hidden="true">↗</span></button></div>
+          <section class="calendar-layout" aria-label="Calendario y detalle de fecha">
+            <div class="calendar-panel">
+              <div class="calendar-head"><div><h3 id="month-title"></h3></div><div class="month-nav"><button id="previous-month" aria-label="Mes anterior">←</button><button id="next-month" aria-label="Mes siguiente">→</button></div></div>
+              <div class="weekdays" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
+              <div id="calendar-grid" class="calendar-grid" aria-label="Días del mes"></div>
+              <div class="legend"><span><i class="dot teaching"></i> Día lectivo</span><span><i class="dot holiday"></i> Feriado de ejemplo</span><span><i class="dot suspended"></i> Suspensión de ejemplo</span></div>
+            </div>
+            <aside class="day-panel" aria-labelledby="selected-date"><h3 id="selected-date"></h3><p class="day-subtitle" id="day-type"></p><div class="day-rule"></div><div class="day-context"><div><span class="context-icon" aria-hidden="true">P</span><div><strong>Puerta</strong><small>Control de ingreso</small></div></div><span class="status">Sin configurar</span></div><div class="day-context"><div><span class="context-icon" aria-hidden="true">A</span><div><strong>Aula</strong><small>Asistencia por sección</small></div></div><span class="status">Sin configurar</span></div><p class="day-footnote">Fecha seleccionada. Consulta o modifica cada contexto por separado.</p><button class="button secondary full" data-open="change-dialog">Revisar esta fecha <span aria-hidden="true">→</span></button></aside>
+          </section>
+          <section class="settings" aria-labelledby="settings-title"><div class="settings-intro"><h2 id="settings-title">Condiciones de asistencia</h2><p id="selected-level">Primaria · Mañana</p></div><div class="setting-rows"><div class="setting-row"><div><strong>Horarios de puerta y aula</strong><p>Apertura, tardanza y cierre se definen para cada contexto.</p></div><button class="text-button" data-open="schedule-dialog">Configurar horarios <span aria-hidden="true">→</span></button></div><div class="setting-row"><div><strong>Exenciones previas</strong><p>Consulta las exenciones según su fecha y contexto.</p></div><button class="text-button" data-open="exemption-dialog">Ver exenciones <span aria-hidden="true">→</span></button></div></div></section>
+          <div class="version-line"><div><span class="version-mark" aria-hidden="true"></span><p><strong>Las versiones conservan el historial</strong><br>Los cambios de horario se aplican a jornadas futuras.</p></div><button class="text-button" data-open="history-dialog">Consultar versiones <span aria-hidden="true">→</span></button></div>
+        </div>
+        <footer>Ejemplo para revisión visual <span>·</span> No modifica información del colegio</footer>
+      </main>
+    </div>
+  </div>
+  <dialog id="change-dialog"><form method="dialog"><div class="dialog-header"><div><h2>Revisar una fecha</h2><p>Selecciona el alcance antes de previsualizar el cambio.</p></div><button class="close" value="cancel" aria-label="Cerrar">×</button></div><div class="form-grid"><label>Fecha<input id="change-date" type="date"></label><label>Contexto<select id="change-context"><option>Puerta</option><option>Aula</option><option>Puerta y aula</option></select></label><label>Clasificación<select><option>Día lectivo</option><option>Feriado</option><option>Suspensión</option></select></label><label>Motivo<input type="text" placeholder="Añadir un motivo de ejemplo"></label></div><p class="dialog-note">Una suspensión retroactiva requiere revisión de su impacto. Los registros anteriores se conservan.</p><div class="dialog-actions"><button class="button secondary" value="cancel">Cancelar</button><button class="button primary" value="preview">Previsualizar impacto</button></div></form></dialog>
+  <dialog id="preview-dialog"><form method="dialog"><div class="dialog-header"><div><h2>Revisa antes de confirmar</h2><p>Comprueba la fecha y el alcance de este ejemplo.</p></div><button class="close" value="cancel" aria-label="Cerrar">×</button></div><dl class="preview-details"><div><dt>Fecha seleccionada</dt><dd id="preview-date"></dd></div><div><dt>Contexto</dt><dd id="preview-context"></dd></div><div><dt>Impacto</dt><dd>Revisión ilustrativa, sin cambios sobre registros reales.</dd></div></dl><p class="dialog-note">Esta maqueta no consulta ni modifica información del colegio.</p><div class="dialog-actions"><button class="button secondary" value="back">Volver</button><button class="button primary" value="confirm">Confirmar ejemplo</button></div></form></dialog>
+  <dialog id="schedule-dialog"><form method="dialog"><div class="dialog-header"><div><h2>Puerta y aula</h2><p>Las condiciones se configuran de manera independiente.</p></div><button class="close" value="cancel" aria-label="Cerrar">×</button></div><div class="schedule-list"><div><strong>Puerta</strong><span>Apertura · Tardanza · Cierre</span><b>Sin configurar</b></div><div><strong>Aula</strong><span>Horario y modalidad de puntualidad</span><b>Sin configurar</b></div></div><p class="dialog-note">Los horarios reales se definen para cada institución; esta vista no los modifica.</p><div class="dialog-actions"><button class="button secondary" value="cancel">Cerrar</button></div></form></dialog>
+  <dialog id="exemption-dialog"><form method="dialog"><div class="dialog-header"><div><h2>Exenciones previas</h2><p>Consulta su vigencia y contexto antes de la jornada.</p></div><button class="close" value="cancel" aria-label="Cerrar">×</button></div><div class="empty-dialog"><strong>Sin exenciones de ejemplo</strong><p>Una exención y una justificación cumplen funciones distintas.</p></div><div class="dialog-actions"><button class="button secondary" value="cancel">Cerrar</button></div></form></dialog>
+  <dialog id="history-dialog"><form method="dialog"><div class="dialog-header"><div><h2>Versiones de configuración</h2><p>Los cambios conservan la información anterior.</p></div><button class="close" value="cancel" aria-label="Cerrar">×</button></div><div class="history-entry"><span class="history-dot"></span><div><strong>Versión de ejemplo</strong><p>Referencia visual · Sin fecha de vigencia real</p></div><span class="status">Ejemplo</span></div><div class="dialog-actions"><button class="button secondary" value="cancel">Cerrar</button></div></form></dialog>
+</body>
+</html>

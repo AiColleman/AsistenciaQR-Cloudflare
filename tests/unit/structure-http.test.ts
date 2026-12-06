@@ -3,6 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { createStructureHandlers } from '../../src/server/structure/structure_http.js';
 import type { StructureService } from '../../src/server/structure/structure_service.js';
 import { AuthenticationError, ForbiddenError } from '../../src/server/contracts/errors.js';
+import { SchoolConfigInputSchema, StructurePatchSchema, YearPatchSchema } from '../../src/server/contracts/dtos/structure.js';
+
+it.each([
+  [SchoolConfigInputSchema, { name: 'Colegio de prueba', supportContact: '', expectedVersion: 1 }],
+  [YearPatchSchema, { name: 'Año de prueba', expectedVersion: 1 }],
+  [StructurePatchSchema, { name: 'Sección C', expectedVersion: 1 }],
+] as const)('accepts an ordinary configuration change without a typed reason', (schema, input) => {
+  expect(schema.parse(input)).toEqual(input);
+});
 
 describe('ST03 HTTP request boundary', () => {
   const schoolId = randomUUID(), actorId = randomUUID();

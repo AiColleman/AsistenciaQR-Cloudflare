@@ -7,6 +7,7 @@ import { StructureService } from '../structure/structure_service.js';
 import { StudentService } from '../students/student_service.js';
 import { sanitizeAndStripExif } from '../students/image_sanitizer.js';
 import { CredentialService } from '../credentials/credential_service.js';
+import { ClosedGateArrivalInputSchema, type ClosedGateArrivalInput } from '../contracts/dtos/gate.js';
 import {
   QrPreviewInputSchema,
   QrPreviewInput,
@@ -329,6 +330,7 @@ export class GateService {
     client?: Pool | PoolClient
   ): Promise<{
     isAdmin: boolean;
+    isControlStaff: boolean;
     allowedPointIds: Set<string> | null;
     allowedShiftIds: Set<string> | null;
   }> {
@@ -347,11 +349,10 @@ export class GateService {
     );
 
     const roles = roleRes.rows.map((r) => String(r.role));
-    if (roles.includes('ADMIN')) {
-      return { isAdmin: true, allowedPointIds: null, allowedShiftIds: null };
-    }
-
     const isControlStaff = roles.includes('CONTROL_STAFF');
+    if (roles.includes('ADMIN')) {
+      return { isAdmin: true, isControlStaff, allowedPointIds: null, allowedShiftIds: null };
+    }
 
     const grantRes = await db.query(
       `SELECT sg.scope_type, sg.scope_id FROM app.scope_grants sg
@@ -381,14 +382,14 @@ export class GateService {
 
     if (grantRes.rows.length === 0) {
       // CONTROL_STAFF sin grants restrictivos específicos conserva alcance escolar
-      return { isAdmin: false, allowedPointIds: null, allowedShiftIds: null };
+      return { isAdmin: false, isControlStaff, allowedPointIds: null, allowedShiftIds: null };
     }
 
     const hasSchoolGrant = grantRes.rows.some(
       (g) => g.scope_type === 'SCHOOL' && g.scope_id === schoolId
     );
     if (hasSchoolGrant) {
-      return { isAdmin: false, allowedPointIds: null, allowedShiftIds: null };
+      return { isAdmin: false, isControlStaff, allowedPointIds: null, allowedShiftIds: null };
     }
 
     const ptIds = grantRes.rows
@@ -400,6 +401,7 @@ export class GateService {
 
     return {
       isAdmin: false,
+      isControlStaff,
       allowedPointIds: ptIds.length > 0 ? new Set(ptIds) : null,
       allowedShiftIds: shIds.length > 0 ? new Set(shIds) : null,
     };
@@ -3022,6 +3024,81 @@ export class GateService {
       throw new NotFoundError('No se encontró un estudiante con ese código en la institución.');
     }
     return res.rows[0].id;
+  }
+
+  /** The caller commits the entry, audit event, and HTTP replay in one transaction. */
+  async recordClosedArrival(
+    actorId: string,
+    schoolId: string,
+    input: ClosedGateArrivalInput,
+    client: PoolClient,
+    correlationId: string = randomUUID(),
+  ) {
+    const { gateDayId, gatePointId, studentCode, declaredTime, reason } = ClosedGateArrivalInputSchema.parse(input);
+    const scope = await this.resolveGateScope(actorId, schoolId, client);
+    if (!scope.isAdmin && !scope.isControlStaff) {
+      throw new ForbiddenError('Esta acción está reservada a Administración y al personal de Puerta.');
+    }
+    await this.assertGateChannelEnabled(schoolId, client);
+    const day = await this.lockGateDay(client, schoolId, gateDayId);
+    if (!day) throw new NotFoundError('Jornada de puerta no encontrada');
+    this.assertScopeAllows(scope, { shiftId: day.shift_id, gatePointId });
+    if (day.state !== 'CLOSED' || day.school_day !== this.clock.todaySchoolDay()) {
+      throw new ConflictError('Esta acción corresponde al turno cerrado de hoy.', 'CLOSED_GATE_DAY_REQUIRED');
+    }
+
+    const point = await client.query(
+      'SELECT id FROM app.gate_points WHERE id = $1 AND school_id = $2 AND active FOR SHARE',
+      [gatePointId, schoolId],
+    );
+    if (!point.rows.length) throw new ConflictError('Selecciona un punto de ingreso activo.');
+
+    const { rows: roster } = await client.query<{ id: string; exempt: boolean; status: string }>(
+      `SELECT s.id, ge.exempt, s.status
+       FROM app.gate_expected ge
+       JOIN app.students s ON s.id = ge.student_id AND s.school_id = ge.school_id
+       WHERE ge.school_id = $1 AND ge.gate_day_id = $2 AND UPPER(s.code) = UPPER($3)
+       LIMIT 2 FOR SHARE OF ge, s`,
+      [schoolId, gateDayId, studentCode],
+    );
+    if (!roster.length) throw new NotFoundError('El código no corresponde a un estudiante del padrón del turno.');
+    if (roster.length > 1) throw new ConflictError('El código coincide con más de un estudiante del padrón.');
+    const student = roster[0];
+    if (student.exempt || student.status !== 'ACTIVE') {
+      throw new ConflictError('El estudiante no está habilitado para registrar un ingreso en este turno.');
+    }
+
+    const now = this.clock.now();
+    const localTime = declaredTime.length === 5 ? `${declaredTime}:00` : declaredTime;
+    const arrival = new Date(`${day.school_day}T${localTime}-05:00`);
+    if (arrival > now) throw new ValidationError('La hora de llegada no puede ser posterior a la hora actual.');
+
+    const id = randomUUID();
+    const inserted = await client.query(
+      `INSERT INTO app.gate_entries (
+         id, school_id, gate_day_id, gate_point_id, student_id, observed_at, recorded_at,
+         effective_arrival_at, time_source, punctuality, method, actor_id, status, version, created_at, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $6, 'DECLARED', 'LATE', 'EXCEPTIONAL', $8, 'ACTIVE', 1, $7, $7)
+       ON CONFLICT (gate_day_id, student_id) WHERE status = 'ACTIVE' DO NOTHING RETURNING id`,
+      [id, schoolId, gateDayId, gatePointId, student.id, arrival, now, actorId],
+    );
+    if (!inserted.rows.length) throw new ConflictError('El estudiante ya tiene un ingreso registrado en este turno.', 'ALREADY_REGISTERED');
+
+    const effectiveArrivalAt = arrival.toISOString();
+    const recordedAt = now.toISOString();
+    await client.query(
+      `INSERT INTO app.outbox_events (
+         event_id, event_type, schema_version, school_id, aggregate_type, aggregate_id, aggregate_version, correlation_id, payload, occurred_at
+       ) VALUES ($1, 'GateEntryConfirmed.v1', 1, $2, 'GATE_ENTRY', $3, 1, $4, $5, $6)`,
+      [randomUUID(), schoolId, id, correlationId, JSON.stringify({ studentId: student.id, schoolDay: day.school_day, context: 'GATE' }), now],
+    );
+    await client.query(
+      `INSERT INTO app.audit_events (school_id, actor_id, action, object_type, object_id, correlation_id, reason, details, occurred_at)
+       VALUES ($1, $2, 'GATE_ENTRY_RECORDED_AFTER_CLOSE', 'GATE_ENTRY', $3, $4, $5, $6, $7)`,
+      [schoolId, actorId, id, correlationId, reason, JSON.stringify({ gateDayId, gatePointId, studentId: student.id, effectiveArrivalAt, recordedAt }), now],
+    );
+
+    return { id, gateDayId, studentId: student.id, effectiveArrivalAt, recordedAt, punctuality: 'LATE' as const };
   }
 
   /**

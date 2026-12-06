@@ -52,7 +52,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Aceptación positiva:** Desde matrícula hasta hoy los totales no duplican jornadas.
 
-**Negativo/fallo obligatorio:** Días futuros/no lectivos/exentos no inflan faltas.
+**Negativo/fallo obligatorio:** Días futuros o no lectivos no inflan faltas; datos históricos de exención no se reclasifican sin decisión explícita.
 
 **Entregables:** Implementación/configuración del comportamiento y pruebas proporcionales; Migración/contrato actualizado cuando corresponda; evidencia de resultado.
 

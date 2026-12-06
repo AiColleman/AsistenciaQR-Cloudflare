@@ -28,6 +28,8 @@ describe('ST-05 authenticated student boundary', () => {
       nextCursor: null,
       totalCount: 1,
     }), createStudent: vi.fn().mockResolvedValue(student),
+      incorporateStudent: vi.fn().mockResolvedValue({ student, enrollment: { id } }),
+      transferRosterEnrollment: vi.fn().mockResolvedValue({ newEnrollment: { id } }),
       updateStudent: vi.fn().mockResolvedValue(student), deactivateStudent: vi.fn().mockResolvedValue(student), uploadPhoto: vi.fn(), getPhotoMetadata: vi.fn().mockResolvedValue({ id }), getPrivatePhoto: vi.fn() };
     identify = vi.fn().mockResolvedValue({ accountId: id, roles: ['ADMIN'], mfaRequired: true, mfaVerified: true });
     authorize = vi.fn().mockResolvedValue(undefined);
@@ -58,6 +60,20 @@ describe('ST-05 authenticated student boundary', () => {
     expect((await handlers.student(request('/invalid'))).status).toBe(422);
     const req = new Request(request().url + '&schoolId=' + schoolId, { headers: request().headers });
     expect((await handlers.students(req)).status).toBe(422);
+  });
+  it('routes roster incorporation and transfer through the protected write boundary', async () => {
+    const placement = { academicYearId: key, sectionId: id, validFrom: '2026-04-06' };
+    const transfer = { newSectionId: key, effectiveDate: '2026-04-06', expectedVersion: 1 };
+    expect((await handlers.enrollments(request('/enrollments', 'POST', { ...placement, studentId: id }))).status).toBe(422);
+    expect((await handlers.enrollments(request('/enrollments', 'POST', { ...placement, studentId: id }, { 'Idempotency-Key': key }))).status).toBe(201);
+    expect(service.incorporateStudent).toHaveBeenCalledWith(id, schoolId, { ...placement, studentId: id },
+      expect.any(String), expect.objectContaining({ idempotencyKey: key, sessionToken: 'opaque-session' }));
+    identify.mockResolvedValueOnce({ accountId: id, mfaRequired: true, mfaVerified: false });
+    expect((await handlers.enrollment(request(`/enrollments/${id}`, 'PATCH', transfer, { 'Idempotency-Key': key }))).status).toBe(403);
+    expect(service.transferRosterEnrollment).not.toHaveBeenCalled();
+    expect((await handlers.enrollment(request(`/enrollments/${id}`, 'PATCH', transfer, { 'Idempotency-Key': key }))).status).toBe(200);
+    expect(service.transferRosterEnrollment).toHaveBeenCalledWith(id, schoolId, id, transfer,
+      expect.any(String), expect.objectContaining({ idempotencyKey: key, sessionToken: 'opaque-session' }));
   });
   it('returns a token-free authorized PhotoView and closes the binary response to caching', async () => {
     const response = await handlers.photo(request(`/${id}/photo`));

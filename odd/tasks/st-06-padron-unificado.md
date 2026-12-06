@@ -11,7 +11,7 @@ Unidad local con verificación de backend focalizada y `typecheck`. Ello incluye
 
 ## Tasks
 
-- [ ] T-UX-06-I (extensión) · S1–S3 · Implementación inline e inspección independiente PASS. Commit local pendiente.
+- [x] T-UX-06-I (extensión) · S1–S3 · Implementación inline e inspección independiente PASS · `aa467e3`.
 
 ## Log
 

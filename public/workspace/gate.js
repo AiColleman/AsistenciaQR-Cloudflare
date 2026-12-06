@@ -892,7 +892,7 @@ var SchoolGate = (function () {
 
       q('schoolDayText').textContent = state.schoolDay ? `Fecha escolar: ${state.schoolDay}` : 'Fecha del colegio';
       if (!shift) {
-        q('scheduleWindowText').textContent = 'Configura niveles y turnos en Estructura escolar';
+        q('scheduleWindowText').textContent = 'No hay turnos disponibles para esta fecha';
       } else if (!shift.isSchoolDay) {
         q('scheduleWindowText').textContent = shift.dayReason || 'Día no lectivo en calendario escolar';
       } else if (shift.schedule) {

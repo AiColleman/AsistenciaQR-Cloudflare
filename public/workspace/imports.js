@@ -201,7 +201,7 @@ var SchoolImports = (function () {
         <ol class="step-rail" aria-label="Pasos de importación">
           <li class="step-item is-current" id="impStep1" aria-current="step">
             <span class="step-marker" aria-hidden="true">1</span>
-            <span class="step-copy"><strong>Archivo y año</strong><small>Origen y vigencia</small></span>
+            <span class="step-copy"><strong>Archivo y año</strong></span>
           </li>
           <li class="step-item" id="impStep2">
             <span class="step-marker" aria-hidden="true">2</span>
@@ -218,10 +218,10 @@ var SchoolImports = (function () {
             <section id="impPanel1" class="step-panel" aria-labelledby="impUploadHeading">
               <header class="panel-heading">
                 <h2 id="impUploadHeading">Seleccionar año y archivo</h2>
-                <p>El archivo debe contener la identificación y la sección anual de cada estudiante. El turno se resuelve automáticamente desde la sección configurada.</p>
+                <p>Selecciona el año lectivo y sube el archivo del padrón.</p>
               </header>
               <form id="impUploadForm" novalidate>
-                <div class="form-grid">
+                <div class="import-year-field">
                   <label class="form-field">
                     Año lectivo
                     <select id="impYear" name="academicYearId" required>
@@ -229,11 +229,6 @@ var SchoolImports = (function () {
                     </select>
                     <span class="field-hint">Solo se habilita la carga para años lectivos abiertos.</span>
                     <span class="field-error" id="impErrorYear" role="alert" hidden></span>
-                  </label>
-                  <label class="form-field">
-                    Fecha de incorporación o cambio
-                    <input id="impEffectiveDate" name="effectiveDate" type="date">
-                    <span class="field-hint">Para el padrón inicial, deja esta fecha vacía y se usará el inicio del año. Para incorporaciones o cambios posteriores, indica su fecha efectiva.</span>
                   </label>
                 </div>
                 <div class="upload-section">
@@ -357,27 +352,6 @@ var SchoolImports = (function () {
             </section>
           </div>
 
-          <aside class="import-aside" aria-label="Resumen y garantías de la carga">
-            <h3>Resumen de la carga</h3>
-            <dl class="detail-fields">
-              <div><dt>Año lectivo</dt><dd id="impSumYear">Sin seleccionar</dd></div>
-              <div><dt>Archivo</dt><dd id="impSumFile">Ninguno</dd></div>
-              <div><dt>Vigencia cambios</dt><dd id="impSumDate">Inicio del año</dd></div>
-              <div><dt>Estado</dt><dd id="impSumStatus">Esperando archivo</dd></div>
-            </dl>
-            <div class="aside-rules">
-              <h4>Reglas del padrón</h4>
-              <ul>
-                <li><strong>Sin bajas automáticas:</strong> omitir a un estudiante del archivo conserva su estado actual.</li>
-                <li><strong>Historial protegido:</strong> los cambios de sección solo aplican desde la vigencia elegida y nunca alteran jornadas pasadas.</li>
-                <li><strong>Desactivación local:</strong> para retirar a un alumno de nuevas listas QR, usa su ficha en Estudiantes.</li>
-              </ul>
-            </div>
-            <p class="aside-security">
-              ${icon('shield')}
-              <span>Los archivos con fórmulas o macros se rechazan automáticamente antes de procesarse.</span>
-            </p>
-          </aside>
         </div>
       </section>
       <dialog class="import-confirm-dialog" id="impConfirmDialog" aria-labelledby="impConfirmTitle" aria-describedby="impConfirmDesc">
@@ -402,7 +376,6 @@ var SchoolImports = (function () {
     </div>`;
 
     const yearSelect = node('impYear');
-    const dateInput = node('impEffectiveDate');
     const dropZone = node('impDropZone');
     const fileInput = node('impFileInput');
     const pickFileBtn = node('impPickFileBtn');
@@ -455,10 +428,6 @@ var SchoolImports = (function () {
       bannerActionHandler = null;
     }
 
-    function setStatusText(text) {
-      node('impSumStatus').textContent = text;
-    }
-
     function setStep(step) {
       currentStep = step;
       for (const n of [1, 2, 3, 4]) {
@@ -471,20 +440,9 @@ var SchoolImports = (function () {
         if (num === step) el.setAttribute('aria-current', 'step');
         else el.removeAttribute('aria-current');
       });
-      const labels = {
-        1: selectedFile ? 'Archivo listo para mapear' : 'Esperando archivo',
-        2: 'Mapeando columnas',
-        3: 'Revisión pendiente de confirmación',
-        4: 'Confirmado por el servidor',
-      };
-      setStatusText(labels[step] || 'Esperando archivo');
     }
 
-    function updateSummary() {
-      const y = selectedYearObject();
-      node('impSumYear').textContent = y ? `${y.name}${y.status === 'CLOSED' ? ' (Cerrado)' : ''}` : 'Sin seleccionar';
-      node('impSumFile').textContent = selectedFile ? selectedFile.name : 'Ninguno';
-      node('impSumDate').textContent = dateInput.value || (y && y.startDate ? y.startDate : 'Inicio del año');
+    function updateUploadControls() {
       const closed = isSelectedYearClosed();
       pickFileBtn.disabled = blocked || busy || closed || !years.length;
       toMappingBtn.disabled = blocked || busy || closed || !selectedFile || !yearSelect.value;
@@ -494,7 +452,7 @@ var SchoolImports = (function () {
       if (disposed || err.state === 'cancelled') return;
       if (err.state === 'expired' || err.state === 'forbidden') {
         blocked = true;
-        updateSummary();
+        updateUploadControls();
         if (onAccessFailure) onAccessFailure(err.state);
         return;
       }
@@ -503,7 +461,6 @@ var SchoolImports = (function () {
           actionLabel: retryAction ? 'Reintentar' : '',
           onAction: retryAction,
         });
-        setStatusText('Sin conexión');
         return;
       }
       showBanner(fallbackTitle, err.message || 'El servidor no pudo completar la operación. Intenta nuevamente.', {
@@ -773,7 +730,7 @@ var SchoolImports = (function () {
       const copyEl = node('impResultCopy');
       if (copyEl) {
         const extra = Number(result.createdSectionsCount || 0) > 0
-          ? ` Se crearon automáticamente ${result.createdSectionsCount} ${result.createdSectionsCount === 1 ? 'sección nueva' : 'secciones nuevas'} en Estructura escolar.`
+          ? ` Se crearon automáticamente ${result.createdSectionsCount} ${result.createdSectionsCount === 1 ? 'sección nueva' : 'secciones nuevas'}.`
           : '';
         copyEl.textContent = `El servidor confirmó el lote y registró el informe auditable.${extra} Los estudiantes no incluidos en el archivo conservan su estado actual.`;
       }
@@ -791,7 +748,7 @@ var SchoolImports = (function () {
         fileCard.hidden = true;
         errorFile.textContent = 'Archivo bloqueado por seguridad: no se admiten archivos con macros o ejecutables.';
         errorFile.hidden = false;
-        updateSummary();
+        updateUploadControls();
         return;
       }
       if (!ALLOWED_EXT.test(file.name)) {
@@ -799,7 +756,7 @@ var SchoolImports = (function () {
         fileCard.hidden = true;
         errorFile.textContent = 'Formato no permitido. Selecciona un archivo CSV UTF-8 (.csv) o Excel (.xlsx) sin macros.';
         errorFile.hidden = false;
-        updateSummary();
+        updateUploadControls();
         return;
       }
       if (file.size === 0 || file.size > MAX_BYTES) {
@@ -807,7 +764,7 @@ var SchoolImports = (function () {
         fileCard.hidden = true;
         errorFile.textContent = 'El archivo está vacío o excede el límite máximo de 10 MB.';
         errorFile.hidden = false;
-        updateSummary();
+        updateUploadControls();
         return;
       }
 
@@ -817,8 +774,7 @@ var SchoolImports = (function () {
       fileNameEl.textContent = file.name;
       fileInfoEl.textContent = formatBytes(file.size);
       fileCard.hidden = false;
-      updateSummary();
-      setStatusText('Archivo listo para mapear');
+      updateUploadControls();
     }
 
     function setBusy(nextBusy) {
@@ -829,7 +785,7 @@ var SchoolImports = (function () {
       if (backUpload) backUpload.disabled = busy;
       if (backMapping) backMapping.disabled = busy;
       if (removeFileBtn) removeFileBtn.disabled = busy;
-      updateSummary();
+      updateUploadControls();
       updateConfirmButtonState();
     }
 
@@ -851,12 +807,9 @@ var SchoolImports = (function () {
 
       const version = ++generation;
       setBusy(true);
-      setStatusText('Analizando encabezados');
       showLoader({
         title: 'Analizando tu archivo Excel',
-        subtitle: 'Verificando seguridad sin macros, leyendo encabezados y extrayendo muestras reales.',
         fileName: selectedFile.name,
-        steps: ['Verificando archivo seguro', 'Detectando columnas compatibles', 'Preparando muestras reales'],
       });
       if (controller) controller.abort();
       controller = new AbortController();
@@ -878,7 +831,6 @@ var SchoolImports = (function () {
           errorFile.textContent = err.message || 'El archivo contiene fórmulas, macros o un formato inválido.';
           errorFile.hidden = false;
           showBanner('Archivo rechazado', err.message || 'Por seguridad, se bloquean archivos con fórmulas, macros o estructura dañada.');
-          setStatusText('Archivo rechazado');
         } else {
           handleAccessOrNetworkError(err, 'No se pudo leer el archivo', runInspectAndGoMapping);
         }
@@ -907,13 +859,10 @@ var SchoolImports = (function () {
       setBusy(true);
       toReviewBtn.disabled = true;
       setStep(3);
-      setStatusText('Validando filas');
       showLoader({
         title: 'Validando filas y secciones',
-        subtitle: 'Normalizando grados peruanos, detectando secciones nuevas y revisando documentos duplicados.',
         fileName: selectedFile.name,
         rowCount: inspectedRowCount,
-        steps: ['Validando códigos y DNI', 'Unificando grados y secciones', 'Generando resumen previo'],
       });
       reviewBody.innerHTML = '';
       totalsBody.innerHTML = '';
@@ -926,7 +875,6 @@ var SchoolImports = (function () {
           {
             file: selectedFile,
             academicYearId: yearSelect.value,
-            effectiveDate: dateInput.value || undefined,
             columnMapping: mapping,
           },
           controller.signal
@@ -940,7 +888,6 @@ var SchoolImports = (function () {
         setStep(2);
         if (err.state === 'validation' || err.state === 'conflict') {
           showBanner('No se pudo generar la vista previa', err.message || 'Verifica los datos del archivo y el mapeo de columnas.');
-          setStatusText('Revisión requerida');
         } else {
           handleAccessOrNetworkError(err, 'No se pudo validar el archivo', runPreview);
         }
@@ -964,13 +911,10 @@ var SchoolImports = (function () {
 
       const version = ++generation;
       setBusy(true);
-      setStatusText('Confirmando en servidor');
       showLoader({
         title: 'Confirmando importación en el colegio',
-        subtitle: 'Guardando estudiantes, creando secciones nuevas de forma atómica y registrando auditoría.',
         fileName: selectedFile ? selectedFile.name : '',
         rowCount: partial ? selectedKeys.size : validPreviewRows().length,
-        steps: ['Creando secciones nuevas', 'Registrando matrículas', 'Cerrando informe auditable'],
       });
       if (controller) controller.abort();
       controller = new AbortController();
@@ -990,17 +934,14 @@ var SchoolImports = (function () {
             err.message || 'Uno o más registros fueron modificados después de validar el archivo. Vuelve a generar la vista previa antes de confirmar.',
             { actionLabel: 'Volver a validar', onAction: runPreview }
           );
-          setStatusText('Vista previa desactualizada');
         } else if (err.state === 'offline' || err.state === 'unavailable') {
           showBanner(
             'Confirmación interrumpida',
             'No se recibió respuesta del servidor. Puedes reintentar de forma segura sin duplicar estudiantes ni asignaciones.',
             { actionLabel: 'Reintentar confirmación', onAction: runCommit }
           );
-          setStatusText('Pendiente de recuperación');
         } else if (err.state === 'validation') {
           showBanner('No se pudo confirmar el lote', err.message || 'Revisa la selección de filas e intenta nuevamente.');
-          setStatusText('Revisión requerida');
         } else {
           handleAccessOrNetworkError(err, 'No se pudo confirmar el lote', runCommit);
         }
@@ -1095,17 +1036,13 @@ var SchoolImports = (function () {
           null;
         if (preferred) {
           yearSelect.value = preferred.id;
-          if (preferred.startDate) dateInput.min = preferred.startDate;
-          if (preferred.endDate) dateInput.max = preferred.endDate;
         }
         if (isSelectedYearClosed()) {
           showBanner('Año lectivo cerrado', 'No es posible importar ni modificar el padrón de un año cerrado. Abre o selecciona un año lectivo activo.', { neutral: true });
-          setStatusText('Solo consulta');
         } else if (!years.length) {
-          showBanner('Sin años lectivos configurados', 'Configura primero un año lectivo y sus secciones en Estructura escolar antes de importar el padrón.', { neutral: true });
-          setStatusText('Sin año lectivo');
+          showBanner('Sin años lectivos configurados', 'Crea el año lectivo en Horarios y calendario → Administrar años. El padrón creará las secciones al confirmar la importación.', { neutral: true });
         }
-        updateSummary();
+        updateUploadControls();
       } catch (err) {
         handleAccessOrNetworkError(err, 'No se pudieron cargar los años lectivos', loadYears);
       }
@@ -1121,19 +1058,12 @@ var SchoolImports = (function () {
     yearSelect.addEventListener('change', () => {
       errorYear.hidden = true;
       hideBanner();
-      const y = selectedYearObject();
-      dateInput.min = y && y.startDate ? y.startDate : '';
-      dateInput.max = y && y.endDate ? y.endDate : '';
       if (isSelectedYearClosed()) {
         showBanner('Año lectivo cerrado', 'No es posible importar ni modificar el padrón de un año cerrado. Selecciona un año abierto.', { neutral: true });
-        setStatusText('Solo consulta');
-      } else {
-        setStatusText(selectedFile ? 'Archivo listo para mapear' : 'Esperando archivo');
       }
-      updateSummary();
+      updateUploadControls();
     });
 
-    dateInput.addEventListener('change', updateSummary);
 
     pickFileBtn.addEventListener('click', () => { if (!pickFileBtn.disabled) fileInput.click(); });
     fileInput.addEventListener('change', () => acceptFile(fileInput.files && fileInput.files[0]));
@@ -1160,7 +1090,7 @@ var SchoolImports = (function () {
       fileCard.hidden = true;
       errorFile.hidden = true;
       hideBanner();
-      updateSummary();
+      updateUploadControls();
       setStep(1);
     });
 

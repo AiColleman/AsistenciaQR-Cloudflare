@@ -2,6 +2,8 @@
 
 Fecha: 2026-10-13 · Estado: DT documentada, revisión técnica inicial pendiente.
 
+**Actualización posterior:** la exigencia de Stitch/MCP fue sustituida por instrucciones posteriores del propietario. Las nuevas pantallas se preparan una por una en Figma Make, con revisión y aprobación explícita según [docs/15](../15_experiencia_y_stitch_mcp.md). El texto siguiente conserva la decisión histórica.
+
 ## Contexto
 
 El propietario exige frontend específico y aprobación de pantallas.

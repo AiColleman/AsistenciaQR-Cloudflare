@@ -16,7 +16,7 @@ Tareas: `T-UX-08-D` (`DONE`) → `T-UX-08-I` (`DONE`). La revisión de E3 usa Re
 ## Tasks
 
 - [x] `T-UX-08-D` · S1, S3, S4 · Inline · Revisión 02 aprobada el 2026-11-25 (`93d5cfd`). Revisión de Figma para E3 aprobada con «integralo» el 2026-12-01. Evidencia en `control/evidencias/T-UX-08-D.md`.
-- [x] `T-UX-08-I` · S1–S4 · Inline · Revisión React de E3 cerrada. 5/5 pruebas HTTP de regresión, chequeo de tipos y verificación independiente PASS. Evidencia en `control/evidencias/T-UX-08-I.md`.
+- [x] `T-UX-08-I` · S1–S4 · Inline · Revisión React de E3 cerrada en `20538ea`. 5/5 pruebas HTTP de regresión, chequeo de tipos y verificación independiente PASS. Evidencia en `control/evidencias/T-UX-08-I.md`.
 
 ## Log
 

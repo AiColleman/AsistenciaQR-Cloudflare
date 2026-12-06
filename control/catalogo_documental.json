@@ -100,7 +100,7 @@
     {
       "id": "RF-SCH-03",
       "title": "Horarios versionados",
-      "behaviour": "Configurar horarios independientes de puerta/aula y modo de puntualidad.",
+      "behaviour": "Configurar horarios de ingreso por turno; aula usa una lista por sección y día sin horas configuradas por el administrador (DEC-17). La modalidad de puntualidad de aula se decide por separado.",
       "positive": "Nueva versión afecta jornadas futuras y deja ejemplos de límites.",
       "negative": "Cambio de horario no recalcula historia ni permite apertura posterior al cierre.",
       "dependencies": [
@@ -150,8 +150,8 @@
     {
       "id": "RF-STU-01",
       "title": "Gestión de estudiantes",
-      "behaviour": "Crear/editar/desactivar con código único y control de versión, sin borrar historia.",
-      "positive": "Desactivar impide nuevos registros y conserva consulta histórica autorizada.",
+      "behaviour": "Crear/editar la ficha de identidad y desactivar localmente con código único, motivo en la desactivación y control de versión.",
+      "positive": "Desactivar revoca el QR, excluye al alumno de padrones nuevos e impide nuevos registros. La consulta histórica autorizada y los padrones ya fijados se conservan.",
       "negative": "Código duplicado y edición obsoleta se rechazan.",
       "dependencies": [
         "RF-SCH-01",
@@ -182,9 +182,9 @@
     },
     {
       "id": "RF-STU-03",
-      "title": "Matrícula histórica",
-      "behaviour": "Vincular estudiante a sección con rango efectivo sin solapamiento.",
-      "positive": "Cambio de sección futuro no mueve asistencias pasadas.",
+      "title": "Asignación histórica del padrón de asistencia",
+      "behaviour": "Conservar el vínculo entre estudiante y sección anual del padrón del colegio, con vigencia sin solapamiento. La escritura se realiza al confirmar la importación (DEC-19).",
+      "positive": "Un alumno importado es consultable por año, sección, turno y vigencia. Una diferencia de sección confirmada con vigencia futura conserva las asistencias y padrones previos.",
       "negative": "Matrícula incompatible o cambio silencioso del padrón abierto se rechaza.",
       "dependencies": [
         "RF-STU-01",
@@ -201,8 +201,8 @@
     {
       "id": "RF-STU-04",
       "title": "Preview de importación",
-      "behaviour": "Validar estudiantes/matrículas/vínculos/asignaciones/calendario y fotos antes de mutar.",
-      "positive": "Preview enumera altas, modificaciones y rechazos por fila.",
+      "behaviour": "Validar la identidad y asignación de sección en una fila del padrón. La vista previa contrasta encabezados, códigos, año y sección y resume por grupo. Los otros tipos de carga conservan sus reglas.",
+      "positive": "Preview enumera altas, coincidencias, diferencias y rechazos por fila antes de aplicar cambios.",
       "negative": "Fórmulas/macros, encabezados incompatibles y cruces de colegio se rechazan.",
       "dependencies": [
         "RF-STU-03",
@@ -217,9 +217,9 @@
     {
       "id": "RF-STU-05",
       "title": "Commit de importación",
-      "behaviour": "Aplicar selección explícita, revalidar y mantener idempotencia por fila/job.",
-      "positive": "Reintentar commit no duplica alumnos y devuelve informe reproducible.",
-      "negative": "Cambios desde preview no se sobrescriben; filas rechazadas no desaparecen del informe.",
+      "behaviour": "Aplicar selección explícita, revalidar y guardar identidad y asignación juntas por fila. Toda confirmación es idempotente.",
+      "positive": "Reintentar la confirmación devuelve el informe guardado. Recargar el mismo padrón conserva el alumno y la asignación sin duplicados.",
+      "negative": "Se bloquean conflictos surgidos desde el preview. Las filas rechazadas constan en el informe. La ausencia de un alumno en un archivo conserva su estado.",
       "dependencies": [
         "RF-STU-04",
         "RF-OPS-03"
@@ -232,10 +232,10 @@
     },
     {
       "id": "RF-STU-06",
-      "title": "Promoción y cierre anual",
-      "behaviour": "Crear matrículas del nuevo año mediante simulación y aprobación, conservando origen.",
-      "positive": "Promoción genera nuevo grupo anual e historial anterior consultable.",
-      "negative": "No copia asistencias ni elimina año anterior al promover.",
+      "title": "Cierre del año de asistencia",
+      "behaviour": "Cerrar el año de asistencia con control de versión y motivo, conservando la consulta histórica. El padrón del año siguiente se incorpora mediante RF-STU-04 y RF-STU-05.",
+      "positive": "ADMIN confirma el cierre y el año permanece consultable con su padrón y asistencias históricas.",
+      "negative": "Una operación con versión obsoleta o sobre un año cerrado se rechaza cuando intenta modificar su configuración o padrón.",
       "dependencies": [
         "RF-STU-03",
         "RF-SCH-04",
@@ -334,7 +334,7 @@
     {
       "id": "RF-GAT-01",
       "title": "Jornadas y padrón de puerta",
-      "behaviour": "Crear día por turno/calendario con snapshot esperado y exenciones.",
+      "behaviour": "Crear día por turno/calendario con snapshot de estudiantes esperados sin exenciones individuales en nuevas jornadas (DEC-16).",
       "positive": "Turnos mañana/tarde tienen controles propios.",
       "negative": "Día no lectivo o matrícula de otro turno no genera ingreso ordinario.",
       "dependencies": [
@@ -418,8 +418,8 @@
     {
       "id": "RF-GAT-06",
       "title": "Cierre y calidad de puerta",
-      "behaviour": "Cerrar lecturas por horario, resolver previews previos y mantener NO_ENTRY separado.",
-      "positive": "Job repetido cierra una vez; no crea ausencias de aula.",
+      "behaviour": "Cerrar lecturas por horario, resolver previews previos y determinar automáticamente NO_ENTRY para estudiantes esperados sin ingreso confirmado; no generar ausencia de aula (DEC-16).",
+      "positive": "Al cierre se identifica automáticamente la falta de ingreso de quienes no registraron; el job repetido cierra una vez y no crea ausencias de aula.",
       "negative": "Caída general marca revisión y no genera conclusiones falsas.",
       "dependencies": [
         "RF-GAT-04",
@@ -468,7 +468,7 @@
     {
       "id": "RF-CLA-02",
       "title": "Inicio exclusivo de sesión",
-      "behaviour": "Iniciar atómicamente, fijar propietario, horario, modalidad y snapshot.",
+      "behaviour": "Iniciar atómicamente y fijar responsable y padrón para una lista por sección y día, sin exigir horas de aula configuradas por el administrador (DEC-17). La modalidad sigue pendiente por DP-02.",
       "positive": "Primer responsable autorizado obtiene sesión OPEN.",
       "negative": "Dos inicios concurrentes no crean sesiones ni dueños duplicados.",
       "dependencies": [
@@ -566,7 +566,7 @@
     {
       "id": "RF-CLA-08",
       "title": "Resumen de cierre",
-      "behaviour": "Producir preview de presentes/pendientes/exentos y futuros ausentes con versión.",
+      "behaviour": "Producir preview de presentes, pendientes y futuros ausentes con versión; el tratamiento de datos históricos de exención queda pendiente (ADR-14).",
       "positive": "Responsable revisa nombres de quienes quedarían ausentes.",
       "negative": "Preview QR pendiente o incidencia abierta bloquea preparación efectiva del cierre.",
       "dependencies": [
@@ -682,8 +682,8 @@
     },
     {
       "id": "RF-COR-03",
-      "title": "Exenciones y justificaciones",
-      "behaviour": "Exención previa por contexto; justificación conserva presencia/puntualidad.",
+      "title": "Justificaciones",
+      "behaviour": "La justificación conserva presencia/puntualidad. Por DEC-16 no se contemplan exenciones individuales en nuevas jornadas; la adaptación del código y los contratos existentes permanece pendiente (ADR-14).",
       "positive": "Ausencia justificada sigue en total de ausencias con desglose.",
       "negative": "Justificar no transforma tarde en puntual ni ausencia en presencia.",
       "dependencies": [
@@ -823,7 +823,7 @@
       "title": "Resumen familiar separado",
       "behaviour": "Contar ingresos, presencia, ausencias, tardanzas, justificaciones y pendientes por contexto.",
       "positive": "Desde matrícula hasta hoy los totales no duplican jornadas.",
-      "negative": "Días futuros/no lectivos/exentos no inflan faltas.",
+      "negative": "Días futuros o no lectivos no inflan faltas; registros históricos de exención no se reclasifican sin decisión explícita.",
       "dependencies": [
         "RF-POR-01",
         "RF-COR-03",
@@ -871,7 +871,7 @@
       "id": "RF-REP-01",
       "title": "Cálculo de indicadores",
       "behaviour": "Implementar fórmulas y cobertura declaradas con pruebas de fixtures.",
-      "positive": "P=8,A=2,Q=1,X=1 produce 80 % y cobertura 90.91 %.",
+      "positive": "P=8,A=2,Q=1 produce 80 % y cobertura 90.91 %.",
       "negative": "Denominador cero muestra N/A; justificada no se descuenta silenciosamente.",
       "dependencies": [
         "RF-COR-03",
@@ -1390,16 +1390,15 @@
     },
     {
       "id": "ST-04",
-      "title": "Horarios calendario y exenciones",
+      "title": "Horarios y calendario",
       "requirements": [
         "RF-SCH-03",
-        "RF-SCH-04",
-        "RF-COR-03"
+        "RF-SCH-04"
       ],
       "purpose": "Configurar obligación de asistencia por contexto y fecha.",
-      "fields": "Calendario; turnos; apertura; tardanza; cierre; modalidad del aula; exenciones; versión vigente.",
+      "fields": "Calendario; días con y sin clases; turnos; apertura, tardanza y cierre de ingreso. DEC-16 excluye exenciones individuales y DEC-17 elimina la configuración de horas de aula por el administrador. La modalidad de puntualidad de aula se resuelve por separado.",
       "flow": "Editar fecha futura; previsualizar clasificación e impacto; confirmar; consultar versión histórica.",
-      "states": "Horario inválido; suspensión retroactiva; contexto aula/puerta/ambos; conflicto de versión."
+      "states": "Horario inválido; cambio retroactivo que requiere revisión; contexto aula/puerta/ambos; conflicto de versión. Mostrar configuraciones incompatibles solo cuando ocurran, con explicación y acción para resolverlas."
     },
     {
       "id": "ST-05",
@@ -1415,15 +1414,14 @@
     },
     {
       "id": "ST-06",
-      "title": "Matrícula historial y promoción",
+      "title": "Padrón de estudiantes",
       "requirements": [
-        "RF-STU-03",
-        "RF-STU-06"
+        "RF-STU-03"
       ],
-      "purpose": "Gestionar pertenencia al grupo y conservar historia anual.",
-      "fields": "Estudiante; sección; turno; fechas; historial; año destino; preview de promoción.",
-      "flow": "Matricular; programar traslado; simular promoción; revisar; confirmar.",
-      "states": "Solapamiento; jornada ya abierta; alumno sin destino; año cerrado; cambios masivos."
+      "purpose": "Consultar qué estudiantes están habilitados para registrar asistencia por QR.",
+      "fields": "Año lectivo, nivel, grado, sección, turno, búsqueda por nombre/código y acción Importar padrón.",
+      "flow": "Consultar el padrón y filtrar por grupo. Abrir la ficha en ST-05 para consulta individual o desactivación local. Iniciar la importación en ST-07.",
+      "states": "Padrón sin importar, búsqueda sin coincidencias, año cerrado de solo consulta, carga, error, desconexión, sesión vencida y permiso insuficiente."
     },
     {
       "id": "ST-07",
@@ -1432,8 +1430,8 @@
         "RF-STU-04",
         "RF-STU-05"
       ],
-      "purpose": "Cargar datos con diagnóstico y confirmación explícita.",
-      "fields": "Tipo; archivo; mapeo; filas válidas; cambios; rechazadas; selección de commit; resultado.",
+      "purpose": "Importar el padrón entregado por el colegio y otros datos operativos con diagnóstico y confirmación explícita.",
+      "fields": "Año de asistencia, archivo, mapeo, sección resuelta por fila, totales por grupo, altas, coincidencias, diferencias, rechazos y resultado.",
       "flow": "Cargar; mapear; validar; revisar; confirmar parcial explícito o completo; descargar informe.",
       "states": "Archivo peligroso; contactos repetidos; fila cambiada desde preview; reintento; trabajo detenido."
     },
@@ -1517,7 +1515,7 @@
         "RF-GAT-07"
       ],
       "purpose": "Revisar ingresos y tramitar situaciones fuera del registro ordinario.",
-      "fields": "Entradas; sin ingreso; exentos; calidad de jornada; solicitudes; hora declarada; motivos.",
+      "fields": "Entradas; sin ingreso; calidad de jornada; solicitudes; hora declarada; motivos. Los datos históricos de exención requieren tratamiento específico pendiente (ADR-14).",
       "flow": "Consultar; filtrar; solicitar excepción/contingencia; ADMIN decide.",
       "states": "Cierre con previews previos; incidencia de red; solicitud rechazada; registro ya existente."
     },
@@ -1566,7 +1564,7 @@
         "RF-CLA-09"
       ],
       "purpose": "Hacer explícito quién quedará ausente antes de finalizar.",
-      "fields": "Presentes; pendientes; exentos; lista nominal de futuros ausentes; alertas; responsable; versión del resumen.",
+      "fields": "Presentes; pendientes; lista nominal de futuros ausentes; alertas; responsable; versión del resumen. Los datos históricos de exención requieren tratamiento específico pendiente (ADR-14).",
       "flow": "Preparar resumen; revisar pendientes; volver a registrar o confirmar cierre.",
       "states": "Preview QR pendiente; resumen obsoleto; incidencia abierta; timeout; cierre ya realizado."
     },
@@ -1679,7 +1677,7 @@
       "purpose": "Explorar el período sin mezclar controles ni ocultar pendientes.",
       "fields": "Año/mes/rango; dos bloques de totales; cobertura; calendario doble; leyenda textual.",
       "flow": "Filtrar; leer resumen; elegir fecha; abrir detalle.",
-      "states": "Futuro; exención; falta justificada; tardanza indeterminada; solo teclado; falla de carga."
+      "states": "Futuro; falta justificada; tardanza indeterminada; solo teclado; falla de carga. Los datos históricos de exención requieren tratamiento específico pendiente (ADR-14)."
     },
     {
       "id": "ST-28",
@@ -1889,7 +1887,7 @@
       "goal": "Crear fixtures y reloj controlado de pruebas",
       "steps": [
         "Preparar datasets sintéticos de 800 alumnos, 40 secciones y ambos turnos; cargarlos progresivamente cuando existan sus migraciones de dominio.",
-        "Añadir hermanos, cambios históricos, exentos, revocados y resultados de referencia como fixtures; no exigir tablas aún pendientes para completar esta fundación.",
+        "Añadir hermanos, cambios históricos, revocados y resultados de referencia como fixtures; usar exentos solo para compatibilidad histórica mientras se decide su tratamiento (DEC-16). No exigir tablas aún pendientes para completar esta fundación.",
         "Crear reloj de prueba para límites temporales sin confiar en hora del cliente."
       ],
       "acceptance": "Fixtures reproducibles y escenarios temporales exactos.",
@@ -2157,9 +2155,9 @@
         "RF-SCH-03"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Configurar horarios independientes de puerta/aula y modo de puntualidad.",
+      "goal": "Configurar horarios de ingreso por turno; aula usa una lista por sección y día sin horas configuradas por el administrador (DEC-17). La modalidad de puntualidad de aula se decide por separado.",
       "steps": [
-        "Resolver el comportamiento: Configurar horarios independientes de puerta/aula y modo de puntualidad.",
+        "Resolver el comportamiento: Configurar horarios de ingreso por turno; aula usa una lista por sección y día sin horas configuradas por el administrador (DEC-17). La modalidad de puntualidad de aula se decide por separado.",
         "Implementar reglas y validaciones del caso: Nueva versión afecta jornadas futuras y deja ejemplos de límites.",
         "Implementar/verificar operaciones `createSchedule`, `getSchedule`, `listSchedules`, `supersedeSchedule`, con autorización por objeto y errores del contrato.",
         "Ejecutar el escenario positivo y el negativo TC-SCH-03-P/N, más casos cruzados pertinentes.",
@@ -2322,7 +2320,7 @@
     },
     {
       "id": "T-STU-03",
-      "title": "Matrícula histórica",
+      "title": "Asignación histórica del padrón de asistencia",
       "phase": 1,
       "dependencies": [
         "T-STU-01",
@@ -2336,16 +2334,16 @@
         "RF-STU-03"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Vincular estudiante a sección con rango efectivo sin solapamiento.",
+      "goal": "Consultar y conservar la asignación del estudiante a su sección anual de asistencia, con vigencia sin solapamiento (DEC-19).",
       "steps": [
-        "Impedir rangos de matrícula incompatibles con constraint/transacción real.",
-        "Separar vigencia nueva de snapshots de controles abiertos.",
-        "Implementar/verificar operaciones `createEnrollment`, `changeEnrollment`, `listEnrollmentHistory`, con autorización por objeto y errores del contrato.",
+        "Impedir rangos de asignación incompatibles con restricción y transacción reales.",
+      "Conservar los padrones fijados al confirmar diferencias de grupo mediante importación. Excluir a estudiantes desactivados de los padrones nuevos de puerta y aula.",
+        "Verificar consulta e historial con autorización por objeto y reutilizar el modelo de asignaciones en T-STU-05.",
         "Ejecutar el escenario positivo y el negativo TC-STU-03-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
-      "acceptance": "Cambio de sección futuro no mueve asistencias pasadas.",
-      "negative": "Matrícula incompatible o cambio silencioso del padrón abierto se rechaza.",
+      "acceptance": "Un estudiante del padrón es consultable por sección y año. Una vigencia nueva conserva padrones y asistencias previos.",
+      "negative": "Rechazar asignaciones incompatibles y todo cambio silencioso de un padrón ya fijado.",
       "outputs": [
         "Implementación/configuración del comportamiento y pruebas proporcionales",
         "Migración/contrato actualizado cuando corresponda; evidencia de resultado"
@@ -2373,16 +2371,16 @@
         "RF-STU-04"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Validar estudiantes/matrículas/vínculos/asignaciones/calendario y fotos antes de mutar.",
+      "goal": "Validar identidad y sección anual de cada fila del padrón del colegio, antes de aplicar cambios (DEC-19).",
       "steps": [
-        "Resolver el comportamiento: Validar estudiantes/matrículas/vínculos/asignaciones/calendario y fotos antes de mutar.",
-        "Implementar reglas y validaciones del caso: Preview enumera altas, modificaciones y rechazos por fila.",
+        "Acordar formatos de entrada y mapear encabezados a los campos del padrón de asistencia.",
+        "Resolver año, código y sección por fila. Mostrar altas, coincidencias, diferencias y rechazos, con totales por sección.",
         "Implementar/verificar operaciones `createUploadTicket`, `previewImport`, `getImport`, con autorización por objeto y errores del contrato.",
         "Ejecutar el escenario positivo y el negativo TC-STU-04-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
-      "acceptance": "Preview enumera altas, modificaciones y rechazos por fila.",
-      "negative": "Fórmulas/macros, encabezados incompatibles y cruces de colegio se rechazan.",
+      "acceptance": "Preview clasifica por fila y muestra totales por sección sin modificar el padrón.",
+      "negative": "Rechazar archivos con fórmulas, macros, encabezados incompatibles o cruces de colegio. Identificar filas con código repetido o sección desconocida.",
       "outputs": [
         "Implementación/configuración del comportamiento y pruebas proporcionales",
         "Migración/contrato actualizado cuando corresponda; evidencia de resultado"
@@ -2407,16 +2405,16 @@
         "RF-STU-05"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Aplicar selección explícita, revalidar y mantener idempotencia por fila/job.",
+      "goal": "Confirmar el padrón con selección explícita, revalidación e idempotencia por fila y lote.",
       "steps": [
-        "Resolver el comportamiento: Aplicar selección explícita, revalidar y mantener idempotencia por fila/job.",
-        "Implementar reglas y validaciones del caso: Reintentar commit no duplica alumnos y devuelve informe reproducible.",
+        "Revalidar el lote y aplicar identidad y asignación juntas en una transacción, con autorización vigente.",
+        "Conservar el informe del lote. Reconocer coincidencias en una carga posterior y conservar el estado de estudiantes ausentes del archivo.",
         "Implementar/verificar operaciones `getImport`, `commitImport`, con autorización por objeto y errores del contrato.",
         "Ejecutar el escenario positivo y el negativo TC-STU-05-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
-      "acceptance": "Reintentar commit no duplica alumnos y devuelve informe reproducible.",
-      "negative": "Cambios desde preview no se sobrescriben; filas rechazadas no desaparecen del informe.",
+      "acceptance": "Reintentar la confirmación devuelve el informe guardado. Reimportar un padrón idéntico conserva las asignaciones sin duplicarlas.",
+      "negative": "Bloquear conflictos desde la vista previa, conservar rechazos en el informe y conservar padrones ya fijados.",
       "outputs": [
         "Implementación/configuración del comportamiento y pruebas proporcionales",
         "Migración/contrato actualizado cuando corresponda; evidencia de resultado"
@@ -2429,7 +2427,7 @@
     },
     {
       "id": "T-STU-06",
-      "title": "Promoción y cierre anual",
+      "title": "Cierre del año de asistencia",
       "phase": 1,
       "dependencies": [
         "T-STU-03",
@@ -2443,16 +2441,16 @@
         "RF-STU-06"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Crear matrículas del nuevo año mediante simulación y aprobación, conservando origen.",
+      "goal": "Cerrar el año de asistencia y conservar la consulta histórica. El nuevo padrón se incorpora por importación (DEC-19).",
       "steps": [
-        "Resolver el comportamiento: Crear matrículas del nuevo año mediante simulación y aprobación, conservando origen.",
-        "Implementar reglas y validaciones del caso: Promoción genera nuevo grupo anual e historial anterior consultable.",
-        "Implementar/verificar operaciones `closeYear`, `previewPromotion`, `commitPromotion`, con autorización por objeto y errores del contrato.",
+        "Verificar que cerrar el año conserva su padrón y asistencias.",
+        "Impedir escrituras de configuración o padrón en un año cerrado.",
+        "Verificar `closeYear` con autorización por objeto, motivo y control de versión.",
         "Ejecutar el escenario positivo y el negativo TC-STU-06-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
-      "acceptance": "Promoción genera nuevo grupo anual e historial anterior consultable.",
-      "negative": "No copia asistencias ni elimina año anterior al promover.",
+      "acceptance": "El año cerrado permanece disponible para consulta histórica autorizada.",
+      "negative": "Rechazar cierre con versión obsoleta y modificaciones de configuración o padrón en año cerrado.",
       "outputs": [
         "Implementación/configuración del comportamiento y pruebas proporcionales",
         "Migración/contrato actualizado cuando corresponda; evidencia de resultado"
@@ -2661,9 +2659,9 @@
         "RF-GAT-01"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Crear día por turno/calendario con snapshot esperado y exenciones.",
+      "goal": "Crear día por turno/calendario con snapshot de estudiantes esperados, sin exenciones individuales nuevas (DEC-16).",
       "steps": [
-        "Resolver el comportamiento: Crear día por turno/calendario con snapshot esperado y exenciones.",
+        "Resolver el comportamiento: crear día por turno/calendario con snapshot de estudiantes esperados sin exenciones individuales nuevas.",
         "Implementar reglas y validaciones del caso: Turnos mañana/tarde tienen controles propios.",
         "Implementar/verificar operaciones `listGateDays`, con autorización por objeto y errores del contrato.",
         "Ejecutar el escenario positivo y el negativo TC-GAT-01-P/N, más casos cruzados pertinentes.",
@@ -2838,15 +2836,15 @@
         "RF-GAT-06"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Cerrar lecturas por horario, resolver previews previos y mantener NO_ENTRY separado.",
+      "goal": "Cerrar lecturas por horario, resolver previews previos y determinar automáticamente NO_ENTRY para estudiantes esperados sin ingreso confirmado; no generar ausencia de aula (DEC-16).",
       "steps": [
-        "Resolver el comportamiento: Cerrar lecturas por horario, resolver previews previos y mantener NO_ENTRY separado.",
-        "Implementar reglas y validaciones del caso: Job repetido cierra una vez; no crea ausencias de aula.",
+        "Resolver el comportamiento: cerrar puerta al horario configurado, resolver previews y determinar automáticamente quién no registró ingreso, sin generar ausencias de aula.",
+        "Implementar reglas y validaciones del caso: al cierre se identifica automáticamente la falta de ingreso de quienes no registraron; el job repetido cierra una vez y no crea ausencias de aula.",
         "Implementar/verificar operaciones `runInternalJob`, con autorización por objeto y errores del contrato.",
         "Ejecutar el escenario positivo y el negativo TC-GAT-06-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
-      "acceptance": "Job repetido cierra una vez; no crea ausencias de aula.",
+      "acceptance": "Al cierre se identifica automáticamente la falta de ingreso de quienes no registraron; el job repetido cierra una vez y no crea ausencias de aula.",
       "negative": "Caída general marca revisión y no genera conclusiones falsas.",
       "outputs": [
         "Implementación/configuración del comportamiento y pruebas proporcionales",
@@ -2945,10 +2943,10 @@
         "RF-CLA-02"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Iniciar atómicamente, fijar propietario, horario, modalidad y snapshot.",
+      "goal": "Iniciar atómicamente y fijar responsable y padrón para una lista por sección y día, sin exigir horas de aula configuradas por el administrador (DEC-17). La modalidad sigue pendiente por DP-02.",
       "steps": [
         "Crear/recuperar sesión diaria mediante unicidad y bloqueo SQL.",
-        "Fijar owner, ownershipVersion, horario y snapshot; probar dos iniciadores.",
+        "Fijar owner, ownershipVersion y padrón; probar dos iniciadores. Adaptar la dependencia actual de horario de aula sin borrar historia.",
         "Implementar/verificar operaciones `startClassSession`, con autorización por objeto y errores del contrato.",
         "Ejecutar el escenario positivo y el negativo TC-CLA-02-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
@@ -3158,7 +3156,7 @@
         "RF-CLA-08"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Producir preview de presentes/pendientes/exentos y futuros ausentes con versión.",
+      "goal": "Producir preview de presentes, pendientes y futuros ausentes con versión; conservar los datos históricos de exención hasta decidir su tratamiento (DEC-16).",
       "steps": [
         "Calcular resumen desde servidor, incluyendo nombres de futuros ausentes.",
         "Vincular TTL, sessionVersion y rosterVersion; detectar preview QR pendiente.",
@@ -3394,7 +3392,7 @@
     },
     {
       "id": "T-COR-03",
-      "title": "Exenciones y justificaciones",
+      "title": "Justificaciones",
       "phase": 1,
       "dependencies": [
         "T-COR-02",
@@ -3408,11 +3406,11 @@
         "RF-COR-03"
       ],
       "kind": "IMPLEMENTATION",
-      "goal": "Exención previa por contexto; justificación conserva presencia/puntualidad.",
+      "goal": "La justificación conserva presencia/puntualidad. DEC-16 retira las exenciones individuales del comportamiento objetivo; la adaptación del código y de los contratos previos queda pendiente.",
       "steps": [
-        "Resolver el comportamiento: Exención previa por contexto; justificación conserva presencia/puntualidad.",
+        "Resolver el comportamiento: la justificación conserva presencia/puntualidad; no crear exenciones individuales nuevas.",
         "Implementar reglas y validaciones del caso: Ausencia justificada sigue en total de ausencias con desglose.",
-        "Implementar/verificar operaciones `createExemption`, `listExemptions`, `revokeExemption`, con autorización por objeto y errores del contrato.",
+        "Revisar el impacto y compatibilidad de las operaciones existentes `createExemption`, `listExemptions` y `revokeExemption` antes de adaptar contratos o datos; conservar la evidencia histórica.",
         "Ejecutar el escenario positivo y el negativo TC-COR-03-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
@@ -3707,7 +3705,7 @@
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
       "acceptance": "Desde matrícula hasta hoy los totales no duplican jornadas.",
-      "negative": "Días futuros/no lectivos/exentos no inflan faltas.",
+      "negative": "Días futuros o no lectivos no inflan faltas; datos históricos de exención no se reclasifican sin decisión explícita.",
       "outputs": [
         "Implementación/configuración del comportamiento y pruebas proporcionales",
         "Migración/contrato actualizado cuando corresponda; evidencia de resultado"
@@ -3807,13 +3805,13 @@
       "kind": "IMPLEMENTATION",
       "goal": "Implementar fórmulas y cobertura declaradas con pruebas de fixtures.",
       "steps": [
-        "Codificar denominadores por contexto y excluir no lectivos/exentos.",
-        "Probar 8 presentes, 2 ausentes, 1 pendiente y 1 exento; comprobar N/A y puntualidad indeterminada.",
+        "Codificar denominadores por contexto y excluir días no lectivos; tratar datos históricos de exención solo tras decisión explícita (DEC-16).",
+        "Comprobar 8 presentes, 2 ausentes y 1 pendiente; comprobar N/A y puntualidad indeterminada durante la implementación.",
         "Implementar/verificar operaciones `getReportSummary`, con autorización por objeto y errores del contrato.",
         "Ejecutar el escenario positivo y el negativo TC-REP-01-P/N, más casos cruzados pertinentes.",
         "Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible."
       ],
-      "acceptance": "P=8,A=2,Q=1,X=1 produce 80 % y cobertura 90.91 %.",
+      "acceptance": "P=8,A=2,Q=1 produce 80 % y cobertura 90.91 %.",
       "negative": "Denominador cero muestra N/A; justificada no se descuenta silenciosamente.",
       "outputs": [
         "Implementación/configuración del comportamiento y pruebas proporcionales",
@@ -5155,7 +5153,7 @@
     },
     {
       "id": "T-UX-04-D",
-      "title": "Diseñar y aprobar Horarios calendario y exenciones",
+      "title": "Diseñar y aprobar Horarios y calendario",
       "phase": 1,
       "dependencies": [
         "T-FND-06",
@@ -5163,14 +5161,13 @@
       ],
       "requirements": [
         "RF-SCH-03",
-        "RF-SCH-04",
-        "RF-COR-03"
+        "RF-SCH-04"
       ],
       "kind": "DESIGN",
       "goal": "Configurar obligación de asistencia por contexto y fecha.",
       "steps": [
         "Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.",
-        "Generar/refinar directamente con Codex ST-04 y sus variantes de carga, error, permiso, móvil y escritorio.",
+        "Preparar y explicar el alcance al propietario; generar/refinar ST-04 en Figma Make para escritorio con variantes pertinentes. Móvil queda postergado.",
         "Revisar datos, jerarquía y recorrido; presentar revisión concreta y registrar aprobación explícita."
       ],
       "acceptance": "Diseño/variantes aprobados con archivo/revisión local verificable y prompt conservado.",
@@ -5182,11 +5179,11 @@
         "15",
         "16"
       ],
-      "status": "PENDING"
+      "status": "REVIEW"
     },
     {
       "id": "T-UX-04-I",
-      "title": "Integrar y validar Horarios calendario y exenciones",
+      "title": "Integrar y validar Horarios y calendario",
       "phase": 1,
       "dependencies": [
         "T-UX-04-D",
@@ -5198,8 +5195,7 @@
       ],
       "requirements": [
         "RF-SCH-03",
-        "RF-SCH-04",
-        "RF-COR-03"
+        "RF-SCH-04"
       ],
       "kind": "UI",
       "goal": "Configurar obligación de asistencia por contexto y fecha.",
@@ -5286,18 +5282,17 @@
     },
     {
       "id": "T-UX-06-D",
-      "title": "Diseñar y aprobar Matrícula historial y promoción",
+      "title": "Diseñar y aprobar Padrón de estudiantes",
       "phase": 1,
       "dependencies": [
         "T-FND-06",
         "T-UX-00-D"
       ],
       "requirements": [
-        "RF-STU-03",
-        "RF-STU-06"
+        "RF-STU-03"
       ],
       "kind": "DESIGN",
-      "goal": "Gestionar pertenencia al grupo y conservar historia anual.",
+      "goal": "Consultar el padrón de asistencia e iniciar la carga del archivo del colegio (DEC-19).",
       "steps": [
         "Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.",
         "Generar/refinar directamente con Codex ST-06 y sus variantes de carga, error, permiso, móvil y escritorio.",
@@ -5316,25 +5311,23 @@
     },
     {
       "id": "T-UX-06-I",
-      "title": "Integrar y validar Matrícula historial y promoción",
+      "title": "Integrar y validar Padrón de estudiantes",
       "phase": 1,
       "dependencies": [
         "T-UX-06-D",
         "T-FND-04",
         "T-STU-03",
-        "T-STU-06",
         "T-UX-00-I"
       ],
       "requirements": [
-        "RF-STU-03",
-        "RF-STU-06"
+        "RF-STU-03"
       ],
       "kind": "UI",
-      "goal": "Gestionar pertenencia al grupo y conservar historia anual.",
+      "goal": "Consultar datos reales del padrón por año y contexto escolar con navegación a ficha e importación. La disponibilidad de la carga se valida en T-UX-07-I.",
       "steps": [
         "Leer la revisión local aprobada y adaptar sus componentes a la aplicación.",
         "Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.",
-        "Cubrir estados específicos: Solapamiento; jornada ya abierta; alumno sin destino; año cerrado; cambios masivos.",
+        "Cubrir padrón sin importar, filtros sin coincidencias, año cerrado de solo consulta y errores de sesión, permiso y conexión.",
         "Probar recorrido funcional, teclado y responsive; mostrar implementación para validación."
       ],
       "acceptance": "Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.",
@@ -5361,7 +5354,7 @@
         "RF-STU-05"
       ],
       "kind": "DESIGN",
-      "goal": "Cargar datos con diagnóstico y confirmación explícita.",
+      "goal": "Diseñar la carga del archivo del colegio con año seleccionado, mapeo, revisión por fila y totales por sección, y confirmación explícita.",
       "steps": [
         "Leer brief individual, reglas y contratos de las funciones mostradas; recuperar la referencia visual local aprobada.",
         "Generar/refinar directamente con Codex ST-07 y sus variantes de carga, error, permiso, móvil y escritorio.",
@@ -5394,11 +5387,11 @@
         "RF-STU-05"
       ],
       "kind": "UI",
-      "goal": "Cargar datos con diagnóstico y confirmación explícita.",
+      "goal": "Importar el padrón de asistencia desde ST-06 y mostrar un informe por fila después de la confirmación del servidor.",
       "steps": [
         "Leer la revisión local aprobada y adaptar sus componentes a la aplicación.",
         "Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.",
-        "Cubrir estados específicos: Archivo peligroso; contactos repetidos; fila cambiada desde preview; reintento; trabajo detenido.",
+        "Cubrir formato inválido, código repetido, sección desconocida, coincidencia, fila cambiada desde preview, reintento y trabajo detenido.",
         "Probar recorrido funcional, teclado y responsive; mostrar implementación para validación."
       ],
       "acceptance": "Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.",
@@ -6690,7 +6683,7 @@
       "steps": [
         "Leer la revisión local aprobada y adaptar sus componentes a la aplicación.",
         "Conectar contratos reales, validaciones, permisos y navegación sin cambiar reglas en cliente.",
-        "Cubrir estados específicos: Futuro; exención; falta justificada; tardanza indeterminada; solo teclado; falla de carga.",
+        "Cubrir estados específicos: Futuro; falta justificada; tardanza indeterminada; solo teclado; falla de carga. La presentación de exenciones históricas queda pendiente de decisión (DEC-16).",
         "Probar recorrido funcional, teclado y responsive; mostrar implementación para validación."
       ],
       "acceptance": "Pantalla fiel a revisión aprobada, datos/acciones reales y validación funcional registrada.",

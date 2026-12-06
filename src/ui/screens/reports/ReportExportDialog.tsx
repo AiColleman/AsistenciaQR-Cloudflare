@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { Check, ChevronDown, Clock3, Download, LayoutGrid, Search, UserRound, X } from 'lucide-react';
+import { Check, Clock3, Download, LayoutGrid, Search, UserRound, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ReportExportFormat } from '@/server/contracts/dtos/report';
 import {
@@ -148,9 +148,8 @@ function OptionField({ title, value, onChange, disabled, children }: {
 }) {
   return <label className={label}>{title}
     <span className="relative block">
-      <select className={field + ' appearance-none pr-9'} disabled={disabled} value={value}
+      <select className={field} disabled={disabled} value={value}
         onChange={(event) => onChange(event.target.value)}>{children}</select>
-      <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute top-3.5 right-3 text-wine" />
     </span>
   </label>;
 }

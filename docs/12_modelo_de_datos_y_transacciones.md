@@ -1,5 +1,9 @@
 # 12. Modelo de datos y transacciones
 
+> **Transición DEC-16:** este diccionario documenta el modelo técnico existente. Los campos y estados de exención individual que siguen descritos son legados y no representan el comportamiento objetivo para nuevas jornadas. La adaptación de esquema, contratos y código, así como el tratamiento de datos históricos, están pendientes; no se autoriza borrado ni reclasificación automática. Ver [ADR-14](adr/ADR-14.md).
+
+> **Transición DEC-17:** el modelo existente conserva horas y referencias históricas de horario para aula. Los servicios locales ya rechazan crear o reemplazar estos horarios y no los asignan a listas nuevas en aula o supervisión; la revisión de otros contratos, la integración y la modalidad de puntualidad siguen pendientes. Ver [ADR-15](adr/ADR-15.md).
+
 ## 1. Convenciones
 
 UUID internos. Toda entidad escolar incluye school_id y claves foráneas que impiden cruces de colegio. Instantes timestamptz; fechas escolares date; reloj DB/servidor. Versión entera en agregados editables. `deleted_at` solo donde tenga sentido; la historia de asistencia se rectifica, no elimina en cascada. Información de autorización separada del perfil editable.
@@ -23,14 +27,14 @@ UUID internos. Toda entidad escolar incluye school_id y claves foráneas que imp
 | tutor_assignments | section_id, account_id, valid_from/to, assigned_by | Un tutor titular activo por sección como DT; suplencia explícita. |
 | students | code, given_names, family_names, status, document_type/number opcional, version | Código único por colegio; sin borrado con historia. |
 | student_photos | student_id, object_key, thumbnail_key, mime, checksum, version, status | Privadas y recodificadas. |
-| enrollments | student_id, section_id, valid_from/to, status, version | Un grupo ordinario por alumno/fecha; sin rangos activos solapados. |
+| enrollments | student_id, section_id, valid_from/to, status, version | Asignación anual del padrón externo para asistencia (DEC-19). Un grupo ordinario por alumno y fecha, con vigencias sin solapamiento. |
 | guardians | account_id opcional, display_name, verified_contact | Puede existir antes de la invitación. |
 | guardian_links | guardian_id, student_id, relationship, verified_by/at, valid_from/to, history_from, permissions | Único vínculo vigente; alcance de consulta explícito. |
 | invitations | target, token_hash, expires_at, used_at, issuer | Token de un uso; no guardar secreto crudo. |
 | schedule_versions | context GATE/CLASS, target_scope, effective_from/to, open_time, late_from, close_time, punctuality_mode, version | Versión fijada al iniciar control. |
 | calendar_overrides | date/range, scope, kind, reason, version | Precedencia escuela→nivel/turno→sección definida y validada. |
 | calendar_configuration_revisions/calendar_configuration_proposals | school_id, revision; actor_id, input, before_state, impact, expires_at, result | Vista previa y confirmación idempotente de fecha u horario. Se revalida el impacto y se rechazan cambios que requieren revisión; se preserva la historia. |
-| exemptions | student_id, dates, context, reason, approved_by, evidence_key | Exime solo contexto indicado. |
+| exemptions | student_id, dates, context, reason, approved_by, evidence_key | Estructura existente de legado; sin exenciones individuales nuevas según DEC-16. |
 | qr_credentials | student_id, token_hash, state, issued/expires/revoked_at, version | Índice único parcial ACTIVE por alumno. |
 | card_artifacts | credential_id, object_key, checksum, design_revision, state | PDF privado; activación después del artefacto. |
 | gate_days | date, shift_id, state, quality_status, schedule_version_id, version | Unique colegio+fecha+turno. |

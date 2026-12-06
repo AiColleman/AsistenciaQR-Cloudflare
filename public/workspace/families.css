@@ -258,6 +258,31 @@
   margin: 18px 0 16px;
 }
 
+.st-fam-filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.st-fam-roster-filters {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+}
+
+.st-fam-roster-filters > label {
+  min-width: 0;
+}
+
+.st-fam-roster-filters select:disabled {
+  color: var(--ink-muted);
+  background: var(--bg-subtle);
+}
+
+#stFamFlyerFormat {
+  margin-block: 12px;
+}
+
 .st-fam-input,
 .st-fam-select,
 .st-fam-textarea {
@@ -712,6 +737,7 @@
 /* DIÁLOGOS */
 .st-fam-dialog {
   width: min(560px, calc(100% - 32px));
+  margin: auto;
   padding: 0;
   border: 1px solid #dfcec5;
   border-radius: 14px;
@@ -926,33 +952,6 @@
   width: 100%;
 }
 
-.st-fam-checklist {
-  max-height: 175px;
-  overflow-y: auto;
-  display: grid;
-  gap: 5px;
-  padding: 8px;
-  border: 1px solid #d8c6bc;
-  border-radius: 9px;
-  background: #fffcfa;
-}
-
-.st-fam-check-item {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.st-fam-check-item:hover {
-  background: #f8efe9;
-}
-
-.st-fam-check-item input,
 .st-fam-inline-check input {
   accent-color: #7a243a;
 }
@@ -975,126 +974,6 @@
   font-size: 12.5px;
 }
 
-.st-fam-import-mapping {
-  padding: 12px 15px;
-  border: 1px solid #eee4de;
-  border-radius: 9px;
-  background: #fffaf7;
-}
-
-.st-fam-import-mapping summary {
-  max-width: fit-content;
-  color: #7a243a;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.st-fam-import-mapping p {
-  margin: 10px 0 14px;
-  color: #6b5b55;
-  font-size: 12.5px;
-}
-
-.st-fam-mapping-fields {
-  min-width: 0;
-  margin: 0;
-  padding: 14px 0 0;
-  border: 0;
-  border-top: 1px solid #eee4de;
-}
-
-.st-fam-mapping-fields legend {
-  padding-right: 8px;
-  color: #6b5b55;
-  font-size: 12.5px;
-}
-
-.st-fam-mapping-review {
-  margin-top: 12px;
-}
-
-.st-fam-import-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.st-fam-import-kpi {
-  padding: 10px 12px;
-  border: 1px solid #eee4de;
-  border-radius: 9px;
-  background: #fffcfa;
-}
-
-.st-fam-import-kpi span {
-  display: block;
-  font-size: 11px;
-  color: #6b5b55;
-}
-
-.st-fam-import-kpi strong {
-  display: block;
-  margin-top: 3px;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-
-.st-fam-import-scroll {
-  max-height: 250px;
-  overflow: auto;
-  border: 1px solid #dfcec5;
-  border-radius: 10px;
-}
-
-.st-fam-import-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.st-fam-import-table th {
-  position: sticky;
-  top: 0;
-  padding: 9px 11px;
-  border-bottom: 1px solid #dfcec5;
-  background: #fdf9f6;
-  color: #76665e;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  text-align: left;
-}
-
-.st-fam-import-table td {
-  padding: 9px 11px;
-  border-bottom: 1px solid #f0e6e0;
-  vertical-align: top;
-}
-
-.st-fam-imp-pill {
-  display: inline-flex;
-  padding: 3px 7px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.st-fam-imp-pill.is-ok {
-  background: #eaf3ed;
-  color: #285b3a;
-}
-
-.st-fam-imp-pill.is-sibling {
-  background: #e9f0fa;
-  color: #244775;
-}
-
-.st-fam-imp-pill.is-err {
-  background: #fbe8eb;
-  color: #842032;
-}
-
 @media (max-width: 980px) {
   .st-fam-directory {
     grid-template-columns: 1fr;
@@ -1107,8 +986,7 @@
 }
 
 @media (max-width: 680px) {
-  .st-fam-grid-2,
-  .st-fam-import-kpis {
+  .st-fam-grid-2 {
     grid-template-columns: 1fr;
   }
 

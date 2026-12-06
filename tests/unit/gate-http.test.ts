@@ -380,6 +380,20 @@ describe('ST-12 unified gate authenticated HTTP boundary', () => {
     expect((await disabledExc.json()).error.code).toBe('GATE_CHANNEL_DISABLED');
   });
 
+  it('registro directo tras el cierre usa la transacción idempotente y devuelve el ingreso, no una solicitud', async () => {
+    const transaction = { query: vi.fn() };
+    const entry = { id: studentId, gateDayId, punctuality: 'LATE' };
+    gateService.recordClosedArrival = vi.fn().mockResolvedValue(entry);
+    runIdempotent.mockImplementationOnce(async (_context: unknown, work: (tx: unknown) => Promise<unknown>) => work(transaction));
+    const body = { gateDayId, gatePointId, studentCode: 'EST-2026-0001', declaredTime: '08:52', reason: 'Ingreso asentado en portería.' };
+    const response = await handlers.recordClosedArrival(postJson('/closed-arrivals', body));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual(entry);
+    expect(runIdempotent).toHaveBeenCalledWith(expect.objectContaining({ operationName: 'gate.recordClosedArrival', atomic: true }), expect.any(Function));
+    expect(gateService.recordClosedArrival).toHaveBeenCalledWith(expect.any(String), schoolId, body, transaction, expect.any(String));
+    expect(correctionService.requestCorrection).not.toHaveBeenCalled();
+  });
+
   it('updateChannels allows independent Gate/Classroom activation (DEC-20) and blocks non-ADMIN before idempotency reservation', async () => {
     const okToggle = await handlers.updateChannels(
       postJson('/channels', { gateEnabled: true, classEnabled: false, expectedVersion: 1 })

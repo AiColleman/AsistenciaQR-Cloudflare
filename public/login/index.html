@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/workspace/loading.css?v=1">
   <style>
     :root { --ivory:#FFF7F1; --paper:#F4E9DF; --ink:#2C2320; --wine:#7A243A; --wine-deep:#461A29; --peach:#E8B49A; --muted:#746157; --line:#DECDC0; }
     * { box-sizing:border-box; }
@@ -85,10 +86,10 @@
     .enter:disabled { cursor:wait; opacity:1; background:#825062; }
     .enter svg { width:18px; height:18px; }
     .button-label { display:block; transition:opacity 140ms ease-out; }
-    .button-spinner { display:none; width:17px; height:17px; border:1.5px solid #FFFFFF55; border-top-color:#FFFFFF; border-radius:50%; animation:button-spin 700ms linear infinite; }
+    .enter .button-activity { display: none; order: -1; }
+    .enter[data-loading="true"] { background:var(--wine, #7a243a); }
     .enter[data-loading="true"] .button-arrow { display:none; }
-    .enter[data-loading="true"] .button-spinner { display:block; }
-    @keyframes button-spin { to { transform:rotate(360deg); } }
+    .enter[data-loading="true"] .button-activity { display:inline-flex; }
     .feedback-slot { display:flex; align-items:flex-start; min-height:70px; padding-top:15px; }
     .feedback { display:flex; align-items:flex-start; gap:8px; width:100%; margin:0; color:#8C302E; font-size:12px; line-height:1.65; }
     .feedback:empty { display:none; }
@@ -183,7 +184,7 @@
               <div class="input-box"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><input class="password" id="password" type="password" autocomplete="current-password" maxlength="256" placeholder="Ingresa tu contraseña" aria-describedby="login-feedback"><button class="eye" id="password-toggle" type="button" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div>
             </div>
             <div class="recovery-row"><a class="text-action" href="/access?flow=recovery">¿Olvidaste tu contraseña?</a></div>
-            <button class="enter" id="login-submit" type="submit"><span class="button-label">Iniciar sesión</span><svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span class="button-spinner" aria-hidden="true"></span></button>
+            <button class="enter" id="login-submit" type="submit"><span class="button-label">Iniciar sesión</span><svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span class="button-activity app-loading-dots" aria-hidden="true"><i></i></span></button>
           </form>
           <div class="activation"><div class="activation-copy"><strong>¿Aún no activaste tu cuenta?</strong><p>Comienza con la invitación que recibiste de la institución.</p></div><a class="text-action" href="/access?flow=invitation">Activar cuenta<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div>
           </div>
@@ -197,7 +198,7 @@
               <div class="input-box"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg><input id="recovery-email" type="email" autocomplete="on" spellcheck="false" placeholder="tu.correo@ejemplo.pe" aria-describedby="recovery-feedback"></div>
             </div>
             <p class="view-description">La recuperación se realiza mediante un canal verificado por la institución.</p>
-            <button class="enter" id="recovery-submit" type="submit"><span class="button-label">Continuar</span><svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span class="button-spinner" aria-hidden="true"></span></button>
+            <button class="enter" id="recovery-submit" type="submit"><span class="button-label">Continuar</span><svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span class="button-activity app-loading-dots" aria-hidden="true"><i></i></span></button>
           </form>
           <div class="feedback-slot"><p id="recovery-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true" data-tone="notice"></p></div>
           <button class="text-action view-back" type="button" data-show-view="login"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg>Volver a iniciar sesión</button>
@@ -218,7 +219,7 @@
           <p class="view-description" id="session-next-step">El espacio de trabajo aún no está habilitado.</p>
           <form id="mfa-form" hidden novalidate>
             <div class="field"><div class="label-row"><label for="mfa-code">Código de verificación</label></div><div class="input-box"><input id="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required aria-describedby="session-feedback" placeholder="Código de 6 dígitos"></div></div>
-            <button class="enter" id="mfa-submit" type="submit">Verificar y entrar</button>
+            <button class="enter" id="mfa-submit" type="submit"><span class="button-activity app-loading-dots" aria-hidden="true"><i></i></span><span class="button-label">Verificar y entrar</span></button>
             <a class="text-action view-back" href="/access?flow=setup">Configurar verificación por primera vez</a>
           </form>
           <button class="enter" id="logout-button" type="button">Cerrar sesión</button>
@@ -772,6 +773,6 @@
     })();
 
   </script>
-  <script src="/login/login.js?v=demo-mfa-1" defer></script>
+  <script src="/login/login.js?v=demo-mfa-2" defer></script>
 </body>
 </html>

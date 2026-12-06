@@ -64,3 +64,10 @@
 **Siguiente tarea elegible:** `T-UX-23-D`, Supervisión y reportes.
 
 Risk: items 1, 2, 3, 4 y 6 (migración 051, activación pública y autorización por colegio, lector compartido de planillas, concurrencia e idempotencia y cobertura estática del frontend).
+
+## Alta por volante familiar · 2026-12-03
+
+- Aprobación «hazlo esto». Cada vínculo nuevo requiere el QR o el código impreso de un volante individual o emitido en lote. Se retiraron las altas manuales, la importación de apoderados y la acción de sumar hermanos desde Dirección.
+- `.st-fam-dialog` recupera el margen automático que Tailwind Preflight restablece a cero. El selector aplica a Volantes, Editar contacto, Revocar vínculo y Revocar código.
+- Cuatro casos HTTP reprodujeron la ausencia del rechazo explícito y pasaron con `410 FAMILY_FLYER_REQUIRED`. Pasaron seis regresiones, `npm run typecheck`, `node --check` de `families.js` y `git diff --check` acotado. En la primera reejecución se corrigió una expectativa de alta manual que ya no correspondía al contrato de revocación.
+- Verificación independiente PASS. La revisión comprobó el despacho de las cuatro rutas a la respuesta `410`, los guardas y la salida anterior a la lectura del cuerpo y a la idempotencia. También comprobó el selector compartido de los cuatro diálogos y ambas referencias de recursos v5.

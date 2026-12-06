@@ -108,9 +108,9 @@ var SchoolLogin = (function () {
       busy = value;
       submit.disabled = value || retryTimer !== undefined;
       submit.dataset.loading = String(value);
-      submit.querySelector('.button-label').textContent = value ? 'Verificando…' : 'Iniciar sesión';
+      submit.querySelector('.button-label').textContent = value ? 'Verificando acceso…' : 'Iniciar sesión';
       form.setAttribute('aria-busy',String(value));
-      loginFeedback(value ? 'loading' : null);
+      loginFeedback(null);
       doc.querySelectorAll('[data-show-view]').forEach((button) => { button.disabled = value; });
     }
     async function showView(name) {
@@ -233,11 +233,19 @@ var SchoolLogin = (function () {
       if (!/^[0-9]{6}$/.test(code)) { feedback('session-feedback','Ingresa el código de 6 dígitos de tu aplicación.'); field.focus(); return; }
       const version = ++operation;
       const button = doc.getElementById('mfa-submit');
+      const label = button.querySelector('.button-label');
+      const mfaForm = event.currentTarget;
       busy = true; button.disabled = true; field.value = '';
-      feedback('session-feedback','Verificando el código…','notice');
+      button.dataset.loading = 'true';
+      mfaForm.setAttribute('aria-busy', 'true');
+      if (label) label.textContent = 'Verificando código…';
+      feedback('session-feedback', '');
       const result = await api.verifyMfa(code);
       if (version !== operation) return;
       busy = false; button.disabled = false;
+      button.dataset.loading = 'false';
+      mfaForm.setAttribute('aria-busy', 'false');
+      if (label) label.textContent = 'Verificar y entrar';
       if (result.state === 'authenticated' || result.state === 'anonymous') { await render(result); return; }
       feedback('session-feedback',result.state === 'rate-limited' ? 'Espera antes de volver a intentar con un código nuevo.' : result.state === 'offline' ? messages.offline : result.state === 'unavailable' ? messages.unavailable : 'No pudimos verificar el código. Revisa tu aplicación e inténtalo nuevamente.');
       if (result.state === 'rate-limited' && result.retryAfter > 0) {

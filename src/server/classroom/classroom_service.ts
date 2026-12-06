@@ -703,6 +703,10 @@ export class ClassroomService {
         );
       }
 
+      if (dateString(session.school_day) !== this.clock.todaySchoolDay(session.school_timezone)) {
+        throw new ConflictError('La lista de aula solo se puede iniciar en su fecha escolar.', 'CLASS_SESSION_DATE_MISMATCH');
+      }
+
       const { rows: [section] } = await client.query<{ shift_id: string }>(
         `SELECT shift_id FROM app.sections WHERE school_id=$1 AND id=$2`, [schoolId, session.section_id]
       );

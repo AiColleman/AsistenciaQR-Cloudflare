@@ -89,9 +89,10 @@ describe('ST03 production structure boundary', () => {
     }
     const doc={getElementById:(id:string)=>elements.get(id),addEventListener:vi.fn(),querySelector:()=>({classList:{remove:vi.fn(),toggle:()=>true}})};
     const mount=vi.fn(()=>({dispose:vi.fn(),reload:vi.fn()}));
-    runInNewContext(await readFile('public/workspace/workspace.js','utf8'),{document:doc,Date:class extends Date {static now(){return clock.now().getTime();}},SchoolStructure:{mount},window:{fetch:vi.fn(async()=>Response.json({...actual,schools:[target]})),location:{replace:vi.fn()},setTimeout:vi.fn(()=>1),clearTimeout:vi.fn()}});
-    await new Promise(r=>setImmediate(r));await elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]'?{dataset:{page:'administracion'}}:null}});
+    runInNewContext(await readFile('public/workspace/workspace.js','utf8'),{document:doc,Date:class extends Date {static now(){return clock.now().getTime();}},URLSearchParams,SchoolCalendar:{mount},window:{fetch:vi.fn(async()=>Response.json({...actual,schools:[target]})),location:{replace:vi.fn()},setTimeout:vi.fn(()=>1),clearTimeout:vi.fn()}});
+    await new Promise(r=>setImmediate(r));await elements.get('navigation').fire('click',{target:{closest:(selector:string)=>selector==='[data-page]'?{dataset:{page:'horarios'}}:null}});
     expect(mount).toHaveBeenCalledWith(expect.objectContaining({schoolId:freshSchool}));expect(elements.get('workspace-content').hidden).toBe(false);expect(elements.get('context-field').hidden).toBe(true);
+    expect(elements.get('view-content').innerHTML).toContain(`href="/workspace?tab=horarios&amp;schoolId=${freshSchool}"`);
   });
 
   function write(path: string, body: unknown, key = randomUUID()) {

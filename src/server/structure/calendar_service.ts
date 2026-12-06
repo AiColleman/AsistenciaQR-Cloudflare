@@ -27,7 +27,7 @@ export class CalendarService {
   private async readYear(db: Db, schoolId: string, first: string, last: string) {
     const rows = (await db.query(`SELECT * FROM app.academic_years WHERE school_id=$1
       AND start_date<=$3 AND end_date>=$2 ORDER BY start_date DESC`, [schoolId, first, last])).rows;
-    if (rows.length > 1) throw new ConflictError('Hay más de un año escolar para este mes. Revisa Estructura escolar.', 'YEAR_AMBIGUOUS');
+    if (rows.length > 1) throw new ConflictError('Hay más de un año escolar para este mes. Revisa Administrar años.', 'YEAR_AMBIGUOUS');
     return rows[0] ?? this.year(db, schoolId);
   }
   private async revision(db: Db, schoolId: string) {
@@ -39,7 +39,7 @@ export class CalendarService {
   private async shift(db: Db, schoolId: string, id: string) {
     const row = (await db.query(`SELECT s.* FROM app.shifts s JOIN app.levels l ON l.id=s.level_id AND l.school_id=s.school_id
       WHERE s.school_id=$1 AND s.id=$2 AND s.active AND l.active AND ((l.code='PRIMARIA' AND s.code='MANANA') OR (l.code='SECUNDARIA' AND s.code='TARDE'))`, [schoolId, id])).rows[0];
-    if (!row) throw new NotFoundError('Turno vigente no encontrado. Configura Primaria/Mañana o Secundaria/Tarde en Estructura escolar.');
+    if (!row) throw new NotFoundError('No se encontró un turno activo para este colegio.');
     return row;
   }
   private async before(db: Db, schoolId: string, yearId: string, input: CalendarProposalInput) {

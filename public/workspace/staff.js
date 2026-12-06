@@ -259,7 +259,7 @@ var SchoolStaff = (function () {
 
       if (state.loading && !state.items.length && !state.error) {
         root.innerHTML =
-          '<section class="state-panel" aria-busy="true"><h2>Cargando personal del colegio</h2><p>Obteniendo cuentas e invitaciones vigentes.</p></section>';
+          '<section class="state-panel"><h2 class="app-loading-caption" role="status"><span class="app-loading-dots" aria-hidden="true"><i></i></span>Cargando personal del colegio…</h2><p>Obteniendo cuentas e invitaciones vigentes.</p></section>';
         return;
       }
 
@@ -428,7 +428,7 @@ var SchoolStaff = (function () {
                 </div>
                 <label class="st-staff-status-select">
                   <span>Estado</span>
-                  <select id="st-staff-status-filter">
+                  <select id="st-staff-status-filter" data-select-status>
                     <option value="ALL"${state.statusFilter === 'ALL' ? ' selected' : ''}>Todas</option>
                     <option value="ACTIVE"${state.statusFilter === 'ACTIVE' ? ' selected' : ''}>Activas</option>
                     <option value="SUSPENDED"${state.statusFilter === 'SUSPENDED' ? ' selected' : ''}>Suspendidas</option>

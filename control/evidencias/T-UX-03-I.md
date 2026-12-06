@@ -51,3 +51,13 @@ El propietario autorizó la integración del [diseño de Estructura escolar](htt
 - La revisión visual de la puesta en pantalla queda a solicitud del propietario. El siguiente módulo de E3 es Horarios y calendario.
 
 `Risk: items 2, 3, 4` · acceso a configuración, consumo de contratos compartidos y recuperación idempotente.
+
+## Retiro de la pantalla · 2026-11-30
+
+«ENTONCES ELIMINA ESTRUCTURA ESCOLAR». La navegación de Administración y del espacio legado retiran ST-03. Dirección crea y edita años en **Horarios y calendario → Administrar años**. El padrón confirmado crea los grados y secciones faltantes para el año elegido, con los niveles y turnos que ya tiene el colegio.
+
+El control usa el API de años existente y está disponible con el calendario vacío. La edición requiere versión y motivo. El diálogo centrado confirma el guardado con un check. El enlace legado abre el calendario del mismo colegio para un rol ADMIN autorizado.
+
+Regresión enfocada `npm.cmd test -- tests/unit/structure-http.test.ts` 9/9 PASS. `npm.cmd run typecheck`, validación de sintaxis del JavaScript modificado y `git diff --check` PASS. La revisión independiente de fuente confirmó permisos, recuperación del guardado y retiro de los accesos. Las expectativas legadas se actualizaron para la próxima ejecución autorizada. Verificación visual a solicitud del propietario. Cambio local.
+
+`Risk: items 2, 4` · comprobación del colegio y rol en el enlace legado, recuperación de guardados contra el API existente.

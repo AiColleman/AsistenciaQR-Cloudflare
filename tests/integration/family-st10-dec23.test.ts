@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { inflateSync } from 'node:zlib';
+import { inflateRawSync, inflateSync } from 'node:zlib';
 import { getAppPool } from '../../src/server/db/pool.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { FamilyService } from '../../src/server/families/family_service.js';
@@ -672,6 +672,44 @@ describe('ST-10 & DEC-23 hybrid guardian onboarding real PostgreSQL integration'
     const encrypted = (await pool.query('SELECT encrypted_pdf FROM app.family_flyer_batches WHERE id = $1', [original.batch.id])).rows[0].encrypted_pdf as Buffer;
     expect(encrypted.includes(Buffer.from('%PDF-'))).toBe(false);
     expect(encrypted.includes(Buffer.from(firstCode))).toBe(false);
+  });
+
+  it('limits a ZIP to the reviewed shift and keeps the original encrypted archive', async () => {
+    const { shift_id: shiftId, academic_year_id: academicYearId } = (await pool.query(
+      'SELECT shift_id, academic_year_id FROM app.sections WHERE id = $1', [section1Id],
+    )).rows[0];
+    const selection = { academicYearId, shiftId, mode: 'ALL_STUDENTS' as const, archiveBySection: true };
+    const preview = await familyService.previewFamilyFlyers(adminId, schoolId, selection);
+    expect(preview.sectionCount).toBe(2);
+    expect(preview.scopeLabel).toBe('Mañana');
+    await expect(familyService.previewFamilyFlyers(adminId, schoolId, { ...selection, shiftId: randomUUID() }))
+      .resolves.toMatchObject({ pageCount: 0, sectionCount: 0 });
+    await expect(familyService.issueFamilyFlyers(adminId, schoolId, {
+      ...selection, archiveBySection: false, previewFingerprint: preview.fingerprint,
+    }, 'https://asistencia.colegio.test')).rejects.toMatchObject({ code: 'FLYER_PREVIEW_STALE' });
+
+    const issued = await familyService.issueFamilyFlyers(adminId, schoolId, {
+      ...selection, previewFingerprint: preview.fingerprint,
+    }, 'https://asistencia.colegio.test');
+    expect(issued.batch.fileName).toMatch(/\.zip$/);
+    const files = new Map<string, Buffer>();
+    for (let offset = 0; issued.pdfBuffer.readUInt32LE(offset) === 0x04034b50;) {
+      const length = issued.pdfBuffer.readUInt32LE(offset + 18);
+      const nameLength = issued.pdfBuffer.readUInt16LE(offset + 26);
+      const data = offset + 30 + nameLength;
+      files.set(issued.pdfBuffer.toString('utf8', offset + 30, data),
+        inflateRawSync(issued.pdfBuffer.subarray(data, data + length)));
+      offset = data + length;
+    }
+    expect([...files.keys()]).toEqual([
+      'primaria/1-grado/a/volantes-a.pdf', 'primaria/3-grado/b/volantes-b.pdf',
+    ]);
+    expect([...files.values()].flatMap(extractCodesFromPdf)).toHaveLength(preview.pageCount);
+    const latest = await familyService.readFamilyFlyerBatch(adminId, schoolId, issued.batch.id);
+    expect(latest.pdfBuffer).toEqual(issued.pdfBuffer);
+    const saved = (await pool.query('SELECT encrypted_pdf FROM app.family_flyer_batches WHERE id = $1', [issued.batch.id])).rows[0];
+    expect(saved.encrypted_pdf.equals(issued.pdfBuffer)).toBe(false);
+    await expect(familyService.readFamilyFlyerBatch(foreignUserId, otherSchoolId, issued.batch.id)).rejects.toBeInstanceOf(NotFoundError);
   });
 
   describe('annual roster isolation', () => {

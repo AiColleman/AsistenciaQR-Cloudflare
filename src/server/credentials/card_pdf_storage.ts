@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { ConflictError, NotFoundError } from '../contracts/errors.js';
 import type {
   BatchPrintDownloadInfo,
@@ -23,6 +24,9 @@ const CARD_PREVIEW_WIDTH = 300;
 const CARD_PREVIEW_HEIGHT = 210;
 const QR_BOX_SIZE = 78;
 const PREVIEW_QR_PADDING = 4;
+const CARD_QR_LEFT = 179;
+const CARD_QR_TOP = 50;
+const CARD_QR_SIZE = 56;
 const QR_INK = '0.106 0.082 0.141 rg';
 
 function pdfEscape(text: string): string {
@@ -46,20 +50,42 @@ function pdfEscape(text: string): string {
   return out;
 }
 
-function truncateText(text: string, maxLen: number): string {
-  const s = String(text || '').trim();
-  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}.` : s;
+function textEmWidth(value: string): number {
+  return Array.from(value.normalize('NFD').replace(/\p{M}/gu, '')).reduce((width, char) => {
+    if (char === ' ') return width + 0.28;
+    if (/[MW@%]/.test(char)) return width + 1;
+    if (/[mw]/.test(char)) return width + 0.85;
+    if (/[A-Z]/.test(char)) return width + 0.79;
+    if (/[il.,'’]/.test(char)) return width + 0.4;
+    return width + 0.65;
+  }, 0);
 }
 
 function fitStudentName(name: string, width: number): { fontSize: number; lines: string[] } {
   const text = name.normalize('NFC').trim().replace(/\s+/gu, ' ');
-  for (let fontSize = 10.5; fontSize >= 3; fontSize -= 0.5) {
-    // One em per character bounds the width of the Helvetica-Bold glyphs used here.
-    const tail = Math.floor(width / fontSize) - 1;
-    const lines = text.match(new RegExp(`\\S.{0,${tail}}(?= |$)|\\S.{0,${tail}}`, 'gu')) ?? [];
-    if (lines.length * (fontSize + 1.5) <= 48) return { lines, fontSize };
+  const words = text.split(' ');
+  for (const lineLimit of [2, 3, 4]) {
+    for (let fontSize = 11.5; fontSize >= 5; fontSize -= 0.5) {
+      const lines: string[] = [];
+      let line = '';
+      for (const word of words) {
+        const next = line ? line + ' ' + word : word;
+        if (line && textEmWidth(next) * fontSize > width) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = next;
+        }
+      }
+      lines.push(line);
+      if (lines.length <= lineLimit && lines.length * (fontSize + 1) <= 31
+          && lines.every(value => textEmWidth(value) * fontSize <= width)) {
+        return { lines, fontSize };
+      }
+    }
   }
-  throw new ConflictError('El nombre completo no cabe en el carnet. Revisa la ficha del estudiante.');
+  // A presentation change must not prevent issuance for unusually long names.
+  return { lines: [text], fontSize: 6.5 };
 }
 
 function readStoredCardQr(pdf: Buffer): boolean[][] {
@@ -73,7 +99,8 @@ function readStoredCardQr(pdf: Buffer): boolean[][] {
   if (!file.startsWith('\nendstream\nendobj\n', end)) throw unsupported;
   const commands = file.slice(start, end).split('\n');
   const ink = commands.indexOf(QR_INK);
-  const footer = commands.indexOf('0.949 0.808 0.733 rg', ink + 1);
+  const layout = /^% StudentCardQR (\d+)$/.exec(commands[ink - 1] ?? '');
+  const footer = commands.indexOf(layout ? '% EndStudentCardQR' : '0.949 0.808 0.733 rg', ink + 1);
   if (ink < 0 || footer <= ink + 1) throw unsupported;
 
   const boxes = commands.slice(ink + 1, footer).map((command) => {
@@ -81,11 +108,13 @@ function readStoredCardQr(pdf: Buffer): boolean[][] {
     return command.split(' ').slice(0, 4).map(Number);
   });
   const symbolSize = QR_BOX_SIZE - 2 * PREVIEW_QR_PADDING;
-  const side = Math.round(symbolSize / boxes[0][2]);
+  const side = layout ? Number(layout[1]) : Math.round(symbolSize / boxes[0][2]);
   if (side < 21 || side > 177 || (side - 21) % 4 !== 0) throw unsupported;
-  const cellSize = symbolSize / side;
-  const left = (CARD_PREVIEW_WIDTH - CR80_WIDTH) / 2 + CR80_WIDTH - QR_BOX_SIZE - 11 + PREVIEW_QR_PADDING;
-  const top = (CARD_PREVIEW_HEIGHT - CR80_HEIGHT) / 2 + 24 + PREVIEW_QR_PADDING + symbolSize - cellSize;
+  const cellSize = layout ? CARD_QR_SIZE / (side + 8) : symbolSize / side;
+  const cardLeft = (CARD_PREVIEW_WIDTH - CR80_WIDTH) / 2;
+  const cardBottom = (CARD_PREVIEW_HEIGHT - CR80_HEIGHT) / 2;
+  const left = cardLeft + (layout ? CARD_QR_LEFT + 4 * cellSize : CR80_WIDTH - QR_BOX_SIZE - 11 + PREVIEW_QR_PADDING);
+  const top = cardBottom + (layout ? CR80_HEIGHT - CARD_QR_TOP - 5 * cellSize : 24 + PREVIEW_QR_PADDING + symbolSize - cellSize);
   const matrix = Array.from({ length: side }, () => Array<boolean>(side).fill(false));
   for (const [x, y, width, height] of boxes) {
     const col = Math.round((x - left) / cellSize);
@@ -99,153 +128,117 @@ function readStoredCardQr(pdf: Buffer): boolean[][] {
   return matrix;
 }
 
-function renderCardStream(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  card: {
-    schoolName: string;
-    academicYearName: string;
-    studentName: string;
-    studentCode: string;
-    groupLabel: string;
-    shiftLabel: string;
-    version: number;
-    token?: string;
-    credentialId: string;
-  },
-  printQr?: boolean[][]
-): string {
-  const cmds: string[] = [];
-  // Card background (warm ivory #FFFBF7) + border (#D8C6B8)
-  cmds.push('q');
-  cmds.push('0.996 0.984 0.969 rg');
-  cmds.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
-  cmds.push('0.82 0.75 0.69 RG 0.7 w');
-  cmds.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`);
+type CardFace = {
+  schoolName: string;
+  academicYearName: string;
+  studentName: string;
+  studentCode: string;
+  groupLabel: string;
+  shiftLabel: string;
+  version: number;
+  token?: string;
+  credentialId: string;
+  studentPhoto?: Buffer;
+};
 
-  // Burgundy institutional header (#7A243A)
-  const headerH = 34;
-  cmds.push('0.478 0.141 0.227 rg');
-  cmds.push(`${x.toFixed(2)} ${(y + h - headerH).toFixed(2)} ${w.toFixed(2)} ${headerH.toFixed(2)} re f`);
-  // Gold/peach accent line (#E8B49A)
-  cmds.push('0.910 0.706 0.604 rg');
-  cmds.push(`${x.toFixed(2)} ${(y + h - headerH - 2).toFixed(2)} ${w.toFixed(2)} 2.00 re f`);
+async function renderCardStream(x: number, y: number, card: CardFace, printQr?: boolean[][]): Promise<string> {
+  const w = CR80_WIDTH;
+  const h = CR80_HEIGHT;
+  const commands = ['q'];
+  const burgundy = '0.478 0.141 0.227 rg';
+  const peach = '0.910 0.706 0.604 rg';
+  const ink = '0.157 0.106 0.118 rg';
+  const muted = '0.396 0.314 0.322 rg';
+  const white = '1 1 1 rg';
+  const line = '0.886 0.835 0.812 rg';
 
-  // Footer strip (#2A181D)
-  const footerH = 14;
-  cmds.push('0.165 0.094 0.114 rg');
-  cmds.push(`${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${footerH.toFixed(2)} re f`);
+  // Drawing coordinates start at the upper-left corner of the card.
+  const rect = (left: number, top: number, width: number, height: number, color: string) => {
+    commands.push(color, [x + left, y + h - top - height, width, height].map(v => v.toFixed(2)).join(' ') + ' re f');
+  };
+  const text = (value: string, left: number, baseline: number, size: number, font: string, color: string, scale = 100) => {
+    commands.push(color, 'BT /' + font + ' ' + size + ' Tf ' + scale.toFixed(2) + ' Tz ' +
+      (x + left).toFixed(2) + ' ' + (y + h - baseline).toFixed(2) + ' Td (' + pdfEscape(value) + ') Tj ET');
+  };
+  const field = (value: string, left: number, baseline: number, size: number, width: number, font: string, color: string) => {
+    const scale = Math.min(100, width / Math.max(size * textEmWidth(value), 1) * 100);
+    text(value, left, baseline, size, font, color, scale);
+  };
 
-  // Header text
-  cmds.push('1 0.969 0.945 rg');
-  cmds.push(`BT /F2 9.5 Tf ${(x + 12).toFixed(2)} ${(y + h - 16).toFixed(2)} Td (${pdfEscape(truncateText(card.schoolName, 36))}) Tj ET`);
-  cmds.push('0.949 0.808 0.733 rg');
-  cmds.push(
-    `BT /F1 6.5 Tf ${(x + 12).toFixed(2)} ${(y + h - 27).toFixed(2)} Td (${pdfEscape(
-      `CARNET ESTUDIANTIL OFICIAL - ${card.academicYearName || '2026'}`
-    )}) Tj ET`
-  );
+  rect(0, 0, w, h, '0.988 0.976 0.965 rg');
+  rect(0, 0, w, 35, burgundy);
+  rect(0, 35, w, 1, peach);
+  rect(10, 8.5, 18, 18, peach);
+  rect(10.4, 8.9, 17.2, 17.2, burgundy);
+  const monogram = card.schoolName.toLowerCase().includes('maría parado de bellido') ||
+    card.schoolName.toLowerCase().includes('maria parado de bellido') ? 'MPB' : 'IE';
+  text(monogram, monogram === 'MPB' ? 12.4 : 15, 20.2, 6.3, 'F3', white);
+  text('CARNET ESTUDIANTIL', 35, 13, 5.2, 'F2', peach);
+  field(card.schoolName, 35, 25, 10.2, 154, 'F3', white);
+  rect(194, 9, 0.35, 17, peach);
+  text('AÑO LECTIVO', 201, 13, 4.6, 'F2', peach);
+  const year = card.academicYearName.match(/\b\d{4}\b/)?.[0] ?? card.academicYearName;
+  field(year, 201, 25, 9.3, 32, 'F4', white);
 
-  // Shift badge top-right
-  cmds.push('0.96 0.85 0.78 rg');
-  cmds.push(
-    `BT /F2 6.5 Tf ${(x + w - 76).toFixed(2)} ${(y + h - 20).toFixed(2)} Td (${pdfEscape(
-      truncateText(card.shiftLabel.toUpperCase(), 18)
-    )}) Tj ET`
-  );
-
-  // Left identity area
-  const textX = x + 12;
-  cmds.push('0.478 0.141 0.227 rg');
-  cmds.push(`BT /F2 6 Tf ${textX.toFixed(2)} ${(y + h - 49).toFixed(2)} Td (ESTUDIANTE) Tj ET`);
-  cmds.push('0.173 0.137 0.125 rg');
-  if (printQr) {
-    const { fontSize, lines } = fitStudentName(card.studentName, w - QR_BOX_SIZE - 31);
-    lines.forEach((line, index) => {
-      const lineY = y + h - 62 - index * (fontSize + 1.5);
-      cmds.push(`BT /F2 ${fontSize} Tf ${textX.toFixed(2)} ${lineY.toFixed(2)} Td (${pdfEscape(line)}) Tj ET`);
-    });
-    cmds.push('0.478 0.141 0.227 rg');
-    cmds.push(`BT /F1 7.5 Tf ${textX.toFixed(2)} ${(y + 33).toFixed(2)} Td (${pdfEscape(truncateText(card.groupLabel, 30))}) Tj ET`);
-    cmds.push('0.173 0.137 0.125 rg');
-    cmds.push(`BT /F2 7.5 Tf ${textX.toFixed(2)} ${(y + 22).toFixed(2)} Td (${pdfEscape(card.studentCode)}) Tj ET`);
-  } else {
-    cmds.push(
-      `BT /F2 10.5 Tf ${textX.toFixed(2)} ${(y + h - 62).toFixed(2)} Td (${pdfEscape(
-        truncateText(card.studentName, 26)
-      )}) Tj ET`
+  if (card.studentPhoto) {
+    const photo = await sharp(card.studentPhoto, { limitInputPixels: 20_000_000, failOn: 'warning' })
+      .rotate()
+      .resize(228, 330, { fit: 'cover', position: 'attention' })
+      .flatten({ background: '#FCF9F6' })
+      .toColourspace('srgb')
+      .jpeg({ quality: 87 })
+      .toBuffer();
+    rect(10, 48.5, 51, 72.7, line);
+    rect(10.4, 48.9, 50.2, 71.9, white);
+    commands.push(
+      'q 48 0 0 69.75 ' + (x + 11.5).toFixed(2) + ' ' + (y + h - 119.75).toFixed(2) + ' cm',
+      'BI /W 228 /H 330 /BPC 8 /CS /DeviceRGB /F [/ASCIIHexDecode /DCTDecode] ID',
+      photo.toString('hex').replace(/.{120}/g, '$&\n') + '>',
+      'EI Q'
     );
-    cmds.push('0.478 0.141 0.227 rg');
-    cmds.push(
-      `BT /F1 7.5 Tf ${textX.toFixed(2)} ${(y + h - 75).toFixed(2)} Td (${pdfEscape(
-        truncateText(card.groupLabel, 30)
-      )}) Tj ET`
-    );
-
-    // Code and version
-    cmds.push('0.44 0.37 0.34 rg');
-    cmds.push(`BT /F1 6 Tf ${textX.toFixed(2)} ${(y + h - 92).toFixed(2)} Td (CODIGO) Tj ET`);
-    cmds.push(`BT /F1 6 Tf ${(textX + 86).toFixed(2)} ${(y + h - 92).toFixed(2)} Td (VERSION) Tj ET`);
-    cmds.push('0.173 0.137 0.125 rg');
-    cmds.push(
-      `BT /F2 8.5 Tf ${textX.toFixed(2)} ${(y + h - 103).toFixed(2)} Td (${pdfEscape(
-        truncateText(card.studentCode, 20)
-      )}) Tj ET`
-    );
-    cmds.push(
-      `BT /F2 8.5 Tf ${(textX + 86).toFixed(2)} ${(y + h - 103).toFixed(2)} Td (${pdfEscape(`v${card.version || 1}`)}) Tj ET`
-    );
-
-    // Dual validity box
-    cmds.push('0.96 0.93 0.90 rg');
-    cmds.push(`${textX.toFixed(2)} ${(y + 22).toFixed(2)} 132.00 22.00 re f`);
-    cmds.push('0.18 0.39 0.27 rg');
-    cmds.push(`BT /F1 6 Tf ${(textX + 5).toFixed(2)} ${(y + 34).toFixed(2)} Td (+ Control de ingreso en puerta) Tj ET`);
-    cmds.push(`BT /F1 6 Tf ${(textX + 5).toFixed(2)} ${(y + 26).toFixed(2)} Td (+ Asistencia diaria en aula) Tj ET`);
   }
 
-  // Right QR area (real scannable QR matrix if opaque token available, else verified-card badge)
-  const qrBoxSize = QR_BOX_SIZE;
-  const qrX = x + w - qrBoxSize - 11;
-  const qrY = y + 24;
-  cmds.push('1 1 1 rg');
-  cmds.push(`${qrX.toFixed(2)} ${qrY.toFixed(2)} ${qrBoxSize.toFixed(2)} ${qrBoxSize.toFixed(2)} re f`);
-  cmds.push('0.85 0.80 0.76 RG 0.6 w');
-  cmds.push(`${qrX.toFixed(2)} ${qrY.toFixed(2)} ${qrBoxSize.toFixed(2)} ${qrBoxSize.toFixed(2)} re S`);
+  const identityX = card.studentPhoto ? 68.5 : 10;
+  const identityWidth = 166.5 - identityX;
+  text('ESTUDIANTE', identityX, 53, 5.3, 'F2', burgundy);
+  const { fontSize, lines } = fitStudentName(card.studentName, identityWidth);
+  lines.forEach((value, i) => field(value, identityX, 55 + fontSize + i * (fontSize + 1), fontSize, identityWidth, 'F3', ink));
+  rect(identityX, 86.5, identityWidth, 0.35, line);
+  text('GRADO Y SECCIÓN', identityX, 95.4, 4.7, 'F2', muted);
+  field(card.groupLabel, identityX, 104, 7.4, identityWidth, 'F2', ink);
+  text('CÓDIGO ESTUDIANTIL', identityX, 113, 4.7, 'F2', muted);
+  field(card.studentCode, identityX, 122, 7.2, identityWidth, 'F4', burgundy);
 
+  rect(173, 47, 0.35, 78, line);
   const matrix = printQr ?? (card.token ? encodeQrMatrix(card.token) : null);
+  rect(CARD_QR_LEFT - 0.3, CARD_QR_TOP - 0.3, CARD_QR_SIZE + 0.6, CARD_QR_SIZE + 0.6, line);
+  rect(CARD_QR_LEFT, CARD_QR_TOP, CARD_QR_SIZE, CARD_QR_SIZE, white);
   if (matrix) {
-    const quiet = printQr ? 4 * qrBoxSize / (matrix.length + 8) : PREVIEW_QR_PADDING;
-    const modSize = (qrBoxSize - quiet * 2) / matrix.length;
-    cmds.push(QR_INK);
-    for (let r = 0; r < matrix.length; r++) {
-      for (let c = 0; c < matrix.length; c++) {
-        if (!matrix[r][c]) continue;
-        const mx = qrX + quiet + c * modSize;
-        const my = qrY + qrBoxSize - quiet - (r + 1) * modSize;
-        cmds.push(`${mx.toFixed(2)} ${my.toFixed(2)} ${modSize.toFixed(2)} ${modSize.toFixed(2)} re f`);
+    const moduleSize = CARD_QR_SIZE / (matrix.length + 8);
+    commands.push('% StudentCardQR ' + matrix.length, QR_INK);
+    for (let row = 0; row < matrix.length; row++) {
+      for (let col = 0; col < matrix.length; col++) {
+        if (!matrix[row][col]) continue;
+        commands.push([
+          x + CARD_QR_LEFT + (col + 4) * moduleSize,
+          y + h - CARD_QR_TOP - (row + 5) * moduleSize,
+          moduleSize, moduleSize,
+        ].map(v => v.toFixed(2)).join(' ') + ' re f');
       }
     }
+    commands.push('% EndStudentCardQR');
+    text('CONTROL DE ASISTENCIA', 181, 114, 4.55, 'F2', muted);
   } else {
-    // Reused active credential inside section batch: raw token is never persisted in DB (ADR-05)
-    cmds.push('0.478 0.141 0.227 rg');
-    cmds.push(`BT /F2 6.5 Tf ${(qrX + 9).toFixed(2)} ${(qrY + 46).toFixed(2)} Td (CARNET VIGENTE) Tj ET`);
-    cmds.push('0.44 0.37 0.34 rg');
-    cmds.push(`BT /F1 5.5 Tf ${(qrX + 8).toFixed(2)} ${(qrY + 35).toFixed(2)} Td (Sin rotar token QR) Tj ET`);
-    cmds.push(`BT /F1 5.2 Tf ${(qrX + 8).toFixed(2)} ${(qrY + 24).toFixed(2)} Td (Imprimir PDF individual) Tj ET`);
+    text('CARNET VIGENTE', 184, 72, 5.2, 'F2', burgundy);
+    text('Usar PDF individual', 183, 84, 5, 'F1', muted);
   }
 
-  // Footer text
-  cmds.push('0.949 0.808 0.733 rg');
-  cmds.push(
-    `BT /F1 5.5 Tf ${(x + 12).toFixed(2)} ${(y + 4.5).toFixed(2)} Td (${pdfEscape(
-      `CREDENCIAL INSTITUCIONAL · ID ${card.credentialId.slice(0, 8).toUpperCase()} · V${card.version || 1}`
-    )}) Tj ET`
-  );
-  cmds.push('Q');
-  return cmds.join('\n');
+  rect(0, 136, w, 0.45, line);
+  rect(0, 136.45, w, h - 136.45, '0.949 0.910 0.890 rg');
+  field(card.shiftLabel.toUpperCase(), 10, 146.9, 5.8, 148, 'F2', burgundy);
+  text('ID ' + card.credentialId.slice(0, 8).toUpperCase() + ' · V' + card.version, 184, 146.6, 4.8, 'F4', muted);
+  commands.push('Q');
+  return commands.join('\n');
 }
 
 export async function renderBatchPrintPdf(
@@ -255,12 +248,13 @@ export async function renderBatchPrintPdf(
   const pages = [];
   for (const card of batch.cards) {
     const matrix = readStoredCardQr(await readCard(card.artifactPath, card.checksum));
-    const content = renderCardStream(0, 0, CR80_WIDTH, CR80_HEIGHT, {
+    const content = await renderCardStream(0, 0, {
       schoolName: batch.schoolName,
       academicYearName: batch.academicYearName,
       shiftLabel: batch.shiftLabel,
       groupLabel: batch.groupLabel,
       studentName: card.studentName,
+      studentPhoto: card.studentPhoto,
       studentCode: card.studentCode,
       credentialId: card.credentialId,
       version: card.version,
@@ -271,7 +265,7 @@ export async function renderBatchPrintPdf(
 }
 
 function assemblePdf(pages: Array<{ width: number; height: number; content: string }>): Buffer {
-  // Objects: 1=Catalog, 2=Pages, 3=Font Helvetica, 4=Font Helvetica-Bold, then per page (Page, Content)
+  // Keep the original page/content object numbers so earlier card PDFs can still be read.
   const objects: string[] = [];
   const pageObjIds: number[] = [];
   let nextObjId = 5;
@@ -291,17 +285,25 @@ function assemblePdf(pages: Array<{ width: number; height: number; content: stri
   objects.push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
   objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
 
+  const serifId = nextObjId++;
+  const monoId = nextObjId;
+
   for (const pb of pageBlocks) {
     const streamBytes = Buffer.from(pb.content, 'latin1');
     objects.push(
       `${pb.pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pb.width.toFixed(2)} ${pb.height.toFixed(
         2
-      )}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pb.contentId} 0 R >>\nendobj\n`
+      )}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 ${serifId} 0 R /F4 ${monoId} 0 R >> >> /Contents ${pb.contentId} 0 R >>\nendobj\n`
     );
     objects.push(
       `${pb.contentId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n${pb.content}\nendstream\nendobj\n`
     );
   }
+
+  objects.push(
+    `${serifId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>\nendobj\n`,
+    `${monoId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n`
+  );
 
   const header = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
   const parts: Buffer[] = [Buffer.from(header, 'latin1')];
@@ -372,7 +374,7 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
     const pageH = CARD_PREVIEW_HEIGHT;
     const cardW = CR80_WIDTH;
     const cardH = CR80_HEIGHT;
-    const content = renderCardStream((pageW - cardW) / 2, (pageH - cardH) / 2, cardW, cardH, {
+    const content = await renderCardStream((pageW - cardW) / 2, (pageH - cardH) / 2, {
       schoolName: params.schoolName || 'I.E.P. Maria Parado de Bellido',
       academicYearName: params.academicYearName || '2026',
       studentName: params.studentName || `Estudiante ${params.studentId.slice(0, 8)}`,
@@ -381,6 +383,7 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
       shiftLabel: params.shiftLabel || 'Vigente',
       version: params.version || 1,
       token: params.token,
+      studentPhoto: params.studentPhoto,
       credentialId: params.credentialId,
     });
 
@@ -431,7 +434,7 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
         const cx = marginX + col * (cardW + gapX);
         const cy = topStartY - (row + 1) * cardH - row * gapY;
         chunks.push(
-          renderCardStream(cx, cy, cardW, cardH, {
+          await renderCardStream(cx, cy, {
             schoolName: params.schoolName || 'I.E.P. Maria Parado de Bellido',
             academicYearName: params.academicYearName || '2026',
             studentName: item.studentName || `Estudiante ${item.studentId.slice(0, 8)}`,
@@ -440,6 +443,7 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
             shiftLabel: item.shiftLabel || 'Vigente',
             version: item.version || 1,
             token: item.token,
+            studentPhoto: item.studentPhoto,
             credentialId: item.credentialId,
           })
         );

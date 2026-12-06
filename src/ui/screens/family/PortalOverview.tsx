@@ -1,7 +1,7 @@
 'use client';
 
+import { LoadingCaption } from '../../components/LoadingState';
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import type { PortalLinkedStudent, PortalOverview, PortalProfile } from '@/server/contracts/dtos/portal';
 import { workspaceButton, workspaceSurface } from '@/ui/components/WorkspaceDialog';
 
@@ -98,9 +98,7 @@ export function PortalOverviewFeedback({ result, onRetry }: { result: PortalOver
   return (
     <>
       {!result && (
-        <div role="status" className={workspaceSurface + ' flex items-center gap-2 p-6 text-sm text-ink-muted'}>
-          <RefreshCw size={16} className="motion-safe:animate-spin text-wine" aria-hidden="true" /> Cargando asistencia…
-        </div>
+        <LoadingCaption label="Cargando asistencia…" className={workspaceSurface + ' flex p-6'} />
       )}
       {result?.status === 'empty' && (
         <div className={workspaceSurface + ' space-y-1 p-6'}>

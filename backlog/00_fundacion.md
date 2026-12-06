@@ -121,7 +121,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 **Pasos de implementación:**
 
 1. Preparar datasets sintéticos de 800 alumnos, 40 secciones y ambos turnos; cargarlos progresivamente cuando existan sus migraciones de dominio.
-2. Añadir hermanos, cambios históricos, exentos, revocados y resultados de referencia como fixtures; no exigir tablas aún pendientes para completar esta fundación.
+2. Añadir hermanos, cambios históricos, revocados y resultados de referencia como fixtures; usar exentos solo para compatibilidad histórica mientras se decide su tratamiento (DEC-16). No exigir tablas aún pendientes para completar esta fundación.
 3. Crear reloj de prueba para límites temporales sin confiar en hora del cliente.
 
 **Aceptación positiva:** Fixtures reproducibles y escenarios temporales exactos.

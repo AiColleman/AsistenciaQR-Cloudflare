@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingCaption } from '../../components/LoadingState';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock, LockKeyhole, ScanQrCode, UserRound, X } from 'lucide-react';
 import type {
@@ -476,7 +477,7 @@ export function TeacherClassroomScreen({ schoolId, accountId, refreshToken, onAc
       </header>
 
       {!hasDialog && <ClassroomFeedback classroom={classroom} />}
-      {!snapshot && (busy || !classroom.error) && <p className={workspaceSurface + ' px-5 py-4 text-sm text-ink-secondary'} role="status">Cargando Aula…</p>}
+      {!snapshot && (busy || !classroom.error) && <LoadingCaption label="Cargando Aula…" className={workspaceSurface + ' px-5 py-4 text-sm text-ink-secondary'} />}
       {snapshot && !detail && <SectionRows key={snapshot.board.schoolDay} board={snapshot.board} locked={locked}
         onStart={choice => classroom.setDialog({ type: 'start', section: choice })} onConsult={classroom.readSection} />}
 

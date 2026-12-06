@@ -155,6 +155,15 @@ Años CLOSED rechazan edición, reapertura y cambios de sección/asignación (`Y
 
 La vista previa recibe una fecha o un horario y la revisión esperada. Calcula el impacto real sin alterar asistencia. La confirmación recibe el identificador de la propuesta, la misma revisión y `confirmed: true`; retorna `{status: "OK", id, revision}` solo después del commit. Si hay jornadas o sesiones afectadas que requieren revisión, rechaza el cambio. Ambas escrituras exigen JSON del mismo origen e `Idempotency-Key` UUID y revalidan sesión, permisos y versión. Las fechas pasadas se consultan pero no se configuran. La auditoría conserva el autor, el instante y los estados anterior y posterior, sin exigir motivo escrito.
 
+## Movimientos individuales del padrón anual (ST-06)
+
+Requieren administración vigente, MFA e idempotencia. El año debe tener un padrón confirmado con matrículas importadas.
+
+| Ruta | Operación |
+| --- | --- |
+| `POST /students/enrollments` | Incorpora desde `validFrom` al año y la sección elegidos. Recibe `studentId` o una ficha `student` nueva. La ficha nueva y su matrícula se guardan juntas. |
+| `PATCH /students/enrollments/{id}` | Cambia a otra sección del mismo grado y año con `newSectionId`, `effectiveDate` y `expectedVersion`. Las jornadas con padrón fijado bloquean los traslados que las afectarían. |
+
 ## Frontera HTTP ST-10
 
 Las rutas de `/api/v1/families` reciben `schoolId` y requieren sesión de Administración del colegio. Las escrituras requieren MFA, JSON del mismo origen e `Idempotency-Key` UUID.
@@ -162,18 +171,24 @@ Las rutas de `/api/v1/families` reciben `schoolId` y requieren sesión de Admini
 | Método y ruta relativa | Solicitud y resultado |
 |---|---|
 | `GET /families` | Directorio del año lectivo con estudiantes, apoderados y vínculos. Incluye los niveles y grados de cada sección, la pista enmascarada de códigos vigentes y, con MFA, los metadatos de lotes disponibles. |
-| `POST /families/links` | Registro puntual del apoderado y sus vínculos. Devuelve los identificadores confirmados. |
 | `POST /families/links/{id}/revoke` | Versión del vínculo y motivo. Devuelve el vínculo revocado. |
 | `PATCH /families/guardians/{id}/contact` | Versión del apoderado, motivo, `verified: true` y los datos de contacto modificados. Puede incluir el vínculo, su versión y la preferencia de contacto principal para ese estudiante. Devuelve `Ack` tras registrar la verificación institucional. |
 | `POST /families/flyers/preview` | Año lectivo, nivel, grado, sección y modo de activación. Devuelve los estudiantes ordenados, la cantidad de páginas, los códigos pendientes que se reemplazarían y una huella de lo revisado. Requiere MFA y JSON del mismo origen. |
 | `POST /families/flyers` | Selección revisada y `previewFingerprint`. Una matrícula o selección distinta devuelve `409 FLYER_PREVIEW_STALE` antes de emitir. La emisión puntual por estudiante sigue disponible. Devuelve un PDF A4 por lote con una página por estudiante. La misma clave de idempotencia recupera el PDF guardado. |
 | `GET /families/flyers/{id}/pdf` | Descarga privada del PDF original de un lote vigente en el año actual. Requiere rol administrador del colegio y MFA. |
 | `POST /families/codes/{id}/revoke` | Identificador del volante y motivo. Devuelve `Ack` si ese código seguía vigente y pendiente. |
-| `POST /families/imports/inspect` | Nombre y contenido del Excel/CSV en base64. Devuelve encabezados y asignaciones sugeridas. |
-| `POST /families/imports/preview` | El archivo y la asignación opcional de columnas. Devuelve coincidencias, grupos, filas rechazadas y un `previewToken` firmado. |
-| `POST /families/imports/commit` | El mismo archivo, asignación y `previewToken`. Confirma los vínculos revisados o devuelve `409 IMPORT_PREVIEW_STALE` si la vista previa expiró o cambió. |
 
-`POST /api/v1/access/family-code` usa el código de un solo uso y el contacto aportado por el apoderado. El código se envía en el cuerpo de la solicitud y la activación se limita al estudiante de ese volante. Las respuestas de ST-10 usan `Cache-Control: private, no-store`.
+`POST /api/v1/access/family-code` es la vía de alta de vínculos familiares. Usa el código de un solo uso y el contacto aportado por el apoderado. El código se envía en el cuerpo de la solicitud y la activación se limita al estudiante de ese volante. Las respuestas de ST-10 usan `Cache-Control: private, no-store`.
+
+`POST /families/links` y los tres `POST /families/imports/{inspect,preview,commit}` están retirados. Una solicitud autorizada recibe `410 FAMILY_FLYER_REQUIRED` antes de procesar el cuerpo o resolver una clave de idempotencia.
+
+## Inicio de Aula y exportación institucional
+
+`POST /api/v1/classroom/sessions/{id}/start` inicia una lista planificada solo en su fecha escolar vigente. Fuera de esa fecha responde `409 CLASS_SESSION_DATE_MISMATCH`. Una consulta histórica conserva el estado de la lista.
+
+`POST /api/v1/exports?schoolId={id}` recibe `format` (`PDF` o `CSV`), `context` (`GATE` o `CLASSROOM`), `from` y `to`. Los filtros opcionales `levelId`, `shiftId`, `sectionId` y `studentId` se intersectan dentro del colegio autorizado. Omitir los cuatro selecciona todo el colegio.
+
+En PDF de Aula, una fecha lectiva anterior con estudiantes esperados y una lista que nunca se abrió se resume como «Lista no tomada» por sección y fecha. Se calcula para el reporte a partir del calendario y el padrón.
 
 ## Frontera HTTP de Portal familiar (ST-26)
 

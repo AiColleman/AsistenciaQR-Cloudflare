@@ -12,6 +12,16 @@ export const GateConfirmInputSchema = z
 
 export type GateConfirmInput = z.infer<typeof GateConfirmInputSchema>;
 
+export const ClosedGateArrivalInputSchema = z.object({
+  gateDayId: z.string().uuid(),
+  gatePointId: z.string().uuid(),
+  studentCode: z.string().trim().min(2).max(64),
+  declaredTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, 'Indica una hora de llegada válida.'),
+  reason: z.string().trim().min(10, 'Explica el motivo en al menos 10 caracteres.').max(500),
+}).strict();
+
+export type ClosedGateArrivalInput = z.infer<typeof ClosedGateArrivalInputSchema>;
+
 /**
  * DTO para generación de vista previa por escaneo de QR (RF-GAT-03, RF-CLA-03).
  */

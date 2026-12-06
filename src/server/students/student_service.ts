@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { randomUUID, createHash, createHmac } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
@@ -22,6 +22,8 @@ import {
   EnrollmentChangeResult,
   EnrollmentStatus,
   RosterEntry,
+  type RosterIncorporation,
+  type RosterTransfer,
   RosterPage,
   RosterQuery,
   RosterQuerySchema,
@@ -186,54 +188,60 @@ export class StudentService {
     }
     const input = parseResult.data;
 
-    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
-      // Verificar unicidad de código de estudiante en la escuela
-      const existing = await client.query(
-        `SELECT 1 FROM app.students WHERE school_id = $1 AND code = $2`,
-        [schoolId, input.code]
-      );
-      if (existing.rows.length > 0) {
-        throw new ConflictError(`Ya existe un estudiante con el código '${input.code}' en esta institución`);
-      }
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId,
+      client => this.insertStudent(client, actorId, schoolId, input, correlationId), context);
+  }
 
-      const insertRes = await client.query(
-        `INSERT INTO app.students (
-           school_id, code, given_names, family_names, document_type, document_number, status, version
-         ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', 1)
-         RETURNING id, school_id, code, given_names, family_names, document_type, document_number, status, version, created_at, updated_at`,
-        [
-          schoolId,
-          input.code,
-          input.givenNames,
-          input.familyNames,
-          input.documentType || 'DNI',
-          input.documentNumber || null,
-        ]
-      );
+  private async insertStudent(
+    client: PoolClient, actorId: string, schoolId: string, rawInput: StudentInput, correlationId?: string,
+  ): Promise<Student> {
+    const input = StudentInputSchema.parse(rawInput);
+    // Verificar unicidad de código de estudiante en la escuela
+    const existing = await client.query(
+      `SELECT 1 FROM app.students WHERE school_id = $1 AND code = $2`,
+      [schoolId, input.code]
+    );
+    if (existing.rows.length > 0) {
+      throw new ConflictError(`Ya existe un estudiante con el código '${input.code}' en esta institución`);
+    }
 
-      const createdRow = insertRes.rows[0];
+    const insertRes = await client.query(
+      `INSERT INTO app.students (
+         school_id, code, given_names, family_names, document_type, document_number, status, version
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', 1)
+       RETURNING id, school_id, code, given_names, family_names, document_type, document_number, status, version, created_at, updated_at`,
+      [
+        schoolId,
+        input.code,
+        input.givenNames,
+        input.familyNames,
+        input.documentType || 'DNI',
+        input.documentNumber || null,
+      ]
+    );
 
-      // Auditoría append-only
-      await client.query(
-        `INSERT INTO app.audit_events (
-           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-         ) VALUES ($1, $2, 'STUDENT_CREATED', 'STUDENT', $3, $4, 'Registro inicial de estudiante en padrón escolar', $5)`,
-        [
-          schoolId,
-          actorId,
-          createdRow.id,
-          correlationId || randomUUID(),
-          JSON.stringify({
-            code: createdRow.code,
-            givenNames: createdRow.given_names,
-            familyNames: createdRow.family_names,
-            documentNumber: createdRow.document_number,
-          }),
-        ]
-      );
+    const createdRow = insertRes.rows[0];
 
-      return this.mapRowToStudent(createdRow);
-    }, context);
+    // Auditoría append-only
+    await client.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+       ) VALUES ($1, $2, 'STUDENT_CREATED', 'STUDENT', $3, $4, 'Registro inicial de estudiante en padrón escolar', $5)`,
+      [
+        schoolId,
+        actorId,
+        createdRow.id,
+        correlationId || randomUUID(),
+        JSON.stringify({
+          code: createdRow.code,
+          givenNames: createdRow.given_names,
+          familyNames: createdRow.family_names,
+          documentNumber: createdRow.document_number,
+        }),
+      ]
+    );
+
+    return this.mapRowToStudent(createdRow);
   }
 
   /**
@@ -294,7 +302,10 @@ export class StudentService {
     if (query.search && query.search.trim().length > 0) {
       params.push(`%${query.search.trim()}%`);
       const searchIdx = params.length;
-      sql += ` AND (code ILIKE $${searchIdx} OR given_names ILIKE $${searchIdx} OR family_names ILIKE $${searchIdx} OR (document_number IS NOT NULL AND document_number ILIKE $${searchIdx}))`;
+      sql += ` AND (code ILIKE $${searchIdx}
+        OR (given_names || ' ' || family_names) ILIKE $${searchIdx}
+        OR (family_names || ' ' || given_names) ILIKE $${searchIdx}
+        OR document_number ILIKE $${searchIdx})`;
     }
 
     if (query.dni) {
@@ -818,165 +829,183 @@ export class StudentService {
       throw new ValidationError('La fecha de inicio (validFrom) no puede ser posterior a la fecha de término (validTo)');
     }
 
-    await this.assertAdmin(actorId, schoolId);
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId,
+      client => this.insertEnrollment(client, actorId, schoolId, input, correlationId));
+  }
 
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+  private async insertEnrollment(
+    client: PoolClient, actorId: string, schoolId: string, input: EnrollmentInput, correlationId?: string,
+  ): Promise<Enrollment> {
+    // Bloqueo transaccional ordenado por (colegio, estudiante, año) para serializar inserciones concurrentes
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+      [`enrollment:${schoolId}:${input.studentId}:${input.academicYearId}`]
+    );
 
-      // Revalidación de rol ADMIN dentro de la transacción
-      const today = this.clock.todaySchoolDay();
-      const roleCheck = await client.query(
-        `SELECT 1 FROM app.account_roles
-         WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
-           AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)
-         FOR SHARE`,
-        [actorId, schoolId, today]
-      );
-      if (roleCheck.rows.length === 0) {
-        throw new ForbiddenError('Acción restringida: solo un administrador vigente puede gestionar el padrón de estudiantes');
-      }
-
-      // Bloqueo transaccional ordenado por (colegio, estudiante, año) para serializar inserciones concurrentes
-      await client.query(
-        `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-        [`enrollment:${schoolId}:${input.studentId}:${input.academicYearId}`]
-      );
-
-      // 1. Verificar estudiante activo en la institución
-      const stuRes = await client.query(
-        `SELECT id, status FROM app.students WHERE school_id = $1 AND id = $2 FOR SHARE`,
-        [schoolId, input.studentId]
-      );
-      if (stuRes.rows.length === 0) {
-        throw new NotFoundError('Estudiante no encontrado en la institución');
-      }
-      if (stuRes.rows[0].status !== 'ACTIVE') {
-        throw new ConflictError('No se puede asignar al padrón a un estudiante en estado inactivo');
-      }
-
-      // 2. Verificar año académico en la institución y vigencia dentro del año
-      const yearRes = await client.query(
-        `SELECT id, status, start_date, end_date FROM app.academic_years WHERE school_id = $1 AND id = $2 FOR SHARE`,
-        [schoolId, input.academicYearId]
-      );
-      if (yearRes.rows.length === 0) {
-        throw new NotFoundError('Año lectivo no encontrado en la institución');
-      }
-      if (yearRes.rows[0].status === 'CLOSED') {
-        throw new ConflictError('El año lectivo indicado ya se encuentra cerrado');
-      }
-      const yearStart = this.formatSqlDate(yearRes.rows[0].start_date)!;
-      const yearEnd = this.formatSqlDate(yearRes.rows[0].end_date)!;
-      if (input.validFrom < yearStart || input.validFrom > yearEnd) {
-        throw new ValidationError(
-          `La fecha de inicio (${input.validFrom}) debe estar dentro del rango del año lectivo (${yearStart} a ${yearEnd})`
-        );
-      }
-      if (input.validTo && input.validTo > yearEnd) {
-        throw new ValidationError(
-          `La fecha de término (${input.validTo}) no puede exceder el cierre del año lectivo (${yearEnd})`
-        );
-      }
-
-      // 3. Verificar sección en la institución y año
-      const secRes = await client.query(
-        `SELECT id, academic_year_id FROM app.sections WHERE school_id = $1 AND id = $2 FOR SHARE`,
-        [schoolId, input.sectionId]
-      );
-      if (secRes.rows.length === 0) {
-        throw new NotFoundError('Sección no encontrada en la institución');
-      }
-      if (secRes.rows[0].academic_year_id !== input.academicYearId) {
-        throw new ValidationError('La sección indicada no pertenece al año lectivo especificado');
-      }
-
-      // 4. Exclusión de solapamiento transaccional estricta (reforzada además por trigger/índice en PostgreSQL)
-      const overlapRes = await client.query(
-        `SELECT id FROM app.enrollments
-         WHERE school_id = $1
-           AND student_id = $2
-           AND academic_year_id = $3
-           AND status IN ('ACTIVE', 'TRANSFERRED')
-           AND (valid_to IS NULL OR valid_to >= $4::date)
-           AND ($5::date IS NULL OR valid_from <= $5::date)
-         FOR UPDATE`,
-        [schoolId, input.studentId, input.academicYearId, input.validFrom, input.validTo || null]
-      );
-
-      if (overlapRes.rows.length > 0) {
-        throw new ConflictError('El estudiante ya cuenta con una asignación activa o transferida en el rango de fechas especificado');
-      }
-
-      // 5. Proteger padrones ya fijados en puerta o aula contra contradicciones silenciosas
-      const fixedConflict = await this.findFixedRosterConflict(
-        client,
-        schoolId,
-        input.studentId,
-        input.validFrom,
-        input.validTo || yearEnd,
-        input.sectionId
-      );
-      if (fixedConflict) {
-        throw new ConflictError(
-          `Ya existe un padrón de asistencia fijado el ${fixedConflict} en otra sección; no se puede sobrescribir silenciosamente`,
-          'FIXED_ROSTER_CONFLICT'
-        );
-      }
-
-      // 6. Inserción de la nueva asignación
-      const insertRes = await client.query(
-        `INSERT INTO app.enrollments (
-           school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_by
-         ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7, 1, $8)
-         RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
-        [
-          schoolId,
-          input.academicYearId,
-          input.studentId,
-          input.sectionId,
-          input.validFrom,
-          input.validTo || null,
-          input.reason,
-          actorId,
-        ]
-      );
-
-      const createdRow = insertRes.rows[0];
-
-      // 7. Auditoría append-only
-      await client.query(
-        `INSERT INTO app.audit_events (
-           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-         ) VALUES ($1, $2, 'STUDENT_ENROLLED', 'ENROLLMENT', $3, $4, $5, $6)`,
-        [
-          schoolId,
-          actorId,
-          createdRow.id,
-          correlationId || randomUUID(),
-          input.reason,
-          JSON.stringify({
-            academicYearId: input.academicYearId,
-            studentId: input.studentId,
-            sectionId: input.sectionId,
-            validFrom: input.validFrom,
-            validTo: input.validTo || null,
-          }),
-        ]
-      );
-
-      await client.query('COMMIT');
-      return this.mapRowToEnrollment(createdRow);
-    } catch (err) {
-      await client.query('ROLLBACK');
-      const pgCode = (err as { code?: string }).code;
-      if (pgCode === '23P01' || pgCode === '23505') {
-        throw new ConflictError('El estudiante ya cuenta con una asignación solapada en el año lectivo', 'ENROLLMENT_OVERLAP');
-      }
-      throw err;
-    } finally {
-      client.release();
+    // 1. Verificar estudiante activo en la institución
+    const stuRes = await client.query(
+      `SELECT id, status FROM app.students WHERE school_id = $1 AND id = $2 FOR SHARE`,
+      [schoolId, input.studentId]
+    );
+    if (stuRes.rows.length === 0) {
+      throw new NotFoundError('Estudiante no encontrado en la institución');
     }
+    if (stuRes.rows[0].status !== 'ACTIVE') {
+      throw new ConflictError('No se puede asignar al padrón a un estudiante en estado inactivo');
+    }
+
+    // 2. Verificar año académico en la institución y vigencia dentro del año
+    const yearRes = await client.query(
+      `SELECT id, status, start_date, end_date FROM app.academic_years WHERE school_id = $1 AND id = $2 FOR SHARE`,
+      [schoolId, input.academicYearId]
+    );
+    if (yearRes.rows.length === 0) {
+      throw new NotFoundError('Año lectivo no encontrado en la institución');
+    }
+    if (yearRes.rows[0].status === 'CLOSED') {
+      throw new ConflictError('El año lectivo indicado ya se encuentra cerrado');
+    }
+    const yearStart = this.formatSqlDate(yearRes.rows[0].start_date)!;
+    const yearEnd = this.formatSqlDate(yearRes.rows[0].end_date)!;
+    if (input.validFrom < yearStart || input.validFrom > yearEnd) {
+      throw new ValidationError(
+        `La fecha de inicio (${input.validFrom}) debe estar dentro del rango del año lectivo (${yearStart} a ${yearEnd})`
+      );
+    }
+    if (input.validTo && input.validTo > yearEnd) {
+      throw new ValidationError(
+        `La fecha de término (${input.validTo}) no puede exceder el cierre del año lectivo (${yearEnd})`
+      );
+    }
+
+    // 3. Verificar sección en la institución y año
+    const secRes = await client.query(
+      `SELECT id, academic_year_id FROM app.sections WHERE school_id = $1 AND id = $2 FOR SHARE`,
+      [schoolId, input.sectionId]
+    );
+    if (secRes.rows.length === 0) {
+      throw new NotFoundError('Sección no encontrada en la institución');
+    }
+    if (secRes.rows[0].academic_year_id !== input.academicYearId) {
+      throw new ValidationError('La sección indicada no pertenece al año lectivo especificado');
+    }
+
+    // 4. Exclusión de solapamiento transaccional estricta (reforzada además por trigger/índice en PostgreSQL)
+    const overlapRes = await client.query(
+      `SELECT id FROM app.enrollments
+       WHERE school_id = $1
+         AND student_id = $2
+         AND academic_year_id = $3
+         AND status IN ('ACTIVE', 'TRANSFERRED')
+         AND (valid_to IS NULL OR valid_to >= $4::date)
+         AND ($5::date IS NULL OR valid_from <= $5::date)
+       FOR UPDATE`,
+      [schoolId, input.studentId, input.academicYearId, input.validFrom, input.validTo || null]
+    );
+
+    if (overlapRes.rows.length > 0) {
+      throw new ConflictError('El estudiante ya cuenta con una asignación activa o transferida en el rango de fechas especificado');
+    }
+
+    // 5. Proteger padrones ya fijados en puerta o aula contra contradicciones silenciosas
+    const fixedConflict = await this.findFixedRosterConflict(
+      client,
+      schoolId,
+      input.studentId,
+      input.validFrom,
+      input.validTo || yearEnd,
+      input.sectionId
+    );
+    if (fixedConflict) {
+      throw new ConflictError(
+        `Ya existe un padrón de asistencia fijado el ${fixedConflict} en otra sección; no se puede sobrescribir silenciosamente`,
+        'FIXED_ROSTER_CONFLICT'
+      );
+    }
+
+    // 6. Inserción de la nueva asignación
+    const insertRes = await client.query(
+      `INSERT INTO app.enrollments (
+         school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_by
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7, 1, $8)
+       RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
+      [
+        schoolId,
+        input.academicYearId,
+        input.studentId,
+        input.sectionId,
+        input.validFrom,
+        input.validTo || null,
+        input.reason,
+        actorId,
+      ]
+    );
+
+    const createdRow = insertRes.rows[0];
+
+    // 7. Auditoría append-only
+    await client.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+       ) VALUES ($1, $2, 'STUDENT_ENROLLED', 'ENROLLMENT', $3, $4, $5, $6)`,
+      [
+        schoolId,
+        actorId,
+        createdRow.id,
+        correlationId || randomUUID(),
+        input.reason,
+        JSON.stringify({
+          academicYearId: input.academicYearId,
+          studentId: input.studentId,
+          sectionId: input.sectionId,
+          validFrom: input.validFrom,
+          validTo: input.validTo || null,
+        }),
+      ]
+    );
+
+    return this.mapRowToEnrollment(createdRow);
+  }
+
+  private async assertImportedRoster(client: PoolClient, schoolId: string, academicYearId: string) {
+    const imported = await client.query(
+      `SELECT 1 FROM app.import_jobs AS j
+       WHERE j.school_id = $1 AND j.academic_year_id = $2 AND j.kind = 'ROSTER' AND j.status = 'COMMITTED'
+       AND EXISTS (
+         SELECT 1 FROM jsonb_array_elements(COALESCE(j.commit_summary->'rows', '[]'::jsonb)) AS item
+         WHERE item->>'status' = 'COMMITTED' AND item->>'enrollmentId' IS NOT NULL
+       ) LIMIT 1`,
+      [schoolId, academicYearId],
+    );
+    if (!imported.rows.length) {
+      throw new ConflictError('Primero importa y confirma el padrón de este año lectivo.', 'ROSTER_IMPORT_REQUIRED');
+    }
+  }
+
+  private async lockRosterChanges(client: PoolClient, schoolId: string) {
+    // Match the lock used when import and attendance flows fix the school roster.
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`structure:${schoolId}`]);
+  }
+
+  async incorporateStudent(
+    actorId: string, schoolId: string, input: RosterIncorporation,
+    correlationId: string, context?: StudentMutationContext,
+  ): Promise<{ student: Student; enrollment: Enrollment }> {
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
+      await this.lockRosterChanges(client, schoolId);
+      await this.assertImportedRoster(client, schoolId, input.academicYearId);
+      const student = 'student' in input
+        ? await this.insertStudent(client, actorId, schoolId, input.student, correlationId)
+        : null;
+      const studentId = 'studentId' in input ? input.studentId : student!.id;
+      const enrollment = await this.insertEnrollment(client, actorId, schoolId, {
+        studentId, academicYearId: input.academicYearId, sectionId: input.sectionId, validFrom: input.validFrom,
+        reason: 'Incorporación individual al padrón anual',
+      }, correlationId);
+      if (student) return { student, enrollment };
+      const { rows } = await client.query('SELECT * FROM app.students WHERE school_id = $1 AND id = $2', [schoolId, studentId]);
+      return { student: this.mapRowToStudent(rows[0]), enrollment };
+    }, context);
   }
 
   /**
@@ -1052,222 +1081,243 @@ export class StudentService {
     }
     const input = parseResult.data;
 
-    await this.assertAdmin(actorId, schoolId);
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId,
+      client => this.applyEnrollmentChange(client, actorId, schoolId, enrollmentId, input, correlationId));
+  }
 
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+  async transferRosterEnrollment(
+    actorId: string, schoolId: string, enrollmentId: string, input: RosterTransfer,
+    correlationId: string, context?: StudentMutationContext,
+  ): Promise<EnrollmentChangeResult> {
+    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
+      await this.lockRosterChanges(client, schoolId);
+      return this.applyEnrollmentChange(client, actorId, schoolId, enrollmentId, {
+        ...input, reason: 'Cambio de sección desde el padrón anual',
+      }, correlationId, true);
+    }, context);
+  }
 
-      const today = this.clock.todaySchoolDay();
-      const roleCheck = await client.query(
-        `SELECT 1 FROM app.account_roles
-         WHERE account_id = $1 AND school_id = $2 AND role = 'ADMIN'
-           AND valid_from <= $3 AND (valid_to IS NULL OR valid_to >= $3)
-         FOR SHARE`,
-        [actorId, schoolId, today]
-      );
-      if (roleCheck.rows.length === 0) {
-        throw new ForbiddenError('Acción restringida: solo un administrador vigente puede gestionar el padrón de estudiantes');
-      }
-
-      const lookupRes = await client.query(
-        `SELECT student_id, academic_year_id FROM app.enrollments WHERE school_id = $1 AND id = $2`,
-        [schoolId, enrollmentId]
-      );
-      if (lookupRes.rows.length === 0) {
-        throw new NotFoundError('Asignación de padrón no encontrada');
-      }
-
-      // Adquirir bloqueo en el mismo orden canónico antes del FOR UPDATE
-      await client.query(
-        `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-        [`enrollment:${schoolId}:${lookupRes.rows[0].student_id}:${lookupRes.rows[0].academic_year_id}`]
-      );
-
-      // 1. Obtener asignación actual con bloqueo pesimista
-      const currentRes = await client.query(
-        `SELECT id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, version
-         FROM app.enrollments
-         WHERE school_id = $1 AND id = $2
-         FOR UPDATE`,
-        [schoolId, enrollmentId]
-      );
-
-      if (currentRes.rows.length === 0) {
-        throw new NotFoundError('Asignación de padrón no encontrada');
-      }
-
-      const current = currentRes.rows[0];
-
-      if (current.status !== 'ACTIVE') {
-        throw new ConflictError('Solo una asignación en estado activo puede actualizarse con nueva vigencia');
-      }
-
-      if (Number(current.version) !== input.expectedVersion) {
-        throw new ConflictError(
-          `Conflicto de concurrencia: la versión esperada (${input.expectedVersion}) no coincide con la versión actual (${current.version})`
-        );
-      }
-
-      // Verificar estudiante activo y año lectivo abierto
-      const stuRes = await client.query(
-        `SELECT status FROM app.students WHERE school_id = $1 AND id = $2 FOR SHARE`,
-        [schoolId, current.student_id]
-      );
-      if (stuRes.rows.length === 0 || stuRes.rows[0].status !== 'ACTIVE') {
-        throw new ConflictError('No se puede cambiar la sección de un estudiante desactivado');
-      }
-
-      const yearRes = await client.query(
-        `SELECT status, start_date, end_date FROM app.academic_years WHERE school_id = $1 AND id = $2 FOR SHARE`,
-        [schoolId, current.academic_year_id]
-      );
-      if (yearRes.rows.length === 0) {
-        throw new NotFoundError('Año lectivo no encontrado');
-      }
-      if (yearRes.rows[0].status === 'CLOSED') {
-        throw new ConflictError('No se puede modificar el padrón de un año lectivo cerrado');
-      }
-      const yearEnd = this.formatSqlDate(yearRes.rows[0].end_date)!;
-
-      if (current.section_id === input.newSectionId) {
-        throw new ValidationError('La nueva sección no puede ser idéntica a la sección actual del estudiante');
-      }
-
-      const curValidFrom = this.formatSqlDate(current.valid_from)!;
-      const curValidTo = this.formatSqlDate(current.valid_to);
-
-      if (input.effectiveDate <= curValidFrom) {
-        throw new ValidationError(
-          `La fecha efectiva del cambio de sección (${input.effectiveDate}) debe ser estrictamente posterior a la fecha de inicio de la asignación actual (${curValidFrom})`
-        );
-      }
-
-      if (curValidTo && input.effectiveDate > curValidTo) {
-        throw new ValidationError(
-          `La fecha efectiva (${input.effectiveDate}) excede el término de la asignación actual (${curValidTo}); no se puede extender silenciosamente la vigencia anterior`
-        );
-      }
-
-      if (input.effectiveDate > yearEnd) {
-        throw new ValidationError(
-          `La fecha efectiva (${input.effectiveDate}) no puede exceder el cierre del año lectivo (${yearEnd})`
-        );
-      }
-
-      // 2. Verificar que la nueva sección pertenezca al mismo colegio y año académico
-      const newSecRes = await client.query(
-        `SELECT id, academic_year_id FROM app.sections WHERE school_id = $1 AND id = $2 FOR SHARE`,
-        [schoolId, input.newSectionId]
-      );
-
-      if (newSecRes.rows.length === 0) {
-        throw new NotFoundError('La nueva sección indicada no existe en la institución');
-      }
-
-      if (newSecRes.rows[0].academic_year_id !== current.academic_year_id) {
-        throw new ValidationError('La nueva sección debe pertenecer al mismo año lectivo de la asignación actual');
-      }
-
-      // 3. Prohibir cambio silencioso sobre jornadas que ya tienen padrón fijado en puerta o aula
-      const fixedConflict = await this.findFixedRosterConflict(
-        client,
-        schoolId,
-        current.student_id,
-        input.effectiveDate,
-        yearEnd
-      );
-      if (fixedConflict) {
-        throw new ConflictError(
-          `No se puede cambiar la sección con vigencia desde ${input.effectiveDate} porque ya existe un padrón fijado el ${fixedConflict}; use una fecha efectiva posterior o una enmienda auditada`,
-          'FIXED_ROSTER_CONFLICT'
-        );
-      }
-
-      // 4. Cerrar asignación anterior el día previo a la fecha efectiva con estado TRANSFERRED
-      const updatePrevRes = await client.query(
-        `UPDATE app.enrollments
-         SET valid_to = ($1::date - INTERVAL '1 day')::date,
-             status = 'TRANSFERRED',
-             version = version + 1,
-             updated_at = NOW()
-         WHERE school_id = $2 AND id = $3
-         RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
-        [input.effectiveDate, schoolId, enrollmentId]
-      );
-      const prevUpdated = updatePrevRes.rows[0];
-
-      // 5. Crear la nueva asignación activa a partir de la fecha efectiva
-      const insertNewRes = await client.query(
-        `INSERT INTO app.enrollments (
-           school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_by
-         ) VALUES ($1, $2, $3, $4, $5, NULL, 'ACTIVE', $6, 1, $7)
-         RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
-        [
-          schoolId,
-          current.academic_year_id,
-          current.student_id,
-          input.newSectionId,
-          input.effectiveDate,
-          input.reason,
-          actorId,
-        ]
-      );
-      const newCreated = insertNewRes.rows[0];
-
-      // 6. Auditoría de ambos eventos
-      await client.query(
-        `INSERT INTO app.audit_events (
-           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-         ) VALUES ($1, $2, 'ENROLLMENT_TRANSFERRED', 'ENROLLMENT', $3, $4, $5, $6)`,
-        [
-          schoolId,
-          actorId,
-          prevUpdated.id,
-          correlationId || randomUUID(),
-          input.reason,
-          JSON.stringify({
-            newSectionId: input.newSectionId,
-            effectiveDate: input.effectiveDate,
-            closedValidTo: prevUpdated.valid_to,
-          }),
-        ]
-      );
-
-      await client.query(
-        `INSERT INTO app.audit_events (
-           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-         ) VALUES ($1, $2, 'STUDENT_ENROLLED', 'ENROLLMENT', $3, $4, $5, $6)`,
-        [
-          schoolId,
-          actorId,
-          newCreated.id,
-          correlationId || randomUUID(),
-          input.reason,
-          JSON.stringify({
-            previousEnrollmentId: prevUpdated.id,
-            sectionId: input.newSectionId,
-            validFrom: input.effectiveDate,
-          }),
-        ]
-      );
-
-      await client.query('COMMIT');
-
-      return {
-        previousEnrollment: this.mapRowToEnrollment(prevUpdated),
-        newEnrollment: this.mapRowToEnrollment(newCreated),
-      };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      const pgCode = (err as { code?: string }).code;
-      if (pgCode === '23P01' || pgCode === '23505') {
-        throw new ConflictError('El cambio genera un solapamiento de asignaciones en el año lectivo', 'ENROLLMENT_OVERLAP');
-      }
-      throw err;
-    } finally {
-      client.release();
+  private async applyEnrollmentChange(
+    client: PoolClient, actorId: string, schoolId: string, enrollmentId: string, input: EnrollmentChangeInput,
+    correlationId?: string, rosterAction = false,
+  ): Promise<EnrollmentChangeResult> {
+    const lookupRes = await client.query(
+      `SELECT student_id, academic_year_id FROM app.enrollments WHERE school_id = $1 AND id = $2`,
+      [schoolId, enrollmentId]
+    );
+    if (lookupRes.rows.length === 0) {
+      throw new NotFoundError('Asignación de padrón no encontrada');
     }
+
+    if (rosterAction) await this.assertImportedRoster(client, schoolId, lookupRes.rows[0].academic_year_id);
+
+    // Adquirir bloqueo en el mismo orden canónico antes del FOR UPDATE
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+      [`enrollment:${schoolId}:${lookupRes.rows[0].student_id}:${lookupRes.rows[0].academic_year_id}`]
+    );
+
+    // 1. Obtener asignación actual con bloqueo pesimista
+    const currentRes = await client.query(
+      `SELECT id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, version, reason, created_at, updated_at
+       FROM app.enrollments
+       WHERE school_id = $1 AND id = $2
+       FOR UPDATE`,
+      [schoolId, enrollmentId]
+    );
+
+    if (currentRes.rows.length === 0) {
+      throw new NotFoundError('Asignación de padrón no encontrada');
+    }
+
+    const current = currentRes.rows[0];
+
+    if (current.status !== 'ACTIVE') {
+      throw new ConflictError('Solo una asignación en estado activo puede actualizarse con nueva vigencia');
+    }
+
+    if (Number(current.version) !== input.expectedVersion) {
+      throw new ConflictError(
+        `Conflicto de concurrencia: la versión esperada (${input.expectedVersion}) no coincide con la versión actual (${current.version})`
+      );
+    }
+
+    // Verificar estudiante activo y año lectivo abierto
+    const stuRes = await client.query(
+      `SELECT status FROM app.students WHERE school_id = $1 AND id = $2 FOR SHARE`,
+      [schoolId, current.student_id]
+    );
+    if (stuRes.rows.length === 0 || stuRes.rows[0].status !== 'ACTIVE') {
+      throw new ConflictError('No se puede cambiar la sección de un estudiante desactivado');
+    }
+
+    const yearRes = await client.query(
+      `SELECT status, start_date, end_date FROM app.academic_years WHERE school_id = $1 AND id = $2 FOR SHARE`,
+      [schoolId, current.academic_year_id]
+    );
+    if (yearRes.rows.length === 0) {
+      throw new NotFoundError('Año lectivo no encontrado');
+    }
+    if (yearRes.rows[0].status === 'CLOSED') {
+      throw new ConflictError('No se puede modificar el padrón de un año lectivo cerrado');
+    }
+    const yearEnd = this.formatSqlDate(yearRes.rows[0].end_date)!;
+
+    if (current.section_id === input.newSectionId) {
+      throw new ValidationError('La nueva sección no puede ser idéntica a la sección actual del estudiante');
+    }
+
+    const curValidFrom = this.formatSqlDate(current.valid_from)!;
+    const curValidTo = this.formatSqlDate(current.valid_to);
+
+    const replaceFromStart = rosterAction && input.effectiveDate === curValidFrom;
+    if (input.effectiveDate <= curValidFrom && !replaceFromStart) {
+      throw new ValidationError(
+        `La fecha efectiva del cambio de sección (${input.effectiveDate}) debe ser estrictamente posterior a la fecha de inicio de la asignación actual (${curValidFrom})`
+      );
+    }
+
+    if (curValidTo && input.effectiveDate > curValidTo) {
+      throw new ValidationError(
+        `La fecha efectiva (${input.effectiveDate}) excede el término de la asignación actual (${curValidTo}); no se puede extender silenciosamente la vigencia anterior`
+      );
+    }
+
+    if (input.effectiveDate > yearEnd) {
+      throw new ValidationError(
+        `La fecha efectiva (${input.effectiveDate}) no puede exceder el cierre del año lectivo (${yearEnd})`
+      );
+    }
+
+    // 2. Verificar que la nueva sección pertenezca al mismo colegio y año académico
+    const newSecRes = await client.query(
+      `SELECT id, academic_year_id FROM app.sections WHERE school_id = $1 AND id = $2 FOR SHARE`,
+      [schoolId, input.newSectionId]
+    );
+
+    if (newSecRes.rows.length === 0) {
+      throw new NotFoundError('La nueva sección indicada no existe en la institución');
+    }
+
+    if (newSecRes.rows[0].academic_year_id !== current.academic_year_id) {
+      throw new ValidationError('La nueva sección debe pertenecer al mismo año lectivo de la asignación actual');
+    }
+
+    if (rosterAction) {
+      const sameGrade = await client.query(
+        `SELECT 1 FROM app.sections old
+         JOIN app.sections target ON target.school_id = old.school_id AND target.grade_id = old.grade_id
+         WHERE old.school_id = $1 AND old.id = $2 AND target.id = $3 FOR SHARE OF old, target`,
+        [schoolId, current.section_id, input.newSectionId],
+      );
+      if (!sameGrade.rows.length) throw new ValidationError('Elige una sección del mismo grado.');
+    }
+
+    // 3. Prohibir cambio silencioso sobre jornadas que ya tienen padrón fijado en puerta o aula
+    const fixedConflict = await this.findFixedRosterConflict(
+      client,
+      schoolId,
+      current.student_id,
+      input.effectiveDate,
+      yearEnd
+    );
+    if (fixedConflict) {
+      throw new ConflictError(
+        `No se puede cambiar la sección con vigencia desde ${input.effectiveDate} porque ya existe un padrón fijado el ${fixedConflict}; use una fecha efectiva posterior o una enmienda auditada`,
+        'FIXED_ROSTER_CONFLICT'
+      );
+    }
+
+    if (replaceFromStart) {
+      const updated = await client.query(
+        `UPDATE app.enrollments SET section_id = $1, version = version + 1, updated_at = NOW()
+         WHERE school_id = $2 AND id = $3 RETURNING *`,
+        [input.newSectionId, schoolId, enrollmentId],
+      );
+      await client.query(
+        `INSERT INTO app.audit_events
+         (school_id, actor_id, action, object_type, object_id, correlation_id, reason, details)
+         VALUES ($1, $2, 'ENROLLMENT_TRANSFERRED', 'ENROLLMENT', $3, $4, $5, $6)`,
+        [schoolId, actorId, enrollmentId, correlationId || randomUUID(), input.reason, JSON.stringify({
+          previousSectionId: current.section_id, newSectionId: input.newSectionId, effectiveDate: input.effectiveDate,
+        })],
+      );
+      return { previousEnrollment: this.mapRowToEnrollment(current), newEnrollment: this.mapRowToEnrollment(updated.rows[0]) };
+    }
+
+    // 4. Cerrar asignación anterior el día previo a la fecha efectiva con estado TRANSFERRED
+    const updatePrevRes = await client.query(
+      `UPDATE app.enrollments
+       SET valid_to = ($1::date - INTERVAL '1 day')::date,
+           status = 'TRANSFERRED',
+           version = version + 1,
+           updated_at = NOW()
+       WHERE school_id = $2 AND id = $3
+       RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
+      [input.effectiveDate, schoolId, enrollmentId]
+    );
+    const prevUpdated = updatePrevRes.rows[0];
+
+    // 5. Crear la nueva asignación activa a partir de la fecha efectiva
+    const insertNewRes = await client.query(
+      `INSERT INTO app.enrollments (
+         school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_by
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7, 1, $8)
+       RETURNING id, school_id, academic_year_id, student_id, section_id, valid_from, valid_to, status, reason, version, created_at, updated_at`,
+      [
+        schoolId,
+        current.academic_year_id,
+        current.student_id,
+        input.newSectionId,
+        input.effectiveDate,
+        rosterAction ? curValidTo : null,
+        input.reason,
+        actorId,
+      ]
+    );
+    const newCreated = insertNewRes.rows[0];
+
+    // 6. Auditoría de ambos eventos
+    await client.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+       ) VALUES ($1, $2, 'ENROLLMENT_TRANSFERRED', 'ENROLLMENT', $3, $4, $5, $6)`,
+      [
+        schoolId,
+        actorId,
+        prevUpdated.id,
+        correlationId || randomUUID(),
+        input.reason,
+        JSON.stringify({
+          newSectionId: input.newSectionId,
+          effectiveDate: input.effectiveDate,
+          closedValidTo: prevUpdated.valid_to,
+        }),
+      ]
+    );
+
+    await client.query(
+      `INSERT INTO app.audit_events (
+         school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+       ) VALUES ($1, $2, 'STUDENT_ENROLLED', 'ENROLLMENT', $3, $4, $5, $6)`,
+      [
+        schoolId,
+        actorId,
+        newCreated.id,
+        correlationId || randomUUID(),
+        input.reason,
+        JSON.stringify({
+          previousEnrollmentId: prevUpdated.id,
+          sectionId: input.newSectionId,
+          validFrom: input.effectiveDate,
+        }),
+      ]
+    );
+
+    return {
+      previousEnrollment: this.mapRowToEnrollment(prevUpdated),
+      newEnrollment: this.mapRowToEnrollment(newCreated),
+    };
   }
 
   /**

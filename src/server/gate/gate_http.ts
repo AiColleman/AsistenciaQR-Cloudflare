@@ -1,8 +1,10 @@
 import { z, ZodError } from 'zod';
+import type { PoolClient } from 'pg';
 import { AuthService } from '../auth/auth_service.js';
 import { configuredSecret, readJson, requireJsonOrigin, sessionToken } from '../auth/auth_http.js';
 import type { SessionView } from '../contracts/dtos/auth.js';
 import type { ScanPreview } from '../contracts/dtos/index.js';
+import { ClosedGateArrivalInputSchema } from '../contracts/dtos/gate.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import {
   AppError,
@@ -34,6 +36,7 @@ type Resource =
   | 'confirmPreview'
   | 'cancelPreview'
   | 'entries'
+  | 'recordClosedArrival'
   | 'createException';
 
 export interface GateIdempotencyContext {
@@ -43,6 +46,7 @@ export interface GateIdempotencyContext {
   idempotencyKey: string;
   requestHash: string;
   httpStatus: number;
+  atomic?: true;
 }
 
 export interface GateHttpDependencies {
@@ -50,7 +54,7 @@ export interface GateHttpDependencies {
   authorizeScanner: (actorId: string, schoolId: string) => Promise<void>;
   gateService: () => GateService;
   correctionService: () => CorrectionService;
-  runIdempotent: <T>(ctx: GateIdempotencyContext, work: () => Promise<T>) => Promise<T>;
+  runIdempotent: <T>(ctx: GateIdempotencyContext, work: (transaction?: PoolClient) => Promise<T>) => Promise<T>;
 }
 
 const uuid = z.string().uuid();
@@ -146,7 +150,18 @@ const createExceptionBodySchema = z
     message: 'Selecciona un estudiante o ingresa su código institucional.',
   });
 
-async function runPgIdempotent<T>(ctx: GateIdempotencyContext, work: () => Promise<T>): Promise<T> {
+async function completeGateIdempotency(client: PoolClient, ctx: GateIdempotencyContext, result: unknown): Promise<void> {
+  const response = result && typeof result === 'object' ? result as Record<string, unknown> : {};
+  const resourceId = String(response.id || response.gateDayId || response.resourceId || '') || null;
+  await client.query(
+    `UPDATE app.idempotency_records
+     SET state = 'COMPLETED', http_status = $4, resource_id = $5, response_body = $6
+     WHERE actor_id = $1 AND operation_name = $2 AND idempotency_key = $3`,
+    [ctx.actorId, ctx.operationName, ctx.idempotencyKey, ctx.httpStatus, resourceId, JSON.stringify(result)],
+  );
+}
+
+async function runPgIdempotent<T>(ctx: GateIdempotencyContext, work: (transaction?: PoolClient) => Promise<T>): Promise<T> {
   const pool = getAppPool();
   const reserveClient = await pool.connect();
   try {
@@ -191,6 +206,12 @@ async function runPgIdempotent<T>(ctx: GateIdempotencyContext, work: () => Promi
        ) VALUES ($1, $2, $3, $4, 'PENDING', $5)`,
       [ctx.actorId, ctx.operationName, ctx.idempotencyKey, ctx.requestHash, ctx.httpStatus]
     );
+    if (ctx.atomic) {
+      const result = await work(reserveClient);
+      await completeGateIdempotency(reserveClient, ctx, result);
+      await reserveClient.query('COMMIT');
+      return result;
+    }
     await reserveClient.query('COMMIT');
   } catch (err) {
     await reserveClient.query('ROLLBACK');
@@ -219,24 +240,7 @@ async function runPgIdempotent<T>(ctx: GateIdempotencyContext, work: () => Promi
     await saveClient.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `gate-key:${ctx.actorId}:${ctx.operationName}:${ctx.idempotencyKey}`,
     ]);
-    const resourceId =
-      result && typeof result === 'object'
-        ? String(
-            (result as Record<string, unknown>).id ||
-              (result as Record<string, unknown>).gateDayId ||
-              (result as Record<string, unknown>).resourceId ||
-              ''
-          ) || null
-        : null;
-    await saveClient.query(
-      `UPDATE app.idempotency_records
-       SET state = 'COMPLETED',
-           http_status = $4,
-           resource_id = $5,
-           response_body = $6
-       WHERE actor_id = $1 AND operation_name = $2 AND idempotency_key = $3`,
-      [ctx.actorId, ctx.operationName, ctx.idempotencyKey, ctx.httpStatus, resourceId, JSON.stringify(result)]
-    );
+    await completeGateIdempotency(saveClient, ctx, result);
     await saveClient.query('COMMIT');
   } catch (saveErr) {
     await saveClient.query('ROLLBACK');
@@ -581,6 +585,18 @@ export function createGateHandlers(deps: GateHttpDependencies) {
         return Response.json(responseBody, { status: httpStatus, headers });
       }
 
+      if (resource === 'recordClosedArrival') {
+        const body = ClosedGateArrivalInputSchema.parse(rawBody);
+        const responseBody = await deps.runIdempotent({
+          actorId, schoolId, idempotencyKey, operationName: 'gate.recordClosedArrival', httpStatus: 201, atomic: true,
+          requestHash: computeCanonicalRequestHash({ method, path: url.pathname, schoolId, body, actorId }),
+        }, async (transaction) => {
+          if (!transaction) throw new DependencyUnavailableError();
+          return gService.recordClosedArrival(actorId, schoolId, body, transaction, correlationId);
+        });
+        return Response.json(responseBody, { status: 201, headers });
+      }
+
       // createException: /api/v1/gate/exceptions — exigir canal Puerta habilitado (DEC-20)
       await gService.assertGateOperational(schoolId);
       const body = createExceptionBodySchema.parse(rawBody);
@@ -644,6 +660,7 @@ export function createGateHandlers(deps: GateHttpDependencies) {
     cancelPreview: handle('cancelPreview'),
     entries: handle('entries'),
     createException: handle('createException'),
+    recordClosedArrival: handle('recordClosedArrival'),
   };
 }
 

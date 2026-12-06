@@ -140,6 +140,17 @@ export const EnrollmentChangeInputSchema = z
 
 export type EnrollmentChangeInput = z.infer<typeof EnrollmentChangeInputSchema>;
 
+const RosterPlacementSchema = EnrollmentInputSchema.pick({
+  academicYearId: true, sectionId: true, validFrom: true,
+});
+export const RosterIncorporationSchema = z.union([
+  RosterPlacementSchema.extend({ studentId: z.string().uuid() }),
+  RosterPlacementSchema.extend({ student: StudentInputSchema }),
+]);
+export type RosterIncorporation = z.input<typeof RosterIncorporationSchema>;
+export const RosterTransferSchema = EnrollmentChangeInputSchema.omit({ reason: true });
+export type RosterTransfer = z.infer<typeof RosterTransferSchema>;
+
 export const EnrollmentSchema = z
   .object({
     id: z.string().uuid(),

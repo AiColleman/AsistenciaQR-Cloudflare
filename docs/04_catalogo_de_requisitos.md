@@ -78,7 +78,7 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [02](../docs/02_glosario_y_modelo_escolar.md), [05](../docs/05_control_de_ingreso.md), [06](../docs/06_asistencia_diaria_en_aula.md)
 
-**Contrato:** Configurar horarios independientes de puerta/aula y modo de puntualidad.
+**Contrato:** Configurar horarios de ingreso por turno; aula usa una lista por sección y día sin horas configuradas por el administrador (DEC-17). La modalidad de puntualidad de aula se decide por separado.
 
 **Aceptación positiva:** Nueva versión afecta jornadas futuras y deja ejemplos de límites.
 
@@ -114,9 +114,9 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [09](../docs/09_datos_maestros_importacion_y_carnets.md), [12](../docs/12_modelo_de_datos_y_transacciones.md)
 
-**Contrato:** Crear/editar/desactivar con código único y control de versión, sin borrar historia.
+**Contrato:** Crear/editar la ficha de identidad y desactivar localmente con código único, motivo en la desactivación y control de versión.
 
-**Aceptación positiva:** Desactivar impide nuevos registros y conserva consulta histórica autorizada.
+**Aceptación positiva:** Desactivar revoca el QR, excluye al alumno de padrones nuevos e impide nuevos registros. La consulta histórica autorizada y los padrones ya fijados se conservan.
 
 **Aceptación negativa:** Código duplicado y edición obsoleta se rechazan.
 
@@ -134,13 +134,13 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Verificación:** `TC-STU-02-P` y `TC-STU-02-N`; tarea `T-STU-02` más superficies relacionadas.
 
-## RF-STU-03 — Matrícula histórica
+## RF-STU-03 — Asignación histórica del padrón de asistencia
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [02](../docs/02_glosario_y_modelo_escolar.md), [09](../docs/09_datos_maestros_importacion_y_carnets.md), [12](../docs/12_modelo_de_datos_y_transacciones.md)
 
-**Contrato:** Vincular estudiante a sección con rango efectivo sin solapamiento.
+**Contrato:** Conservar el vínculo entre estudiante y sección anual del padrón del colegio, con vigencia sin solapamiento. La escritura se realiza al confirmar la importación (DEC-19).
 
-**Aceptación positiva:** Cambio de sección futuro no mueve asistencias pasadas.
+**Aceptación positiva:** Un alumno importado es consultable por año, sección, turno y vigencia. Una diferencia de sección confirmada con vigencia futura conserva las asistencias y padrones previos.
 
 **Aceptación negativa:** Matrícula incompatible o cambio silencioso del padrón abierto se rechaza.
 
@@ -150,9 +150,9 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [09](../docs/09_datos_maestros_importacion_y_carnets.md)
 
-**Contrato:** Validar estudiantes/matrículas/vínculos/asignaciones/calendario y fotos antes de mutar.
+**Contrato:** Validar la identidad y asignación de sección en una fila del padrón. La vista previa contrasta encabezados, códigos, año y sección y resume por grupo. Los otros tipos de carga conservan sus reglas.
 
-**Aceptación positiva:** Preview enumera altas, modificaciones y rechazos por fila.
+**Aceptación positiva:** Preview enumera altas, coincidencias, diferencias y rechazos por fila antes de aplicar cambios.
 
 **Aceptación negativa:** Fórmulas/macros, encabezados incompatibles y cruces de colegio se rechazan.
 
@@ -162,23 +162,23 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [09](../docs/09_datos_maestros_importacion_y_carnets.md), [12](../docs/12_modelo_de_datos_y_transacciones.md)
 
-**Contrato:** Aplicar selección explícita, revalidar y mantener idempotencia por fila/job.
+**Contrato:** Aplicar selección explícita, revalidar y guardar identidad y asignación juntas por fila. Toda confirmación es idempotente.
 
-**Aceptación positiva:** Reintentar commit no duplica alumnos y devuelve informe reproducible.
+**Aceptación positiva:** Reintentar la confirmación devuelve el informe guardado. Recargar el mismo padrón conserva el alumno y la asignación sin duplicados.
 
-**Aceptación negativa:** Cambios desde preview no se sobrescriben; filas rechazadas no desaparecen del informe.
+**Aceptación negativa:** Se bloquean conflictos surgidos desde el preview. Las filas rechazadas constan en el informe. La ausencia de un alumno en un archivo conserva su estado.
 
 **Verificación:** `TC-STU-05-P` y `TC-STU-05-N`; tarea `T-STU-05` más superficies relacionadas.
 
-## RF-STU-06 — Promoción y cierre anual
+## RF-STU-06 — Cierre del año de asistencia
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [02](../docs/02_glosario_y_modelo_escolar.md), [09](../docs/09_datos_maestros_importacion_y_carnets.md)
 
-**Contrato:** Crear matrículas del nuevo año mediante simulación y aprobación, conservando origen.
+**Contrato:** Cerrar el año de asistencia con control de versión y motivo, conservando la consulta histórica. El padrón del año siguiente se incorpora mediante RF-STU-04 y RF-STU-05.
 
-**Aceptación positiva:** Promoción genera nuevo grupo anual e historial anterior consultable.
+**Aceptación positiva:** ADMIN confirma el cierre y el año permanece consultable con su padrón y asistencias históricas.
 
-**Aceptación negativa:** No copia asistencias ni elimina año anterior al promover.
+**Aceptación negativa:** Una operación con versión obsoleta o sobre un año cerrado se rechaza cuando intenta modificar su configuración o padrón.
 
 **Verificación:** `TC-STU-06-P` y `TC-STU-06-N`; tarea `T-STU-06` más superficies relacionadas.
 
@@ -246,7 +246,7 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [02](../docs/02_glosario_y_modelo_escolar.md), [05](../docs/05_control_de_ingreso.md)
 
-**Contrato:** Crear día por turno/calendario con snapshot esperado y exenciones.
+**Contrato:** Crear día por turno/calendario con snapshot de estudiantes esperados sin exenciones individuales en nuevas jornadas (DEC-16).
 
 **Aceptación positiva:** Turnos mañana/tarde tienen controles propios.
 
@@ -306,9 +306,9 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [05](../docs/05_control_de_ingreso.md), [18](../docs/18_despliegue_costos_y_operacion.md)
 
-**Contrato:** Cerrar lecturas por horario, resolver previews previos y mantener NO_ENTRY separado.
+**Contrato:** Cerrar lecturas por horario, resolver previews previos y determinar automáticamente NO_ENTRY para estudiantes esperados sin ingreso confirmado; no generar ausencia de aula (DEC-16).
 
-**Aceptación positiva:** Job repetido cierra una vez; no crea ausencias de aula.
+**Aceptación positiva:** Al cierre se identifica automáticamente la falta de ingreso de quienes no registraron; el job repetido cierra una vez y no crea ausencias de aula.
 
 **Aceptación negativa:** Caída general marca revisión y no genera conclusiones falsas.
 
@@ -342,7 +342,7 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [06](../docs/06_asistencia_diaria_en_aula.md), [12](../docs/12_modelo_de_datos_y_transacciones.md)
 
-**Contrato:** Iniciar atómicamente, fijar propietario, horario, modalidad y snapshot.
+**Contrato:** Iniciar atómicamente y fijar responsable y padrón; no exigir horas de aula configuradas por administrador (DEC-17). La modalidad queda sujeta a DP-02.
 
 **Aceptación positiva:** Primer responsable autorizado obtiene sesión OPEN.
 
@@ -374,15 +374,15 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Verificación:** `TC-CLA-04-P` y `TC-CLA-04-N`; tarea `T-CLA-04` más superficies relacionadas.
 
-## RF-CLA-05 — Puntualidad por procedimiento
+## RF-CLA-05 — Presencia sin puntualidad de aula
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [06](../docs/06_asistencia_diaria_en_aula.md), [07](../docs/07_supervision_y_portal_familiar.md)
 
-**Contrato:** Aplicar AT_ARRIVAL o ROLL_CALL fijado al abrir, con fuente y evidencia.
+**Contrato:** Registrar presencia sin calcular ni aceptar puntualidad de aula. Los resultados históricos se conservan; la adaptación técnica está pendiente.
 
-**Aceptación positiva:** ROLL_CALL puede marcar puntual aunque la lectura sea posterior al horario.
+**Aceptación positiva:** Se registra presencia sin clasificar puntualidad, independientemente de la hora o de horarios históricos.
 
-**Aceptación negativa:** Sin observación suficiente no asigna tarde ni puntual automáticamente.
+**Aceptación negativa:** No se crean tardanzas ni declaraciones de puntualidad de aula; puerta conserva sus reglas.
 
 **Verificación:** `TC-CLA-05-P` y `TC-CLA-05-N`; tarea `T-CLA-05` más superficies relacionadas.
 
@@ -414,9 +414,9 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [06](../docs/06_asistencia_diaria_en_aula.md), [13](../docs/13_api_y_contratos.md)
 
-**Contrato:** Producir preview de presentes/pendientes/exentos y futuros ausentes con versión.
+**Contrato:** Producir resumen versionado de presentes y estudiantes sin registrar; estos últimos no pasan automáticamente a falta al cerrar (DEC-18). El tratamiento de datos históricos de exención queda pendiente (ADR-14).
 
-**Aceptación positiva:** Responsable revisa nombres de quienes quedarían ausentes.
+**Aceptación positiva:** Responsable revisa los nombres de quienes quedarían como «No registrado».
 
 **Aceptación negativa:** Preview QR pendiente o incidencia abierta bloquea preparación efectiva del cierre.
 
@@ -426,9 +426,9 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [06](../docs/06_asistencia_diaria_en_aula.md), [12](../docs/12_modelo_de_datos_y_transacciones.md)
 
-**Contrato:** Convertir pendientes esperados en ausentes y cerrar con responsable/hora.
+**Contrato:** Cerrar con responsable/hora y conservar a los estudiantes sin registro como «No registrado», sin contarlos como falta (DEC-18). La adaptación técnica está pendiente.
 
-**Aceptación positiva:** Una confirmación revisada produce CLOSED y ausencias sin hora ficticia.
+**Aceptación positiva:** Una confirmación revisada produce CLOSED y mantiene a los estudiantes sin registro como «No registrado», sin crear faltas.
 
 **Aceptación negativa:** Resumen obsoleto o registro concurrente impide cierre basado en conteos viejos.
 
@@ -494,11 +494,11 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Verificación:** `TC-COR-02-P` y `TC-COR-02-N`; tarea `T-COR-02` más superficies relacionadas.
 
-## RF-COR-03 — Exenciones y justificaciones
+## RF-COR-03 — Justificaciones
 
 **Fase:** 1 · **Estado:** POR IMPLEMENTAR · **Reglas:** [02](../docs/02_glosario_y_modelo_escolar.md), [07](../docs/07_supervision_y_portal_familiar.md), [10](../docs/10_correcciones_justificaciones_y_discrepancias.md)
 
-**Contrato:** Exención previa por contexto; justificación conserva presencia/puntualidad.
+**Contrato:** La justificación conserva presencia/puntualidad. Por DEC-16 no se contemplan exenciones individuales en nuevas jornadas; la adaptación del código y los contratos existentes permanece pendiente (ADR-14).
 
 **Aceptación positiva:** Ausencia justificada sigue en total de ausencias con desglose.
 
@@ -598,7 +598,7 @@ Cada requisito tiene aceptación positiva, negativa, tarea y casos QA. Todos com
 
 **Aceptación positiva:** Desde matrícula hasta hoy los totales no duplican jornadas.
 
-**Aceptación negativa:** Días futuros/no lectivos/exentos no inflan faltas.
+**Aceptación negativa:** Días futuros o no lectivos no inflan faltas; registros históricos de exención no se reclasifican sin decisión explícita.
 
 **Verificación:** `TC-POR-02-P` y `TC-POR-02-N`; tarea `T-POR-02` más superficies relacionadas.
 

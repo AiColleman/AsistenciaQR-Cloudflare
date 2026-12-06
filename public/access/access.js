@@ -84,7 +84,7 @@
     'rate-limited':['Espera un momento','Has realizado varios intentos. Podrás volver a intentarlo cuando termine la espera.'],
     offline:['La conexión se interrumpió','Revisa tu conexión y vuelve a intentarlo.'],
     unavailable:['El servicio no está disponible','Solicita ayuda a la institución o inténtalo más tarde.'],
-    loading:['Estamos procesando tu solicitud','Espera un momento antes de volver a enviarla.'],
+    loading:['Procesando solicitud…',''],
     assisted:['Estamos para ayudarte','Comunícate con la institución para recibir orientación. La recuperación de un autenticador requiere verificación institucional.'],
     'not-received':['¿Aún no recibiste el correo?','Revisa correo no deseado. Si no lo encuentras, solicita ayuda a la institución.'],
   };
@@ -93,6 +93,7 @@
     notice.hidden = false;
     notice.querySelector('[data-notice-title]').textContent = message[0];
     notice.querySelector('[data-notice-copy]').textContent = message[1];
+    notice.dataset.loading = String(state === 'loading');
     notice.dataset.tone = ['success','accepted','loading','assisted','not-received'].includes(state) ? 'neutral' : 'error';
   }
   function clearSetup() {

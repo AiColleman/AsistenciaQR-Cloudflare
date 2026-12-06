@@ -212,6 +212,69 @@ describe('T-GAT-07: Ingreso excepcional y contingencia (RF-GAT-07, TC-GAT-07-P/N
     await gateService.closeGateDay(adminAccountId, schoolId, gateDayMananaId);
   });
 
+  describe('Registro inmediato con el turno cerrado', () => {
+    async function record(actorId: string) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const entry = await gateService.recordClosedArrival(actorId, schoolId, {
+          gateDayId: gateDayMananaId,
+          gatePointId,
+          studentCode: 'EST-GAT07-01',
+          declaredTime: '08:55',
+          reason: 'Ingreso asentado en el cuaderno de portería.',
+        }, client);
+        await client.query('COMMIT');
+        return entry;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    it.each(['ADMIN', 'CONTROL_STAFF'] as const)('registra y audita de inmediato para %s', async (role) => {
+      const actorId = role === 'ADMIN' ? adminAccountId : staffAccountId;
+      if (role === 'CONTROL_STAFF') {
+        await pool.query(
+          `INSERT INTO app.scope_grants (account_id, permission, scope_type, scope_id, valid_from)
+           VALUES ($1, 'gate.scan', 'SCHOOL', $2, '2026-01-01') ON CONFLICT DO NOTHING`,
+          [actorId, schoolId],
+        );
+      }
+      const entry = await record(actorId);
+      const stored = await pool.query('SELECT * FROM app.gate_entries WHERE id = $1', [entry.id]);
+      expect(stored.rows[0]).toMatchObject({ student_id: student1Id, actor_id: actorId, gate_point_id: gatePointId,
+        status: 'ACTIVE', method: 'EXCEPTIONAL', punctuality: 'LATE', time_source: 'DECLARED',
+        effective_arrival_at: new Date('2026-03-02T13:55:00Z') });
+      const audit = await pool.query('SELECT actor_id, reason FROM app.audit_events WHERE object_id = $1', [entry.id]);
+      expect(audit.rows).toContainEqual({ actor_id: actorId, reason: 'Ingreso asentado en el cuaderno de portería.' });
+      const queued = await pool.query('SELECT count(*)::int AS total FROM app.corrections WHERE target_id = $1', [gateDayMananaId]);
+      expect(queued.rows[0].total).toBe(0);
+      await expect(record(actorId)).rejects.toBeInstanceOf(ConflictError);
+      const entries = await gateService.getGateExpectedWithStatus(actorId, schoolId, gateDayMananaId);
+      expect(entries[0]).toMatchObject({ status: 'ENTRY', punctuality: 'LATE' });
+    });
+
+    it('rechaza a Docente incluso con permiso de escaneo y conserva el padrón sin ingresos', async () => {
+      await pool.query(
+        `DELETE FROM app.scope_grants
+         WHERE account_id = $1 AND permission = 'gate.scan' AND scope_type = 'SCHOOL' AND scope_id = $2`,
+        [teacherAccountId, schoolId],
+      );
+      await expect(record(teacherAccountId)).rejects.toBeInstanceOf(ForbiddenError);
+      await pool.query(
+        `INSERT INTO app.scope_grants (account_id, permission, scope_type, scope_id, valid_from)
+         VALUES ($1, 'gate.scan', 'SCHOOL', $2, '2026-01-01') ON CONFLICT DO NOTHING`,
+        [teacherAccountId, schoolId],
+      );
+      await expect(record(teacherAccountId)).rejects.toBeInstanceOf(ForbiddenError);
+      const stored = await pool.query('SELECT count(*)::int AS total FROM app.gate_entries WHERE gate_day_id = $1', [gateDayMananaId]);
+      expect(stored.rows[0].total).toBe(0);
+    });
+  });
+
   describe('TC-GAT-07-P: Escenario Positivo — Solicitud y Aprobación de Ingreso Excepcional', () => {
     it('debe registrar la solicitud en app.corrections sin alterar asistencias, y al aprobar ADMIN debe registrar ingreso con método EXCEPTIONAL conservando la hora declarada y la fecha de aprobación', async () => {
       // 1. Personal de control solicita ingreso excepcional tras el cierre
@@ -277,8 +340,8 @@ describe('T-GAT-07: Ingreso excepcional y contingencia (RF-GAT-07, TC-GAT-07-P/N
 
       // 4. Verificar evento de dominio y auditoría
       const outbox = await pool.query(
-        `SELECT * FROM app.outbox_events WHERE school_id = $1 AND event_type = 'GateEntryExceptionalApproved.v1'`,
-        [schoolId]
+        `SELECT * FROM app.outbox_events WHERE school_id = $1 AND aggregate_id = $2 AND event_type = 'GateEntryCorrected.v1'`,
+        [schoolId, entry.id]
       );
       expect(outbox.rows.length).toBeGreaterThanOrEqual(1);
 

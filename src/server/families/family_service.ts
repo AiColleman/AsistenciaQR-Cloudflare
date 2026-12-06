@@ -25,6 +25,7 @@ import {
 } from '../contracts/errors.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { generateFamilyFlyersPdf, FamilyFlyerItem } from './family_flyer_pdf.js';
+import { buildZip } from '../utils/xlsx_zip.js';
 import {
   familyFlyerBatchView, openFamilyFlyerPdf, sealFamilyFlyerPdf, type FamilyFlyerBatch, type FamilyFlyerBatchRow,
 } from './family_flyer_batch.js';
@@ -137,6 +138,8 @@ export interface FamilyDirectorySection {
   gradeId: string;
   gradeName: string;
   sectionName: string;
+  shiftId: string | null;
+  shiftName: string | null;
 }
 
 export interface FamilyDirectoryStudent {
@@ -185,6 +188,10 @@ export interface FamilyDirectoryView {
 
 interface FlyerStudent {
   studentId: string;
+  sectionId: string;
+  levelName: string;
+  gradeName: string;
+  sectionName: string;
   studentName: string;
   studentCode: string;
   sectionLabel: string;
@@ -277,6 +284,32 @@ function guardianIdentityKeys({ email, guardianDoc, phone }: GuardianImportIdent
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 32 símbolos sin ambigüedad (0/O/1/I excluidos)
 const MAX_FLYER_BATCH_STUDENTS = 1000;
+
+function flyerFolder(value: string): string {
+  const name = value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '');
+  return !name || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(name) ? 'grupo-' + (name || 'sin-nombre') : name;
+}
+
+function familyFlyerArchive(items: FamilyFlyerItem[], students: FlyerStudent[]): Buffer {
+  const sections = new Map<string, { section: FlyerStudent; items: FamilyFlyerItem[] }>();
+  students.forEach((section, index) => {
+    const group = sections.get(section.sectionId) ?? { section, items: [] };
+    group.items.push(items[index]);
+    sections.set(section.sectionId, group);
+  });
+  const paths = new Set<string>();
+  return buildZip([...sections.values()].map(({ section, items: group }) => {
+    const level = flyerFolder(section.levelName);
+    const grade = flyerFolder(section.gradeName);
+    const label = flyerFolder(section.sectionName);
+    const folder = level + '/' + grade + '/' + label;
+    let unique = folder;
+    while (paths.has(unique)) unique += '-' + section.sectionId;
+    paths.add(unique);
+    return { name: unique + '/volantes-' + label + '.pdf', content: generateFamilyFlyersPdf(group) };
+  }));
+}
 const FLYER_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function generateFamilyActivationCode(): { rawCode: string; codeHint: string; codeHash: string } {
@@ -454,7 +487,7 @@ export class FamilyService {
     const activeYear = await this.familyRosterYear(this.pool, schoolId);
     const secRes = await this.pool.query(
       `SELECT sec.id, lv.id AS level_id, lv.name AS level_name, gr.id AS grade_id, gr.name AS grade_name,
-              sec.name AS section_name, sh.name AS shift_name
+              sec.name AS section_name, sh.id AS shift_id, sh.name AS shift_name
        FROM app.sections sec
        JOIN app.grades gr ON gr.id = sec.grade_id
        JOIN app.levels lv ON lv.id = gr.level_id
@@ -473,6 +506,8 @@ export class FamilyService {
       gradeId: String(r.grade_id),
       gradeName: String(r.grade_name),
       sectionName: String(r.section_name),
+      shiftId: r.shift_id ?? null,
+      shiftName: r.shift_name ?? null,
     }));
 
     const stuRes = await this.pool.query(
@@ -793,10 +828,11 @@ export class FamilyService {
 
     const result = await queryRunner.query<{
       id: string; code: string; given_names: string; family_names: string; section_name: string;
-      level_name: string; grade_name: string; shift_name: string | null; replaces_pending_code: boolean;
+      level_name: string; grade_name: string; section_id: string;
+      shift_name: string | null; replaces_pending_code: boolean;
     }>(
       `SELECT s.id, s.code, s.given_names, s.family_names,
-              lv.name AS level_name, gr.name AS grade_name, sec.name AS section_name, sh.name AS shift_name,
+              lv.name AS level_name, gr.name AS grade_name, sec.id AS section_id, sec.name AS section_name, sh.name AS shift_name,
               EXISTS (
                 SELECT 1 FROM app.family_activation_codes c
                 WHERE c.school_id = s.school_id AND c.student_id = s.id
@@ -813,6 +849,7 @@ export class FamilyService {
          AND ($5::uuid IS NULL OR sec.id = $5)
          AND ($6::uuid IS NULL OR lv.id = $6)
          AND ($7::uuid IS NULL OR gr.id = $7)
+         AND ($11::uuid IS NULL OR sec.shift_id = $11)
          AND ($9::boolean OR NOT EXISTS (
            SELECT 1 FROM app.guardian_student_links l
            JOIN app.guardians g ON g.id = l.guardian_id AND g.school_id = l.school_id AND g.status = 'ACTIVE'
@@ -824,6 +861,7 @@ export class FamilyService {
       [
         schoolId, year.id, year.roster_day, input.studentId ?? null, input.studentId ? null : input.sectionId ?? null,
         input.levelId ?? null, input.gradeId ?? null, now, Boolean(input.studentId) || input.mode === 'ALL_STUDENTS', today,
+        input.shiftId ?? null,
       ]
     );
     if (input.studentId && !result.rows.length) {
@@ -841,18 +879,23 @@ export class FamilyService {
     );
     const students: FlyerStudent[] = ordered.map(row => ({
       studentId: row.id,
+      sectionId: row.section_id,
+      levelName: row.level_name,
+      gradeName: row.grade_name,
+      sectionName: row.section_name,
       studentCode: row.code,
       studentName: (row.given_names + ' ' + row.family_names).trim() || row.code,
       sectionLabel: formatSectionLabel(row),
       replacesPendingCode: row.replaces_pending_code,
     }));
     const [first] = ordered;
-    let scopeLabel = 'Todo el padrón';
+    let scopeLabel = input.archiveBySection ? 'Todo el colegio' : 'Todo el padrón';
     if (first) {
       if (input.studentId) scopeLabel = first.code;
       else if (input.sectionId) scopeLabel = formatSectionLabel(first);
       else if (input.gradeId) scopeLabel = first.level_name + ' · ' + first.grade_name;
       else if (input.levelId) scopeLabel = first.level_name;
+      else if (input.shiftId) scopeLabel = first.shift_name || 'Turno';
     }
 
     return {
@@ -861,10 +904,12 @@ export class FamilyService {
       scopeLabel,
       students,
       pageCount: students.length,
+      sectionCount: new Set(students.map(student => student.sectionId)).size,
       fingerprint: computeCanonicalRequestHash({
         schoolId, yearId: year.id, rosterDay: year.roster_day, students,
         levelId: input.levelId ?? null, gradeId: input.gradeId ?? null,
         sectionId: input.sectionId ?? null, studentId: input.studentId ?? null, mode: input.mode,
+        shiftId: input.shiftId ?? null, archiveBySection: Boolean(input.archiveBySection),
       }),
     };
   }
@@ -894,7 +939,8 @@ export class FamilyService {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['family-school:' + schoolId]);
 
       const selection = await this.selectFamilyFlyers(client, schoolId, input, today, now);
-      if ((input.previewFingerprint || input.levelId || input.gradeId || input.academicYearId) &&
+      if ((input.previewFingerprint || input.levelId || input.gradeId || input.academicYearId ||
+        input.shiftId || input.archiveBySection) &&
           input.previewFingerprint !== selection.fingerprint) {
         throw new ConflictError('La selección cambió. Revisa de nuevo los estudiantes del lote.', 'FLYER_PREVIEW_STALE');
       }
@@ -908,7 +954,7 @@ export class FamilyService {
       const batchId = randomUUID();
       const name = (academicYearName + '-' + scopeLabel).normalize('NFD')
         .replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 100);
-      const fileName = 'volantes-familiares-' + name + '-' + batchId.slice(0, 8) + '.pdf';
+      const fileName = 'volantes-familiares-' + name + '-' + batchId.slice(0, 8) + (input.archiveBySection ? '.zip' : '.pdf');
       const safeOrigin = origin.replace(/\/+$/, '');
       const generated = selection.students.map(student => ({ ...student, ...generateFamilyActivationCode() }));
       const flyerItems: FamilyFlyerItem[] = generated.map(student => ({
@@ -921,7 +967,8 @@ export class FamilyService {
         qrPayload: safeOrigin + '/access?flow=family#code=' + student.rawCode,
         expiresAt,
       }));
-      const pdfBuffer = generateFamilyFlyersPdf(flyerItems);
+      // The existing authenticated envelope protects either artifact format.
+      const pdfBuffer = input.archiveBySection ? familyFlyerArchive(flyerItems, generated) : generateFamilyFlyersPdf(flyerItems);
       const encryptedPdf = sealFamilyFlyerPdf(pdfBuffer, this.flyerSecret, schoolId, batchId);
       const studentIds = generated.map(row => row.studentId);
 
@@ -954,6 +1001,7 @@ export class FamilyService {
           batchId, academicYearId, generatedCount: generated.length,
           levelId: input.levelId ?? null, gradeId: input.gradeId ?? null,
           sectionId: input.sectionId ?? null, studentId: input.studentId ?? null, mode: input.mode,
+          shiftId: input.shiftId ?? null, format: input.archiveBySection ? 'ZIP' : 'PDF',
         })]
       );
 

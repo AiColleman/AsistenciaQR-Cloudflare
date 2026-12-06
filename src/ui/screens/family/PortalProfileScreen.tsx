@@ -1,8 +1,9 @@
 'use client';
 
+import { LoadingCaption } from '../../components/LoadingState';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type { PortalProfile } from '@/server/contracts/dtos/portal';
 import { workspaceButton, workspaceSurface } from '@/ui/components/WorkspaceDialog';
 import { PortalRequestError, readPortalProfile, type PortalOverviewProps } from './PortalOverview';
@@ -125,9 +126,7 @@ export function PortalProfileScreen({ schoolId, studentId, refreshToken, onAcces
     <div className="mx-auto max-w-[1108px] space-y-6 text-ink">
       <h1 className="font-serif text-[43px] leading-none tracking-tight">Mis datos</h1>
       {!result && (
-        <div role="status" className={workspaceSurface + ' flex items-center gap-2 p-6 text-sm text-ink-muted'}>
-          <RefreshCw size={16} className="motion-safe:animate-spin text-wine" aria-hidden="true" /> Cargando datos…
-        </div>
+        <LoadingCaption label="Cargando datos…" className={workspaceSurface + ' flex p-6'} />
       )}
       {result && !result.profile && (
         <div className={workspaceSurface + ' flex flex-wrap items-center justify-between gap-3 p-6 text-sm'}>

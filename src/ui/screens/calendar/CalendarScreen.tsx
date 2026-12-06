@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingCaption } from '../../components/LoadingState';
 import { useEffect, useState } from 'react';
 import { History } from 'lucide-react';
 import type { Year } from '@/server/contracts/dtos/structure';
@@ -118,7 +119,7 @@ export function CalendarScreen({
           </div>
         </section>
       ) : (
-        <div className={calendarSurface + ' p-5 text-sm text-ink-muted'} role="status" aria-busy="true">Cargando horarios y calendario…</div>
+        <LoadingCaption label="Cargando horarios y calendario…" className={calendarSurface + ' p-5 text-sm text-ink-muted'} />
       )}
       {dialog?.target === 'HISTORY' && <CalendarHistory view={dialog.view} onClose={close} classEnabled={classEnabled} />}
       {dialog && dialog.target !== 'HISTORY' && (classEnabled || dialog.target.kind !== 'CLASS_WINDOW') && (

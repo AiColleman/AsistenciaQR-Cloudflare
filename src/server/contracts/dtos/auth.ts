@@ -60,6 +60,17 @@ export const StaffInviteInputSchema = z
 
 export type StaffInviteInput = z.infer<typeof StaffInviteInputSchema>;
 
+export const StaffInviteResultSchema = z.object({
+  status: AckSchema.shape.status,
+  resourceId: z.string().uuid(),
+  email: z.string().email(),
+  displayName: z.string(),
+  roles: z.array(StaffRoleEnumSchema),
+  expiresAt: z.string().refine(value => Number.isFinite(Date.parse(value))),
+  activationUrl: z.string().nullable(),
+  replayed: z.boolean(),
+});
+
 export const StaffAccountPatchSchema = z
   .object({
     roles: z.array(StaffRoleEnumSchema).min(1, { message: 'La cuenta debe conservar al menos un rol de personal' }).optional(),

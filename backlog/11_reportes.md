@@ -16,13 +16,13 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 **Pasos de implementación:**
 
-1. Codificar denominadores por contexto y excluir no lectivos/exentos.
-2. Probar 8 presentes, 2 ausentes, 1 pendiente y 1 exento; comprobar N/A y puntualidad indeterminada.
+1. Codificar denominadores por contexto y excluir días no lectivos; tratar datos históricos de exención solo tras decisión explícita (DEC-16).
+2. Comprobar 8 presentes, 2 ausentes y 1 pendiente; comprobar N/A y puntualidad indeterminada durante la implementación.
 3. Implementar/verificar operaciones `getReportSummary`, con autorización por objeto y errores del contrato.
 4. Ejecutar el escenario positivo y el negativo TC-REP-01-P/N, más casos cruzados pertinentes.
 5. Actualizar contratos/documentación si hubo ajuste autorizado y registrar evidencia reproducible.
 
-**Aceptación positiva:** P=8,A=2,Q=1,X=1 produce 80 % y cobertura 90.91 %.
+**Aceptación positiva:** P=8,A=2,Q=1 produce 80 % y cobertura 90.91 %.
 
 **Negativo/fallo obligatorio:** Denominador cero muestra N/A; justificada no se descuenta silenciosamente.
 

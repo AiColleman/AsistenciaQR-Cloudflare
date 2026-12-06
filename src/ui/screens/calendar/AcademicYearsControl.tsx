@@ -14,13 +14,13 @@ interface Props {
 }
 
 const editableStatuses = ['DRAFT', 'OPEN', 'INACTIVE'] as const;
-type Draft = YearInput & { status: typeof editableStatuses[number]; reason: string };
+type Draft = YearInput & { status: typeof editableStatuses[number] };
 type Review = { draft: Draft; save: () => Promise<Year> };
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine disabled:opacity-50 motion-reduce:transition-none lg:min-h-10';
 const primary = action + ' bg-wine text-white enabled:hover:bg-wine-hover';
 const secondary = action + ' border border-hairline bg-surface text-ink enabled:hover:bg-tint';
 const field = 'min-h-11 w-full min-w-0 rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-wine focus:ring-2 focus:ring-wine/20 lg:min-h-10';
-const blank = (): Draft => ({ name: '', startDate: '', endDate: '', status: 'OPEN', reason: '' });
+const blank = (): Draft => ({ name: '', startDate: '', endDate: '', status: 'OPEN' });
 
 export function AcademicYearsControl({ schoolId, onSaved, onSelectYear, onAccessFailure }: Props) {
   const id = useId();
@@ -74,7 +74,6 @@ export function AcademicYearsControl({ schoolId, onSaved, onSelectYear, onAccess
     setDraft(year ? {
       name: year.name, startDate: year.startDate, endDate: year.endDate,
       status: year.status === 'DRAFT' || year.status === 'INACTIVE' ? year.status : 'OPEN',
-      reason: '',
     } : blank());
     setError('');
     setStage('edit');
@@ -82,16 +81,15 @@ export function AcademicYearsControl({ schoolId, onSaved, onSelectYear, onAccess
 
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const next = { ...draft, name: draft.name.trim(), reason: draft.reason.trim() };
+    const next = { ...draft, name: draft.name.trim() };
     if (!next.name) { setError('Escribe el nombre del año escolar.'); return; }
     if (!next.startDate || !next.endDate || next.startDate >= next.endDate) {
       setError('La fecha de fin debe ser posterior a la de inicio.');
       return;
     }
-    if (selected && next.reason.length < 10) { setError('Escribe un motivo de al menos 10 caracteres.'); return; }
     try {
       const base = { name: next.name, startDate: next.startDate, endDate: next.endDate };
-      const input = selected ? { ...base, status: next.status, reason: next.reason, expectedVersion: selected.version } : base;
+      const input = selected ? { ...base, status: next.status, expectedVersion: selected.version } : base;
       setReview({ draft: next, save: prepareAcademicYearSave(schoolId, selected, input) });
       setError('');
       setStage('review');
@@ -139,7 +137,6 @@ export function AcademicYearsControl({ schoolId, onSaved, onSelectYear, onAccess
     ['Inicio', dateLabel(review.draft.startDate)],
     ['Fin', dateLabel(review.draft.endDate)],
     ['Estado', selected ? yearStatuses[review.draft.status] : yearStatuses.OPEN],
-    ...(selected ? [['Motivo', review.draft.reason]] : []),
   ];
 
   return <>
@@ -179,17 +176,13 @@ export function AcademicYearsControl({ schoolId, onSaved, onSelectYear, onAccess
                   Fin <input required type="date" value={draft.endDate} onChange={(event) => setDraft({ ...draft, endDate: event.target.value })} className={field} />
                 </label>
               </div>
-              {selected && <>
+              {selected && (
                 <label className="grid gap-1.5 text-sm font-semibold text-ink-secondary">
                   Estado <select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as Draft['status'] })} className={field}>
                     {editableStatuses.map((status) => <option key={status} value={status}>{yearStatuses[status]}</option>)}
                   </select>
                 </label>
-                <label className="grid gap-1.5 text-sm font-semibold text-ink-secondary">
-                  Motivo del cambio <textarea required rows={3} minLength={10} maxLength={1000} value={draft.reason}
-                    onChange={(event) => setDraft({ ...draft, reason: event.target.value })} className={field} />
-                </label>
-              </>}
+              )}
             </form>
           )}
           {stage === 'review' && <dl className="divide-y divide-hairline">

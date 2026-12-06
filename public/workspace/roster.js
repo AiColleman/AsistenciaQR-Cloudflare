@@ -6,6 +6,15 @@ var SchoolRoster = (function () {
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   const failure = (state, extra) => Object.assign(new Error(state), { state }, extra || {});
 
+  function rosterGroupLabel(item) {
+    const grade = String(item.gradeName || '').trim();
+    const section = String(item.sectionName || '').trim();
+    const gradeNumber = grade.match(/^\d+/)?.[0];
+    const sectionNumber = section.match(/^(?:secci[oó]n\s+)?(\d+)[.°ºª\s-]*(?=\p{L})/iu)?.[1];
+    const includesGrade = gradeNumber && gradeNumber === sectionNumber;
+    return [item.levelName, !includesGrade && grade, section].filter(Boolean).join(' · ');
+  }
+
   const icon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${{
     upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
@@ -48,21 +57,26 @@ var SchoolRoster = (function () {
       return body;
     }
 
+    async function loadCatalog(path, params, signal) {
+      const items = [];
+      let cursor;
+      do {
+        const page = await getJson(path, { ...params, limit: 100, cursor }, signal);
+        if (Array.isArray(page?.items)) items.push(...page.items);
+        cursor = page?.nextCursor;
+      } while (cursor);
+      return items;
+    }
+
     return {
-      loadCatalogs(signal) {
+      loadCatalogs(signal, includeShifts = false) {
         return Promise.all([
-          getJson('/api/v1/academic-years', { limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'LEVEL', limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'GRADE', limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'SHIFT', limit: 100 }, signal),
-          getJson('/api/v1/structure', { kind: 'SECTION', limit: 100 }, signal),
-        ]).then(([years, levels, grades, shifts, sections]) => ({
-          years: Array.isArray(years && years.items) ? years.items : [],
-          levels: Array.isArray(levels && levels.items) ? levels.items : [],
-          grades: Array.isArray(grades && grades.items) ? grades.items : [],
-          shifts: Array.isArray(shifts && shifts.items) ? shifts.items : [],
-          sections: Array.isArray(sections && sections.items) ? sections.items : [],
-        }));
+          loadCatalog('/api/v1/academic-years', {}, signal),
+          loadCatalog('/api/v1/structure', { kind: 'LEVEL' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'GRADE' }, signal),
+          loadCatalog('/api/v1/structure', { kind: 'SECTION' }, signal),
+          includeShifts ? loadCatalog('/api/v1/structure', { kind: 'SHIFT' }, signal) : Promise.resolve([]),
+        ]).then(([years, levels, grades, sections, shifts]) => ({ years, levels, grades, sections, shifts }));
       },
       loadRoster(filters, signal) {
         return getJson('/api/v1/roster', { ...filters, limit: 50 }, signal);
@@ -71,7 +85,7 @@ var SchoolRoster = (function () {
   }
 
   function mount(options) {
-    const { root, schoolId, day, initialYearId, onAccessFailure, onOpenStudent, onOpenImport } = options;
+    const { root, schoolId, day, initialYearId, onAccessFailure, onOpenStudent, onOpenImport, onEnrollmentAction, onRosterYearChange } = options;
     const api = createClient(options.fetcher || window.fetch.bind(window), schoolId);
     const node = id => root.querySelector(`#${id}`);
 
@@ -79,7 +93,7 @@ var SchoolRoster = (function () {
     let blocked = false;
     let generation = 0;
     let controller = null;
-    let catalogs = { years: [], levels: [], grades: [], shifts: [], sections: [] };
+    let catalogs = { years: [], levels: [], grades: [], sections: [] };
     let items = [];
     let nextCursor = null;
     let totalCount = 0;
@@ -87,12 +101,18 @@ var SchoolRoster = (function () {
 
     root.innerHTML = `<div class="school-roster">
       <div class="roster-actions">
-        <button class="button button-primary" type="button" id="openImport">${icon('upload')}Importar padrón</button>
+        ${onEnrollmentAction ? `
+          <div class="roster-movement-buttons">
+            <button class="button button-primary" type="button" data-enrollment-action="create" disabled>Agregar estudiante</button>
+            <button class="button button-secondary" type="button" data-enrollment-action="transfer" disabled>Cambiar de sección</button>
+          </div>`
+        : `<button class="button button-primary" type="button" id="openImport">${icon('upload')}Importar padrón</button>`}
       </div>
       <div id="rosterBanner" class="roster-banner" role="status" hidden></div>
       <section class="roster-board" aria-labelledby="rosterHeading">
         <header class="roster-heading">
           <h2 id="rosterHeading">Estudiantes por sección</h2>
+          <span id="rosterLoading" class="app-loading-caption" role="status" hidden><span class="app-loading-dots" aria-hidden="true"><i></i></span><span id="rosterLoadingLabel">Cargando el padrón…</span></span>
           <span id="rosterCount" class="roster-count" aria-live="polite"></span>
         </header>
         <form id="rosterFilters" class="roster-filters" role="search" aria-label="Filtros del padrón">
@@ -101,7 +121,6 @@ var SchoolRoster = (function () {
             <label class="form-field">Nivel<select id="rosterLevel" name="levelId"><option value="">Todos</option></select></label>
             <label class="form-field">Grado<select id="rosterGrade" name="gradeId"><option value="">Todos</option></select></label>
             <label class="form-field">Sección<select id="rosterSection" name="sectionId"><option value="">Todas</option></select></label>
-            <label class="form-field">Turno<select id="rosterShift" name="shiftId"><option value="">Todos</option></select></label>
           </div>
           <div class="roster-search">
             <label class="search-field" for="rosterQuery">
@@ -144,15 +163,24 @@ var SchoolRoster = (function () {
     const levelSelect = node('rosterLevel');
     const gradeSelect = node('rosterGrade');
     const sectionSelect = node('rosterSection');
-    const shiftSelect = node('rosterShift');
     const queryInput = node('rosterQuery');
     const bodyEl = node('rosterBody');
     const countEl = node('rosterCount');
+    const loadingEl = node('rosterLoading');
+    const loadingLabel = node('rosterLoadingLabel');
+    let displayedFilters = null;
     const bannerEl = node('rosterBanner');
     const paginationEl = node('rosterPagination');
     const loadMoreBtn = node('rosterLoadMore');
     const importBtn = node('openImport');
     const importDialog = node('importDialog');
+    const enrollmentButtons = [...root.querySelectorAll('[data-enrollment-action]')];
+
+    function updateEnrollmentActions() {
+      const canEdit = !blocked && currentYear && currentYear.status !== 'CLOSED'
+        && catalogs.sections.some(section => section.academicYearId === currentYear.id);
+      for (const button of enrollmentButtons) button.disabled = !canEdit;
+    }
 
     function activeFilters() {
       return {
@@ -160,17 +188,37 @@ var SchoolRoster = (function () {
         levelId: levelSelect.value || undefined,
         gradeId: gradeSelect.value || undefined,
         sectionId: sectionSelect.value || undefined,
-        shiftId: shiftSelect.value || undefined,
         q: queryInput.value.trim() || undefined,
       };
     }
 
     function hasNarrowFilters() {
       const f = activeFilters();
-      return Boolean(f.levelId || f.gradeId || f.sectionId || f.shiftId || f.q);
+      return Boolean(f.levelId || f.gradeId || f.sectionId || f.q);
+    }
+
+    function showRosterLoading(retain) {
+      loadingLabel.textContent = retain ? 'Actualizando el padrón…' : 'Cargando el padrón…';
+      loadMoreBtn.disabled = true;
+      loadingEl.hidden = false;
+      bodyEl.setAttribute('aria-busy', 'true');
+      if (retain) return;
+      paginationEl.hidden = true;
+      bodyEl.innerHTML = Array.from({ length: 5 }, () =>
+        `<tr aria-hidden="true">${['84%', '56%', '72%', '44%'].map(width =>
+          `<td><span class="app-loading-line" style="--loading-width: ${width}"></span></td>`
+        ).join('')}</tr>`
+      ).join('');
+    }
+
+    function hideRosterLoading() {
+      loadingEl.hidden = true;
+      bodyEl.removeAttribute('aria-busy');
     }
 
     function renderMessageRow(title, description, retryable) {
+      if (retryable) displayedFilters = null;
+      hideRosterLoading();
       paginationEl.hidden = true;
       bodyEl.innerHTML = `<tr><td colspan="4"><div class="roster-empty" role="status">
         <span class="roster-empty-icon">${icon('record')}</span>
@@ -183,7 +231,9 @@ var SchoolRoster = (function () {
     function updateClosedYearUi(year) {
       currentYear = year || null;
       const isClosed = Boolean(currentYear && currentYear.status === 'CLOSED');
-      importBtn.disabled = blocked || isClosed;
+      if (importBtn) importBtn.disabled = blocked || isClosed;
+      onRosterYearChange?.(currentYear?.id || '');
+      updateEnrollmentActions();
       if (isClosed) {
         bannerEl.textContent = `Año cerrado (${currentYear.name}): el padrón de este año está disponible en modo de solo consulta histórica.`;
         bannerEl.hidden = false;
@@ -197,28 +247,22 @@ var SchoolRoster = (function () {
       const selectedYearId = yearSelect.value;
       const selectedLevelId = levelSelect.value;
       const prevGrade = gradeSelect.value;
-      const prevShift = shiftSelect.value;
       const prevSection = sectionSelect.value;
 
-      const grades = catalogs.grades.filter(g => !selectedLevelId || g.levelId === selectedLevelId);
-      gradeSelect.innerHTML = '<option value="">Todos</option>' + grades.map(g => `<option value="${escape(g.id)}">${escape(g.name)}</option>`).join('');
+      const yearSections = catalogs.sections.filter(section => section.academicYearId === selectedYearId);
+      const yearGradeIds = new Set(yearSections.map(section => section.parentId));
+      const grades = catalogs.grades.filter(grade => yearGradeIds.has(grade.id) && (!selectedLevelId || grade.parentId === selectedLevelId));
+      const levelNames = new Map(catalogs.levels.map(level => [level.id, level.name]));
+      const label = (name, levelId) => !selectedLevelId && levelNames.has(levelId) ? `${levelNames.get(levelId)} · ${name}` : name;
+      gradeSelect.innerHTML = '<option value="">Todos</option>' + grades.map(grade => `<option value="${escape(grade.id)}">${escape(label(grade.name, grade.parentId))}</option>`).join('');
       gradeSelect.value = grades.some(g => g.id === prevGrade) ? prevGrade : '';
 
-      const shifts = catalogs.shifts.filter(s => !selectedLevelId || s.levelId === selectedLevelId);
-      shiftSelect.innerHTML = '<option value="">Todos</option>' + shifts.map(s => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join('');
-      shiftSelect.value = shifts.some(s => s.id === prevShift) ? prevShift : '';
-
       const activeGradeId = gradeSelect.value;
-      const activeShiftId = shiftSelect.value;
-      const gradeSet = new Set(grades.map(g => g.id));
-      const sections = catalogs.sections.filter(sec => {
-        if (selectedYearId && sec.academicYearId !== selectedYearId) return false;
-        if (selectedLevelId && !gradeSet.has(sec.gradeId)) return false;
-        if (activeGradeId && sec.gradeId !== activeGradeId) return false;
-        if (activeShiftId && sec.shiftId !== activeShiftId) return false;
-        return true;
-      });
-      sectionSelect.innerHTML = '<option value="">Todas</option>' + sections.map(s => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join('');
+      const allowedGrades = new Map(grades.map(grade => [grade.id, grade]));
+      const sections = yearSections.filter(section => allowedGrades.has(section.parentId) && (!activeGradeId || section.parentId === activeGradeId));
+      sectionSelect.innerHTML = '<option value="">Todas</option>' + sections.map(section =>
+        `<option value="${escape(section.id)}">${escape(label(section.name, allowedGrades.get(section.parentId).parentId))}</option>`
+      ).join('');
       sectionSelect.value = sections.some(s => s.id === prevSection) ? prevSection : '';
     }
 
@@ -260,7 +304,8 @@ var SchoolRoster = (function () {
 
       bodyEl.innerHTML = items.map(item => {
         const name = `${item.familyNames}, ${item.givenNames}`.trim();
-        const groupLabel = `${item.gradeName} · ${item.sectionName}`;
+        const groupLabel = rosterGroupLabel(item);
+        const shiftLabel = String(item.shiftName || '').replace(/^turno\s+/i, '').trim() || '—';
         const inactiveNote = item.studentStatus === 'INACTIVE' ? '<span class="roster-student-meta">Desactivado (histórico)</span>' : '';
         return `<tr class="roster-data-row" data-student-code="${escape(item.studentCode)}" data-student-id="${escape(item.studentId)}">
           <td>
@@ -271,7 +316,7 @@ var SchoolRoster = (function () {
           </td>
           <td class="roster-code">${escape(item.studentCode)}</td>
           <td>${escape(groupLabel)}</td>
-          <td><span class="roster-shift-pill">${escape(item.shiftName)}</span></td>
+          <td class="roster-shift">${escape(shiftLabel)}</td>
         </tr>`;
       }).join('');
 
@@ -283,7 +328,8 @@ var SchoolRoster = (function () {
       if (disposed || error.state === 'cancelled') return;
       if (error.state === 'expired' || error.state === 'forbidden') {
         blocked = true;
-        importBtn.disabled = true;
+        if (importBtn) importBtn.disabled = true;
+        updateEnrollmentActions();
         if (onAccessFailure) onAccessFailure(error.state);
         return;
       }
@@ -300,18 +346,22 @@ var SchoolRoster = (function () {
       if (controller) controller.abort();
       controller = new AbortController();
 
+      const filters = activeFilters();
+      const filterKey = JSON.stringify(filters);
+      const retain = filterKey === displayedFilters && items.length > 0;
       if (!append) {
-        items = [];
-        nextCursor = null;
-        totalCount = 0;
-        countEl.textContent = '';
-        renderMessageRow('Cargando el padrón', 'Espera mientras se consultan los estudiantes.', false);
+        if (!retain) {
+          items = [];
+          nextCursor = null;
+          totalCount = 0;
+          countEl.textContent = '';
+        }
+        showRosterLoading(retain);
       } else {
         loadMoreBtn.disabled = true;
       }
 
       try {
-        const filters = activeFilters();
         if (append && nextCursor) filters.cursor = nextCursor;
         const page = await api.loadRoster(filters, controller.signal);
         if (disposed || blocked || version !== generation) return;
@@ -319,9 +369,12 @@ var SchoolRoster = (function () {
         totalCount = Number(page.totalCount || 0);
         nextCursor = page.nextCursor || null;
         items = append ? items.concat(page.items || []) : (page.items || []);
+        displayedFilters = filterKey;
+        hideRosterLoading();
         renderRows();
       } catch (error) {
         if (version !== generation) return;
+        hideRosterLoading();
         handleFailure(error);
       }
     }
@@ -331,10 +384,10 @@ var SchoolRoster = (function () {
       const version = ++generation;
       if (controller) controller.abort();
       controller = new AbortController();
-      renderMessageRow('Cargando el padrón', 'Espera mientras se consultan los catálogos y el padrón del colegio.', false);
+      showRosterLoading(JSON.stringify(activeFilters()) === displayedFilters && items.length > 0);
 
       try {
-        catalogs = await api.loadCatalogs(controller.signal);
+        catalogs = await api.loadCatalogs(controller.signal, Boolean(onEnrollmentAction));
         if (disposed || blocked || version !== generation) return;
         populateAllCatalogs();
         const selectedYear = catalogs.years.find(y => y.id === yearSelect.value) || null;
@@ -342,6 +395,7 @@ var SchoolRoster = (function () {
         await fetchRoster(false);
       } catch (error) {
         if (version !== generation) return;
+        hideRosterLoading();
         handleFailure(error);
       }
     }
@@ -360,18 +414,21 @@ var SchoolRoster = (function () {
       populateDependentSelects();
       fetchRoster(false);
     });
-    shiftSelect.addEventListener('change', () => {
-      populateDependentSelects();
+    sectionSelect.addEventListener('change', () => {
+      const section = catalogs.sections.find(item => item.id === sectionSelect.value);
+      if (section) {
+        gradeSelect.value = section.parentId;
+        populateDependentSelects();
+      }
       fetchRoster(false);
     });
-    sectionSelect.addEventListener('change', () => fetchRoster(false));
 
     node('rosterFilters').addEventListener('submit', event => {
       event.preventDefault();
       fetchRoster(false);
     });
 
-    importBtn.addEventListener('click', () => {
+    importBtn?.addEventListener('click', () => {
       if (importBtn.disabled) return;
       if (onOpenImport) {
         onOpenImport(yearSelect.value || '');
@@ -379,6 +436,20 @@ var SchoolRoster = (function () {
         importDialog.showModal();
       }
     });
+
+    for (const button of enrollmentButtons) {
+      button.addEventListener('click', () => {
+        if (!currentYear || button.disabled) return;
+        const sections = catalogs.sections.filter(section => section.academicYearId === currentYear.id);
+        const gradeIds = new Set(sections.map(section => section.parentId));
+        const shiftIds = new Set(sections.map(section => section.shiftId));
+        onEnrollmentAction(button.dataset.enrollmentAction, {
+          year: currentYear, sections, levels: catalogs.levels,
+          grades: catalogs.grades.filter(grade => gradeIds.has(grade.id)),
+          shifts: catalogs.shifts.filter(shift => shiftIds.has(shift.id)),
+        });
+      });
+    }
 
     loadMoreBtn.addEventListener('click', () => {
       if (nextCursor) fetchRoster(true);

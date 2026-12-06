@@ -64,6 +64,14 @@
   margin-bottom: 20px;
 }
 
+.school-roster .roster-movement-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 8px;
+}
+
 .school-roster .button {
   display: inline-flex;
   min-height: 42px;
@@ -145,7 +153,7 @@
 
 .school-roster .roster-filter-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -261,6 +269,10 @@
   padding-left: 28px;
 }
 
+.school-roster .roster-shift {
+  color: var(--ink-secondary);
+}
+
 .school-roster .roster-student-btn {
   display: inline-flex;
   flex-direction: column;
@@ -289,17 +301,6 @@
   color: #5c4d46;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.school-roster .roster-shift-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #f8efeb;
-  color: var(--burgundy);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .school-roster .roster-empty {

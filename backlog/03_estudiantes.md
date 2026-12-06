@@ -88,7 +88,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-STU-04 — Preview de importación
 
-**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** DONE
 
 **Requisitos:** RF-STU-04
 
@@ -116,7 +116,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-STU-05 — Commit de importación
 
-**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** DONE
 
 **Requisitos:** RF-STU-05
 
@@ -144,7 +144,7 @@ Estado inicial de todas las tareas: PENDING. El orden por dependencias del índi
 
 ## T-STU-06 — Cierre del año de asistencia
 
-**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** PENDING
+**Fase:** 1 · **Tipo:** IMPLEMENTATION · **Estado:** DONE
 
 **Requisitos:** RF-STU-06
 

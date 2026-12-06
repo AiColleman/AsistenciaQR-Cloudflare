@@ -136,10 +136,10 @@ var SchoolAdminHome = (function () {
         <section class="ah-empty-board">
           <div class="ah-empty-copy">
             <h2>Colegio listo para iniciar el año lectivo</h2>
-            <p>Aún no hay secciones registradas en <strong>${escape(school.name)}</strong>. Sube el archivo Excel del padrón de estudiantes para crear las secciones automáticamente o configura los niveles y grados en Estructura escolar.</p>
+            <p>Aún no hay secciones registradas en <strong>${escape(school.name)}</strong>. Sube el padrón de estudiantes para crearlas automáticamente.</p>
             <div class="ah-empty-actions">
               <button class="button primary" type="button" data-ah-nav="import">Importar padrón Excel</button>
-              <button class="button secondary" type="button" data-ah-nav="administracion">Ir a Estructura escolar</button>
+              <button class="button secondary" type="button" data-ah-nav="horarios">Horarios y calendario</button>
               <button class="button secondary" type="button" data-ah-nav="personal">Ver Personal del colegio</button>
             </div>
           </div>

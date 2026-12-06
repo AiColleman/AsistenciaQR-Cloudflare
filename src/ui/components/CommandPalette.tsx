@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
-  Building2,
   CalendarClock,
   ClipboardCheck,
   DoorOpen,
@@ -108,17 +107,9 @@ export function CommandPalette({ open, onClose, schoolId, classEnabled = true, o
       action: () => onNavigate('familias'),
     },
     {
-      id: 'estructura',
-      label: 'Estructura escolar',
-      hint: 'Años lectivos, grados, secciones y salones',
-      group: 'Configuración',
-      icon: <Building2 className="h-4 w-4" />,
-      action: () => onNavigate('estructura'),
-    },
-    {
       id: 'horarios',
       label: 'Horarios y calendario',
-      hint: 'Turnos Mañana/Tarde, tolerancias y feriados',
+      hint: 'Años lectivos, turnos, tolerancias y feriados',
       group: 'Configuración',
       icon: <CalendarClock className="h-4 w-4" />,
       action: () => onNavigate('horarios'),
