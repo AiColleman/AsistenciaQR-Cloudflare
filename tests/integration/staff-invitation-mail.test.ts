@@ -94,6 +94,7 @@ describe('staff invitations delivered by the identity worker', () => {
     expect(smtp.messages).toHaveLength(2);
     const textParts = smtp.messages.map(message => mailText(message.split(/\r\n--[^\r\n]+\r\nContent-Type: text\/html/i)[0].replace(/^[\s\S]+?\r\n(?=Content-Type: text\/plain)/i, '')));
     expect(textParts.every(body => body.includes(activationUrl))).toBe(true);
+    expect(textParts.every(body => body.includes('Hola, Synthetic.') && body.includes('Synthetic Staff te invita'))).toBe(true);
     expect(smtp.messages[0].match(/^Message-ID: (.+)$/mi)?.[1]).toBe(smtp.messages[1].match(/^Message-ID: (.+)$/mi)?.[1]);
     expect((await pool.query('SELECT state,payload FROM app.identity_recovery_deliveries WHERE invitation_id=$1', [resourceId])).rows[0])
       .toEqual({ state: 'SENT', payload: null });

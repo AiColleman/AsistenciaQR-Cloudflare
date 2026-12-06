@@ -2,20 +2,12 @@ import nodemailer from 'nodemailer';
 import { createConnection, type Socket } from 'node:net';
 import type { IdentityMailConfig } from './identity_mail_config.js';
 import { MailExpired, MailLeaseLost, MailPayloadInvalid, type RecoveryMail, type RecoveryMailQueue } from './identity_mail_queue.js';
+import { staffInvitationMail } from './staff_invitation_email.js';
 
 export type RecoverySender = (message: RecoveryMail) => Promise<void>;
 
-function mailContent(message: RecoveryMail) {
-  if (message.invitation) {
-    const intro = 'Te invitaron a activar tu cuenta de Asistencia Escolar.';
-    const expiry = `El enlace es de un solo uso y vence el ${message.expiresAt}.`;
-    const href = message.link.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-    return {
-      subject: 'Activa tu cuenta de Asistencia Escolar',
-      text: `${intro}\n\nActivar mi cuenta:\n${message.link}\n\n${expiry}`,
-      html: `<p>${intro}</p><p><a href="${href}">Activar mi cuenta</a></p><p>${expiry}</p>`,
-    };
-  }
+function mailContent(message: RecoveryMail, origin: string) {
+  if (message.invitation) return staffInvitationMail(message, origin);
   return {
     subject: 'Recupera tu acceso institucional',
     text: `Recibimos una solicitud para recuperar tu acceso.\n\nAbre este enlace para elegir una nueva contraseña:\n${message.link}\n\nEl enlace se utiliza una sola vez y vence el ${message.expiresAt}.\nSi no solicitaste este cambio, ignora el mensaje. Tu contraseña no cambia hasta confirmar la recuperación.\nLa verificación MFA se conserva; si no tienes tu autenticador, solicita ayuda a la institución.`,
@@ -45,7 +37,7 @@ export function createSmtpSender(config: IdentityMailConfig): RecoverySender {
       const result = await Promise.race([transport.sendMail({
         from:{name:'Asistencia escolar',address:config.from},to:{address:message.to,name:''},
         envelope:{from:config.from,to:[message.to]},messageId:message.messageId,
-        ...mailContent(message),textEncoding:'base64',
+        ...mailContent(message, config.origin),textEncoding:'base64',
         disableFileAccess:true,disableUrlAccess:true,
       }),deadline]);
       if (result.accepted.length!==1 || result.accepted[0]!==message.to || result.rejected.length) throw new Error('SMTP_NOT_ACCEPTED');

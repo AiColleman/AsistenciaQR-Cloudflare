@@ -4,7 +4,17 @@ import { z } from 'zod';
 import type { IdentityMailConfig } from './identity_mail_config.js';
 
 export interface MailClaim { id: string; owner: string; fence: string; attempts: number; }
-export interface RecoveryMail { id: string; to: string; token: string; link: string; expiresAt: string; messageId: string; invitation?: true; }
+export interface RecoveryMail {
+  id: string;
+  to: string;
+  token: string;
+  link: string;
+  expiresAt: string;
+  messageId: string;
+  invitation?: true;
+  recipientName?: string;
+  schoolName?: string;
+}
 export type StaffInvitationEnqueue = (client: PoolClient, job: {
   invitationId: string; email: string; token: string; expiresAt: Date; correlationId: string;
 }) => Promise<void>;
@@ -92,10 +102,13 @@ export class RecoveryMailQueue {
       if (!row.usable) throw new MailExpired();
       const payload = this.open(claim.id,row.payload);
       if ((payload.invitationId ?? null) !== row.invitation_id) throw new MailPayloadInvalid();
+      let invitationDetails: Pick<RecoveryMail, 'invitation' | 'recipientName' | 'schoolName'> | undefined;
       if (payload.invitationId) {
-        const invitation = await client.query(
-          `SELECT id FROM app.invitations WHERE id=$1 AND lower(email)=$2 AND token_hash=$3
-           AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at>clock_timestamp()`,
+        const invitation = await client.query<{ given_names: string | null; school_name: string }>(
+          `SELECT i.given_names, s.name AS school_name
+           FROM app.invitations i JOIN app.schools s ON s.id=i.school_id
+           WHERE i.id=$1 AND lower(i.email)=$2 AND i.token_hash=$3
+           AND i.revoked_at IS NULL AND i.consumed_at IS NULL AND i.expires_at>clock_timestamp()`,
           [payload.invitationId, payload.email, createHash('sha256').update(payload.token!).digest('hex')],
         );
         if (!invitation.rowCount) {
@@ -103,6 +116,12 @@ export class RecoveryMailQueue {
           await client.query('COMMIT');
           return undefined;
         }
+        const { given_names, school_name } = invitation.rows[0];
+        invitationDetails = {
+          invitation: true,
+          recipientName: given_names?.trim() || undefined,
+          schoolName: school_name,
+        };
       } else if (!payload.token) {
         const accounts = await client.query('SELECT id FROM app.accounts WHERE lower(email)=$1 AND active=TRUE ORDER BY id LIMIT 2 FOR UPDATE', [payload.email]);
         if (accounts.rowCount !== 1) { await this.terminal(client,claim,'IGNORED'); await client.query('COMMIT'); return undefined; }
@@ -130,7 +149,7 @@ export class RecoveryMailQueue {
       return {
         id: claim.id, to: payload.email, token: payload.token!, link: link.href,
         expiresAt: new Date(row.expires_at).toISOString(), messageId: row.message_id,
-        ...(payload.invitationId ? { invitation: true as const } : {}),
+        ...invitationDetails,
       };
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
