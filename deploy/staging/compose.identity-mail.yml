@@ -1,0 +1,22 @@
+# Install this overlay only when the invitation migration and SMTP configuration are ready.
+services:
+  web:
+    env_file:
+      - ${IDENTITY_MAIL_ENV_FILE:-/etc/asistenciaqr/identity-mail.env}
+    environment:
+      IDENTITY_MAIL_ENABLED: "true"
+      STAFF_INVITATION_MAIL_ENABLED: "true"
+
+  identity-mail-worker:
+    image: ${ASISTENCIAQR_IMAGE:?Set the approved ARM64 image}
+    platform: linux/arm64
+    init: true
+    restart: unless-stopped
+    env_file:
+      - ${IDENTITY_MAIL_ENV_FILE:-/etc/asistenciaqr/identity-mail.env}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the staging application database URL}
+      APP_URL: ${APP_URL:?Set the staging HTTPS URL}
+      IDENTITY_MAIL_ENABLED: "true"
+      STAFF_INVITATION_MAIL_ENABLED: "true"
+    command: ["npm", "run", "identity:mail:worker"]

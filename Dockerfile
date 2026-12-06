@@ -32,6 +32,7 @@ COPY --chown=node:node src ./src
 COPY --chown=node:node db/cli.ts ./db/cli.ts
 COPY --chown=node:node db/migrations ./db/migrations
 COPY --chown=node:node tools/gate_closure_worker.ts ./tools/gate_closure_worker.ts
+COPY --chown=node:node tools/identity_mail_worker.ts ./tools/identity_mail_worker.ts
 
 USER node
 EXPOSE 3000

@@ -11,9 +11,15 @@ services=(web gate-worker)
 exec 9>/run/lock/asistenciaqr-staging-update.lock
 flock -n 9 || exit 0
 
+compose_files=(-f "$config/compose.yml" -f "$config/compose.tls.yml")
+if [[ -f "$config/compose.identity-mail.yml" ]]; then
+  compose_files+=(-f "$config/compose.identity-mail.yml")
+  services+=(identity-mail-worker)
+fi
+
 compose() {
   ASISTENCIAQR_IMAGE="$1" docker compose --project-directory "$config" \
-    --env-file "$runtime_env" -f "$config/compose.yml" -f "$config/compose.tls.yml" "${@:2}"
+    --env-file "$runtime_env" "${compose_files[@]}" "${@:2}"
 }
 
 verify_services() {
@@ -22,8 +28,8 @@ verify_services() {
     container=$(compose "$image" ps -q "$service") || return 1
     [[ -n "$container" ]] || return 1
     [[ $(docker inspect --format '{{.Config.Image}} {{.State.Running}}' "$container") == "$image true" ]] || return 1
+    if [[ "$service" == gate-worker ]]; then worker=$container; fi
   done
-  worker=$container
   curl --fail --silent --max-time 5 http://127.0.0.1:3000/login >/dev/null || return 1
   docker logs --tail 100 "$worker" 2>&1 | awk '/"worker":"gate-closure"/ { found=1 } END { exit !found }'
 }

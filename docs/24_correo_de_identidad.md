@@ -1,6 +1,14 @@
-# Activar la recuperación por correo
+# Activar el correo de identidad
 
-El formulario de recuperación acepta una solicitud solo después de guardarla cifrada en PostgreSQL. Un worker genera el enlace de un uso y lo envía por SMTP. El correo se limita a recuperar identidad: no envía avisos de asistencia ni permite omitir MFA. Sin configuración válida se conserva la respuesta 503 con ayuda institucional.
+El worker de correo de identidad entrega recuperaciones de cuenta y, cuando se habilitan, invitaciones de personal. Los dos flujos usan enlaces de un solo uso y una cola cifrada en PostgreSQL. El correo no envía avisos de asistencia ni permite omitir MFA.
+
+## Invitaciones de personal
+
+1. Aplicar la migración `056_staff_invitation_delivery` con `npm run db:migrate` antes de actualizar el worker.
+2. Configurar `APP_URL` con el origen HTTPS público, el remitente institucional autenticado y las credenciales SMTP de la tabla de abajo. En Brevo, completar la verificación de la cuenta y usar una clave SMTP dedicada como `SMTP_PASSWORD`.
+3. Poner `STAFF_INVITATION_MAIL_ENABLED=true` junto con `IDENTITY_MAIL_ENABLED=true` en la aplicación y en el worker. Reiniciar ambos y probar con un destinatario controlado. Confirmar que el enlace recibido abre el dominio público y que una segunda activación con el mismo enlace se rechaza.
+
+La invitación y su correo se guardan juntos antes de confirmar la emisión. El worker verifica que siga vigente, sin usar y sin anular antes de enviarla. El aviso «Invitación emitida» confirma el registro, mientras que la recepción se comprueba en el correo. Con la opción apagada, el administrador conserva el enlace que aparece al emitir. Para desactivar envíos, apagar la opción en ambos procesos y conservar la migración y su historial.
 
 ## Puesta en marcha en el entorno autorizado
 
@@ -19,7 +27,8 @@ El formulario de recuperación acepta una solicitud solo después de guardarla c
 
 | Variable | Valor requerido |
 |---|---|
-| `IDENTITY_MAIL_ENABLED` | `true` para activar; ausente o `false` mantiene el servicio indisponible. |
+| `IDENTITY_MAIL_ENABLED` | `true` para activar recuperación y el worker de correo. |
+| `STAFF_INVITATION_MAIL_ENABLED` | `true` para encolar y entregar invitaciones de personal; apagado por defecto. |
 | `IDENTITY_MAIL_KEY` | Secreto aleatorio dedicado de 32 bytes codificados en base64; no reutilizar la clave de sesión. |
 | `APP_URL` | Origen HTTPS canónico, sin usuario, contraseña, ruta, query o fragmento. HTTP solo para loopback fuera de producción. |
 | `SMTP_HOST` | Host o IP del servidor autorizado, sin esquema, puerto añadido o credenciales. |
@@ -44,7 +53,7 @@ npm run identity:mail:worker -- --poll-ms 5000
 
 Cada claim tiene dueño, lease y fencing. La limpieza y la elección omiten filas bloqueadas para no frenar otros mensajes. Preparar token, hash, auditoría y payload de envío es una sola transacción, con máximo de un segundo por espera de lock y cinco segundos por sentencia; SMTP se ejecuta después del commit. Los reintentos conservan token, vencimiento original y Message-ID incluso después de reiniciar el worker. Se permiten seis intentos, con esperas exponenciales desde cinco segundos. Tras estado terminal se borra el payload cifrado; los errores solo guardan clasificaciones, nunca destinatarios, enlaces ni respuestas privadas del servidor.
 
-Las solicitudes de cuentas inexistentes o inactivas tienen la misma aceptación pública y se descartan sin correo. Los enlaces vencen como máximo a las 24 horas de la solicitud, cambian la contraseña solo tras confirmación y mantienen MFA. No hay cambio por abrir un enlace ni faltas de asistencia derivadas del correo.
+Las solicitudes de recuperación de cuentas inexistentes o inactivas tienen la misma aceptación pública y se descartan sin correo. Los enlaces de recuperación vencen como máximo a las 24 horas de la solicitud, cambian la contraseña solo tras confirmación y mantienen MFA. Las invitaciones de personal conservan su plazo de 72 horas. No hay cambio por abrir un enlace ni faltas de asistencia derivadas del correo.
 
 SMTP confirma aceptación por el servidor, no garantiza bandeja de entrada. Si acepta el mensaje y el proceso cae antes de registrar el resultado, puede haber una entrega repetida: se ofrece entrega **al menos una vez**, con el mismo enlace de un solo uso. Un worker antiguo no puede confirmar ni modificar una entrega tras perder lease/fence, pero no puede retirar un mensaje que el SMTP ya aceptó.
 

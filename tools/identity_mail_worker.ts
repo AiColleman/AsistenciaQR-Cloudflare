@@ -26,10 +26,10 @@ async function main() {
   const shutdown=() => { stop=true; wake?.(); };
   try {
     const options=parseMailWorkerArgs(process.argv.slice(2));
-    if (options.help) { console.log('Uso: npm run identity:mail:worker -- [--once] [--limit 1..100] [--poll-ms 1000..60000]\n--once: procesa un lote y termina. Por defecto consulta cada 5000 ms; límite 20.\nRequiere configuración SMTP y clave de cola. Solo envía recuperación de identidad. No imprime destinatarios ni enlaces.'); return; }
+    if (options.help) { console.log('Uso: npm run identity:mail:worker -- [--once] [--limit 1..100] [--poll-ms 1000..60000]\n--once: procesa un lote y termina. Por defecto consulta cada 5000 ms; límite 20.\nRequiere configuración SMTP y clave de cola. Envía recuperación de identidad e invitaciones de personal cuando se habilitan. No imprime destinatarios ni enlaces.'); return; }
     const config=readIdentityMailConfig();
     if (!config) throw new Error('MAIL_DISABLED');
-    const queue=new RecoveryMailQueue(getAppPool(),config),send=createSmtpSender(config),owner=randomUUID();
+    const queue=new RecoveryMailQueue(getAppPool(),config,process.env.STAFF_INVITATION_MAIL_ENABLED === 'true'),send=createSmtpSender(config),owner=randomUUID();
     process.on('SIGINT',shutdown); process.on('SIGTERM',shutdown);
     do {
       const outcomes: Record<string,number>={};

@@ -17,13 +17,24 @@ cat >/tmp/fake-bin/docker <<'MOCK'
 set -eu
 case "$1" in
     compose)
+        if [[ "$scenario" == mail_success ]]; then
+            [[ " $* " == *' -f /etc/asistenciaqr/compose.identity-mail.yml '* ]]
+        else
+            [[ " $* " != *' -f /etc/asistenciaqr/compose.identity-mail.yml '* ]]
+        fi
         if [[ " $* " == *' ps -q '* ]]; then printf '%s\n' "${@: -1}"; exit; fi
         [[ " $* " == *' up '* && " $* " == *' web gate-worker '* ]]
+        if [[ "$scenario" == mail_success ]]; then
+            [[ " $* " == *' web gate-worker identity-mail-worker '* ]]
+        fi
         if [[ "$ASISTENCIAQR_IMAGE" == "$old" ]]; then test -f /tmp/previous-available; fi
         printf '%s\n' "$ASISTENCIAQR_IMAGE" | tee /tmp/running >>/tmp/rollouts
         ;;
     inspect) printf '%s true\n' "$(cat /tmp/running)" ;;
-    logs) printf '%s\n' '{"worker":"gate-closure"}' ;;
+    logs)
+        [[ "${@: -1}" == gate-worker ]]
+        printf '%s\n' '{"worker":"gate-closure"}'
+        ;;
     --config)
         case "${@: -1}" in
             "$old")
@@ -68,19 +79,24 @@ if bash "$update"; then exit 1; fi
 [[ ! -e /tmp/pulled && ! -e /tmp/rollouts ]]
 grep -Fx 'ASISTENCIAQR_IMAGE=ghcr.io/josechocce/asistenciaqr:staging' /etc/asistenciaqr/staging.env >/dev/null
 echo CD_TEST_PASSED=mutable_reference
-for scenario in success migration missing_recovered missing_unavailable failure; do
+for scenario in success mail_success migration missing_recovered missing_unavailable failure; do
     export scenario
     printf 'ASISTENCIAQR_IMAGE=%s\nAPP_URL=https://staging.invalid\n' "$old" >/etc/asistenciaqr/staging.env
     chmod 600 /etc/asistenciaqr/staging.env
+    if [[ "$scenario" == mail_success ]]; then
+        touch /etc/asistenciaqr/compose.identity-mail.yml
+    else
+        rm -f /etc/asistenciaqr/compose.identity-mail.yml
+    fi
     printf '%s\n' "$old" > /tmp/running
     touch /tmp/previous-available
     : > /tmp/rollouts
     if bash "$update"; then
-        [[ "$scenario" == success || "$scenario" == missing_recovered ]]
+        [[ "$scenario" == success || "$scenario" == mail_success || "$scenario" == missing_recovered ]]
         grep -Fx "ASISTENCIAQR_IMAGE=$approved" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$approved" && $(cat /tmp/rollouts) == "$approved" ]]
     else
-        [[ "$scenario" != success && "$scenario" != missing_recovered ]]
+        [[ "$scenario" != success && "$scenario" != mail_success && "$scenario" != missing_recovered ]]
         grep -Fx "ASISTENCIAQR_IMAGE=$old" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$old" ]]
         if [[ "$scenario" == migration || "$scenario" == missing_unavailable ]]; then

@@ -46,6 +46,14 @@ docker compose --env-file /etc/asistenciaqr/staging.env -f deploy/staging/compos
 
 Las dos instancias persistentes reciben las credenciales del usuario de aplicación. El secreto del migrador se suministra solo al servicio puntual.
 
+## Habilitar el correo de identidad
+
+El correo de invitaciones usa la migración 056 y el archivo adicional `compose.identity-mail.yml`. Conserva el freno automático para cambios de esquema. Para la primera activación, verifica un respaldo, revisa y aplica la migración pendiente y valida la imagen nueva por su digest con el procedimiento de actualización manual.
+
+Guarda `IDENTITY_MAIL_KEY` y las variables SMTP descritas en [Correo de identidad](../../docs/24_correo_de_identidad.md) en `/etc/asistenciaqr/identity-mail.env` con permisos `0600` y propietario root. Valida la configuración con `docker compose config --quiet` para evitar mostrar credenciales. En Oracle instala el archivo adicional solo con la imagen que ya incluye el worker y con el esquema actualizado. El actualizador reconoce el archivo en `/etc/asistenciaqr/compose.identity-mail.yml` e incluye el worker de correo en la actualización y comprobación de servicios.
+
+Emite una sola invitación de personal a un buzón de prueba antes de usar el servicio con cuentas reales. Confirma que el correo recibido abre el enlace directo del dominio público, que permite crear la contraseña y que volver a usarlo es rechazado.
+
 ## Activar la actualización automática
 
 En APP, preparar el acceso de lectura a GHCR en `/etc/asistenciaqr/cd-registry`, de uso exclusivo de root. Ingresar el token de lectura en `docker login` por entrada estándar. Instalar `update.sh` como `/usr/local/sbin/asistenciaqr-staging-update` y las dos unidades `asistenciaqr-cd` en `/etc/systemd/system/`.
