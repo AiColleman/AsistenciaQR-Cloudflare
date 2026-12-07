@@ -29,7 +29,7 @@ export default defineConfig({
       REPORTS_BUCKET: bindings.r2({ name: "asistenciaqr-cloudflare-demo-reports" }),
       PHOTOS_BUCKET: bindings.r2({ name: "asistenciaqr-cloudflare-demo-photos" }),
       REPORTS_QUEUE: bindings.queue({ name: "asistenciaqr-cloudflare-reports" }),
-      APP_URL: bindings.text("https://asistencia-escolar-v3.jose-yaranga.workers.dev"),
+      APP_URL: bindings.text("https://demo.controldeasistenciampb.art"),
       SESSION_SECRET: bindings.secret(),
     },
   }),

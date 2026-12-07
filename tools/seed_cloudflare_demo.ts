@@ -49,7 +49,7 @@ if (!process.env.DATABASE_URL) {
   throw new Error('Falta DATABASE_URL (o entrada equivalente en .dev.vars) para sembrar la demo Cloudflare.');
 }
 if (!process.env.APP_URL) {
-  process.env.APP_URL = 'https://asistencia-escolar-v3.jose-yaranga.workers.dev';
+  process.env.APP_URL = 'https://demo.controldeasistenciampb.art';
 }
 
 const { getAppPool } = await import('../src/server/db/pool.js');

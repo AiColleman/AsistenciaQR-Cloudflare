@@ -1,5 +1,7 @@
 # Estado de implementación
 
+2026-12-07 — Demo Cloudflare 6.1 `DONE`: https://demo.controldeasistenciampb.art/login asociado a `asistencia-escolar-v3` mediante el complemento. APP_URL remoto, configuración local y seeder actualizados. HTTPS y sesión sintética verificados; 16 pruebas de origen y typecheck aprobados; verificación independiente TLS/bindings PASS. Siguiente: 6.2 Brevo. [Evidencia](../odd/tasks/cloudflare-demo.md).
+
 2026-12-03 — Visibilidad docente por horario `DONE`. T1 `ccfefae` retira de Hoy los turnos fuera de hora sin borrar historial. T2 conecta próxima apertura y refresco automático incluso con lista vacía. La lectura local devuelve solo24secciones de Primaria por la mañana y próxima actualización13:00. Pruebas enfocadas, tipado y revisión independiente aprobados. Siguiente fase: rediseño por grados y secciones, todavía sin integrar. [Evidencia](evidencias/T-CLA-02-turno-vigente.md).
 
 2026-12-03 — Horarios de referencia de Puerta y Aula `DONE` en local. T1 `621e8b8` exige horario efectivo para iniciar Aula y muestra «Horario sin configurar» cuando falta. T2 guarda Aula 07:45–13:00 / 13:00–18:30 y Puerta 07:15–08:30 / 12:30–14:00, con tardanza desde 07:45 / 13:00, zona America/Lima. Revisiones, auditoría y conservación del padrón e historial verificadas. Continuar el ensayo según el turno y horario vigentes. [Evidencia](evidencias/T-CLA-02-horarios-referencia.md).

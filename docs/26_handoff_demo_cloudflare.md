@@ -1,5 +1,17 @@
 # Handoff: demo de AsistenciaQR en Cloudflare
 
+## Actualización: tarea 6.1 — 7 de diciembre de 2026
+
+La demo funciona en https://demo.controldeasistenciampb.art/login. El dominio personalizado apunta al Worker `asistencia-escolar-v3`; Cloudflare administra DNS y certificado. La asociación y el cambio de `APP_URL` se realizaron mediante el complemento de Cloudflare, conservando el código desplegado y todos sus bindings.
+
+- `cloudflare.config.ts` y el valor predeterminado del seeder usan el origen nuevo.
+- HTTPS: login 200; API sin sesión 401; formulario vacío desde el origen permitido 422; origen ajeno 403. Las respuestas de identidad conservan `private, no-store`.
+- Una cuenta ficticia de control completó login, consulta de sesión y logout con HTTP 200; las cookies llevan `Secure` y `HttpOnly`.
+- `workers.dev/login` sigue disponible (200). Las escrituras autenticadas usan el origen canónico nuevo.
+- Verificaciones: `npm run typecheck` y dos suites enfocadas de origen de autenticación (16 pruebas) aprobadas.
+
+Siguiente tarea: 6.2 Brevo por API HTTPS; después 6.3 Telegram. Caché y CI/CD corresponden a la tarea 7; Workers AI, a la 8. Las secciones siguientes conservan el contexto histórico inicial.
+
 Estado preparado el 7 de diciembre de 2026 para retomar el trabajo en otra sesión de Codex. Este documento registra las decisiones conversadas, el estado local observado y el trabajo pendiente. No significa que la aplicación ya esté migrada o desplegada.
 
 ## Decisiones acordadas
