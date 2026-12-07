@@ -18,7 +18,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
 - [x] 6.1 — S1–S4: custom domain and canonical origin. Route: inline configuration; independent verification PASS (delivery risk item 5). Status: DONE; commit: 8e0d707 (feat(cloudflare): serve demo on its custom domain).
-- [ ] 6.2 — S1, S4–S6: Brevo HTTPS API; local implementation verified, live activation PENDING_INPUT (dedicated API key, verified sender, approved inbox). Route: inline implementation; independent verification local PASS. Commit: feat(cloudflare): add Brevo identity mail delivery (recorded in Git).
+- [ ] 6.2 — S1, S4–S6: Brevo HTTPS API; local implementation verified, live activation PENDING_INPUT (dedicated API key, verified sender, approved inbox). Route: inline implementation; independent verification local PASS. Commit: 1eed54f (feat(cloudflare): add Brevo identity mail delivery).
 - [ ] 6.3 — S5: Telegram; PENDING.
 - [ ] 7 — S5: public-asset cache and CI/CD; PENDING.
 - [ ] 8 — Workers AI; PENDING under earlier owner request.
