@@ -16,7 +16,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
-- [x] 6.1 — S1–S4: custom domain and canonical origin. Route: inline configuration; independent verification PASS (delivery risk item 5). Status: DONE; commit: feat(cloudflare): serve demo on its custom domain (recorded in Git).
+- [x] 6.1 — S1–S4: custom domain and canonical origin. Route: inline configuration; independent verification PASS (delivery risk item 5). Status: DONE; commit: 8e0d707 (feat(cloudflare): serve demo on its custom domain).
 - [ ] 6.2 — S5: Brevo HTTPS API; PENDING.
 - [ ] 6.3 — S5: Telegram; PENDING.
 - [ ] 7 — S5: public-asset cache and CI/CD; PENDING.
@@ -32,4 +32,3 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L6 — Typecheck passed; focused auth-http/access-http suites passed (2 files, 16 tests, 1.45s). Restricted-network HTTP probe failed DNS for both domains; authorized network retry passed. HTTPS login 200, anonymous me 401, canonical-origin empty login 422, foreign-origin login 403, workers.dev login 200. Synthetic CONTROL_STAFF login/me/logout returned 200 with Secure/HttpOnly cookies. No secrets printed.
 - L7 — Independent odd-verify PASS: TLS 1.3, SAN matches hostname, certificate valid 2026-12-07 through 2027-03-07; plugin readback confirmed domain mapping, canonical origin and all seven binding names/types. No suites repeated. Parent spot check git diff --check passed. Disk skill registry located at .atl/skill-registry.md after Engram returned no registry.
 - L8 — Rollback boundary: restore prior APP_URL in the two edited config/seeder files and through Worker settings; custom domain is managed in Cloudflare Domains & Routes. Removing that domain requires explicit owner permission. No schema or stored attendance changed. Next eligible task: 6.2.
-
