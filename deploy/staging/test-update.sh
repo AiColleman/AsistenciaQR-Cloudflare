@@ -37,10 +37,18 @@ case "$1" in
         else
             [[ " $* " != *' -f /etc/asistenciaqr/compose.identity-mail.yml '* ]]
         fi
+        if [[ "$scenario" == telegram_success ]]; then
+            [[ " $* " == *' -f /etc/asistenciaqr/compose.telegram.yml '* ]]
+        else
+            [[ " $* " != *' -f /etc/asistenciaqr/compose.telegram.yml '* ]]
+        fi
         if [[ " $* " == *' ps -q '* ]]; then printf '%s\n' "${@: -1}"; exit; fi
         [[ " $* " == *' up '* && " $* " == *' web gate-worker '* ]]
         if [[ "$scenario" == mail_success ]]; then
             [[ " $* " == *' web gate-worker identity-mail-worker '* ]]
+        fi
+        if [[ "$scenario" == telegram_success ]]; then
+            [[ " $* " == *' web gate-worker telegram-notify-worker '* ]]
         fi
         if [[ "$ASISTENCIAQR_IMAGE" == "$old" ]]; then test -f /tmp/previous-available; fi
         printf '%s\n' "$ASISTENCIAQR_IMAGE" | tee /tmp/running >>/tmp/rollouts
@@ -106,7 +114,7 @@ if bash "$update"; then exit 1; fi
 [[ ! -e /tmp/pulled && ! -e /tmp/rollouts ]]
 grep -Fx 'ASISTENCIAQR_IMAGE=ghcr.io/josechocce/asistenciaqr:staging' /etc/asistenciaqr/staging.env >/dev/null
 echo CD_TEST_PASSED=mutable_reference
-for scenario in success mail_success migration migration_approved missing_recovered missing_unavailable failure; do
+for scenario in success mail_success telegram_success migration migration_approved missing_recovered missing_unavailable failure; do
     export scenario
     rm -f /tmp/backup-verified /tmp/migration-applied
     printf 'DATABASE_MIGRATION_URL=postgresql://synthetic\n' >/etc/asistenciaqr/migration.env
@@ -118,16 +126,21 @@ for scenario in success mail_success migration migration_approved missing_recove
     else
         rm -f /etc/asistenciaqr/compose.identity-mail.yml
     fi
+    if [[ "$scenario" == telegram_success ]]; then
+        touch /etc/asistenciaqr/compose.telegram.yml
+    else
+        rm -f /etc/asistenciaqr/compose.telegram.yml
+    fi
     printf '%s\n' "$old" > /tmp/running
     touch /tmp/previous-available
     : > /tmp/rollouts
     if bash "$update"; then
-        [[ "$scenario" == success || "$scenario" == mail_success || "$scenario" == migration_approved || "$scenario" == missing_recovered ]]
+        [[ "$scenario" == success || "$scenario" == mail_success || "$scenario" == telegram_success || "$scenario" == migration_approved || "$scenario" == missing_recovered ]]
         if [[ "$scenario" == migration_approved ]]; then test -f /tmp/migration-applied; fi
         grep -Fx "ASISTENCIAQR_IMAGE=$approved" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$approved" && $(cat /tmp/rollouts) == "$approved" ]]
     else
-        [[ "$scenario" != success && "$scenario" != mail_success && "$scenario" != migration_approved && "$scenario" != missing_recovered ]]
+        [[ "$scenario" != success && "$scenario" != mail_success && "$scenario" != telegram_success && "$scenario" != migration_approved && "$scenario" != missing_recovered ]]
         grep -Fx "ASISTENCIAQR_IMAGE=$old" /etc/asistenciaqr/staging.env
         [[ $(cat /tmp/running) == "$old" ]]
         if [[ "$scenario" == migration || "$scenario" == missing_unavailable ]]; then

@@ -56,6 +56,10 @@ Guarda `IDENTITY_MAIL_KEY` y las variables SMTP descritas en [Correo de identida
 
 Emite una sola invitación de personal a un buzón de prueba antes de usar el servicio con cuentas reales. Confirma que el correo recibido abre el enlace directo del dominio público, que permite crear la contraseña y que volver a usarlo es rechazado.
 
+## Habilitar notificaciones Telegram de Puerta (Fase 2)
+
+Las notificaciones en tiempo real de Puerta usan la migración 057 y el archivo adicional `compose.telegram.yml` (totalmente reversible sin afectar Puerta ni Aula). Guarda `TELEGRAM_BOT_TOKEN` y `TELEGRAM_DELIVERY_ENABLED_FROM` (timestamp ISO con zona horaria posterior a los registros históricos) en `/etc/asistenciaqr/telegram.env` con permisos `0600` y propietario root. Valida con `docker compose --env-file ... -f deploy/staging/compose.yml -f deploy/staging/compose.telegram.yml config --quiet`. El actualizador reconoce `/etc/asistenciaqr/compose.telegram.yml` e incluye `telegram-notify-worker` en las comprobaciones de servicio. Para desactivar o revertir al instante sin redeploy, retira `/etc/asistenciaqr/compose.telegram.yml` y detén `telegram-notify-worker`.
+
 ## Activar la actualización automática
 
 En APP, preparar el acceso de lectura a GHCR en `/etc/asistenciaqr/cd-registry`, de uso exclusivo de root. Ingresar el token de lectura en `docker login` por entrada estándar. Instalar `update.sh` como `/usr/local/sbin/asistenciaqr-staging-update` y las dos unidades `asistenciaqr-cd` en `/etc/systemd/system/`.

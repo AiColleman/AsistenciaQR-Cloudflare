@@ -16,6 +16,10 @@ if [[ -f "$config/compose.identity-mail.yml" ]]; then
   compose_files+=(-f "$config/compose.identity-mail.yml")
   services+=(identity-mail-worker)
 fi
+if [[ -f "$config/compose.telegram.yml" ]]; then
+  compose_files+=(-f "$config/compose.telegram.yml")
+  services+=(telegram-notify-worker)
+fi
 
 compose() {
   ASISTENCIAQR_IMAGE="$1" docker compose --project-directory "$config" \

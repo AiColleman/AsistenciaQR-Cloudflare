@@ -1,0 +1,19 @@
+# Install this overlay only when migration 057 and the Telegram bot token are ready.
+services:
+  web:
+    environment:
+      TELEGRAM_NOTIFICATIONS_ENABLED: "true"
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-asitenciaqr_colegio_bot}
+
+  telegram-notify-worker:
+    image: ${ASISTENCIAQR_IMAGE:?Set the approved ARM64 image}
+    platform: linux/arm64
+    init: true
+    restart: unless-stopped
+    env_file:
+      - ${TELEGRAM_ENV_FILE:-/etc/asistenciaqr/telegram.env}
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the staging application database URL}
+      TELEGRAM_NOTIFICATIONS_ENABLED: "true"
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-asitenciaqr_colegio_bot}
+    command: ["npm", "run", "telegram:notify:worker"]

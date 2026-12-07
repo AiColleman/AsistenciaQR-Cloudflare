@@ -21,7 +21,8 @@
     "sim:code": "tsx tools/sim_onboarding.ts --code",
     "sim:history": "tsx tools/sim_onboarding.ts --history",
     "identity:mail:worker": "tsx tools/identity_mail_worker.ts",
-    "gate:closure:worker": "tsx tools/gate_closure_worker.ts"
+    "gate:closure:worker": "tsx tools/gate_closure_worker.ts",
+    "telegram:notify:worker": "tsx tools/telegram_notify_worker.ts"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",

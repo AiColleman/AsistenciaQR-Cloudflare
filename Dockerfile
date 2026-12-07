@@ -36,6 +36,7 @@ COPY --chown=node:node db/automatic-migrations.sha256 ./db/automatic-migrations.
 COPY --chown=node:node db/migrations ./db/migrations
 COPY --chown=node:node tools/gate_closure_worker.ts ./tools/gate_closure_worker.ts
 COPY --chown=node:node tools/identity_mail_worker.ts ./tools/identity_mail_worker.ts
+COPY --chown=node:node tools/telegram_notify_worker.ts ./tools/telegram_notify_worker.ts
 
 USER node
 EXPOSE 3000
