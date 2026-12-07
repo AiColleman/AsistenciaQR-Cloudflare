@@ -272,6 +272,75 @@ function formatShortTime(hhmmss: string | null | undefined): string {
   return typeof hhmmss === 'string' && hhmmss.length >= 5 ? hhmmss.slice(0, 5) : '—';
 }
 
+function describeUnopenedShift(params: {
+  gateEnabled: boolean;
+  isSchoolDay?: boolean;
+  dayReason?: string | null;
+  openTimeStr: string;
+  closeTimeStr: string;
+  nowHHMM: string;
+}) {
+  const { gateEnabled, isSchoolDay, dayReason, openTimeStr, closeTimeStr, nowHHMM } = params;
+  if (!gateEnabled) {
+    return {
+      pill: { label: 'Control de puerta desactivado', tone: 'text-ink-secondary', dot: 'bg-ink-muted' },
+      operatorTitle: 'Control de puerta desactivado',
+      operatorDetail: 'Este colegio tiene desactivado el módulo de puerta en sus ajustes.',
+      operatorScheduleLabel: '',
+      adminTitle: 'Control de puerta desactivado',
+      adminDetail: 'Actívalo desde «Ajustes de Control de puerta» arriba si el colegio usará este módulo.',
+    };
+  }
+  if (isSchoolDay === false) {
+    return {
+      pill: { label: 'Día no lectivo', tone: 'text-ink-secondary', dot: 'bg-ink-muted' },
+      operatorTitle: 'Hoy no hay clases',
+      operatorDetail: `${dayReason ? `${dayReason}. ` : ''}No hay apertura de puerta programada para hoy en el calendario escolar.`,
+      operatorScheduleLabel: '',
+      adminTitle: 'Hoy es día no lectivo según el calendario escolar',
+      adminDetail: dayReason ? `${dayReason}. Si hay una actividad extraordinaria, habilita esta fecha en Horarios y calendario.` : '',
+    };
+  }
+  if (openTimeStr !== '—' && nowHHMM !== '' && nowHHMM < openTimeStr) {
+    return {
+      pill: { label: `Abre a las ${openTimeStr}`, tone: 'text-ink-secondary', dot: 'bg-ink-muted' },
+      operatorTitle: `Abre automáticamente a las ${openTimeStr}`,
+      operatorDetail: 'Al llegar esa hora el turno se habilitará solo para comenzar a escanear carnés.',
+      operatorScheduleLabel: `Horario ${openTimeStr}${closeTimeStr !== '—' ? ` – ${closeTimeStr}` : ''}`,
+      adminTitle: `Este turno abre automáticamente a las ${openTimeStr}`,
+      adminDetail: 'No necesitas abrirlo manualmente. Si un día excepcional abren más temprano, pulsa «Abrir turno» arriba.',
+    };
+  }
+  if (closeTimeStr !== '—' && nowHHMM !== '' && nowHHMM >= closeTimeStr) {
+    return {
+      pill: { label: 'Horario concluido', tone: 'text-ink-secondary', dot: 'bg-ink-muted' },
+      operatorTitle: 'El horario de puerta de hoy ya concluyó',
+      operatorDetail: `La ventana programada finalizó a las ${closeTimeStr}.`,
+      operatorScheduleLabel: `Cerró a las ${closeTimeStr}`,
+      adminTitle: 'El horario de apertura de hoy ya concluyó',
+      adminDetail: `La ventana programada terminó a las ${closeTimeStr}. Si hubo una jornada extraordinaria, pulsa «Abrir turno» arriba.`,
+    };
+  }
+  if (openTimeStr !== '—') {
+    return {
+      pill: { label: 'Apertura pendiente', tone: 'text-[#784a0f]', dot: 'bg-[#bd731f]' },
+      operatorTitle: 'Verificando apertura automática',
+      operatorDetail: `El horario comenzó a las ${openTimeStr}. Si en unos segundos no habilita el lector, confirma con administración que el turno tenga estudiantes matriculados.`,
+      operatorScheduleLabel: `Desde ${openTimeStr}${closeTimeStr !== '—' ? ` hasta ${closeTimeStr}` : ''}`,
+      adminTitle: 'Apertura automática pendiente',
+      adminDetail: `El horario comenzó a las ${openTimeStr}. Si el turno tiene estudiantes matriculados el sistema lo abrirá en segundos, o puedes pulsar «Abrir turno» arriba.`,
+    };
+  }
+  return {
+    pill: { label: 'Horario sin configurar', tone: 'text-ink-secondary', dot: 'bg-ink-muted' },
+    operatorTitle: 'Turno sin horario de apertura',
+    operatorDetail: 'Administración aún no configura la hora de apertura en Horarios y calendario para este turno.',
+    operatorScheduleLabel: '',
+    adminTitle: 'El turno aún no ha sido abierto hoy',
+    adminDetail: 'Para que se abra solo cada día, configura la apertura en Horarios y calendario; o pulsa «Abrir turno» arriba.',
+  };
+}
+
 /** Convierte "Mendoza Salas, Lucía" a "Lucía Mendoza Salas" para lectura fluida */
 function formatNaturalName(displayName: string): string {
   const parts = displayName.split(',');
@@ -823,6 +892,20 @@ export function GateScreen({
     }, 8000);
     return () => window.clearInterval(id);
   }, [gateDayId, shiftOpen, shiftClosing, activePreview, busy, loadEntries]);
+
+  // Refresca periódicamente cuando el turno espera apertura automática en un día lectivo.
+  const awaitingAutoOpen = Boolean(
+    !loading && channels.gateEnabled && !currentGateDay && currentShift?.isSchoolDay !== false
+  );
+  useEffect(() => {
+    if (!awaitingAutoOpen) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !busy) {
+        void loadContext(true);
+      }
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [awaitingAutoOpen, busy, loadContext]);
 
   /* ------------------------------------------------------------------------ */
   /* 30-Second Frozen Preview Countdown                                       */
@@ -1592,17 +1675,27 @@ export function GateScreen({
   const filterLabel = currentFilter?.sectionLabel
     ? parseSectionParts(currentFilter.sectionLabel).cleanFull
     : currentFilter?.gradeLabel;
-  const shiftStatus = channels.gateEnabled
-    ? SHIFT_STATUS[currentGateDay?.state ?? 'UNOPENED']
-    : { label: 'Control de puerta desactivado', tone: 'text-ink-secondary', dot: 'bg-ink-muted' };
   const configuredSchedule = currentShift?.schedule;
   const pinnedScheduleId = currentGateDay?.scheduleVersionId;
   const shiftSchedule = pinnedScheduleId === undefined || pinnedScheduleId === configuredSchedule?.id
     ? configuredSchedule
     : null;
+  const openTimeStr = formatShortTime(shiftSchedule?.openTime);
   const lateFromStr = formatShortTime(shiftSchedule?.lateFrom);
   const closeTimeStr = formatShortTime(shiftSchedule?.closeTime);
-  const canAdvanceClose = closeTimeStr !== '—' && serverClockStr !== '' && serverClockStr.slice(0, 5) < closeTimeStr;
+  const nowHHMM = serverClockStr ? serverClockStr.slice(0, 5) : '';
+  const unopenedState = describeUnopenedShift({
+    gateEnabled: channels.gateEnabled,
+    isSchoolDay: currentShift?.isSchoolDay,
+    dayReason: currentShift?.dayReason,
+    openTimeStr,
+    closeTimeStr,
+    nowHHMM,
+  });
+  const shiftStatus = !channels.gateEnabled || !currentGateDay
+    ? unopenedState.pill
+    : SHIFT_STATUS[currentGateDay.state];
+  const canAdvanceClose = closeTimeStr !== '—' && nowHHMM !== '' && nowHHMM < closeTimeStr;
   const safePhoto =
     activePreview?.photoAvailable && isSafePreviewPhotoUrl(activePreview.student.photoUrl, school.id)
       ? activePreview.student.photoUrl
@@ -1983,10 +2076,22 @@ export function GateScreen({
               {shifts.map(shift => <option key={shift.id} value={shift.id}>{shift.name} · {shift.levelName}</option>)}
             </select>
           ) : undefined}
-          status={!channels.gateEnabled ? { label: 'Control de puerta desactivado', tone: 'text-ink-secondary', dot: 'bg-ink-muted' }
-            : shiftOpen ? { label: 'Recepción abierta', tone: 'bg-[#e8f2ea] text-[#235438]', dot: 'bg-[#2b7a4b]' }
-            : currentShift?.isSchoolDay === false ? { label: 'Día no lectivo', tone: 'text-ink-secondary', dot: 'bg-ink-muted' } : shiftStatus}
-          scheduleLabel={channels.gateEnabled && shiftOpen && shiftSchedule?.closeTime ? "Cierra a las " + formatShortTime(shiftSchedule.closeTime) : ""}
+          status={shiftOpen ? { label: 'Recepción abierta', tone: 'bg-[#e8f2ea] text-[#235438]', dot: 'bg-[#2b7a4b]' } : shiftStatus}
+          statusTitle={shiftClosed ? 'Turno cerrado' : currentGateDay ? undefined : unopenedState.operatorTitle}
+          statusDescription={
+            shiftClosed
+              ? 'Si llegó un estudiante después del cierre, usa «Registrar ingreso» arriba.'
+              : currentGateDay
+                ? undefined
+                : unopenedState.operatorDetail
+          }
+          scheduleLabel={
+            channels.gateEnabled && shiftOpen && shiftSchedule?.closeTime
+              ? 'Cierra a las ' + formatShortTime(shiftSchedule.closeTime)
+              : !currentGateDay
+                ? unopenedState.operatorScheduleLabel
+                : ''
+          }
           closeLabel={currentGateDay?.closedAt ? "Cerrado a las " + formatShortTime(formatLimaTime(currentGateDay.closedAt))
             : shiftSchedule?.closeTime ? "Cierre automático a las " + formatShortTime(shiftSchedule.closeTime) : ""}
           controls={<>
@@ -2109,6 +2214,13 @@ export function GateScreen({
 
           <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 leading-tight sm:gap-x-5">
             <div className="flex items-center gap-2.5 sm:border-l sm:border-hairline sm:pl-5">
+              <DoorOpen size={18} strokeWidth={1.8} className="shrink-0 text-wine" aria-hidden="true" />
+              <div>
+                <dt className="text-[0.8125rem] text-ink-secondary">Apertura</dt>
+                <dd className="mt-1 font-mono text-base font-medium text-ink tabular-nums">{openTimeStr}</dd>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 border-l border-hairline pl-4 sm:pl-5">
               <ClockAlert size={18} strokeWidth={1.8} className="shrink-0 text-[#9a520b]" aria-hidden="true" />
               <div>
                 <dt className="text-[0.8125rem] text-ink-secondary">Tardanza desde</dt>
@@ -2551,24 +2663,15 @@ export function GateScreen({
           >
             {!currentGateDay ? (
               <div className="max-w-[64ch] px-4 py-8 sm:px-6">
-                {currentShift?.isSchoolDay === false ? (
-                  <>
-                    <p className="text-base font-semibold text-ink">Hoy es día no lectivo según el calendario escolar</p>
-                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                      {currentShift.dayReason ? `${currentShift.dayReason}. ` : ''}
-                      Si hay una actividad extraordinaria, habilita esta fecha en{' '}
-                      <strong className="font-semibold">Horarios y calendario</strong> para abrir el turno de puerta.
-                    </p>
-                  </>
+                <p className="text-base font-semibold text-ink">{unopenedState.adminTitle}</p>
+                {channels.gateEnabled && currentShift?.isSchoolDay === false ? (
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                    {currentShift.dayReason ? `${currentShift.dayReason}. ` : ''}
+                    Si hay una actividad extraordinaria, habilita esta fecha en{' '}
+                    <strong className="font-semibold">Horarios y calendario</strong> para abrir el turno de puerta.
+                  </p>
                 ) : (
-                  <>
-                    <p className="text-base font-semibold text-ink">El turno aún no ha sido abierto hoy</p>
-                    <p className="mt-1.5 text-sm text-ink-secondary">
-                      {isAdmin
-                        ? 'Haz clic en «Abrir turno» arriba para fijar el padrón esperado y comenzar a recibir ingresos.'
-                        : 'Solicita al administrador la apertura del turno escolar.'}
-                    </p>
-                  </>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">{unopenedState.adminDetail}</p>
                 )}
               </div>
             ) : entriesLoading && !rosterReady ? (

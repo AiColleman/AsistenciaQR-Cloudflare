@@ -28,6 +28,8 @@ interface GateOperatorConsoleProps {
   shiftLabel: string;
   shiftSelector?: ReactNode;
   status: { label: string; tone: string; dot: string };
+  statusTitle?: string;
+  statusDescription?: string;
   scheduleLabel: string;
   closeLabel: string;
   controls: ReactNode;
@@ -137,7 +139,7 @@ function GateRecordsTable({ rows, closed, selectedId, formatTime, onVerify }: {
 }
 
 export function GateOperatorConsole({
-  schoolDay, shiftLabel, shiftSelector, status, scheduleLabel, closeLabel, controls, feedback, scanner, camera, verification, ready,
+  schoolDay, shiftLabel, shiftSelector, status, statusTitle, statusDescription, scheduleLabel, closeLabel, controls, feedback, scanner, camera, verification, ready,
   processing, hasDay, closed, loading, roster, metrics, grades, receipt, formatTime, onRefresh, onVerify, beforeDetails,
 }: GateOperatorConsoleProps) {
   const [detail, setDetail] = useState<'records' | 'grades' | 'shift' | null>(null);
@@ -208,9 +210,13 @@ export function GateOperatorConsole({
               {ready && <img src="/workspace/carne-lector-puerta.png" alt="" width={248} height={149} className="h-auto max-w-full" />}
               <div>
                 <p role={processing ? 'status' : undefined} className="font-serif text-[23px]">
-                  {processing ? 'Verificando la lectura…' : ready ? 'Listo para escanear' : status.label}
+                  {processing ? 'Verificando la lectura…' : ready ? 'Listo para escanear' : statusTitle ?? status.label}
                 </p>
-                {ready && <p className="mt-1 text-[13px] text-ink-secondary">Acerca el carné al lector o busca al estudiante.</p>}
+                {ready ? (
+                  <p className="mt-1 text-[13px] text-ink-secondary">Acerca el carné al lector o busca al estudiante.</p>
+                ) : !processing && statusDescription ? (
+                  <p className="mt-1.5 max-w-[44ch] text-[13px] leading-relaxed text-ink-secondary">{statusDescription}</p>
+                ) : null}
               </div>
             </div>
           )}

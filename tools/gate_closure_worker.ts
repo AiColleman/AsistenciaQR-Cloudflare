@@ -25,11 +25,19 @@ async function main() {
   try {
     while (!stop.signal.aborted) {
       try {
+        const openedResult = await service.openDueGateDays(scope);
         const result = await service.closeDueGateDays(scope);
-        if (firstPass || result.closed > 0) console.log(JSON.stringify({ worker: 'gate-closure', ...result }));
+        if (firstPass || openedResult.opened > 0 || result.closed > 0) {
+          console.log(JSON.stringify({
+            worker: 'gate-closure',
+            opened: openedResult.opened,
+            openTotal: openedResult.total,
+            ...result,
+          }));
+        }
         firstPass = false;
       } catch {
-        console.error('El proceso de cierre de Puerta no pudo completar el lote.');
+        console.error('El proceso programado de Puerta no pudo completar el lote.');
         if (values.once) process.exitCode = 1;
       }
       if (values.once) break;
