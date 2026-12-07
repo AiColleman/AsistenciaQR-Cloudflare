@@ -1,6 +1,6 @@
 # Estado de implementación
 
-2026-12-07 — Demo Cloudflare 6.2: adaptador Brevo HTTPS y consumidor programado implementados; tipado, 41 pruebas enfocadas, build de Worker y verificación independiente local aprobados. SMTP conservado. Envíos desactivados; publicación, activación y recepción real pendientes de BREVO_API_KEY, BREVO_FROM y buzón aprobado BREVO_TEST_TO en .dev.vars. Siguiente paso: completar esos datos y retomar la misma 6.2; no avanzar a Telegram. [Evidencia](../odd/tasks/cloudflare-demo.md).
+2026-12-07 — Demo Cloudflare 6.2 `DONE`: Brevo HTTPS activo en el Worker, con secretos propios y ejecución cada minuto. Invitación emitida por la app tras MFA del administrador ficticio: un trabajo, estado SENT, un intento y payload cifrado retirado. Brevo confirmó entrega al buzón autorizado a las 18:42:17 de Perú. Versión publicada `0ba1a33ffa0e487ea0c39907d3223486`; verificación independiente local y remota PASS, 41 pruebas enfocadas, tipado y build aprobados. SMTP conservado. No se consumió el enlace de invitación durante este ensayo. Siguiente tarea elegible: 6.3 Telegram, aún pendiente. [Evidencia](../odd/tasks/cloudflare-demo.md).
 
 2026-12-07 — Demo Cloudflare 6.1 `DONE`: https://demo.controldeasistenciampb.art/login asociado a `asistencia-escolar-v3` mediante el complemento. APP_URL remoto, configuración local y seeder actualizados. HTTPS y sesión sintética verificados; 16 pruebas de origen y typecheck aprobados; verificación independiente TLS/bindings PASS. Siguiente: 6.2 Brevo. [Evidencia](../odd/tasks/cloudflare-demo.md).
 
