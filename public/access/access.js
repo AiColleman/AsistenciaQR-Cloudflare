@@ -132,6 +132,73 @@
       if (input.dataset.passwordField) setPasswordVisibility(input,input.parentElement.querySelector('.password-toggle'),false);
     });
   }
+  function guideFamilyActivation() {
+    const narrow = env.matchMedia('(max-width: 800px)');
+    const heading = view.querySelector('h1');
+    const desktopIntro = view.querySelectorAll('[data-family-desktop]');
+    const stepTitle = view.querySelector('[data-family-title]');
+    const progress = view.querySelector('[data-family-progress]');
+    const previous = form.querySelector('[data-family-back]');
+    const submitLabel = form.querySelector('[data-family-next]');
+    const assistance = view.querySelector('.assistance');
+    const fields = [...form.querySelectorAll('[data-family-step]')].map(field => ({
+      field,
+      input: field.querySelector('input, select'),
+      step: Number(field.dataset.familyStep),
+    }));
+    const rows = form.querySelectorAll('.field-row');
+    const titles = ['Activación familiar', 'Tus datos', 'Tu cuenta'];
+    const lastStep = titles.length - 1;
+    let step = 0;
+
+    view.closest('.portal').classList.add('family-activation');
+
+    function render() {
+      const guided = narrow.matches;
+      desktopIntro.forEach(element => { element.hidden = guided; });
+      stepTitle.hidden = !guided;
+      progress.hidden = !guided;
+      stepTitle.textContent = titles[step];
+      [...progress.children].forEach((item, index) => {
+        if (index === step) item.setAttribute('aria-current', 'step');
+        else item.removeAttribute('aria-current');
+      });
+      fields.forEach(entry => { entry.field.hidden = guided && entry.step !== step; });
+      rows.forEach(row => { row.hidden = [...row.children].every(field => field.hidden); });
+      previous.hidden = !guided || step === 0;
+      assistance.hidden = guided && step !== 0;
+      submitLabel.textContent = guided && step < lastStep ? 'Continuar' : 'Activar cuenta familiar';
+      form.noValidate = guided;
+    }
+
+    function moveTo(nextStep) {
+      step = nextStep;
+      notice.hidden = true;
+      render();
+      heading.focus({ preventScroll: true });
+      env.scrollTo(0, 0);
+    }
+
+    previous.addEventListener('click', () => {
+      if (!busy && narrow.matches && step > 0) moveTo(step - 1);
+    });
+    narrow.addEventListener('change', render);
+    render();
+
+    return () => {
+      if (!narrow.matches) return form.reportValidity();
+      // Earlier steps validate only visible fields. The final step rechecks the whole form.
+      const invalid = fields.find(entry => (step === lastStep || entry.step === step) && !entry.input.validity.valid);
+      if (invalid) {
+        if (invalid.step !== step) moveTo(invalid.step);
+        invalid.input.reportValidity();
+        return false;
+      }
+      if (step === lastStep) return true;
+      moveTo(step + 1);
+      return false;
+    };
+  }
   function complete(result) {
     if (!alive) return;
     busy = false; primary.disabled = false;
@@ -157,6 +224,7 @@
     const codeInput = doc.getElementById('family-code');
     if (codeInput) codeInput.value = initialFamilyCode;
   }
+  const reportValidity = flow === 'family' ? guideFamilyActivation() : () => form.reportValidity();
   if (flow === 'setup') {
     primary.disabled = true;
     const begin = doc.getElementById('setup-begin');
@@ -178,7 +246,7 @@
   form.addEventListener('submit',async event => {
     event.preventDefault();
     if (busy || primary.disabled) return;
-    if (!form.reportValidity()) return;
+    if (!reportValidity()) return;
     let request;
     if (flow === 'invitation' || flow === 'reset') {
       const field = doc.getElementById(flow === 'invitation' ? 'new-password' : 'reset-password');
@@ -210,5 +278,5 @@
     complete(await request);
   });
   env.addEventListener('pagehide',() => { alive = false; token = ''; clearInputs(); clearSetup(); env.clearTimeout(retryTimer); });
-  view.querySelector('h1').focus();
+  view.querySelector('h1').focus({ preventScroll: true });
 })(globalThis);
