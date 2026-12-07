@@ -2155,6 +2155,19 @@ export class FamilyService {
       const updated = updateRes.rows[0];
 
       await client.query(
+        `UPDATE app.telegram_notification_dispatches
+         SET status = 'CANCELLED',
+             error_code = 'GUARDIAN_LINK_REVOKED',
+             error_message = 'Vínculo familiar revocado antes del despacho.',
+             updated_at = NOW()
+         WHERE school_id = $1
+           AND guardian_id = $2
+           AND student_id = $3
+           AND status = 'PENDING'`,
+        [schoolId, current.guardian_id, current.student_id]
+      );
+
+      await client.query(
         `INSERT INTO app.audit_events (
            school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
          ) VALUES ($1, $2, 'GUARDIAN_LINK_REVOKED', 'GUARDIAN_STUDENT_LINK', $3, $4, $5, $6)`,
