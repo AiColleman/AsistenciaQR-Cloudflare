@@ -11,7 +11,7 @@ Rama de entrega: `codex/piloto-ci-cd`. Pruebas de backend sobre PostgreSQL aisla
 
 ## Tasks
 
-- [x] T1 · S1–S3 · Implementación inline y verificación independiente · 13 pruebas enfocadas y typecheck aprobados; commit de implementación pendiente.
+- [x] T1 · S1–S3 · Implementación inline y verificación independiente · 13 pruebas enfocadas y typecheck aprobados; commit `a7971f9`.
 - [ ] T2 · Preparar padrón e historial sintéticos para la demostración · postergado por el propietario.
 
 ## Log
