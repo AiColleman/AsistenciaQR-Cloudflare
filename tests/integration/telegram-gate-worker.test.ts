@@ -33,6 +33,7 @@ describe('T-F2-03/04: Worker Telegram solo Puerta en PostgreSQL real', () => {
   const clock = new ControlledTestClock(new Date('2026-12-07T12:30:00.000Z'));
   const authService = new AuthService(pool, clock, 'test-secret-tg-worker-0123456789abcdef');
   const subService = new TelegramSubscriptionService(pool, clock);
+  let prevTelegramFlag: string | undefined;
 
   const workerConfig: TelegramWorkerConfig = {
     botUsername,
@@ -42,6 +43,8 @@ describe('T-F2-03/04: Worker Telegram solo Puerta en PostgreSQL real', () => {
   };
 
   beforeAll(async () => {
+    prevTelegramFlag = process.env.TELEGRAM_NOTIFICATIONS_ENABLED;
+    process.env.TELEGRAM_NOTIFICATIONS_ENABLED = 'true';
     await pool.query(
       `INSERT INTO app.schools (id, name, timezone, status, gate_enabled, class_enabled)
        VALUES ($1, 'Colegio Piloto Puerta', 'America/Lima', 'ACTIVE', TRUE, TRUE)`,
@@ -110,6 +113,8 @@ describe('T-F2-03/04: Worker Telegram solo Puerta en PostgreSQL real', () => {
   });
 
   afterAll(async () => {
+    if (prevTelegramFlag === undefined) delete process.env.TELEGRAM_NOTIFICATIONS_ENABLED;
+    else process.env.TELEGRAM_NOTIFICATIONS_ENABLED = prevTelegramFlag;
     await pool.query(`DELETE FROM app.telegram_bot_state WHERE bot_key = $1`, [botUsername]);
     await pool.query(`DELETE FROM app.telegram_notification_dispatches WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.guardian_telegram_link_tokens WHERE school_id = $1`, [schoolId]);
@@ -339,6 +344,27 @@ describe('T-F2-03/04: Worker Telegram solo Puerta en PostgreSQL real', () => {
     const beforeLen = delivered.length;
     const resDisabled = await runner.runOnce({ workerId: 'tg-w2', limit: 20 });
     expect(resDisabled.skippedInactive).toBe(1);
+    expect(delivered.length).toBe(beforeLen);
+
+    // Reactivar puerta pero suspender la cuenta del apoderado (accounts.active = FALSE): no debe recibir nada
+    await pool.query(`UPDATE app.schools SET gate_enabled = TRUE WHERE id = $1`, [schoolId]);
+    await pool.query(`UPDATE app.accounts SET active = FALSE WHERE id = $1`, [g1AccountId]);
+    const suspendedEventId = randomUUID();
+    await pool.query(
+      `INSERT INTO app.outbox_events (
+         event_id, event_type, schema_version, school_id, aggregate_type, aggregate_id, aggregate_version, correlation_id, payload, occurred_at
+       ) VALUES ($1, 'GateEntryConfirmed.v1', 1, $2, 'GATE_ENTRY', $3, 1, $4, $5, '2026-12-08T12:55:00.000Z')`,
+      [
+        suspendedEventId,
+        schoolId,
+        correctedEntryId,
+        randomUUID(),
+        JSON.stringify({ studentId, schoolDay: '2026-12-08', context: 'GATE' }),
+      ]
+    );
+    const resSuspended = await runner.runOnce({ workerId: 'tg-w2', limit: 20 });
+    expect(resSuspended.messagesAccepted).toBe(0);
+    expect(resSuspended.deliveredEvents).toBe(1);
     expect(delivered.length).toBe(beforeLen);
   });
 });

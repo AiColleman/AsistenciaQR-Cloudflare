@@ -660,10 +660,10 @@ export class CorrectionService {
           }
         }
 
-        const entryId = randomUUID();
+        const candidateEntryId = randomUUID();
 
-        // Insertar o actualizar ingreso de puerta excepcional
-        await client.query(
+        // Insertar o actualizar ingreso de puerta excepcional conservando el ID persistido real
+        const upsertGateRes = await client.query(
           `INSERT INTO app.gate_entries (
              id, school_id, gate_day_id, gate_point_id, student_id, scan_context_id,
              credential_id, observed_at, method, time_source, status,
@@ -681,9 +681,10 @@ export class CorrectionService {
              time_source = 'DECLARED_CORRECTION',
              actor_id = $9,
              version = app.gate_entries.version + 1,
-             updated_at = $8`,
+             updated_at = $8
+           RETURNING id, version`,
           [
-            entryId,
+            candidateEntryId,
             schoolId,
             gateDayId,
             gatePointId,
@@ -694,6 +695,8 @@ export class CorrectionService {
             actorId,
           ]
         );
+        const entryId = String(upsertGateRes.rows[0].id);
+        const entryVersion = Number(upsertGateRes.rows[0].version || 1);
 
         const schoolDayStr = correction.school_day instanceof Date
           ? correction.school_day.toISOString().split('T')[0]
@@ -705,11 +708,12 @@ export class CorrectionService {
         await client.query(
           `INSERT INTO app.outbox_events (
              event_id, event_type, schema_version, school_id, aggregate_type, aggregate_id, aggregate_version, correlation_id, payload, occurred_at
-           ) VALUES ($1, 'GateEntryCorrected.v1', 1, $2, 'GATE_ENTRY', $3, 1, $4, $5, $6)`,
+           ) VALUES ($1, 'GateEntryCorrected.v1', 1, $2, 'GATE_ENTRY', $3, $4, $5, $6, $7)`,
           [
             eventId,
             schoolId,
             entryId,
+            entryVersion,
             correlationId,
             JSON.stringify({
               studentId: correction.student_id,

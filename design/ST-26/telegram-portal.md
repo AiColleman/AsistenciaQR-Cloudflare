@@ -1,6 +1,6 @@
 # ST-26 · Portal familiar · Tarjeta de avisos de Puerta por Telegram
 
-**Estado:** `REVIEW` (prototipo interactivo en Figma + respaldo HTML local; pendiente aprobación explícita del propietario antes de integrar en `src/ui/screens/family/PortalProfileScreen.tsx`).
+**Estado:** `INTEGRATED` (prototipo aprobado explícitamente por el propietario el 2026-12-06 con «aya entonvces integralo las pantallas» e integrado en `src/ui/screens/family/PortalTelegramSection.tsx` + `src/ui/screens/family/PortalProfileScreen.tsx`).
 
 ## Enlaces de revisión en Figma (`rX1gjginmpFotJAcMyARyM` · Página `289:122`)
 

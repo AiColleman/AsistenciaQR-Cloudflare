@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { getAppPool } from '../db/pool.js';
 import { Clock, SystemClock } from '../utils/clock.js';
-import { ForbiddenError } from '../contracts/errors.js';
+import { ConflictError, ForbiddenError } from '../contracts/errors.js';
 import { withFamilyTransaction } from './family_transactions.js';
 import {
   buildTelegramStartDeepLink,
@@ -93,7 +93,7 @@ export class TelegramSubscriptionService {
   private async resolveGuardianContext(db: Pool | PoolClient, actorId: string, schoolId: string) {
     const nowIso = this.clock.now().toISOString();
     const schoolRes = await db.query(
-      `SELECT id, name, timezone,
+      `SELECT id, name, timezone, gate_enabled,
               (timezone(timezone, $2::timestamptz))::date::text AS today
        FROM app.schools
        WHERE id = $1 AND status = 'ACTIVE'`,
@@ -130,6 +130,7 @@ export class TelegramSubscriptionService {
     return {
       schoolId: String(sc.id),
       schoolName: String(sc.name),
+      gateEnabled: sc.gate_enabled !== false,
       today,
       guardianId: String(guardRes.rows[0].guardian_id),
     };
@@ -183,6 +184,9 @@ export class TelegramSubscriptionService {
     correlationId?: string,
     transaction?: PoolClient
   ): Promise<TelegramLinkIssueResult> {
+    if (!isTelegramNotificationsEnabled()) {
+      throw new ConflictError('Las notificaciones por Telegram no están habilitadas en esta instalación.');
+    }
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + TELEGRAM_LINK_TOKEN_TTL_SECONDS * 1000);
     const botUsername = readTelegramBotPublicUsername();
@@ -192,6 +196,9 @@ export class TelegramSubscriptionService {
 
     await withFamilyTransaction(this.pool, async (client) => {
       const ctx = await this.resolveGuardianContext(client, actorId, schoolId);
+      if (!ctx.gateEnabled) {
+        throw new ConflictError('El canal de Puerta está deshabilitado en la institución.');
+      }
 
       // Verificar al menos un vínculo vigente con estudiante activo antes de emitir enlace
       const activeLinks = await client.query(
@@ -317,7 +324,7 @@ export class TelegramSubscriptionService {
     if (!msg?.chat || typeof msg.chat.id !== 'number' || !Number.isSafeInteger(msg.chat.id)) {
       return { action: 'IGNORED' };
     }
-    if (msg.chat.type && msg.chat.type !== 'private') {
+    if (msg.chat.type !== 'private') {
       return { action: 'IGNORED' };
     }
     if (msg.from?.is_bot) {

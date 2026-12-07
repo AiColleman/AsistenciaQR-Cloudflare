@@ -7,6 +7,7 @@ import { ChevronRight } from 'lucide-react';
 import type { PortalProfile } from '@/server/contracts/dtos/portal';
 import { workspaceButton, workspaceSurface } from '@/ui/components/WorkspaceDialog';
 import { PortalRequestError, readPortalProfile, type PortalOverviewProps } from './PortalOverview';
+import { PortalTelegramSection } from './PortalTelegramSection';
 
 const relationshipLabels = new Map([
   ['MOTHER', 'Madre'],
@@ -138,6 +139,11 @@ export function PortalProfileScreen({ schoolId, studentId, refreshToken, onAcces
         <>
           <GuardianDetails profile={result.profile} />
           <LinkedStudents students={result.profile.students} onOpenStudent={onOpenStudent} />
+          <PortalTelegramSection
+            profile={result.profile}
+            refreshToken={refreshToken}
+            onAccessFailure={onAccessFailure}
+          />
         </>
       )}
     </div>

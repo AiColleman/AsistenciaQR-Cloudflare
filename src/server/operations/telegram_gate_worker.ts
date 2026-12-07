@@ -415,6 +415,15 @@ export class TelegramGateNotificationRunner {
            ON g.id = l.guardian_id
           AND g.school_id = l.school_id
           AND g.status = 'ACTIVE'
+         JOIN app.accounts a
+           ON a.id = g.account_id
+          AND a.active = TRUE
+         JOIN app.account_roles r
+           ON r.account_id = a.id
+          AND r.school_id = l.school_id
+          AND r.role = 'GUARDIAN'
+          AND r.valid_from <= $3::date
+          AND (r.valid_to IS NULL OR r.valid_to >= $3::date)
          JOIN app.guardian_telegram_subscriptions sub
            ON sub.guardian_id = g.id
           AND sub.school_id = l.school_id
@@ -429,6 +438,20 @@ export class TelegramGateNotificationRunner {
            AND (l.valid_to IS NULL OR l.valid_to >= $3::date)
          ORDER BY g.id ASC`,
         [ev.school_id, entry.student_id, schoolToday, ev.event_id]
+      );
+
+      // Cancelar cualquier despacho PENDING previo cuyo destinatario ya no sea elegible (cuenta suspendida, rol retirado o vínculo revocado)
+      const eligibleIds = recipientsRes.rows.map((r) => String(r.guardian_id));
+      await this.pool.query(
+        `UPDATE app.telegram_notification_dispatches
+         SET status = 'CANCELLED',
+             error_code = 'RECIPIENT_NO_LONGER_ELIGIBLE',
+             error_message = 'Cuenta, rol o vínculo no vigente al momento del despacho.',
+             updated_at = NOW()
+         WHERE event_id = $1
+           AND status = 'PENDING'
+           AND NOT (guardian_id = ANY($2::uuid[]))`,
+        [ev.event_id, eligibleIds]
       );
 
       const channel = new TelegramNotificationChannel(

@@ -5,7 +5,7 @@ import { AuthService } from '../../src/server/auth/auth_service.js';
 import { FamilyService } from '../../src/server/families/family_service.js';
 import { TelegramSubscriptionService } from '../../src/server/families/telegram_subscription_service.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
-import { ForbiddenError } from '../../src/server/contracts/errors.js';
+import { ConflictError, ForbiddenError } from '../../src/server/contracts/errors.js';
 
 const pool = getAppPool();
 
@@ -22,8 +22,11 @@ describe('T-F2-02: Suscripción y revocación Telegram de apoderados en PostgreS
   let authService: AuthService;
   let familyService: FamilyService;
   let telegramService: TelegramSubscriptionService;
+  let prevTelegramFlag: string | undefined;
 
   beforeAll(async () => {
+    prevTelegramFlag = process.env.TELEGRAM_NOTIFICATIONS_ENABLED;
+    process.env.TELEGRAM_NOTIFICATIONS_ENABLED = 'true';
     clock = new ControlledTestClock(new Date('2026-12-07T12:00:00.000Z'));
     authService = new AuthService(pool, clock, 'test-secret-telegram-sub-0123456789abcd');
     familyService = new FamilyService(pool, clock, authService, 'test-secret-telegram-sub-0123456789abcd');
@@ -73,6 +76,8 @@ describe('T-F2-02: Suscripción y revocación Telegram de apoderados en PostgreS
   });
 
   afterAll(async () => {
+    if (prevTelegramFlag === undefined) delete process.env.TELEGRAM_NOTIFICATIONS_ENABLED;
+    else process.env.TELEGRAM_NOTIFICATIONS_ENABLED = prevTelegramFlag;
     await pool.query(`DELETE FROM app.telegram_notification_dispatches WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.guardian_telegram_link_tokens WHERE school_id = $1`, [schoolId]);
     await pool.query(`DELETE FROM app.guardian_telegram_subscriptions WHERE school_id = $1`, [schoolId]);
@@ -83,6 +88,15 @@ describe('T-F2-02: Suscripción y revocación Telegram de apoderados en PostgreS
 
   it('vincula un apoderado en 1 clic con /start de un solo uso y protege chat_id e invalidación previa', async () => {
     await expect(telegramService.getStatus(nonGuardianAccountId, schoolId)).rejects.toThrow(ForbiddenError);
+
+    // Rechaza emitir enlace cuando el canal global o de Puerta está apagado
+    process.env.TELEGRAM_NOTIFICATIONS_ENABLED = 'false';
+    await expect(telegramService.issueLinkToken(guardianAccountId, schoolId)).rejects.toThrow(ConflictError);
+    process.env.TELEGRAM_NOTIFICATIONS_ENABLED = 'true';
+
+    await pool.query(`UPDATE app.schools SET class_enabled = TRUE, gate_enabled = FALSE WHERE id = $1`, [schoolId]);
+    await expect(telegramService.issueLinkToken(guardianAccountId, schoolId)).rejects.toThrow(ConflictError);
+    await pool.query(`UPDATE app.schools SET gate_enabled = TRUE, class_enabled = FALSE WHERE id = $1`, [schoolId]);
 
     const initial = await telegramService.getStatus(guardianAccountId, schoolId);
     expect(initial.status).toBe('NOT_LINKED');
@@ -107,7 +121,17 @@ describe('T-F2-02: Suscripción y revocación Telegram de apoderados en PostgreS
     });
     expect(replayFirst.action).toBe('INVALID_TOKEN');
 
-    // Mensajes de grupo son ignorados incluso con token válido
+    // Mensajes de grupo o sin chat.type son ignorados incluso con token válido
+    const missingTypeAttempt = await telegramService.processTelegramUpdate({
+      update_id: 10019,
+      message: {
+        chat: { id: 900111222 },
+        from: { id: 900111222, is_bot: false, username: 'apoderado_demo' },
+        text: `/start ${secondToken}`,
+      },
+    });
+    expect(missingTypeAttempt.action).toBe('IGNORED');
+
     const groupAttempt = await telegramService.processTelegramUpdate({
       update_id: 1002,
       message: {
