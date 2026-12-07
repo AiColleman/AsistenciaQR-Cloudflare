@@ -46,6 +46,8 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `createEnrollment` | `POST /enrollments` | ADMIN | RF-STU-03 | EnrollmentInput → Enrollment |
 | `changeEnrollment` | `PATCH /enrollments/{id}` | ADMIN | RF-STU-03 | EnrollmentChange → Enrollment |
 | `listEnrollmentHistory` | `GET /students/{id}/enrollments` | OBJECT_READ | RF-STU-03 | — → EnrollmentPage |
+| `previewAnnualRosterDeletion` | `GET /roster/deletion?schoolId={id}&academicYearId={id}` | ADMIN_MFA | Solicitud del propietario | — → año, conteos y revisión firmada |
+| `deleteAnnualRoster` | `POST /roster/deletion?schoolId={id}` | ADMIN_MFA | Solicitud del propietario | año, motivo y revisión firmada → conteos eliminados |
 | `createUploadTicket` | `POST /uploads` | AUTHORIZED_PURPOSE | RF-STU-04, RF-COR-01 | UploadTicketInput → UploadTicket |
 | `previewImport` | `POST /imports/preview` | ADMIN | RF-STU-04 | ImportPreviewInput → ImportPreview |
 | `getImport` | `GET /imports/{id}` | ADMIN | RF-STU-04, RF-STU-05 | — → ImportPreview |
@@ -54,6 +56,8 @@ Generado desde el contrato; no sustituye reglas funcionales. Cada operación req
 | `commitPromotion` | `POST /promotions/{id}/commit` | ADMIN | RF-STU-06 | ImportCommit → Job |
 
 **Transición DEC-19:** ST-06 consulta las asignaciones de asistencia, ST-07 importa identidad y asignación de sección en cada fila y ST-05 ejecuta `deactivateStudent`. Las entradas históricas `createEnrollment`, `changeEnrollment`, `previewPromotion` y `commitPromotion` quedan fuera del flujo objetivo de fase 1. `closeYear` conserva el cierre del año de asistencia. La adaptación de rutas y OpenAPI se realizará con la implementación; este catálogo aún lista los identificadores del contrato anterior.
+
+El borrado anual requiere `Idempotency-Key`, el nombre exacto del año, un motivo y una revisión vigente. Elimina matrículas, asistencia y registros operativos relacionados del año; conserva la configuración del año, fichas compartidas, cuentas, auditorías, archivos exportados y copias de seguridad. Se rechaza cuando el alcance es ambiguo, hay una controversia, existe una política de retención aplicable o hay evidencia adjunta que requiere revisión.
 | `listGuardians` | `GET /guardians` | ADMIN | RF-FAM-01 | — → GuardianPage |
 | `createGuardian` | `POST /guardians` | ADMIN | RF-FAM-01 | GuardianInput → Guardian |
 | `createGuardianLink` | `POST /guardian-links` | ADMIN | RF-FAM-01 | LinkInput → GuardianLink |

@@ -23,6 +23,7 @@ import {
   type WorkspaceSchool,
 } from '@/ui/lib/workspace-api';
 import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
+import { RosterDeletionDialog } from '@/ui/screens/RosterDeletionDialog';
 import {
   defaultRosterDate, IncorporationPlacement, SectionTransfer, useRosterWrite,
   type IncorporatedStudent, type Placement, type RosterActionContext,
@@ -57,6 +58,7 @@ export function StudentsScreen({
   const [importYearId, setImportYearId] = useState<string>('');
   const [rosterYearId, setRosterYearId] = useState('');
   const [rosterRevision, setRosterRevision] = useState(0);
+  const [deleteRosterYear, setDeleteRosterYear] = useState<string | null>(null);
   const detailRequest = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const drawerOpen = activeTab === 'roster' && (drawerMode === 'create' || drawerMode === 'transfer' || selected !== null);
@@ -310,6 +312,12 @@ export function StudentsScreen({
         </div>
       )}
 
+      {activeTab === 'roster' && <div className="flex justify-end">
+        <button type="button" disabled={!rosterYearId} onClick={() => setDeleteRosterYear(rosterYearId)}
+          className="rounded-xl border border-rose-300 bg-white px-4 py-2.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50">
+          Revisar borrado del padrón
+        </button>
+      </div>}
       {activeTab === 'roster' && (
         <WorkspaceModuleHost
           moduleKey="roster"
@@ -326,6 +334,12 @@ export function StudentsScreen({
           }}
         />
       )}
+      {activeTab === 'roster' && deleteRosterYear && <RosterDeletionDialog schoolId={school.id} yearId={deleteRosterYear}
+        onClose={() => setDeleteRosterYear(null)} onAccessFailure={onAccessFailure} onSuccess={message => {
+          setDeleteRosterYear(null);
+          setNotice(message);
+          setRosterRevision(value => value + 1);
+        }} />}
       {activeTab === 'import' && (
         <WorkspaceModuleHost
           moduleKey="imports"
