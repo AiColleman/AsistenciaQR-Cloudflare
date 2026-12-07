@@ -307,11 +307,25 @@ export function ReportExportDialog({
         }
         operation.receipt = { exportId: receipt.exportId, fileName: receipt.fileName };
       }
-      const file = await request(exportUrl('/' + encodeURIComponent(operation.receipt.exportId) + '/file', schoolId),
+      let file = await request(exportUrl('/' + encodeURIComponent(operation.receipt.exportId) + '/file', schoolId),
         controller.signal, onAccessFailure);
+      for (let attempt = 0; attempt < 40 && file.status === 202; attempt++) {
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(resolve, 750);
+          controller.signal.addEventListener('abort', () => {
+            window.clearTimeout(timer);
+            reject(new DOMException('Aborted', 'AbortError'));
+          }, { once: true });
+        });
+        file = await request(exportUrl('/' + encodeURIComponent(operation.receipt.exportId) + '/file', schoolId),
+          controller.signal, onAccessFailure);
+      }
+      if (file.status === 202) {
+        throw new Error('El reporte sigue procesándose. Vuelve a intentar en unos segundos.');
+      }
       const blob = await file.blob();
       if (controller.signal.aborted) return;
-      if (!blob.size || blob.type !== mime[format]) {
+      if (!blob.size || !blob.type.startsWith(mime[format].split(';')[0])) {
         throw new Error('No se recibió el archivo en el formato elegido.');
       }
       const objectUrl = URL.createObjectURL(blob);

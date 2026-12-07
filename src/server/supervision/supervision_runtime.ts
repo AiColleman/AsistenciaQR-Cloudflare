@@ -2,12 +2,14 @@ import type { Pool, PoolClient } from 'pg';
 import { AuthService } from '../auth/auth_service.js';
 import { configuredSecret, sessionToken } from '../auth/auth_http.js';
 import { ClassroomService } from '../classroom/classroom_service.js';
-import { AuthenticationError, ForbiddenError, NotFoundError } from '../contracts/errors.js';
+import { AuthenticationError, DependencyUnavailableError, ForbiddenError, NotFoundError } from '../contracts/errors.js';
 import { CorrectionService } from '../corrections/correction_service.js';
 import { getAppPool } from '../db/pool.js';
 import { runFamilyIdempotent, withFamilyTransaction } from '../families/family_transactions.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
+import { buildExportDataSource } from '../reports/report_queue_consumer.js';
 import { ReportService } from '../reports/report_service.js';
+import { getReportsBucket, getReportsQueue } from '../reports/report_storage.js';
 import type { ReportPrintLayout } from '../reports/export_summary.js';
 import { SystemClock } from '../utils/clock.js';
 import { DashboardService } from './dashboard_service.js';
@@ -85,26 +87,7 @@ function mutate<T>(
 }
 
 async function reportSource(client: PoolClient, scope: SupervisionAccess, input: ReportInput) {
-  const { dashboard } = services();
-  const { sections, catalog, label, untakenClassroomLists } = await dashboard.reportScope(client, scope, input);
-  const { from, to, context, format, sectionId, studentId } = input;
-  const query = { from, to, context, format: format === 'ZIP' ? 'PDF' as const : format, sectionId, studentId };
-  const gate = context !== 'CLASSROOM' ? await dashboard.gateReport(client, scope, input, sections) : undefined;
-  const roster = await dashboard.reportRoster(client, scope, input, sections);
-  const layout: ReportPrintLayout = {
-    kind: studentId ? 'student' : sectionId ? 'section' : input.gradeId ? 'grade' : input.shiftId ? 'shift' : 'school',
-    periodPreset: input.periodPreset, includeNominal: input.includeNominal,
-    sections: catalog, roster,
-  };
-  return {
-    query, catalog,
-    source: {
-      transaction: client, sectionIds: sections, scopeLabel: label,
-      records: context === 'GATE' ? gate : undefined,
-      gateRecords: context === 'BOTH' ? gate : undefined,
-      untakenClassroomLists, layout, batch: format === 'ZIP',
-    },
-  };
+  return buildExportDataSource(client, services().dashboard, scope, input);
 }
 
 export const supervisionHttp = createSupervisionHandlers({
@@ -139,11 +122,37 @@ export const supervisionHttp = createSupervisionHandlers({
     );
     return { id: decision.id, status: decision.status, version: decision.version };
   }),
-  exportReport: (scope, input, key) => mutate(scope, 'createExport', key, input, input.context === 'CLASSROOM' ? 'CLASS' : input.context, async (client, schoolDay) => {
-    const { query, source } = await reportSource(client, { ...scope, schoolDay }, input);
-    const receipt = await services().reports.createExport(scope.schoolId, scope.actorId, query, source);
-    return { exportId: receipt.exportId, resourceId: receipt.exportId, fileName: receipt.fileName, format: receipt.format };
-  }),
+  exportReport: async (scope, input, key) => {
+    const queue = getReportsQueue();
+    const bucket = getReportsBucket();
+    if (queue && bucket) {
+      let enqueuedFresh = false;
+      const result = await mutate(scope, 'createExport', key, input, input.context === 'CLASSROOM' ? 'CLASS' : input.context, async (client, schoolDay) => {
+        enqueuedFresh = true;
+        const { query, source } = await reportSource(client, { ...scope, schoolDay }, input);
+        const receipt = await services().reports.enqueueExport(scope.schoolId, scope.actorId, query, source, input, schoolDay);
+        return { exportId: receipt.exportId, resourceId: receipt.exportId, fileName: receipt.fileName, format: receipt.format, status: receipt.status };
+      });
+      if (enqueuedFresh) {
+        try {
+          await queue.send({ exportId: result.exportId, schoolId: scope.schoolId, actorId: scope.actorId });
+        } catch {
+          await services().pool.query(
+            `UPDATE app.exports SET status = 'FAILED', updated_at = NOW()
+             WHERE id = $1 AND school_id = $2 AND status = 'PENDING'`,
+            [result.exportId, scope.schoolId]
+          ).catch(() => {});
+          throw new DependencyUnavailableError('No pudimos encolar el reporte en este momento. Intenta de nuevo.');
+        }
+      }
+      return result;
+    }
+    return mutate(scope, 'createExport', key, input, input.context === 'CLASSROOM' ? 'CLASS' : input.context, async (client, schoolDay) => {
+      const { query, source } = await reportSource(client, { ...scope, schoolDay }, input);
+      const receipt = await services().reports.createExport(scope.schoolId, scope.actorId, query, source);
+      return { exportId: receipt.exportId, resourceId: receipt.exportId, fileName: receipt.fileName, format: receipt.format };
+    });
+  },
   download: (scope, id) => withFamilyTransaction(services().pool, async (client) => {
     const current = await lockAccess(client, scope);
     const { rows } = await client.query<{ download_token: string; report_context: ReportInput['context'] | null }>(

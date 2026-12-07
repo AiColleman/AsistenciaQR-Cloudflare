@@ -30,7 +30,8 @@ import { generateIndividualReportZip, generateScopedAttendancePdf } from './scop
 import { generateAttendanceXlsx } from './xlsx_export.js';
 import { buildReportExportPreview, combineAttendanceRecords, type AttendanceReportContent, type ReportPrintLayout } from './export_summary.js';
 import { REPORT_XLSX_MIME, REPORT_ZIP_MIME, type ReportExportSection } from '../contracts/dtos/school_reports.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
+import { ExportPendingError, ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
+import { decodeReportBytesToContent, getReportsBucket, readReportFromR2 } from './report_storage.js';
 
 interface ScopedExport {
   transaction: PoolClient;
@@ -985,6 +986,125 @@ export class ReportService {
   }
 
   /**
+   * Registra una solicitud de exportación en estado PENDING para procesamiento asíncrono en Queue + R2.
+   */
+  async enqueueExport(
+    schoolId: string,
+    actorId: string,
+    input: CreateReportExportInput,
+    scope: ScopedExport,
+    rawInput: Record<string, unknown>,
+    schoolDay: string
+  ): Promise<ReportExportReceipt> {
+    const { clean, database, content } = await this.prepareExportContent(schoolId, actorId, input, scope);
+    if (scope?.batch && (!clean.sectionId || clean.studentId || content.layout?.kind !== 'section')) {
+      throw new ValidationError('Selecciona una sección para exportar fichas individuales.');
+    }
+    if (scope?.batch && !content.layout?.roster.length) {
+      throw new ValidationError('La sección no tiene estudiantes matriculados en el período.');
+    }
+    if (scope && !scope.batch && !content.records.length && !scope.untakenClassroomLists.length) {
+      throw new ValidationError('No hay registros para el reporte seleccionado.');
+    }
+
+    const { from: fromDate, to: toDate } = content.period;
+    const mimes: Record<string, string> = {
+      PDF: 'application/pdf',
+      CSV: 'text/csv; charset=utf-8',
+      XLSX: REPORT_XLSX_MIME,
+      ZIP: REPORT_ZIP_MIME,
+    };
+    const formatKey = scope?.batch ? 'ZIP' : clean.format;
+    const fileName = `${scope?.batch ? 'fichas_individuales' : 'reporte_asistencia'}_${fromDate}_${toDate}.${formatKey.toLowerCase()}`;
+    const mimeType = mimes[formatKey];
+
+    const exportId = randomUUID();
+    const downloadToken = randomBytes(24).toString('hex');
+    const expiresAt = new Date(this.clock.now().getTime() + 24 * 60 * 60 * 1000);
+    const r2ObjectKey = `reports/${schoolId}/${exportId}.${formatKey.toLowerCase()}`;
+    const requestPayload = JSON.stringify({ input: rawInput, schoolDay });
+
+    await database.query(
+      `INSERT INTO app.exports (
+         id, school_id, actor_id, student_id, export_type, format, status,
+         file_name, mime_type, file_content, r2_object_key, request_payload,
+         download_token, expires_at, report_context, created_at, updated_at
+       ) VALUES (
+         $1, $2, $3, $4, $5, $6, 'PENDING',
+         $7, $8, NULL, $9, $10::jsonb,
+         $11, $12, $13, NOW(), NOW()
+       )`,
+      [
+        exportId,
+        schoolId,
+        actorId,
+        clean.studentId || null,
+        `REPORT_${formatKey}`,
+        formatKey,
+        fileName,
+        mimeType,
+        r2ObjectKey,
+        requestPayload,
+        downloadToken,
+        expiresAt.toISOString(),
+        scope?.layout ? clean.context : null,
+      ]
+    );
+
+    return {
+      exportId,
+      fileName,
+      format: formatKey,
+      status: 'PENDING',
+      downloadToken,
+      expiresAt: expiresAt.toISOString(),
+      filterSummary: {
+        from: clean.from || fromDate,
+        to: clean.to || toDate,
+        sectionId: clean.sectionId || null,
+        studentId: clean.studentId || null,
+        context: clean.context || 'BOTH',
+      },
+    };
+  }
+
+  /**
+   * Genera el contenido binario serializable de una exportación a partir de su alcance resuelto.
+   */
+  async buildExportArtifact(
+    schoolId: string,
+    actorId: string,
+    input: CreateReportExportInput,
+    scope: ScopedExport
+  ): Promise<{ fileName: string; mimeType: string; fileContent: string }> {
+    const { clean, content } = await this.prepareExportContent(schoolId, actorId, input, scope);
+    if (scope?.batch && (!clean.sectionId || clean.studentId || content.layout?.kind !== 'section')) {
+      throw new ValidationError('Selecciona una sección para exportar fichas individuales.');
+    }
+    if (scope?.batch && !content.layout?.roster.length) {
+      throw new ValidationError('La sección no tiene estudiantes matriculados en el período.');
+    }
+    if (scope && !scope.batch && !content.records.length && !scope.untakenClassroomLists.length) {
+      throw new ValidationError('No hay registros para el reporte seleccionado.');
+    }
+    const { from: fromDate, to: toDate } = content.period;
+    const formats = {
+      PDF: { mime: 'application/pdf', generate: scope?.layout ? generateScopedAttendancePdf : generateAttendancePdf },
+      CSV: { mime: 'text/csv; charset=utf-8', generate: generateAttendanceCsv },
+      XLSX: { mime: REPORT_XLSX_MIME, generate: (data: AttendanceReportContent) => generateAttendanceXlsx(data).toString('base64') },
+      ZIP: { mime: REPORT_ZIP_MIME, generate: (data: AttendanceReportContent) => generateIndividualReportZip(data).toString('base64') },
+    };
+    const formatKey = scope?.batch ? 'ZIP' : clean.format;
+    const format = formats[formatKey];
+    const fileName = `${scope?.batch ? 'fichas_individuales' : 'reporte_asistencia'}_${fromDate}_${toDate}.${formatKey.toLowerCase()}`;
+    return {
+      fileName,
+      mimeType: format.mime,
+      fileContent: format.generate(content),
+    };
+  }
+
+  /**
    * Obtiene metadatos de una exportación autorizada (RF-REP-03).
    */
   async getExport(
@@ -1058,7 +1178,7 @@ export class ReportService {
 
     let querySql = `
       SELECT id, school_id, actor_id, student_id, file_name, mime_type, file_content,
-             download_token, expires_at, status
+             r2_object_key, download_token, expires_at, status
       FROM app.exports
       WHERE school_id = $1 AND download_token = $2
     `;
@@ -1079,7 +1199,7 @@ export class ReportService {
 
     // Validar estado de procesamiento
     if (exp.status === 'PENDING') {
-      throw new ValidationError('La exportación aún se encuentra en procesamiento');
+      throw new ExportPendingError('La exportación aún se encuentra en procesamiento');
     }
     if (exp.status === 'FAILED') {
       throw new ValidationError('La exportación falló durante su procesamiento');
@@ -1125,10 +1245,27 @@ export class ReportService {
       }
     }
 
+    let fileContent: string | null = exp.file_content;
+    if (!fileContent && exp.r2_object_key) {
+      const bucket = getReportsBucket();
+      if (!bucket) {
+        throw new ValidationError('El almacenamiento privado de reportes no está disponible.');
+      }
+      const r2Bytes = await readReportFromR2(bucket, exp.r2_object_key);
+      if (!r2Bytes) {
+        throw new NotFoundError('Archivo de exportación no encontrado en almacenamiento privado.');
+      }
+      fileContent = decodeReportBytesToContent(exp.mime_type, r2Bytes);
+    }
+
+    if (fileContent === null || fileContent === undefined) {
+      throw new NotFoundError('Archivo de exportación no disponible.');
+    }
+
     return {
       fileName: exp.file_name,
       mimeType: exp.mime_type,
-      fileContent: exp.file_content,
+      fileContent,
     };
   }
 }

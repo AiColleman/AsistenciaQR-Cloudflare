@@ -44,11 +44,21 @@ export abstract class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  readonly statusCode = 422;
-  readonly code = 'VALIDATION_ERROR';
+  readonly statusCode: number = 422;
+  readonly code: string = 'VALIDATION_ERROR';
 
   constructor(message: string = 'Error de validación en la solicitud', details?: unknown) {
     super(message, details, false);
+  }
+}
+
+export class ExportPendingError extends ValidationError {
+  override readonly statusCode = 202;
+  override readonly code = 'EXPORT_PENDING';
+
+  constructor(message: string = 'La exportación aún se encuentra en procesamiento', details?: unknown) {
+    super(message, details);
+    (this as { retryable: boolean }).retryable = true;
   }
 }
 

@@ -22,8 +22,8 @@ function resolveHyperdriveConnectionString(): string | undefined {
   return getCloudflareEnv()?.HYPERDRIVE?.connectionString;
 }
 
-async function openWorkersClient(): Promise<Client> {
-  const connectionString = resolveHyperdriveConnectionString();
+async function openWorkersClient(explicitConnectionString?: string): Promise<Client> {
+  const connectionString = explicitConnectionString ?? resolveHyperdriveConnectionString();
   if (!connectionString) {
     throw new Error('HYPERDRIVE binding connectionString is not available in the current request context.');
   }
@@ -37,38 +37,42 @@ async function openWorkersClient(): Promise<Client> {
   }
 }
 
-const hyperdrivePool = {
-  totalCount: 0,
-  idleCount: 0,
-  waitingCount: 0,
-  async query<R extends QueryResultRow = QueryResultRow>(
-    textOrConfig: string | QueryConfig,
-    values?: unknown[]
-  ): Promise<QueryResult<R>> {
-    const client = await openWorkersClient();
-    try {
-      return await client.query<R>(textOrConfig as string, values);
-    } finally {
-      await client.end().catch(() => {});
-    }
-  },
-  async connect(): Promise<PoolClient> {
-    const client = await openWorkersClient();
-    let released = false;
-    const rawEnd = client.end.bind(client);
-    const poolClient = client as unknown as PoolClient;
-    poolClient.release = () => {
-      if (released) return;
-      released = true;
-      scheduleBackgroundTask(rawEnd().catch(() => {}));
-    };
-    return poolClient;
-  },
-  async end(): Promise<void> {},
-  on() { return this; },
-  once() { return this; },
-  removeListener() { return this; },
-} as unknown as Pool;
+export function createHyperdrivePool(explicitConnectionString?: string): Pool {
+  return {
+    totalCount: 0,
+    idleCount: 0,
+    waitingCount: 0,
+    async query<R extends QueryResultRow = QueryResultRow>(
+      textOrConfig: string | QueryConfig,
+      values?: unknown[]
+    ): Promise<QueryResult<R>> {
+      const client = await openWorkersClient(explicitConnectionString);
+      try {
+        return await client.query<R>(textOrConfig as string, values);
+      } finally {
+        await client.end().catch(() => {});
+      }
+    },
+    async connect(): Promise<PoolClient> {
+      const client = await openWorkersClient(explicitConnectionString);
+      let released = false;
+      const rawEnd = client.end.bind(client);
+      const poolClient = client as unknown as PoolClient;
+      poolClient.release = () => {
+        if (released) return;
+        released = true;
+        scheduleBackgroundTask(rawEnd().catch(() => {}));
+      };
+      return poolClient;
+    },
+    async end(): Promise<void> {},
+    on() { return this; },
+    once() { return this; },
+    removeListener() { return this; },
+  } as unknown as Pool;
+}
+
+const hyperdrivePool = createHyperdrivePool();
 
 export function getAppPool(): Pool {
   if (resolveHyperdriveConnectionString()) {
