@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ST-26 · Portal familiar · Avisos de Puerta por Telegram (Prototipo local)</title>
+  <style>
+    :root {
+      --canvas: #faf6f1;
+      --surface: #ffffff;
+      --tint: #fcf9f5;
+      --wine: #7a243a;
+      --wine-hover: #611b2d;
+      --wine-soft: #f7ebee;
+      --ink: #1e1614;
+      --ink-muted: #6e5d56;
+      --hairline: #e9dfd6;
+      --ok-bg: #e8f3eb;
+      --ok-ink: #225c3c;
+      --warn-bg: #fdf1e6;
+      --warn-ink: #8f471e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--canvas);
+      color: var(--ink);
+      padding: 24px 16px 48px;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 20px; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 16px; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface);
+    }
+    .toolbar-title { font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--hairline);
+      background: var(--tint); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .pill[aria-pressed="true"] { background: var(--wine); border-color: var(--wine); color: #fff; }
+    h1 { font-family: Georgia, serif; font-size: 36px; line-height: 1.08; margin: 4px 0 0; }
+    .card {
+      background: var(--surface); border: 1px solid var(--hairline); border-radius: 14px;
+      padding: 22px; display: grid; gap: 16px;
+    }
+    .split { display: grid; gap: 20px; grid-template-columns: 1fr; }
+    @media (min-width: 820px) { .split { grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.9fr); align-items: start; } }
+    h2 { font-family: Georgia, serif; font-size: 26px; margin: 0; line-height: 1.18; }
+    .muted { color: var(--ink-muted); font-size: 14px; margin: 0; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; width: fit-content;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .badge-neutral { background: var(--wine-soft); color: var(--wine); }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600;
+      text-decoration: none; cursor: pointer; border: 1px solid var(--hairline); background: var(--surface); color: var(--ink);
+    }
+    .btn-primary { background: var(--wine); border-color: var(--wine); color: #fff; }
+    .btn-primary:hover { background: var(--wine-hover); }
+    .btn-danger { color: #8c1d2b; border-color: #ebc9ce; background: #fff9fa; }
+    .tg-preview {
+      border: 1px solid var(--hairline); border-radius: 12px; background: var(--tint); padding: 14px 16px;
+      display: grid; gap: 8px;
+    }
+    .tg-preview-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
+    .tg-bubble {
+      background: var(--surface); border: 1px solid var(--hairline); border-radius: 12px; padding: 12px 14px;
+      font-size: 13px; white-space: pre-line;
+    }
+    .dl { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin: 0; }
+    .dl dt { font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+    .dl dd { margin: 4px 0 0; font-size: 15px; font-weight: 500; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="toolbar" role="region" aria-label="Selector de estado del prototipo">
+      <span class="toolbar-title">Prototipo ST-26 · Avisos de Puerta por Telegram (@asitenciaqr_colegio_bot)</span>
+      <div class="pills">
+        <button type="button" class="pill" data-state="unlinked" aria-pressed="true">1. Sin activar</button>
+        <button type="button" class="pill" data-state="pending" aria-pressed="false">2. Enlace generado</button>
+        <button type="button" class="pill" data-state="active" aria-pressed="false">3. Activo</button>
+        <button type="button" class="pill" data-state="blocked" aria-pressed="false">4. Desactivado / Bloqueado</button>
+      </div>
+    </div>
+
+    <h1>Mis datos</h1>
+
+    <section class="card" aria-label="Datos del apoderado (contexto existente)">
+      <h2>Apoderado Demo</h2>
+      <dl class="dl">
+        <div><dt>Correo de acceso</dt><dd>apoderado.demo@colegio-demo.test</dd></div>
+        <div><dt>Celular registrado</dt><dd>+51 999 000 111</dd></div>
+        <div><dt>Contacto del colegio</dt><dd>Administración del colegio</dd></div>
+      </dl>
+    </section>
+
+    <section class="card split" aria-label="Avisos de Puerta por Telegram">
+      <div style="display:grid; gap:14px;">
+        <div style="display:grid; gap:8px;">
+          <h2>Avisos de ingreso por Telegram</h2>
+          <p class="muted">Recibe gratis una notificación privada en tu celular cada vez que tus hijos vinculados registren ingreso en la puerta del colegio.</p>
+        </div>
+
+        <div id="state-unlinked" class="state-pane" style="display:grid; gap:12px;">
+          <span class="badge badge-neutral">Sin vincular</span>
+          <p class="muted">Toca el botón para generar un enlace único válido por 15 minutos, abre Telegram y presiona <strong>Iniciar</strong> en <strong>@asitenciaqr_colegio_bot</strong>.</p>
+          <div class="actions">
+            <button type="button" class="btn btn-primary" onclick="setState('pending')">Activar avisos en Telegram</button>
+          </div>
+        </div>
+
+        <div id="state-pending" class="state-pane hidden" style="display:grid; gap:12px;">
+          <span class="badge badge-warn">Esperando confirmación en Telegram · Expira en 15 min</span>
+          <p class="muted">Tu enlace personal está listo. Abre Telegram y presiona <strong>Iniciar</strong> para completar la activación.</p>
+          <div class="actions">
+            <a href="#ejemplo-tme" class="btn btn-primary" onclick="event.preventDefault(); setState('active');">Abrir en @asitenciaqr_colegio_bot</a>
+            <button type="button" class="btn" onclick="setState('pending')">Generar nuevo enlace</button>
+          </div>
+        </div>
+
+        <div id="state-active" class="state-pane hidden" style="display:grid; gap:12px;">
+          <span class="badge badge-ok">Avisos de Puerta activos · @apoderado_demo</span>
+          <p class="muted">Activo desde el 07/12/2026. Solo recibe avisos de ingreso o corrección de Puerta de tus estudiantes vinculados vigentes.</p>
+          <div class="actions">
+            <button type="button" class="btn btn-danger" onclick="setState('blocked')">Desactivar avisos</button>
+          </div>
+        </div>
+
+        <div id="state-blocked" class="state-pane hidden" style="display:grid; gap:12px;">
+          <span class="badge badge-warn">Avisos desactivados</span>
+          <p class="muted">No recibirás mensajes en Telegram hasta que vuelvas a activar el canal desde aquí.</p>
+          <div class="actions">
+            <button type="button" class="btn btn-primary" onclick="setState('pending')">Volver a activar en Telegram</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="tg-preview" aria-label="Vista previa del mensaje en Telegram">
+        <span class="tg-preview-label">Ejemplo de aviso que llegará al apoderado</span>
+        <div class="tg-bubble"><strong>Ingreso registrado en Puerta — Colegio Demo</strong>
+Estudiante: Estudiante 01 Sintético
+Fecha: 07/12/2026 · Hora: 7:42 a. m.
+Estado: Puntual</div>
+        <p class="muted" style="font-size:12px;">Canal privado 1 a 1 · Grupos deshabilitados · Sin costo por mensaje.</p>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    function setState(next) {
+      document.querySelectorAll('.state-pane').forEach(el => {
+        const show = el.id === 'state-' + next;
+        el.classList.toggle('hidden', !show);
+        el.style.display = show ? 'grid' : 'none';
+      });
+      document.querySelectorAll('.pill').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.state === next));
+      });
+    }
+    document.querySelectorAll('.pill').forEach(btn => {
+      btn.addEventListener('click', () => setState(btn.dataset.state));
+    });
+    setState('unlinked');
+  </script>
+</body>
+</html>
