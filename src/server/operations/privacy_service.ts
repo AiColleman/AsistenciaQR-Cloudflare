@@ -1,5 +1,6 @@
 import { Pool, PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
+import { deleteStudentPhotosFromR2 } from '../students/photo_storage.js';
 import { Clock, SystemClock } from '../utils/clock.js';
 import {
   CreateRetentionPolicyInput,
@@ -604,6 +605,7 @@ export class PrivacyService {
       let gateDeleted = 0;
       let classDeleted = 0;
       let photosDeleted = 0;
+      const r2PhotoKeysToDelete: string[] = [];
 
       if (parsed.requestId) {
         const reqRes = await client.query(
@@ -629,10 +631,14 @@ export class PrivacyService {
 
         // Purgar fotos del estudiante
         const delPhotos = await client.query(
-          `DELETE FROM app.student_photos WHERE student_id = $1`,
+          `DELETE FROM app.student_photos WHERE student_id = $1 RETURNING r2_image_key, r2_thumbnail_key`,
           [req.student_id]
         );
         photosDeleted = delPhotos.rowCount || 0;
+        for (const r of delPhotos.rows) {
+          if (r.r2_image_key) r2PhotoKeysToDelete.push(r.r2_image_key);
+          if (r.r2_thumbnail_key) r2PhotoKeysToDelete.push(r.r2_thumbnail_key);
+        }
 
         // Purgar entradas de puerta del estudiante
         const delGate = await client.query(
@@ -704,10 +710,15 @@ export class PrivacyService {
              WHERE sp.student_id = s.id
                AND s.school_id = $1
                AND sp.created_at < $2
-               AND ($3::uuid[] IS NULL OR NOT (sp.student_id = ANY($3::uuid[])))`,
+               AND ($3::uuid[] IS NULL OR NOT (sp.student_id = ANY($3::uuid[])))
+             RETURNING sp.r2_image_key, sp.r2_thumbnail_key`,
             [schoolId, cutoffDate.toISOString(), controversyStudents.length > 0 ? controversyStudents : null]
           );
           photosDeleted = delPhotos.rowCount || 0;
+          for (const r of delPhotos.rows) {
+            if (r.r2_image_key) r2PhotoKeysToDelete.push(r.r2_image_key);
+            if (r.r2_thumbnail_key) r2PhotoKeysToDelete.push(r.r2_thumbnail_key);
+          }
         }
       }
 
@@ -741,6 +752,9 @@ export class PrivacyService {
       );
 
       await client.query('COMMIT');
+      if (r2PhotoKeysToDelete.length > 0) {
+        await deleteStudentPhotosFromR2(r2PhotoKeysToDelete).catch(() => {});
+      }
 
       return {
         executed: true,

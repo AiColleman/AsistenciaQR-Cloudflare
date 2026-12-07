@@ -34,7 +34,9 @@ import {
   ConflictError,
   ValidationError,
 } from '../contracts/errors.js';
+import { detectSupportedPhotoMime } from './photon_sanitizer.js';
 import { sanitizeAndStripExif } from './image_sanitizer.js';
+import { deleteStudentPhotosFromR2, getPhotosBucket, loadStoredPhotoBytes, storeStudentPhotoInR2 } from './photo_storage.js';
 import { StudentTransactions, type StudentMutationContext } from './student_transactions.js';
 
 export class StudentService {
@@ -538,83 +540,114 @@ export class StudentService {
     // Sanitización, validación de magic bytes y eliminación de EXIF
     const sanitized = await sanitizeAndStripExif(fileBuffer, declaredMimeType);
     const fileHash = createHash('sha256').update(sanitized.sanitizedBuffer).digest('hex');
+    const photosBucket = getPhotosBucket();
+    const photoId = randomUUID();
+    let r2Keys: { r2ImageKey: string; r2ThumbnailKey: string } | null = null;
+    if (photosBucket) {
+      r2Keys = await storeStudentPhotoInR2({
+        bucket: photosBucket,
+        schoolId,
+        studentId,
+        version: 1,
+        photoUuid: photoId,
+        mimeType: sanitized.mimeType,
+        sanitizedBuffer: sanitized.sanitizedBuffer,
+        thumbnailBuffer: sanitized.thumbnailBuffer,
+      });
+    }
 
-    return new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
-      const student = (await client.query(`SELECT id,status FROM app.students WHERE school_id=$1 AND id=$2 FOR UPDATE`, [schoolId,studentId])).rows[0];
-      if (!student) throw new NotFoundError('Estudiante no encontrado en la institución');
-      if (student.status !== 'ACTIVE') throw new ConflictError('El estudiante está desactivado.', 'STUDENT_INACTIVE');
+    let workExecuted = false;
+    try {
+      return await new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
+        workExecuted = true;
+        const student = (await client.query(`SELECT id,status FROM app.students WHERE school_id=$1 AND id=$2 FOR UPDATE`, [schoolId,studentId])).rows[0];
+        if (!student) throw new NotFoundError('Estudiante no encontrado en la institución');
+        if (student.status !== 'ACTIVE') throw new ConflictError('El estudiante está desactivado.', 'STUDENT_INACTIVE');
 
-      // 1. Marcar cualquier fotografía previa como SUPERSEDED
-      await client.query(
-        `UPDATE app.student_photos
-         SET status = 'SUPERSEDED'
-         WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
-        [schoolId, studentId]
-      );
+        // 1. Marcar cualquier fotografía previa como SUPERSEDED
+        await client.query(
+          `UPDATE app.student_photos
+           SET status = 'SUPERSEDED'
+           WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+          [schoolId, studentId]
+        );
 
-      // 2. Determinar siguiente número de versión para el estudiante
-      const verRes = await client.query(
-        `SELECT COALESCE(MAX(version), 0) + 1 AS next_version
-         FROM app.student_photos
-         WHERE school_id = $1 AND student_id = $2`,
-        [schoolId, studentId]
-      );
-      const nextVersion = Number(verRes.rows[0].next_version);
+        // 2. Determinar siguiente número de versión para el estudiante
+        const verRes = await client.query(
+          `SELECT COALESCE(MAX(version), 0) + 1 AS next_version
+           FROM app.student_photos
+           WHERE school_id = $1 AND student_id = $2`,
+          [schoolId, studentId]
+        );
+        const nextVersion = Number(verRes.rows[0].next_version);
 
-      // 3. Insertar nueva fotografía activa
-      const insertRes = await client.query(
-        `INSERT INTO app.student_photos (
-           school_id, student_id, file_hash, mime_type, byte_size,
-           image_data, thumbnail_data, status, version, created_by
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE', $8, $9)
-         RETURNING id, school_id, student_id, file_hash, mime_type, byte_size, status, version, created_at`,
-        [
-          schoolId,
-          studentId,
-          fileHash,
-          sanitized.mimeType,
-          sanitized.byteSize,
-          sanitized.sanitizedBuffer,
-          sanitized.thumbnailBuffer,
-          nextVersion,
-          actorId,
-        ]
-      );
-
-      const row = insertRes.rows[0];
-
-      // 4. Auditoría append-only
-      await client.query(
-        `INSERT INTO app.audit_events (
-           school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
-         ) VALUES ($1, $2, 'STUDENT_PHOTO_UPLOADED', 'STUDENT_PHOTO', $3, $4, 'Actualización de fotografía oficial', $5)`,
-        [
-          schoolId,
-          actorId,
-          row.id,
-          correlationId || randomUUID(),
-          JSON.stringify({
+        // 3. Insertar nueva fotografía activa
+        const insertRes = await client.query(
+          `INSERT INTO app.student_photos (
+             id, school_id, student_id, file_hash, mime_type, byte_size,
+             image_data, thumbnail_data, r2_image_key, r2_thumbnail_key, status, version, created_by
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'ACTIVE', $11, $12)
+           RETURNING id, school_id, student_id, file_hash, mime_type, byte_size, status, version, created_at`,
+          [
+            photoId,
+            schoolId,
             studentId,
-            fileHash: row.file_hash,
-            byteSize: row.byte_size,
-            version: row.version,
-          }),
-        ]
-      );
+            fileHash,
+            sanitized.mimeType,
+            sanitized.byteSize,
+            r2Keys ? null : sanitized.sanitizedBuffer,
+            r2Keys ? null : sanitized.thumbnailBuffer,
+            r2Keys?.r2ImageKey ?? null,
+            r2Keys?.r2ThumbnailKey ?? null,
+            nextVersion,
+            actorId,
+          ]
+        );
 
+        const row = insertRes.rows[0];
 
-      return {
-        id: row.id,
-        schoolId: row.school_id,
-        studentId: row.student_id,
-        fileHash: row.file_hash,
-        mimeType: row.mime_type,
-        byteSize: Number(row.byte_size),
-        status: row.status,
-        version: Number(row.version),
-        createdAt: new Date(row.created_at).toISOString(),
-      };
-    }, context);
+        // 4. Auditoría append-only
+        await client.query(
+          `INSERT INTO app.audit_events (
+             school_id, actor_id, action, object_type, object_id, correlation_id, reason, details
+           ) VALUES ($1, $2, 'STUDENT_PHOTO_UPLOADED', 'STUDENT_PHOTO', $3, $4, 'Actualización de fotografía oficial', $5)`,
+          [
+            schoolId,
+            actorId,
+            row.id,
+            correlationId || randomUUID(),
+            JSON.stringify({
+              studentId,
+              fileHash: row.file_hash,
+              byteSize: row.byte_size,
+              version: row.version,
+              storage: r2Keys ? 'R2' : 'PG',
+            }),
+          ]
+        );
+
+        return {
+          id: row.id,
+          schoolId: row.school_id,
+          studentId: row.student_id,
+          fileHash: row.file_hash,
+          mimeType: row.mime_type,
+          byteSize: Number(row.byte_size),
+          status: row.status,
+          version: Number(row.version),
+          createdAt: new Date(row.created_at).toISOString(),
+        };
+      }, context);
+    } catch (error) {
+      if (r2Keys) {
+        await deleteStudentPhotosFromR2([r2Keys.r2ImageKey, r2Keys.r2ThumbnailKey], photosBucket).catch(() => {});
+      }
+      throw error;
+    } finally {
+      if (r2Keys && !workExecuted) {
+        await deleteStudentPhotosFromR2([r2Keys.r2ImageKey, r2Keys.r2ThumbnailKey], photosBucket).catch(() => {});
+      }
+    }
   }
 
   /**
@@ -721,7 +754,7 @@ export class StudentService {
     }
 
     const res = await this.pool.query(
-      `SELECT mime_type, image_data, thumbnail_data
+      `SELECT mime_type, image_data, thumbnail_data, r2_image_key, r2_thumbnail_key
        FROM app.student_photos
        WHERE id = $1 AND school_id = $2 AND student_id = $3`,
       [payload.photoId, payload.schoolId, payload.studentId]
@@ -732,10 +765,13 @@ export class StudentService {
     }
 
     const row = res.rows[0];
-    const buffer =
-      payload.isThumbnail && row.thumbnail_data
-        ? (row.thumbnail_data as Buffer)
-        : (row.image_data as Buffer);
+    const buffer = await loadStoredPhotoBytes({
+      r2Key: payload.isThumbnail ? (row.r2_thumbnail_key ?? row.r2_image_key) : row.r2_image_key,
+      dbBuffer: payload.isThumbnail && row.thumbnail_data ? row.thumbnail_data : row.image_data,
+    });
+    if (!buffer) {
+      throw new NotFoundError('Fotografía no encontrada o eliminada');
+    }
 
     return {
       buffer,
@@ -781,12 +817,18 @@ export class StudentService {
 
   async getPrivatePhoto(actorId: string, schoolId: string, studentId: string, photoId: string): Promise<{ buffer: Buffer; mimeType: string }> {
     await this.assertAdmin(actorId, schoolId);
-    const row = (await this.pool.query(`SELECT p.image_data,p.mime_type FROM app.student_photos p
+    const row = (await this.pool.query(`SELECT p.image_data, p.r2_image_key, p.mime_type FROM app.student_photos p
       JOIN app.students s ON s.id=p.student_id AND s.school_id=p.school_id
       WHERE p.school_id=$1 AND p.student_id=$2 AND p.id=$3 AND p.status='ACTIVE'`, [schoolId,studentId,photoId])).rows[0];
     if (!row) throw new NotFoundError('Fotografía no encontrada.');
+    const rawBytes = await loadStoredPhotoBytes({ r2Key: row.r2_image_key, dbBuffer: row.image_data });
+    if (!rawBytes) throw new NotFoundError('Fotografía no encontrada.');
+    if (row.r2_image_key) {
+      const mimeType = detectSupportedPhotoMime(rawBytes, row.mime_type || undefined);
+      return { buffer: rawBytes, mimeType };
+    }
     // Recode old stored photographs too: historical uploads may predate safe decoding.
-    const safe = await sanitizeAndStripExif(row.image_data, row.mime_type);
+    const safe = await sanitizeAndStripExif(rawBytes, row.mime_type);
     return { buffer: safe.sanitizedBuffer, mimeType: safe.mimeType };
   }
 

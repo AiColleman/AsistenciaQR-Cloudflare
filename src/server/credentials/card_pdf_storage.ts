@@ -1,8 +1,9 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import sharp from 'sharp';
 import { ConflictError, NotFoundError } from '../contracts/errors.js';
+import { getCloudflareEnv } from '../db/cloudflare_env.js';
+import { encodeCardJpegWithPhoton } from '../students/photon_sanitizer.js';
 import type {
   BatchPrintDownloadInfo,
   PdfBatchGeneratorParams,
@@ -181,13 +182,19 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
   field(year, 201, 25, 9.3, 32, 'F4', white);
 
   if (card.studentPhoto) {
-    const photo = await sharp(card.studentPhoto, { limitInputPixels: 20_000_000, failOn: 'warning' })
-      .rotate()
-      .resize(228, 330, { fit: 'cover', position: 'attention' })
-      .flatten({ background: '#FCF9F6' })
-      .toColourspace('srgb')
-      .jpeg({ quality: 87 })
-      .toBuffer();
+    let photo: Buffer;
+    if (getCloudflareEnv()) {
+      photo = encodeCardJpegWithPhoton(card.studentPhoto, 228, 330, 87);
+    } else {
+      const { default: sharp } = await import('sharp');
+      photo = await sharp(card.studentPhoto, { limitInputPixels: 20_000_000, failOn: 'warning' })
+        .rotate()
+        .resize(228, 330, { fit: 'cover', position: 'attention' })
+        .flatten({ background: '#FCF9F6' })
+        .toColourspace('srgb')
+        .jpeg({ quality: 87 })
+        .toBuffer();
+    }
     rect(10, 48.5, 51, 72.7, line);
     rect(10.4, 48.9, 50.2, 71.9, white);
     commands.push(

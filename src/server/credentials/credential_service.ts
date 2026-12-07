@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
+import { loadStoredPhotoBytes } from '../students/photo_storage.js';
 import {
   AppError,
   ForbiddenError,
@@ -375,7 +376,7 @@ export class CredentialService {
               lv.name AS level_name,
               gr.name AS grade_name,
               sec.name AS section_name,
-              sh.name AS shift_name, photo.image_data AS student_photo,
+              sh.name AS shift_name, photo.image_data AS student_photo, photo.r2_image_key AS student_photo_r2_key,
               (SELECT COALESCE(MAX(version), 0) FROM app.student_qr_credentials c
                WHERE c.school_id = s.school_id AND c.student_id = s.id) AS prev_version
        FROM app.students s
@@ -426,6 +427,10 @@ export class CredentialService {
     try {
       const groupParts = [stuRow.grade_name, stuRow.section_name].filter(Boolean);
       const shiftParts = [stuRow.level_name, stuRow.shift_name].filter(Boolean);
+      const studentPhoto = await loadStoredPhotoBytes({
+        r2Key: stuRow.student_photo_r2_key,
+        dbBuffer: stuRow.student_photo,
+      });
       pdfArtifact = await this.pdfGenerator.generateCardPdf({
         schoolId,
         studentId: input.studentId,
@@ -437,7 +442,7 @@ export class CredentialService {
         studentName: `${stuRow.given_names || ''} ${stuRow.family_names || ''}`.trim() || undefined,
         groupLabel: groupParts.length ? groupParts.join(' · ') : undefined,
         shiftLabel: shiftParts.length ? shiftParts.join(' · ') : undefined,
-        studentPhoto: stuRow.student_photo ?? undefined,
+        studentPhoto: studentPhoto ?? undefined,
         // Activated credentials start at version 1 (PENDING) and transition to version 2 (ACTIVE)
         version: 2,
       });
@@ -728,7 +733,7 @@ export class CredentialService {
     let omittedCount = Number(omittedRes.rows[0]?.cnt || 0);
 
     const enrRes = await this.pool.query(
-      `SELECT e.student_id, s.code, s.given_names, s.family_names, photo.image_data AS student_photo
+      `SELECT e.student_id, s.code, s.given_names, s.family_names, photo.image_data AS student_photo, photo.r2_image_key AS student_photo_r2_key
        FROM app.enrollments e
        JOIN app.students s ON s.id = e.student_id
        LEFT JOIN app.student_photos photo
@@ -768,6 +773,10 @@ export class CredentialService {
         continue;
       }
 
+      const rowPhoto = await loadStoredPhotoBytes({
+        r2Key: row.student_photo_r2_key,
+        dbBuffer: row.student_photo,
+      });
       if (hadExisting && !input.forceReissue) {
         // Reutilizar credencial activa sin rotar token
         batchItems.push({
@@ -782,7 +791,7 @@ export class CredentialService {
           studentName,
           groupLabel: `${secRow.grade_name} · ${secRow.section_name}`,
           shiftLabel,
-          studentPhoto: row.student_photo ?? undefined,
+          studentPhoto: rowPhoto ?? undefined,
           version: Number(activeRes.rows[0].version || 1),
         });
       } else {
@@ -813,7 +822,7 @@ export class CredentialService {
           studentName,
           groupLabel: `${secRow.grade_name} · ${secRow.section_name}`,
           shiftLabel,
-          studentPhoto: row.student_photo ?? undefined,
+          studentPhoto: rowPhoto ?? undefined,
           version: 2,
           token: issued.token,
         });
@@ -1494,6 +1503,7 @@ export class CredentialService {
               sh.name AS shift_name, s.status AS student_status, s.code, s.given_names, s.family_names,
               c.id AS credential_id, c.version, c.pdf_artifact_path, c.pdf_checksum,
               CASE WHEN $4::boolean THEN photo.image_data END AS student_photo,
+              CASE WHEN $4::boolean THEN photo.r2_image_key END AS student_photo_r2_key,
               photo.file_hash AS student_photo_checksum
        FROM app.card_batches cb
        JOIN app.sections sec ON sec.id = cb.section_id AND sec.school_id = cb.school_id
@@ -1515,22 +1525,25 @@ export class CredentialService {
     const section = rows[0];
     if (!section) throw new NotFoundError('No se encontró un lote de sección listo para imprimir.');
 
-    const cards = rows.map((row) => {
+    const cards = await Promise.all(rows.map(async (row) => {
       const cardPath = `/storage/schools/${schoolId}/cards/${row.credential_id}.pdf`;
       if (row.student_status !== 'ACTIVE' || !row.credential_id || row.pdf_artifact_path !== cardPath || !row.pdf_checksum) {
         throw new ConflictError('El lote tiene estudiantes sin carnet vigente listo. Revisa las credenciales de la sección.');
       }
+      const studentPhoto = includePhotoBytes
+        ? await loadStoredPhotoBytes({ r2Key: row.student_photo_r2_key, dbBuffer: row.student_photo })
+        : null;
       return {
         credentialId: row.credential_id,
         studentName: `${row.given_names} ${row.family_names}`.trim(),
         studentCode: row.code,
-        studentPhoto: row.student_photo ?? undefined,
+        studentPhoto: studentPhoto ?? undefined,
         studentPhotoChecksum: row.student_photo_checksum ?? undefined,
         version: Number(row.version),
         artifactPath: cardPath,
         checksum: row.pdf_checksum,
       };
-    });
+    }));
     if (cards.length !== section.total_students || new Set(cards.map((card) => card.credentialId)).size !== cards.length) {
       throw new ConflictError('El lote está incompleto. Revisa las credenciales de la sección.');
     }

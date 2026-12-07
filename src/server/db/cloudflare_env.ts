@@ -6,9 +6,35 @@ export interface CloudflareHyperdriveBinding {
   connectionString: string;
 }
 
+export interface CloudflareR2ObjectBody {
+  arrayBuffer(): Promise<ArrayBuffer>;
+  text(): Promise<string>;
+}
+
+export interface CloudflareR2PutOptions {
+  httpMetadata?: {
+    contentType?: string;
+    cacheControl?: string;
+  };
+  customMetadata?: Record<string, string>;
+}
+
+export interface CloudflareR2BucketBinding {
+  put(key: string, value: ArrayBuffer | ArrayBufferView | string | ReadableStream | null, options?: CloudflareR2PutOptions): Promise<unknown>;
+  get(key: string): Promise<CloudflareR2ObjectBody | null>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
+export interface CloudflareQueueBinding<T = unknown> {
+  send(message: T): Promise<void>;
+}
+
 export interface CloudflareRuntimeEnv {
   HYPERDRIVE?: CloudflareHyperdriveBinding;
   ASSETS?: CloudflareAssetsFetcher;
+  REPORTS_BUCKET?: CloudflareR2BucketBinding;
+  PHOTOS_BUCKET?: CloudflareR2BucketBinding;
+  REPORTS_QUEUE?: CloudflareQueueBinding;
   [key: string]: unknown;
 }
 

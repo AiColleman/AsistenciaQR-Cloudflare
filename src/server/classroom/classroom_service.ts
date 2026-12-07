@@ -8,6 +8,8 @@ import { AuthService } from '../auth/auth_service.js';
 import { StructureService } from '../structure/structure_service.js';
 import { StudentService } from '../students/student_service.js';
 import { sanitizeAndStripExif } from '../students/image_sanitizer.js';
+import { detectSupportedPhotoMime } from '../students/photon_sanitizer.js';
+import { loadStoredPhotoBytes } from '../students/photo_storage.js';
 import {
   ClassSessionView,
   ClassSessionPage,
@@ -4818,7 +4820,7 @@ export class ClassroomService {
     const res = await this.pool.query(
       `SELECT sp.id, sp.student_id, sp.state, sp.expires_at, sp.context,
               sc.actor_id AS context_actor_id, sc.active AS context_active,
-              ph.mime_type, ph.image_data, ph.thumbnail_data
+              ph.mime_type, ph.image_data, ph.thumbnail_data, ph.r2_image_key, ph.r2_thumbnail_key
        FROM app.scan_previews sp
        JOIN app.scan_contexts sc ON sc.id = sp.scan_context_id
        LEFT JOIN app.student_photos ph
@@ -4844,11 +4846,18 @@ export class ClassroomService {
       throw new NotFoundError('La vista previa ha caducado o ya no se encuentra activa');
     }
 
-    const rawBytes: Buffer | null = row.image_data || row.thumbnail_data || null;
+    const rawBytes = await loadStoredPhotoBytes({
+      r2Key: row.r2_image_key || row.r2_thumbnail_key,
+      dbBuffer: row.image_data || row.thumbnail_data,
+    });
     if (!rawBytes || rawBytes.length === 0) {
       throw new NotFoundError('El estudiante no cuenta con fotografía activa');
     }
 
+    if (row.r2_image_key || row.r2_thumbnail_key) {
+      const mimeType = detectSupportedPhotoMime(rawBytes, row.mime_type || undefined);
+      return { buffer: rawBytes, mimeType };
+    }
     const clean = await sanitizeAndStripExif(Buffer.from(rawBytes), row.mime_type || undefined);
     return {
       buffer: clean.sanitizedBuffer,
