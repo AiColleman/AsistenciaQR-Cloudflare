@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { GET as getAccessPage } from '../../src/app/access/route.js';
 import { createFamilyHandlers } from '../../src/server/families/family_http.js';
 import { createAccessHandlers } from '../../src/server/auth/access_http.js';
 import { ConflictError, ForbiddenError } from '../../src/server/contracts/errors.js';
@@ -114,6 +115,7 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
   it('uses the configured public origin for flyers behind a proxy', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('APP_URL', 'https://school.example');
+    vi.stubEnv('FAMILY_FLYER_QR_ORIGIN', undefined);
     const { handlers, mockFamily } = buildFamilyDeps();
     const response = await handlers.issueFlyers(new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, {
       method: 'POST',
@@ -122,6 +124,61 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
     }));
     expect(response.status).toBe(201);
     expect(mockFamily.issueFamilyFlyers).toHaveBeenCalledWith(adminId, schoolId, { mode: 'PENDING_ONLY' }, 'https://school.example', expect.any(String), undefined);
+  });
+
+  it('uses the configured scanner-compatible origin for new family QR codes', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://school.example');
+    vi.stubEnv('FAMILY_FLYER_QR_ORIGIN', 'https://families.example/');
+    const { handlers, mockFamily } = buildFamilyDeps();
+    const response = await handlers.issueFlyers(new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: { cookie: 'school_session=tok', origin: 'https://school.example', 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+    }));
+    expect(response.status).toBe(201);
+    expect(mockFamily.issueFamilyFlyers).toHaveBeenCalledWith(adminId, schoolId, { mode: 'PENDING_ONLY' }, 'https://families.example', expect.any(String), undefined);
+  });
+
+  it('redirects the alternate family QR to the canonical form and lets the browser retain the fragment', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://school.example');
+    vi.stubEnv('FAMILY_FLYER_QR_ORIGIN', 'https://families.example');
+    const response = await getAccessPage(new Request('http://localhost:3000/access?flow=family&ref=flyer', {
+      headers: { host: 'families.example' },
+    }));
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('https://school.example/access?flow=family');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+
+  it.each([
+    { flow: 'family', host: 'school.example' },
+    { flow: 'invitation', host: 'families.example' },
+    { flow: 'reset', host: 'families.example' },
+  ])('still serves the access page for $flow on $host', async ({ flow, host }) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://school.example');
+    vi.stubEnv('FAMILY_FLYER_QR_ORIGIN', 'https://families.example');
+    const response = await getAccessPage(new Request(`http://localhost:3000/access?flow=${flow}`, { headers: { host } }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+  });
+
+  it('fails before issuance when the configured production QR origin is unusable', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('APP_URL', 'https://school.example');
+    vi.stubEnv('FAMILY_FLYER_QR_ORIGIN', 'https://localhost:3000');
+    const { handlers, mockFamily } = buildFamilyDeps();
+    const response = await handlers.issueFlyers(new Request(`http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`, {
+      method: 'POST',
+      headers: { cookie: 'school_session=tok', origin: 'https://school.example', 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+    }));
+    expect(response.status).toBe(503);
+    expect(mockFamily.issueFamilyFlyers).not.toHaveBeenCalled();
   });
 
   it('does not issue production flyers with a localhost public URL', async () => {

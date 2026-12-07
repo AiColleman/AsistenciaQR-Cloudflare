@@ -12,6 +12,8 @@ docker buildx build --platform linux/arm64 --load -t asistenciaqr:staging .
 
 En `JOSECHOCCE/AsistenciaQR`, un push a `codex/piloto-ci-cd` publica la imagen ARM64 privada en `ghcr.io/josechocce/asistenciaqr` después de que el CI termine correctamente. El resumen de GitHub Actions muestra el commit y el digest publicados. La etiqueta `staging` indica la última imagen publicada y la VM debe aplicar la referencia por digest.
 
+El argumento opcional de compilación `FAMILY_FLYER_QR_ORIGIN` configura el dominio HTTPS de los QR familiares. El flujo de publicación del piloto usa `https://asistencia.menteclara.world`. Ese enlace dirige el navegador al formulario en `APP_URL` y conserva el código en el fragmento. Si se omite el argumento, los nuevos volantes usan `APP_URL` directamente. Los volantes ya guardados conservan el QR con el que se generaron.
+
 ## Configurar
 
 | Variable | Valor esperado |

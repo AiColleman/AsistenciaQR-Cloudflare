@@ -19,6 +19,7 @@ import {
 import { getAppPool } from '../db/pool.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { SystemClock } from '../utils/clock.js';
+import { familyFlyerOrigin } from './family_flyer_origin.js';
 import { FamilyService } from './family_service.js';
 import { runFamilyIdempotent, type FamilyIdempotencyContext } from './family_transactions.js';
 
@@ -31,28 +32,6 @@ export interface FamilyHttpDependencies {
 
 const uuid = z.string().uuid();
 const schoolQuerySchema = z.object({ schoolId: uuid }).strict();
-
-function flyerPublicOrigin(request: Request): string {
-  const production = process.env.NODE_ENV === 'production';
-  const configured = process.env.APP_URL?.trim();
-  if (!production && !configured) return new URL(request.url).origin;
-
-  let url: URL;
-  try {
-    url = new URL(configured ?? '');
-  } catch {
-    throw new DependencyUnavailableError('Configura el dominio público para los volantes familiares.');
-  }
-  const host = url.hostname.replace(/\.$/, '');
-  const loopback = host === 'localhost' || host.endsWith('.localhost') ||
-    /^127(?:\.\d{1,3}){3}$/.test(host) || host === '[::1]';
-  const validProtocol = url.protocol === 'https:' || (!production && loopback && url.protocol === 'http:');
-  if (!validProtocol || (production && loopback) || url.username || url.password ||
-      url.pathname !== '/' || url.search || url.hash) {
-    throw new DependencyUnavailableError('Configura el dominio público para los volantes familiares.');
-  }
-  return url.origin;
-}
 
 function parseQuery<T extends z.ZodTypeAny>(request: Request, schema: T): z.infer<T> {
   const url = new URL(request.url);
@@ -280,7 +259,7 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
         const idemKey = readIdempotencyKey(request);
         const body = IssueFamilyFlyersInputSchema.parse(await readJson(request));
         const requestHash = computeCanonicalRequestHash({ op: 'families.issueFlyers', schoolId, body });
-        const origin = flyerPublicOrigin(request);
+        const origin = familyFlyerOrigin(request);
 
         // The acknowledgement keeps only the ID and masked metadata of the encrypted artifact.
         let freshPdfBase64: string | null = null;

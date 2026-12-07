@@ -22,8 +22,10 @@ RUN npm run build
 
 FROM target-dependencies
 
+ARG FAMILY_FLYER_QR_ORIGIN
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=3000 \
+    FAMILY_FLYER_QR_ORIGIN=${FAMILY_FLYER_QR_ORIGIN}
 
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --chown=node:node next.config.ts postcss.config.mjs tsconfig.json ./

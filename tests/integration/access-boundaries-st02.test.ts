@@ -13,7 +13,7 @@ import { POST as setup } from '../../src/app/api/v1/auth/mfa/setup/route.js';
 describe('ST-02 HTTP and rejected-write boundaries',()=>{
  it('exposes handlers and coherent local document resources under CSP',async()=>{
   for(const fn of [invitation,recovery,complete,setup])expect(typeof fn).toBe('function');
-  const page=await GET(),html=await page.text();expect(page.headers.get('cache-control')).toContain('no-store');expect(page.headers.get('content-security-policy')).toContain("form-action 'self'");
+  const page=await GET(new Request('http://localhost:3000/access')),html=await page.text();expect(page.headers.get('cache-control')).toContain('no-store');expect(page.headers.get('content-security-policy')).toContain("form-action 'self'");
   for(const [,url] of html.matchAll(/(?:src|href)="(\/[^"?]+)"/g))if(url.includes('.'))expect(existsSync('public'+url)).toBe(true);
   expect((html.match(/<form method="post"/g)||[]).length).toBe(5);
   const js=readFileSync('public/access/access.js','utf8');expect(js).not.toMatch(/localStorage|sessionStorage|console\./);

@@ -1,8 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { redirectFamilyFlyer } from '../../server/families/family_flyer_origin.js';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
+  const redirect = redirectFamilyFlyer(request);
+  if (redirect) return redirect;
+
   return new Response(await readFile(join(process.cwd(), 'public/access/index.html'), 'utf8'), {
     headers: {
       'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store',
