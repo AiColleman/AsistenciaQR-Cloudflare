@@ -86,7 +86,8 @@ export class NotificationDispatcher {
         isAttendanceEvent ||
         channelType === 'SMS' ||
         channelType === 'WHATSAPP' ||
-        channelType === 'PUSH'
+        channelType === 'PUSH' ||
+        channelType === 'TELEGRAM'
       ) {
         return {
           status: 'DISABLED_IN_PHASE1',

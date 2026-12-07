@@ -1,14 +1,15 @@
 import { z } from 'zod';
 
 /**
- * Tipos de canales de notificación (RF-OPS-04, docs/17, ADR-12).
- * En Fase 1 los canales externos de asistencia (SMS, WHATSAPP, PUSH) están deshabilitados.
+ * Tipos de canales de notificación (RF-OPS-04, docs/17, ADR-12, ADR-20).
+ * En Fase 1 los canales externos de asistencia (SMS, WHATSAPP, PUSH, TELEGRAM) están deshabilitados.
  */
 export const NotificationChannelTypeSchema = z.enum([
   'SMS',
   'WHATSAPP',
   'PUSH',
   'EMAIL',
+  'TELEGRAM',
 ]);
 export type NotificationChannelType = z.infer<typeof NotificationChannelTypeSchema>;
 
