@@ -1,20 +1,26 @@
 # ST-26 · Portal familiar · Tarjeta de avisos de Puerta por Telegram
 
-**Estado:** `REVIEW` (pendiente aprobación explícita del propietario antes de integrar en `src/ui/screens/family/PortalProfileScreen.tsx`).
+**Estado:** `REVIEW` (prototipo interactivo en Figma + respaldo HTML local; pendiente aprobación explícita del propietario antes de integrar en `src/ui/screens/family/PortalProfileScreen.tsx`).
+
+## Enlaces de revisión en Figma (`rX1gjginmpFotJAcMyARyM` · Página `289:122`)
+
+- [Prototipo interactivo desde Sin vincular (`476:533`)](https://www.figma.com/proto/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?page-id=289%3A122&node-id=476-533&starting-point-node-id=476%3A533)
+- [Diseño editable · 01 Sin vincular (`476:533`)](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=476-533)
+- [02 Enlace listo (`476:614`)](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=476-614) · [03 Activo (`476:703`)](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=476-703) · [04 Desactivado (`476:786`)](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=476-786)
+- [Vista móvil 390 px (`476:1121`)](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=476-1121) · [Componente 4 variantes (`475:717`)](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=475-717)
 
 ## Alcance y decisiones visuales
 
-- Se inserta una tarjeta dedicada en **Mis datos** (`PortalProfileScreen.tsx`) debajo de *Datos del apoderado* y antes de *Estudiantes vinculados*, manteniendo intacto el carácter **100 % solo lectura** de las asistencias (`DEC-23` / `ADR-20`).
-- Conserva el sistema visual aprobado en `src/app/globals.css` (`#faf6f1` fondo marfil, `#7a243a` vino institucional, tarjetas blancas con borde `#e9dfd6`, objetivos táctiles de al menos 44 px).
+- Referencia de composición tomada de **21st.dev** (*Notification Settings Switches* `#47866` y *Notification Settings Card* `#25309`) adaptada al sistema visual **Editorial Institucional** (`Asistencia v3 Tokens` en Figma: `#FAF6F1`, `#FFFFFF`, `#7A243A`, `Fraunces` + `Inter`), bajo criterios de **Impeccable** (cero tarjetas anidadas con doble borde, cero emojis en UI usando íconos vectoriales SVG, cero kickers encima de títulos y objetivos táctiles de 44 px).
+- Se inserta debajo de *Datos del apoderado* y *Estudiantes vinculados* en `Mis datos` (`1440×960` sin desbordar), manteniendo el portal **100 % solo lectura** sobre asistencias (`DEC-23` / `ADR-20`).
 - Modela los 4 estados reales expuestos por `GET/POST/DELETE /api/v1/portal/telegram`:
   1. **Sin vincular:** botón primario *Activar avisos en Telegram*.
-  2. **Enlace temporal generado (15 min):** botón directo a `https://t.me/asitenciaqr_colegio_bot?start=<token>` y regeneración de enlace.
-  3. **Activo:** insignia verde con el `@usuario` vinculado (sin exponer `chat_id` ni tokens) y acción *Desactivar avisos*.
-  4. **Desactivado / Bloqueado:** aviso claro y botón *Volver a activar en Telegram*.
-- Incluye vista previa lateral del mensaje real de Puerta (`Ingreso registrado en Puerta`, fecha, hora local y puntualidad).
+  2. **Enlace listo (15 min):** botón primario *Abrir en @asitenciaqr_colegio_bot* + secundario *Generar nuevo enlace*.
+  3. **Activo:** insignia verde con `@usuario` vinculado (sin exponer `chat_id` ni tokens) y botón *Desactivar avisos*.
+  4. **Desactivado:** insignia de estado y botón *Volver a activar en Telegram*.
+- Vista previa lateral del formato real de Puerta (`Ingreso registrado en Puerta`, fecha, hora local, puntualidad) y garantía de canal privado 1 a 1 con grupos deshabilitados.
 
 ## Revisión
 
-- Ruta local del prototipo: `public/design/st-26-telegram/index.html`.
-- Datos 100 % sintéticos (`Estudiante 01 Sintético`, `apoderado.demo@colegio-demo.test`).
-- **Pruebas de código:** N/A (revisión de diseño previa a la integración).
+- Datos 100 % sintéticos (`Lucía Vega`, `Mateo Rojas`, `Clara Vega`, `I.E.P. María Parado de Bellido`).
+- **Pruebas de código:** N/A (revisión de diseño en Figma previa a la integración).
