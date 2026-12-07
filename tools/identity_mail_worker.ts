@@ -5,6 +5,7 @@ import { getAppPool } from '../src/server/db/pool.js';
 import { readIdentityMailConfig } from '../src/server/auth/identity_mail_config.js';
 import { RecoveryMailQueue } from '../src/server/auth/identity_mail_queue.js';
 import { createSmtpSender, deliverRecoveryOnce } from '../src/server/auth/identity_mail_sender.js';
+import { createBrevoSender } from '../src/server/auth/identity_mail_brevo.js';
 
 export function parseMailWorkerArgs(args: string[]) {
   const result = {help:false,once:false,limit:20,pollMs:5000};
@@ -26,10 +27,10 @@ async function main() {
   const shutdown=() => { stop=true; wake?.(); };
   try {
     const options=parseMailWorkerArgs(process.argv.slice(2));
-    if (options.help) { console.log('Uso: npm run identity:mail:worker -- [--once] [--limit 1..100] [--poll-ms 1000..60000]\n--once: procesa un lote y termina. Por defecto consulta cada 5000 ms; límite 20.\nRequiere configuración SMTP y clave de cola. Envía recuperación de identidad e invitaciones de personal cuando se habilitan. No imprime destinatarios ni enlaces.'); return; }
+    if (options.help) { console.log('Uso: npm run identity:mail:worker -- [--once] [--limit 1..100] [--poll-ms 1000..60000]\n--once: procesa un lote y termina. Por defecto consulta cada 5000 ms; límite 20.\nRequiere configuración SMTP o Brevo HTTPS y clave de cola. Envía recuperación de identidad e invitaciones de personal cuando se habilitan. No imprime destinatarios ni enlaces.'); return; }
     const config=readIdentityMailConfig();
     if (!config) throw new Error('MAIL_DISABLED');
-    const queue=new RecoveryMailQueue(getAppPool(),config,process.env.STAFF_INVITATION_MAIL_ENABLED === 'true'),send=createSmtpSender(config),owner=randomUUID();
+    const queue=new RecoveryMailQueue(getAppPool(),config,process.env.STAFF_INVITATION_MAIL_ENABLED === 'true'),send=config.provider === 'brevo' ? createBrevoSender(config) : createSmtpSender(config),owner=randomUUID();
     process.on('SIGINT',shutdown); process.on('SIGTERM',shutdown);
     do {
       const outcomes: Record<string,number>={};

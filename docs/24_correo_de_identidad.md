@@ -2,6 +2,32 @@
 
 El worker de correo de identidad entrega recuperaciones de cuenta y, cuando se habilitan, invitaciones de personal. Los dos flujos usan enlaces de un solo uso y una cola cifrada en PostgreSQL. El correo no envía avisos de asistencia ni permite omitir MFA.
 
+## Demo Cloudflare: Brevo por HTTPS
+
+La tarea 6.2 agrega el transporte HTTPS de Brevo y un consumidor programado del Worker. SMTP continúa disponible para los entornos que lo usan. No se requiere una migración adicional: se conserva la cola cifrada, los tokens de un solo uso, los leases y el fencing existentes.
+
+| Variable | Configuración de la demo |
+| --- | --- |
+| APP_URL | https://demo.controldeasistenciampb.art |
+| IDENTITY_MAIL_PROVIDER | brevo |
+| IDENTITY_MAIL_ENABLED | false hasta completar las credenciales y el ensayo |
+| BREVO_FROM | Remitente verificado autorizado para la demo |
+| BREVO_API_KEY | Secreto de Worker dedicado; es una clave API de Brevo, no una clave SMTP |
+| IDENTITY_MAIL_KEY | Secreto dedicado de 32 bytes en base64; no reutilizar SESSION_SECRET ni rotarlo con mensajes pendientes |
+| STAFF_INVITATION_MAIL_ENABLED | true solo al habilitar también la entrega de invitaciones |
+
+La configuración versionada mantiene ambos interruptores apagados. Cargar las claves mediante el complemento de Cloudflare, sin copiarlas al chat o al repositorio. El administrador debe verificar en Brevo el remitente/dominio y el estado de su cuenta antes de activar. La existencia del subdominio web por sí sola no autentica el remitente.
+
+El consumidor programado consulta la cola una vez por minuto y procesa hasta cinco mensajes por ejecución; cada llamada HTTPS tiene un plazo máximo de ocho segundos y no sigue redirecciones. La preparación de tokens confirma su transacción antes de contactar a Brevo. Los mensajes pendientes conservan la misma identidad entre reintentos. El identificador del trabajo se envía como `headers.idempotencyKey`; Brevo limita temporalmente esa deduplicación. No se promete entrega exactamente una vez.
+
+Solo HTTP 201 o un rechazo explícito por reutilización de la misma clave de idempotencia confirman aceptación. El resto de fallos se entrega al mecanismo de reintentos existente con su categoría histórica `SMTP_UNAVAILABLE`; ese nombre se conserva por compatibilidad con la restricción de base de datos y también representa fallos de Brevo. Las respuestas del proveedor no se guardan en logs ni errores.
+
+La aceptación de Brevo no prueba recepción en bandeja. El cierre operativo requiere un destinatario de prueba autorizado: solicitar recuperación/invitación desde la app, comprobar estado SENT, recepción real, enlace con el dominio de la demo y rechazo de la segunda confirmación del mismo enlace. Conservar MFA. No enviar datos reales de menores.
+
+Pruebas enfocadas del adaptador/consumidor: `npx vitest run tests/unit/identity-mail-brevo.test.ts tests/unit/identity-mail-scheduled.test.ts`. El CLI local `identity:mail:worker` también elige el transporte configurado; no ejecutarlo simultáneamente durante el ensayo salvo que se quiera comprobar la elección atómica de claims.
+
+Referencias: [API de envío](https://developers.brevo.com/reference/send-transac-email), [deduplicación temporal](https://developers.brevo.com/docs/heterogenous-versions-batch-emails).
+
 ## Invitaciones de personal
 
 1. Aplicar la migración `056_staff_invitation_delivery` con `npm run db:migrate` antes de actualizar el worker.

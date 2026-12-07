@@ -1,5 +1,7 @@
 # Estado de implementación
 
+2026-12-07 — Demo Cloudflare 6.2: adaptador Brevo HTTPS y consumidor programado implementados; tipado, 41 pruebas enfocadas, build de Worker y verificación independiente local aprobados. SMTP conservado. Envíos desactivados; publicación, activación y recepción real pendientes de BREVO_API_KEY, BREVO_FROM y buzón aprobado BREVO_TEST_TO en .dev.vars. Siguiente paso: completar esos datos y retomar la misma 6.2; no avanzar a Telegram. [Evidencia](../odd/tasks/cloudflare-demo.md).
+
 2026-12-07 — Demo Cloudflare 6.1 `DONE`: https://demo.controldeasistenciampb.art/login asociado a `asistencia-escolar-v3` mediante el complemento. APP_URL remoto, configuración local y seeder actualizados. HTTPS y sesión sintética verificados; 16 pruebas de origen y typecheck aprobados; verificación independiente TLS/bindings PASS. Siguiente: 6.2 Brevo. [Evidencia](../odd/tasks/cloudflare-demo.md).
 
 2026-12-03 — Visibilidad docente por horario `DONE`. T1 `ccfefae` retira de Hoy los turnos fuera de hora sin borrar historial. T2 conecta próxima apertura y refresco automático incluso con lista vacía. La lectura local devuelve solo24secciones de Primaria por la mañana y próxima actualización13:00. Pruebas enfocadas, tipado y revisión independiente aprobados. Siguiente fase: rediseño por grados y secciones, todavía sin integrar. [Evidencia](evidencias/T-CLA-02-turno-vigente.md).

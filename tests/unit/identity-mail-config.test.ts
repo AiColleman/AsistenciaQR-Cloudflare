@@ -11,7 +11,9 @@ describe('identity mail configuration and worker interface', () => {
   it('stays unavailable until explicitly enabled and accepts complete loopback configuration', () => {
     expect(readIdentityMailConfig({})).toBeUndefined();
     expect(readIdentityMailConfig({ ...environment, IDENTITY_MAIL_ENABLED: 'false' })).toBeUndefined();
-    expect(readIdentityMailConfig(environment)?.host).toBe('127.0.0.1');
+    const config = readIdentityMailConfig(environment);
+    expect(config?.provider).not.toBe('brevo');
+    expect(config && config.provider !== 'brevo' && config.host).toBe('127.0.0.1');
   });
   it('requires authenticated encryption and canonical application origin without leaking invalid values', () => {
     for (const invalid of [
@@ -28,7 +30,7 @@ describe('identity mail configuration and worker interface', () => {
     expect(() => readIdentityMailConfig({ ...environment, NODE_ENV: 'production' })).toThrow();
     expect(() => readIdentityMailConfig({ ...environment, SMTP_HOST: 'external.example.test' })).toThrow();
     const config = readIdentityMailConfig({ ...environment, NODE_ENV: 'production', APP_URL: 'https://school.example.test', SMTP_HOST: 'smtp.example.test', SMTP_PORT: '587', SMTP_TLS_MODE: 'starttls', SMTP_USER: 'synthetic', SMTP_PASSWORD: 'synthetic-password' });
-    expect(config?.tlsMode).toBe('starttls');
+    expect(config && config.provider !== 'brevo' && config.tlsMode).toBe('starttls');
   });
   it('implements help, once, limit and polling flags and rejects unknown or ignored options', () => {
     expect(parseMailWorkerArgs(['--help']).help).toBe(true);

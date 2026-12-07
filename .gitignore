@@ -59,3 +59,4 @@ __pycache__/
 .vinext/
 .cloudflare/
 .engram/
+next-env.d.ts

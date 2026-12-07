@@ -16,6 +16,7 @@ export default defineConfig({
       enabled: true,
     },
     triggers: [
+      triggers.scheduled({ schedule: "* * * * *" }),
       triggers.queue({
         name: "asistenciaqr-cloudflare-reports",
         maxBatchSize: 5,
@@ -31,6 +32,12 @@ export default defineConfig({
       REPORTS_QUEUE: bindings.queue({ name: "asistenciaqr-cloudflare-reports" }),
       APP_URL: bindings.text("https://demo.controldeasistenciampb.art"),
       SESSION_SECRET: bindings.secret(),
+      IDENTITY_MAIL_ENABLED: bindings.text("false"),
+      IDENTITY_MAIL_PROVIDER: bindings.text("brevo"),
+      STAFF_INVITATION_MAIL_ENABLED: bindings.text("false"),
+      BREVO_FROM: bindings.text(""),
+      BREVO_API_KEY: bindings.secret(),
+      IDENTITY_MAIL_KEY: bindings.secret(),
     },
   }),
 });

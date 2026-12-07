@@ -84,6 +84,7 @@ describe('ST-02 durable recovery through real loopback SMTP', () => {
   });
 
   it('requires STARTTLS before credentials or a recovery message can leave the transport', async () => {
+    if (queue.config.provider === 'brevo') throw new Error('SMTP fixture required');
     const send=createSmtpSender({...queue.config,tlsMode:'starttls',user:'synthetic-smtp-user',password:'synthetic-smtp-password'});
     await expect(send({id:randomUUID(),to:email,token:'a'.repeat(64),link:'https://school.example.test/access?flow=reset#token='+'a'.repeat(64),expiresAt:new Date(Date.now()+60000).toISOString(),messageId:'<synthetic@example.test>'})).rejects.toThrow('SMTP_UNAVAILABLE');
     expect(smtp.commands).toContain('STARTTLS'); expect(smtp.commands.some(command=>/^AUTH/.test(command))).toBe(false);

@@ -15,7 +15,7 @@ import {
   ValidationError,
 } from '../contracts/errors.js';
 import { getAppPool } from '../db/pool.js';
-import { readIdentityMailConfig } from './identity_mail_config.js';
+import { identityMailEnvironment, readIdentityMailConfig } from './identity_mail_config.js';
 import { RecoveryMailQueue, type StaffInvitationEnqueue } from './identity_mail_queue.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { SystemClock } from '../utils/clock.js';
@@ -425,7 +425,7 @@ export const staffHttp = createStaffHandlers({
   authorizeAdmin: (actorId, schoolId) => getRuntimeAuth().assertAdminAccess(actorId, schoolId),
   authService: getRuntimeAuth,
   resolveInvitationEnqueue: () => {
-    if (process.env.STAFF_INVITATION_MAIL_ENABLED !== 'true') return undefined;
+    if (identityMailEnvironment().STAFF_INVITATION_MAIL_ENABLED !== 'true') return undefined;
     const config = readIdentityMailConfig();
     if (!config) throw new DependencyUnavailableError('El correo de invitación no está configurado.');
     const queue = new RecoveryMailQueue(getAppPool(), config);

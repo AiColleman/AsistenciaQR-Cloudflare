@@ -1,20 +1,12 @@
 import nodemailer from 'nodemailer';
 import { createConnection, type Socket } from 'node:net';
 import type { IdentityMailConfig } from './identity_mail_config.js';
-import { MailExpired, MailLeaseLost, MailPayloadInvalid, type RecoveryMail, type RecoveryMailQueue } from './identity_mail_queue.js';
-import { staffInvitationMail } from './staff_invitation_email.js';
-
-export type RecoverySender = (message: RecoveryMail) => Promise<void>;
-
-function mailContent(message: RecoveryMail, origin: string) {
-  if (message.invitation) return staffInvitationMail(message, origin);
-  return {
-    subject: 'Recupera tu acceso institucional',
-    text: `Recibimos una solicitud para recuperar tu acceso.\n\nAbre este enlace para elegir una nueva contraseña:\n${message.link}\n\nEl enlace se utiliza una sola vez y vence el ${message.expiresAt}.\nSi no solicitaste este cambio, ignora el mensaje. Tu contraseña no cambia hasta confirmar la recuperación.\nLa verificación MFA se conserva; si no tienes tu autenticador, solicita ayuda a la institución.`,
-  };
-}
+import { mailContent } from './identity_mail_content.js';
+import type { RecoverySender } from './identity_mail_delivery.js';
+export { deliverRecoveryOnce, type RecoverySender } from './identity_mail_delivery.js';
 
 export function createSmtpSender(config: IdentityMailConfig): RecoverySender {
+  if (config.provider === 'brevo') throw new Error('MAIL_PROVIDER_UNSUPPORTED');
   return async message => {
     let socket: Socket | undefined;
     const transport = nodemailer.createTransport({
@@ -44,20 +36,4 @@ export function createSmtpSender(config: IdentityMailConfig): RecoverySender {
     } catch { throw new Error('SMTP_UNAVAILABLE'); }
     finally { clearTimeout(timer); socket?.destroy(); transport.close(); }
   };
-}
-export async function deliverRecoveryOnce(queue: RecoveryMailQueue, send: RecoverySender, owner: string): Promise<'idle'|'ignored'|'sent'|'retry'|'failed'|'lease-lost'> {
-  const claim = await queue.claim(owner);
-  if (!claim) return 'idle';
-  let phase: 'prepare'|'send' = 'prepare';
-  try {
-    const message = await queue.prepare(claim);
-    if (!message) return 'ignored';
-    phase = 'send'; await send(message);
-    return await queue.acknowledge(claim) ? 'sent' : 'lease-lost';
-  } catch (error) {
-    if (error instanceof MailLeaseLost) return 'lease-lost';
-    const reason = error instanceof MailExpired ? 'EXPIRED' : error instanceof MailPayloadInvalid ? 'PAYLOAD_INVALID' : phase==='send' ? 'SMTP_UNAVAILABLE' : 'PROCESSING_UNAVAILABLE';
-    if (!await queue.fail(claim,reason)) return 'lease-lost';
-    return error instanceof MailExpired || claim.attempts>=6 ? 'failed' : 'retry';
-  }
 }
