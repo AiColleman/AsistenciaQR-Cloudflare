@@ -52,3 +52,10 @@ __pycache__/
 *.sqlite
 *.sqlite3
 *.db
+
+# Cloudflare demo local secrets
+.dev.vars
+.wrangler/
+.vinext/
+.cloudflare/
+.engram/

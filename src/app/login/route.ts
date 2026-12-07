@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readPublicAssetText } from '../../server/utils/public_assets.js';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request): Promise<Response> {
@@ -13,7 +13,7 @@ export async function GET(request: Request): Promise<Response> {
       }
     } catch { /* Invalid configuration cannot create a trusted redirect. */ }
   }
-  return new Response(await readFile(join(process.cwd(), 'public/login/index.html'), 'utf8'), {
+  return new Response(await readPublicAssetText('login/index.html'), {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' },
   });
 }

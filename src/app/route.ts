@@ -1,10 +1,9 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readPublicAssetText } from '../server/utils/public_assets.js';
 
-export const dynamic = 'force-static';
+export const dynamic = 'force-dynamic';
 
 export async function GET(): Promise<Response> {
-  const html = await readFile(join(process.cwd(), 'public/landing/index.html'), 'utf8');
+  const html = await readPublicAssetText('landing/index.html');
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
