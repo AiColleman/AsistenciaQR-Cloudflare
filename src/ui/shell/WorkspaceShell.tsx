@@ -417,6 +417,26 @@ export function WorkspaceShell() {
       ? 'Monitor de aulas'
       : SECTION_LABELS[activeSection] || 'Inicio';
 
+  const roleSelector = school.roles.length > 1 && (
+    <select
+      value={role}
+      onChange={(event) => {
+        const next = school.roles.find((availableRole) => availableRole === event.target.value);
+        if (!next) return;
+        setNavigation((previous) => ({ ...previous, role: next, section: defaultSectionForRole(next, school) }));
+        setMobileMenuOpen(false);
+      }}
+      aria-label="Cambiar perfil"
+      className="min-h-11 w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-peach lg:min-h-0 lg:text-xs"
+    >
+      {school.roles.map((availableRole) => (
+        <option key={availableRole} value={availableRole} className="text-ink">
+          {ROLE_LABELS[availableRole]}
+        </option>
+      ))}
+    </select>
+  );
+
   return (
     <div className="workspace-ambient-bg flex min-h-screen" data-role={role}>
       {/* Refined Burgundy Institutional Sidebar */}
@@ -472,23 +492,7 @@ export function WorkspaceShell() {
         </nav>
 
         <div className="mt-5 space-y-2 border-t border-white/12 pt-4">
-          {school.roles.length > 1 && (
-            <select
-              value={role}
-              onChange={(e) => {
-                const next = e.target.value as WorkspaceRole;
-                setNavigation(prev => ({ ...prev, role: next, section: defaultSectionForRole(next, school) }));
-              }}
-              aria-label="Cambiar perfil"
-              className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white focus:outline-none"
-            >
-              {school.roles.map((r) => (
-                <option key={r} value={r} className="text-ink">
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </select>
-          )}
+          {roleSelector}
           <div className="flex items-center gap-2.5 rounded-2xl bg-white/[0.06] px-3 py-2.5 backdrop-blur-sm">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-peach/20 text-xs font-bold text-peach">
               {initials}
@@ -530,6 +534,12 @@ export function WorkspaceShell() {
                   <X className="h-5 w-5" />
                 </button>
               </div>
+              {roleSelector && (
+                <div className="mb-4 space-y-2">
+                  <p className="text-xs font-semibold text-peach">Cambiar perfil</p>
+                  {roleSelector}
+                </div>
+              )}
               <nav aria-label="Navegación principal" className="min-h-0 flex-1 space-y-1 overflow-y-auto">
                 {navItems.map((item) => {
                   const Icon = item.icon;
@@ -539,7 +549,8 @@ export function WorkspaceShell() {
                       key={item.id}
                       type="button"
                       onClick={() => handleNavigate(item.id)}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium ${
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium ${
                         active ? 'bg-white/95 text-[#3c0e1c]' : 'text-[#faece5]/85 hover:bg-white/10'
                       }`}
                     >
@@ -557,16 +568,18 @@ export function WorkspaceShell() {
       {/* Main Luminous Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="glass-topbar sticky top-0 z-30">
-          <div className="mx-auto flex h-[62px] max-w-[1280px] items-center justify-between gap-4 px-5 sm:px-8">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="mx-auto flex h-[62px] max-w-[1280px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="glass-control inline-flex h-9 w-9 items-center justify-center rounded-xl text-ink lg:hidden"
+                className="glass-control inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink lg:hidden"
                 aria-label="Abrir navegación"
+                aria-expanded={mobileMenuOpen}
               >
                 <Menu className="h-4.5 w-4.5" />
               </button>
+              <strong className="truncate text-sm font-semibold text-ink sm:hidden">{pageHeadingTitle}</strong>
               <div className="hidden items-center gap-2 text-xs text-ink-muted sm:flex">
                 <span className="truncate">{school.name}</span>
                 <span className="text-wine/25">/</span>
@@ -574,22 +587,28 @@ export function WorkspaceShell() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
               {role === 'CONTROL_STAFF' && activeSection === 'puerta' && hasStaffClassroom(school) && (
-                <button type="button" onClick={() => handleNavigate('aula')}
-                  className="glass-control inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-ink-secondary hover:text-wine focus-visible:outline-2 focus-visible:outline-wine">
-                  <ClipboardCheck size={14} aria-hidden="true" />Asistencia en aula
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('aula')}
+                  aria-label="Ir a asistencia en aula"
+                  className="glass-control inline-flex h-11 w-11 items-center justify-center rounded-xl text-xs font-semibold text-ink-secondary hover:text-wine focus-visible:outline-2 focus-visible:outline-wine sm:w-auto sm:gap-1.5 sm:px-3 lg:h-9"
+                >
+                  <ClipboardCheck className="h-4.5 w-4.5 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Asistencia en aula</span>
                 </button>
               )}
               {role === 'ADMIN' && (
                 <button
                   type="button"
                   onClick={() => setPaletteOpen(true)}
-                  className="glass-control flex h-9 items-center gap-2.5 rounded-xl px-3 text-xs text-ink-muted transition-all hover:border-wine/25 hover:bg-white/95 hover:text-ink"
+                  aria-label="Buscar estudiante o módulo"
+                  className="glass-control flex h-11 w-11 items-center justify-center rounded-xl text-xs text-ink-muted transition-all hover:border-wine/25 hover:bg-white/95 hover:text-ink md:w-auto md:gap-2.5 md:px-3 lg:h-9"
                 >
                   <Search className="h-3.5 w-3.5 text-wine" />
                   <span className="hidden md:inline">Buscar estudiante o módulo…</span>
-                  <kbd className="rounded-md bg-wine-soft/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-wine">
+                  <kbd className="hidden rounded-md bg-wine-soft/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-wine md:inline">
                     Ctrl K
                   </kbd>
                 </button>
@@ -601,7 +620,7 @@ export function WorkspaceShell() {
                 disabled={refreshing}
                 title="Actualizar"
                 aria-label="Actualizar"
-                className="glass-control inline-flex h-9 w-9 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:border-wine/25 hover:bg-white/95 hover:text-wine disabled:opacity-50"
+                className="glass-control inline-flex size-11 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:border-wine/25 hover:bg-white/95 hover:text-wine disabled:opacity-50 lg:size-9"
               >
                 <RefreshCw className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} />
               </button>
@@ -610,7 +629,8 @@ export function WorkspaceShell() {
                 type="button"
                 onClick={() => void handleLogout()}
                 disabled={loggingOut}
-                className="glass-control inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-ink-secondary transition-colors hover:border-rose-200 hover:bg-rose-50/90 hover:text-rose-800"
+                aria-label="Salir"
+                className="glass-control inline-flex h-11 w-11 items-center justify-center rounded-xl text-xs font-semibold text-ink-secondary transition-colors hover:border-rose-200 hover:bg-rose-50/90 hover:text-rose-800 sm:w-auto sm:gap-1.5 sm:px-3 lg:h-9"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Salir</span>
