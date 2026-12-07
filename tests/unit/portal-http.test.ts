@@ -104,6 +104,19 @@ describe('ST-26 Portal familiar HTTP boundary (family_portal_http)', () => {
     expect(getOverview).toHaveBeenCalledWith(accountId, schoolId, studentId, '2026-11');
   });
 
+  it('valida y delega el año de Historial dentro del ámbito autenticado', async () => {
+    const yearId = '00000000-0000-4000-8000-000000000404';
+    const getOverview = vi.fn().mockResolvedValue({ month: '2025-11' });
+    const handlers = createPortalHandlers({ identify: async () => validSession, getProfile: vi.fn(), getOverview });
+    const path = `/api/v1/portal/students/${studentId}/overview?schoolId=${schoolId}`;
+
+    expect((await handlers.overview(makeReq(path + '&view=history&academicYearId=invalid'), studentId)).status).toBe(422);
+    expect((await handlers.overview(makeReq(path + '&academicYearId=' + yearId), studentId)).status).toBe(422);
+    expect(getOverview).not.toHaveBeenCalled();
+    expect((await handlers.overview(makeReq(path + '&view=history&month=2025-11&academicYearId=' + yearId), studentId)).status).toBe(200);
+    expect(getOverview).toHaveBeenCalledWith(accountId, schoolId, studentId, '2025-11', { academicYearId: yearId });
+  });
+
   it('propaga 403 en vínculo revocado/ajeno y sanea errores internos 500 sin filtrar detalles SQL', async () => {
     const handlers = createPortalHandlers({
       identify: async () => validSession,

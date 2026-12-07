@@ -2,6 +2,7 @@ import { z, ZodError } from 'zod';
 import { AuthService } from '../auth/auth_service.js';
 import { configuredSecret, sessionToken } from '../auth/auth_http.js';
 import type { SessionView } from '../contracts/dtos/auth.js';
+import type { PortalHistoryRequest } from '../contracts/dtos/portal.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import {
   AppError,
@@ -16,7 +17,7 @@ import { FamilyPortalService } from './family_portal_service.js';
 export interface PortalHttpDependencies {
   identify: (token: string) => Promise<SessionView>;
   getProfile: (actorId: string, schoolId: string) => Promise<unknown>;
-  getOverview: (actorId: string, schoolId: string, studentId: string, month?: string) => Promise<unknown>;
+  getOverview: (actorId: string, schoolId: string, studentId: string, month?: string, history?: PortalHistoryRequest) => Promise<unknown>;
 }
 
 const uuid = z.string().uuid();
@@ -32,6 +33,8 @@ const overviewQuerySchema = z
   .object({
     schoolId: uuid,
     month: z.string().regex(monthPattern, 'Formato de mes inválido (YYYY-MM).').optional(),
+    view: z.literal('history').optional(),
+    academicYearId: uuid.optional(),
   })
   .strict();
 
@@ -92,8 +95,11 @@ export function createPortalHandlers(deps: PortalHttpDependencies) {
       respond(request, async (headers) => {
         const session = await authenticate(request);
         const validStudentId = uuid.parse(studentId);
-        const { schoolId, month } = parseQuery(request, overviewQuerySchema);
-        const result = await deps.getOverview(session.accountId, schoolId, validStudentId, month);
+        const { schoolId, month, view, academicYearId } = parseQuery(request, overviewQuerySchema);
+        if (academicYearId && view !== 'history') throw new ValidationError('El año lectivo se aplica únicamente al historial.');
+        const result = view === 'history'
+          ? await deps.getOverview(session.accountId, schoolId, validStudentId, month, { academicYearId })
+          : await deps.getOverview(session.accountId, schoolId, validStudentId, month);
         return Response.json(result, { headers });
       }),
   };
@@ -110,6 +116,6 @@ function getPortal(): FamilyPortalService {
 export const portalHttp = createPortalHandlers({
   identify: (token) => getAuth().getMe(token),
   getProfile: (actorId, schoolId) => getPortal().getFamilyProfile(actorId, schoolId),
-  getOverview: (actorId, schoolId, studentId, month) =>
-    getPortal().getFamilyOverview(actorId, schoolId, studentId, month),
+  getOverview: (actorId, schoolId, studentId, month, history) =>
+    getPortal().getFamilyOverview(actorId, schoolId, studentId, month, history),
 });

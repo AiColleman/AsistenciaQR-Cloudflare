@@ -5,6 +5,7 @@ import { ControlledTestClock } from '../../src/server/utils/clock.js';
 import { AuthService } from '../../src/server/auth/auth_service.js';
 import { FamilyPortalService } from '../../src/server/families/family_portal_service.js';
 import { ForbiddenError } from '../../src/server/contracts/errors.js';
+import { AnnualRosterDeletionService } from '../../src/server/students/roster_deletion_service.js';
 
 const pool = getAppPool();
 
@@ -177,6 +178,107 @@ describe('T-UX-26-I: Portal familiar ST-26 integrado (DEC-20 + DEC-23)', () => {
               ($5, $2, $6, $7, 'FATHER', TRUE, '2026-03-01', 'ACTIVE')`,
       [link1Id, schoolId, guardianId, studentLinkedId, randomUUID(), otherGuardianId, studentForeignId]
     );
+  });
+
+  async function addAnnualRoster(name: string, startDate: string, endDate: string, student = studentLinkedId) {
+    const yearId = randomUUID();
+    const sectionId = randomUUID();
+    await pool.query(`INSERT INTO app.academic_years (id, school_id, name, start_date, end_date, status)
+       VALUES ($1, $2, $3, $4, $5, 'CLOSED')`, [yearId, schoolId, name, startDate, endDate]);
+    await pool.query(`INSERT INTO app.sections (id, school_id, academic_year_id, grade_id, shift_id, name)
+       VALUES ($1, $2, $3, $4, $5, 'A')`, [sectionId, schoolId, yearId, gradeId, shiftId]);
+    await pool.query(`INSERT INTO app.enrollments (school_id, student_id, academic_year_id, section_id, valid_from)
+       VALUES ($1, $2, $3, $4, $5)`, [schoolId, student, yearId, sectionId, startDate]);
+    return { yearId, sectionId };
+  }
+
+  async function addHistoryAttendance(date: string, sectionId: string, expectedSnapshot = true) {
+    const gateDayId = randomUUID();
+    const sessionId = randomUUID();
+    const recordedAt = date + 'T12:42:00.000Z';
+    await pool.query(`INSERT INTO app.gate_days (id, school_id, school_day, shift_id, state)
+       VALUES ($1, $2, $3, $4, 'CLOSED')`, [gateDayId, schoolId, date, shiftId]);
+    if (expectedSnapshot) {
+      await pool.query(`INSERT INTO app.gate_expected (school_id, gate_day_id, student_id, section_id, enrollment_snapshot)
+         VALUES ($1, $2, $3, $4, '{}')`, [schoolId, gateDayId, studentLinkedId, sectionId]);
+    }
+    await pool.query(`INSERT INTO app.gate_entries (school_id, gate_day_id, gate_point_id, student_id, observed_at, effective_arrival_at, actor_id)
+       VALUES ($1, $2, $3, $4, $5, $5, $6)`, [schoolId, gateDayId, gatePointId, studentLinkedId, recordedAt, adminAccountId]);
+    await pool.query(`INSERT INTO app.class_sessions (id, school_id, section_id, school_day, state)
+       VALUES ($1, $2, $3, $4, 'CLOSED')`, [sessionId, schoolId, sectionId, date]);
+    await pool.query(`INSERT INTO app.class_results (school_id, session_id, student_id, school_day, recorded_at)
+       VALUES ($1, $2, $3, $4, $5)`, [schoolId, sessionId, studentLinkedId, date, recordedAt]);
+    return sessionId;
+  }
+
+  it('elige el año vigente, cambia de padrón y conserva el acceso después de borrar el año histórico', async () => {
+    const prior = await addAnnualRoster('2025', '2025-03-01', '2025-12-18');
+    const foreign = await addAnnualRoster('2024', '2024-03-01', '2024-12-31', studentForeignId);
+    await addHistoryAttendance('2025-11-20', prior.sectionId);
+    await addHistoryAttendance('2026-11-24', sectionBId, false);
+    await pool.query(`INSERT INTO app.corrections(school_id, context, student_id, school_day, type, status, reason, requested_by)
+       VALUES ($1, 'CLASS', $2, '2025-12-22', 'JUSTIFICATION', 'APPROVED', 'Nota sintética', $3)`,
+      [schoolId, studentLinkedId, adminAccountId]);
+    const history = (month?: string, academicYearId?: string) =>
+      portalService.getFamilyOverview(guardianAccountId, schoolId, studentLinkedId, month, { academicYearId });
+
+    const current = await history();
+    expect(current.history).toEqual({
+      selectedYearId: academicYearId,
+      years: [{ id: academicYearId, name: '2026' }, { id: prior.yearId, name: '2025' }],
+    });
+    expect(current.month).toBe('2026-11');
+    expect(current.monthSummary).toMatchObject({ gate: { entries: 1 }, classroom: { present: 1 } });
+    const previous = await history('2025-11', prior.yearId);
+    expect(previous.history?.selectedYearId).toBe(prior.yearId);
+    expect(previous.availableMonths.map(option => option.year)).toEqual(Array(10).fill(2025));
+    expect(previous.calendarDays.find(day => day.date === '2025-11-20')).toMatchObject({
+      gate: { state: 'ENTRY' }, classroom: { state: 'PRESENT' },
+    });
+    const fallbackMonth = await history('2026-11', prior.yearId);
+    expect(fallbackMonth.month).toBe('2025-12');
+    expect(fallbackMonth.calendarDays.find(day => day.date === '2025-12-22')?.publicNotices).toEqual([]);
+    expect((await history('2024-11', foreign.yearId)).history?.selectedYearId).toBe(academicYearId);
+
+    const deletion = new AnnualRosterDeletionService(pool, clock, authService, 'synthetic-portal-roster-test-only');
+    const preview = await deletion.preview(adminAccountId, schoolId, prior.yearId);
+    await pool.query(`INSERT INTO app.account_mfa(account_id, secret) VALUES($1, 'SYNTHETIC') ON CONFLICT DO NOTHING`, [adminAccountId]);
+    const sessionToken = authService.createSessionToken({
+      accountId: adminAccountId, epoch: 1, expiresAt: clock.now().getTime() + 600_000, mfaVerified: true,
+    });
+    await deletion.remove(adminAccountId, schoolId, prior.yearId,
+      { yearName: '2025', reason: 'Retirar padrón sintético', previewToken: preview.previewToken },
+      undefined, { sessionToken, idempotencyKey: randomUUID(), requestHash: 'a'.repeat(64), operationName: 'roster.deletion.post', httpStatus: 200 });
+
+    const after = await history('2025-11', prior.yearId);
+    expect(after.history).toEqual({ selectedYearId: academicYearId, years: [{ id: academicYearId, name: '2026' }] });
+    expect(after.month).toBe('2026-11');
+    expect(after.monthSummary).toMatchObject({ gate: { entries: 1 }, classroom: { present: 1 } });
+    expect((await portalService.getFamilyProfile(guardianAccountId, schoolId)).students.map(student => student.id)).toEqual([studentLinkedId]);
+  });
+
+  it('separa Puerta, Aula y avisos cuando dos años coinciden en el mismo mes', async () => {
+    const prior = await addAnnualRoster('2025', '2025-03-01', '2026-12-15');
+    const currentDate = '2026-11-24';
+    const sessionId = await addHistoryAttendance(currentDate, sectionBId);
+    await addHistoryAttendance('2026-11-23', sectionBId, false);
+    await pool.query(`INSERT INTO app.corrections(school_id, context, target_id, student_id, school_day, type, status, reason, requested_by)
+       VALUES ($1, 'CLASS', $2, $3, $4, 'JUSTIFICATION', 'APPROVED', 'Nota sintética', $5)`,
+      [schoolId, sessionId, studentLinkedId, currentDate, adminAccountId]);
+
+    const previous = await portalService.getFamilyOverview(guardianAccountId, schoolId, studentLinkedId, '2026-11', { academicYearId: prior.yearId });
+    expect(previous.calendarDays.find(day => day.date === currentDate)).toMatchObject({ gate: { recordedAt: null }, classroom: { recordedAt: null } });
+    expect(previous.monthSummary).toMatchObject({ gate: { entries: 0 }, classroom: { present: 0 }, noticesCount: 0 });
+
+    const selected = await portalService.getFamilyOverview(guardianAccountId, schoolId, studentLinkedId, '2026-11', {});
+    expect(selected.history?.selectedYearId).toBe(academicYearId);
+    expect(selected.calendarDays.find(day => day.date === currentDate)).toMatchObject({
+      gate: { state: 'ENTRY' }, classroom: { state: 'PRESENT' },
+    });
+    expect(selected.monthSummary).toMatchObject({ gate: { entries: 1 }, classroom: { present: 2 }, noticesCount: 1 });
+    await expect(
+      portalService.getFamilyOverview(otherGuardianAccountId, schoolId, studentLinkedId, '2026-11', { academicYearId: prior.yearId })
+    ).rejects.toThrow(ForbiddenError);
   });
 
   it('devuelve el perfil propio con datos reales y rechaza roles no apoderados', async () => {

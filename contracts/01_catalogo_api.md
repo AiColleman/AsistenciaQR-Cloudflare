@@ -202,3 +202,5 @@ Las rutas de `/api/v1/portal` reciben `schoolId` y requieren sesión vigente de 
 |---|---|
 | `GET /portal/profile` | Devuelve datos de contacto propios del apoderado, configuración de controles activos del colegio (`gateEnabled`, `classEnabled`) y lista de estudiantes con vínculo vigente. |
 | `GET /portal/students/{id}/overview` | Recibe `schoolId` y `month` opcional (`YYYY-MM`). Revalida `CURRENT_GUARDIAN_LINK` antes de consultar al estudiante; devuelve `Hoy`, tira semanal, últimos registros, calendario del mes respetando sección histórica e interruptores Puerta/Aula, resumen mensual, hitos y notas públicas saneadas de justificaciones o correcciones aprobadas. |
+
+Con `view=history`, la consulta admite `academicYearId` y devuelve los años con matrícula del estudiante en `history.years`. Toma el año vigente disponible por defecto. Si el año o el mes solicitado deja de estar disponible, devuelve la selección válida en `history.selectedYearId` y `month`. Los resultados de Puerta y Aula corresponden al año elegido.

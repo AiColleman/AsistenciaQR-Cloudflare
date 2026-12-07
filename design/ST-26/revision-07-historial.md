@@ -15,4 +15,6 @@ El prototipo usa dos estudiantes ficticios y diez meses de ejemplo, de marzo a d
 
 Para la integración, los meses provienen de `availableMonths`. La ficha usa `gate.recordedAt` para la hora de ingreso y `classroom.recordedAt` para la hora del registro de Aula, en la zona horaria escolar.
 
+El selector «Año lectivo» precede al mes. Por defecto se selecciona el año vigente del estudiante, si está disponible. Cada año ofrece sus propios meses y sus propios registros. Si se elimina un padrón, Historial selecciona un año disponible.
+
 [Prototipo interactivo](https://www.figma.com/proto/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?page-id=316%3A122&node-id=316-784&starting-point-node-id=316%3A784) · [Diseño editable](https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=316-784)

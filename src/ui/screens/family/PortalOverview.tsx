@@ -2,7 +2,7 @@
 
 import { LoadingCaption } from '../../components/LoadingState';
 import { useEffect, useState } from 'react';
-import type { PortalLinkedStudent, PortalOverview, PortalProfile } from '@/server/contracts/dtos/portal';
+import type { PortalHistoryRequest, PortalLinkedStudent, PortalOverview, PortalProfile } from '@/server/contracts/dtos/portal';
 import { workspaceButton, workspaceSurface } from '@/ui/components/WorkspaceDialog';
 
 export interface PortalOverviewProps {
@@ -38,17 +38,23 @@ export async function readPortalProfile(schoolId: string, signal: AbortSignal): 
   return profile;
 }
 
-export function usePortalOverview({ schoolId, studentId, refreshToken, onPendingBadge, onAccessFailure }: PortalOverviewProps, month?: string) {
+export function usePortalOverview(
+  { schoolId, studentId, refreshToken, onPendingBadge, onAccessFailure }: PortalOverviewProps,
+  month?: string,
+  history?: PortalHistoryRequest,
+) {
   const [retry, setRetry] = useState(0);
   const [response, setResponse] = useState<{ key: string; result: PortalOverviewResult } | null>(null);
-  const requestKey = schoolId + ':' + studentId + ':' + (month ?? '') + ':' + refreshToken + ':' + retry;
+  const historyView = history !== undefined;
+  const academicYearId = history?.academicYearId;
+  const requestKey = [schoolId, studentId, month, refreshToken, retry, historyView, academicYearId].join(':');
   const result = response?.key === requestKey ? response.result : null;
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const publish = (result: PortalOverviewResult) => { if (!signal.aborted) setResponse({ key: requestKey, result }); };
-    onPendingBadge(0);
+    if (!historyView) onPendingBadge(0);
 
     void (async () => {
       let profileRead = false;
@@ -63,13 +69,18 @@ export function usePortalOverview({ schoolId, studentId, refreshToken, onPending
         }
         const query = new URLSearchParams({ schoolId });
         if (month) query.set('month', month);
+        if (historyView) {
+          query.set('view', 'history');
+          if (academicYearId) query.set('academicYearId', academicYearId);
+        }
         const overview = await readPortal<PortalOverview>('/api/v1/portal/students/' + encodeURIComponent(selected.id) + '/overview?' + query, signal);
         if (signal.aborted) return;
-        if (overview.student.id !== selected.id || overview.school.id !== schoolId || (month && overview.month !== month)) {
+        if (overview.student.id !== selected.id || overview.school.id !== schoolId ||
+            (historyView ? !overview.history : month && overview.month !== month)) {
           throw new Error('Portal overview scope mismatch');
         }
         publish({ status: 'ready', students: profile.students, overview });
-        onPendingBadge(overview.school.classEnabled ? overview.monthSummary.pendingCount : 0);
+        if (!historyView) onPendingBadge(overview.school.classEnabled ? overview.monthSummary.pendingCount : 0);
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof PortalRequestError && error.status === 401) {
@@ -85,7 +96,7 @@ export function usePortalOverview({ schoolId, studentId, refreshToken, onPending
       }
     })();
     return () => controller.abort();
-  }, [schoolId, studentId, month, requestKey, onAccessFailure, onPendingBadge]);
+  }, [schoolId, studentId, month, historyView, academicYearId, requestKey, onAccessFailure, onPendingBadge]);
 
   return { result, retry: () => setRetry(value => value + 1) };
 }

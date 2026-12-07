@@ -603,6 +603,10 @@ export const PortalProfileSchema = z
   .strict();
 export type PortalProfile = z.infer<typeof PortalProfileSchema>;
 
+export interface PortalHistoryRequest {
+  academicYearId?: string;
+}
+
 export const PortalOverviewSchema = z
   .object({
     school: z
@@ -629,6 +633,10 @@ export const PortalOverviewSchema = z
       .strict(),
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     availableMonths: z.array(PortalMonthOptionSchema),
+    history: z.object({
+      selectedYearId: z.string().uuid().nullable(),
+      years: z.array(z.object({ id: z.string().uuid(), name: z.string() }).strict()),
+    }).strict().optional(),
     todayRecord: PortalDayDetailSchema,
     weekStrip: z.array(PortalDayDetailSchema),
     recentRecords: z.array(PortalDayDetailSchema),

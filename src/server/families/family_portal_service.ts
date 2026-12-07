@@ -39,6 +39,7 @@ import {
   PortalProfileSchema,
   PortalOverview,
   PortalOverviewSchema,
+  type PortalHistoryRequest,
   PortalDayDetail,
   PortalMonthOption,
   PortalMilestone,
@@ -1814,7 +1815,8 @@ export class FamilyPortalService {
     actorId: string,
     schoolId: string,
     studentId: string,
-    requestedMonth?: string
+    requestedMonth?: string,
+    history?: PortalHistoryRequest,
   ): Promise<PortalOverview> {
     const { school, guardian } = await this.resolveActiveSchoolAndGuardian(actorId, schoolId);
     const today = school.today;
@@ -1845,7 +1847,8 @@ export class FamilyPortalService {
     const studentFullName = `${st.given_names} ${st.family_names}`.trim();
 
     // 2. Validar mes solicitado (default: mes actual del colegio)
-    const month = requestedMonth ?? today.slice(0, 7);
+    const todayYm = today.slice(0, 7);
+    let month = requestedMonth ?? todayYm;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
       throw new ValidationError('Formato de mes debe ser YYYY-MM');
     }
@@ -1887,7 +1890,7 @@ export class FamilyPortalService {
       ayStatus: string;
     };
 
-    const enrollments: EnrRow[] = enrollmentsRes.rows.map((r: any) => ({
+    const allEnrollments: EnrRow[] = enrollmentsRes.rows.map((r: any) => ({
       id: String(r.id),
       sectionId: String(r.section_id),
       levelId: String(r.level_id),
@@ -1904,6 +1907,16 @@ export class FamilyPortalService {
       ayStatus: String(r.ay_status),
     }));
 
+    // A year remains available while this student has a roster in it.
+    const historyYears = history
+      ? [...new Map(allEnrollments.map(e => [e.academicYearId, e])).values()]
+        .sort((a, b) => b.ayStart.localeCompare(a.ayStart) || a.academicYearId.localeCompare(b.academicYearId))
+      : [];
+    const historyYear = historyYears.find(e => e.academicYearId === history?.academicYearId)
+      ?? historyYears.find(e => ['ACTIVE', 'OPEN'].includes(e.ayStatus) && e.ayStart <= today && today <= e.ayEnd)
+      ?? historyYears[0];
+    const historyYearId = historyYear?.academicYearId ?? null;
+    const enrollments = history ? allEnrollments.filter(e => e.academicYearId === historyYearId) : allEnrollments;
     const currentEnrollment =
       enrollments.find((e) => e.status === 'ACTIVE' && e.validFrom <= today && (!e.validTo || e.validTo >= today)) ??
       [...enrollments].reverse().find((e) => e.status === 'ACTIVE') ??
@@ -1916,7 +1929,7 @@ export class FamilyPortalService {
     let academicYearId = currentEnrollment?.academicYearId ?? null;
     let academicYearName = currentEnrollment?.ayName ?? null;
 
-    if (!academicYearId) {
+    if (!academicYearId && !history) {
       const ayRes = await this.pool.query(
         `SELECT id, name, start_date, end_date
          FROM app.academic_years
@@ -1933,9 +1946,13 @@ export class FamilyPortalService {
       }
     }
 
-    const availableMonths = buildMonthOptions(ayStart, ayEnd);
-    const todayYm = today.slice(0, 7);
-    if (!availableMonths.some((m) => m.ym === todayYm)) {
+    const availableMonths = history && !historyYear ? [] : buildMonthOptions(ayStart, ayEnd);
+    if (history && !availableMonths.some(option => option.ym === month)) {
+      const first = availableMonths[0]?.ym ?? todayYm;
+      const last = availableMonths.at(-1)?.ym ?? todayYm;
+      month = todayYm < first ? first : todayYm > last ? last : todayYm;
+    }
+    if (!history && !availableMonths.some((m) => m.ym === todayYm)) {
       const ty = parseInt(todayYm.slice(0, 4), 10);
       const tm = parseInt(todayYm.slice(5, 7), 10);
       availableMonths.push({
@@ -2048,25 +2065,50 @@ export class FamilyPortalService {
     const gateEntryByDate = new Map<string, GateInfo>();
     const shiftIds = [...new Set(enrollments.map((e) => e.shiftId))];
 
-    if (school.gateEnabled) {
+    const historyGateDays: string[] = [];
+    if (school.gateEnabled && (!history || historyYearId)) {
+      // Gate days have no year column. Prefer the student's saved roster, then
+      // a single-year day roster. Older entries without snapshots require an
+      // unambiguous calendar date within the selected year.
       const gateRes = await this.pool.query(
-        `SELECT gd.school_day, gd.shift_id, gd.state, gd.quality_status,
+        `SELECT gd.id, gd.school_day, gd.shift_id, gd.state, gd.quality_status,
                 ge.id AS entry_id, ge.punctuality, COALESCE(ge.observed_at, ge.recorded_at) AS entry_time
          FROM app.gate_days gd
          LEFT JOIN LATERAL (
            SELECT id, punctuality, observed_at, recorded_at
            FROM app.gate_entries
-           WHERE gate_day_id = gd.id AND student_id = $2 AND status = 'ACTIVE'
+           WHERE gate_day_id = gd.id AND school_id = $1 AND student_id = $2 AND status = 'ACTIVE'
            ORDER BY COALESCE(observed_at, recorded_at) ASC
            LIMIT 1
          ) ge ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*) AS total,
+                  COUNT(*) FILTER (WHERE sec.academic_year_id = $8 AND exp.school_id = $1 AND sec.school_id = $1) AS in_year,
+                  BOOL_OR(exp.student_id = $2) AS has_student,
+                  BOOL_OR(exp.student_id = $2 AND sec.academic_year_id = $8
+                    AND exp.school_id = $1 AND sec.school_id = $1) AS student_in_year
+           FROM app.gate_expected exp
+           JOIN app.sections sec ON sec.id = exp.section_id
+           WHERE $8::uuid IS NOT NULL AND exp.gate_day_id = gd.id
+         ) expected ON TRUE
          WHERE gd.school_id = $1
            AND ((gd.school_day >= $3::date AND gd.school_day <= $4::date)
              OR (gd.school_day >= $5::date AND gd.school_day <= $6::date))
-           AND (ge.id IS NOT NULL OR gd.shift_id = ANY($7::uuid[]))`,
-        [schoolId, studentId, monthStart, monthEnd, ctxStart, ctxEnd, shiftIds]
+           AND (ge.id IS NOT NULL OR gd.shift_id = ANY($7::uuid[]))
+           AND ($8::uuid IS NULL OR expected.student_in_year OR (
+             ge.id IS NOT NULL AND (
+               (NOT expected.has_student AND expected.total > 0 AND expected.total = expected.in_year)
+               OR (expected.total = 0 AND NOT EXISTS (
+                 SELECT 1 FROM app.academic_years other
+                 WHERE other.school_id = $1 AND other.id <> $8
+                   AND gd.school_day BETWEEN other.start_date AND other.end_date
+               ))
+             )
+           ))`,
+        [schoolId, studentId, monthStart, monthEnd, ctxStart, ctxEnd, shiftIds, historyYearId]
       );
       for (const r of gateRes.rows) {
+        if (historyYearId) historyGateDays.push(String(r.id));
         const dStr = toIsoDate(r.school_day);
         const info: GateInfo = {
           shiftId: String(r.shift_id),
@@ -2100,9 +2142,10 @@ export class FamilyPortalService {
     const classResultByDate = new Map<string, ClassInfo>();
     const sectionIds = [...new Set(enrollments.map((e) => e.sectionId))];
 
-    if (school.classEnabled) {
+    const historyClassSessions: string[] = [];
+    if (school.classEnabled && (!history || historyYearId)) {
       const classRes = await this.pool.query(
-        `SELECT cs.school_day, cs.section_id, cs.state AS session_state, cs.quality_status,
+        `SELECT cs.id AS session_id, cs.school_day, cs.section_id, cs.state AS session_state, cs.quality_status,
                 gr.name || ' ' || sec.name || ' · ' || lv.name AS section_label,
                 cr.id AS result_id, cr.presence, cr.punctuality, cr.justification, cr.method, cr.recorded_at
          FROM app.class_sessions cs
@@ -2111,16 +2154,19 @@ export class FamilyPortalService {
          JOIN app.levels lv ON lv.id = gr.level_id AND lv.school_id = $1
          LEFT JOIN app.class_results cr
            ON cr.session_id = cs.id
+          AND cr.school_id = $1
           AND cr.student_id = $2
           AND cr.status = 'ACTIVE'
          WHERE cs.school_id = $1
+           AND ($8::uuid IS NULL OR sec.academic_year_id = $8)
            AND ((cs.school_day >= $3::date AND cs.school_day <= $4::date)
              OR (cs.school_day >= $5::date AND cs.school_day <= $6::date))
            AND (cr.id IS NOT NULL OR cs.section_id = ANY($7::uuid[]))
          ORDER BY cs.created_at DESC`,
-        [schoolId, studentId, monthStart, monthEnd, ctxStart, ctxEnd, sectionIds]
+        [schoolId, studentId, monthStart, monthEnd, ctxStart, ctxEnd, sectionIds, historyYearId]
       );
       for (const r of classRes.rows) {
+        if (historyYearId) historyClassSessions.push(String(r.session_id));
         const dStr = toIsoDate(r.school_day);
         const info: ClassInfo = {
           sectionId: String(r.section_id),
@@ -2148,18 +2194,26 @@ export class FamilyPortalService {
     if (school.classEnabled) allowedContexts.push('CLASS');
     const noticesByDate = new Map<string, PortalPublicNotice[]>();
 
-    if (allowedContexts.length > 0) {
+    if (allowedContexts.length > 0 && (!history || historyYearId)) {
       const corRes = await this.pool.query(
         `SELECT school_day, context, type, decided_at
-         FROM app.corrections
+         FROM app.corrections correction
          WHERE school_id = $1
            AND student_id = $2
            AND status = 'APPROVED'
            AND context = ANY($3::varchar[])
            AND ((school_day >= $4::date AND school_day <= $5::date)
              OR (school_day >= $6::date AND school_day <= $7::date))
+           AND ($8::uuid IS NULL
+             OR (context = 'GATE' AND target_id = ANY($9::uuid[]))
+             OR (context = 'CLASS' AND target_id = ANY($10::uuid[]))
+             OR (target_id IS NULL AND NOT EXISTS (
+               SELECT 1 FROM app.academic_years other
+               WHERE other.school_id = $1 AND other.id <> $8
+                 AND correction.school_day BETWEEN other.start_date AND other.end_date
+             )))
          ORDER BY decided_at DESC NULLS LAST, created_at DESC`,
-        [schoolId, studentId, allowedContexts, monthStart, monthEnd, ctxStart, ctxEnd]
+        [schoolId, studentId, allowedContexts, monthStart, monthEnd, ctxStart, ctxEnd, historyYearId, historyGateDays, historyClassSessions]
       );
       for (const r of corRes.rows) {
         const dStr = toIsoDate(r.school_day);
@@ -2188,9 +2242,11 @@ export class FamilyPortalService {
       const dayOfWeek = jsDay === 0 ? 7 : jsDay;
       const isFuture = dateStr > today;
 
-      const enrMatch =
-        enrollments.find((e) => dateStr >= e.validFrom && (!e.validTo || dateStr <= e.validTo)) ?? null;
-      const directClass = classResultByDate.get(dateStr) ?? null;
+      const inYear = !historyYear || (historyYear.ayStart <= dateStr && dateStr <= historyYear.ayEnd);
+      const enrMatch = inYear
+        ? enrollments.find((e) => dateStr >= e.validFrom && (!e.validTo || dateStr <= e.validTo)) ?? null
+        : null;
+      const directClass = inYear ? classResultByDate.get(dateStr) ?? null : null;
       const dateSectionId = directClass?.sectionId ?? enrMatch?.sectionId ?? currentEnrollment?.sectionId ?? null;
       const sectionLabel =
         directClass?.sectionLabel ?? enrMatch?.sectionLabel ?? currentEnrollment?.sectionLabel ?? 'Sin sección';
@@ -2340,7 +2396,7 @@ export class FamilyPortalService {
         }
       }
 
-      const publicNotices: PortalPublicNotice[] = [...(noticesByDate.get(dateStr) ?? [])];
+      const publicNotices: PortalPublicNotice[] = inYear ? [...(noticesByDate.get(dateStr) ?? [])] : [];
       if (
         school.classEnabled &&
         classroom.state === 'ABSENT' &&
@@ -2533,6 +2589,8 @@ export class FamilyPortalService {
       },
       month,
       availableMonths,
+      ...(history && { history: { selectedYearId: historyYearId,
+        years: historyYears.map(year => ({ id: year.academicYearId, name: year.ayName })) } }),
       todayRecord,
       weekStrip,
       recentRecords,

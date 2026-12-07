@@ -10,9 +10,14 @@ import { calendarLegend, PortalMonthGrid } from './PortalMonthGrid';
 import { calendarDate, capitalize, longDate, PortalOverviewFeedback, usePortalOverview, type PortalOverviewProps } from './PortalOverview';
 import { PortalStudentSelector } from './PortalStudentSelector';
 
-interface HistoryProps extends PortalOverviewProps {
+export interface PortalHistorySelection {
+  academicYearId?: string;
   month?: string;
-  onMonthChange: (month?: string) => void;
+}
+
+interface HistoryProps extends PortalOverviewProps {
+  selection: PortalHistorySelection;
+  onSelectionChange: (selection: PortalHistorySelection) => void;
 }
 
 const historyFilters = {
@@ -26,6 +31,7 @@ const historyFilters = {
 
 type HistoryFilter = keyof typeof historyFilters;
 type MonthOption = PortalOverview['availableMonths'][number];
+type HistoryYear = NonNullable<PortalOverview['history']>['years'][number];
 
 function HistoryMonthPicker({ months, month, onSelect }: {
   months: MonthOption[];
@@ -60,7 +66,7 @@ function HistoryMonthPicker({ months, month, onSelect }: {
         close(true);
       }}>
       <summary ref={trigger} aria-label={'Elegir mes · ' + (current?.label ?? month)}
-        className="flex min-h-[41px] w-fit max-w-full cursor-pointer list-none items-center gap-3 rounded-lg border border-hairline bg-surface px-3 text-left text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine [&::-webkit-details-marker]:hidden">
+        className="flex min-h-11 w-fit max-w-full cursor-pointer list-none items-center gap-3 rounded-lg border border-hairline bg-surface px-3 text-left text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine [&::-webkit-details-marker]:hidden">
         <span className="font-serif text-[22px] leading-tight sm:text-[26px]">{current?.label.replace(' de ', ' ') ?? month}</span>
         <ChevronDown size={19} className="shrink-0 text-wine" aria-hidden="true" />
       </summary>
@@ -126,8 +132,11 @@ function HistoryTotals({ label, totals, active, onFilter }: {
   );
 }
 
-function HistoryMonth({ overview, onMonthChange }: {
-  overview: PortalOverview; onMonthChange: (month: string) => void;
+function HistoryMonth({ overview, yearId, years, onSelectionChange }: {
+  overview: PortalOverview;
+  yearId: string;
+  years: HistoryYear[];
+  onSelectionChange: (selection: PortalHistorySelection) => void;
 }) {
   const [filter, setFilter] = useState<HistoryFilter | null>(null);
   const [date, setDate] = useState<string | null>(null);
@@ -155,8 +164,22 @@ function HistoryMonth({ overview, onMonthChange }: {
     <>
       <section aria-label="Resumen mensual" className="grid items-center gap-4 rounded-[16px] border border-hairline bg-surface p-4 sm:p-5 xl:grid-cols-[minmax(0,1fr)_276px] xl:gap-6">
         <div className="min-w-0 space-y-3">
-          <header className="border-b border-hairline pb-3">
-            <HistoryMonthPicker months={overview.availableMonths} month={overview.month} onSelect={onMonthChange} />
+          <header className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-hairline pb-3">
+            <label className="grid min-w-0 max-w-full gap-1 text-xs font-semibold text-ink-secondary">
+              <span>Año lectivo</span>
+              <span className="relative block min-w-28 max-w-full">
+                <select value={yearId} onChange={event => onSelectionChange({ academicYearId: event.target.value })}
+                  className="min-h-11 w-full appearance-none truncate rounded-lg border border-hairline bg-surface py-2 pl-3 pr-9 text-sm font-semibold text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine">
+                  {years.map(year => <option key={year.id} value={year.id}>{year.name}</option>)}
+                </select>
+                <ChevronDown size={17} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-wine" aria-hidden="true" />
+              </span>
+            </label>
+            <div className="min-w-0 max-w-full space-y-1">
+              <p className="text-xs font-semibold text-ink-secondary">Mes</p>
+              <HistoryMonthPicker months={overview.availableMonths} month={overview.month}
+                onSelect={month => onSelectionChange({ academicYearId: yearId, month })} />
+            </div>
           </header>
           {gateTotals.length > 0 && <HistoryTotals label="Puerta" totals={gateTotals} active={active} onFilter={toggleFilter} />}
           {classTotals.length > 0 && <HistoryTotals label="Aula" totals={classTotals} active={active} onFilter={toggleFilter} />}
@@ -197,14 +220,10 @@ function HistoryMonth({ overview, onMonthChange }: {
 }
 
 export function PortalHistoryScreen(props: HistoryProps) {
-  const { month, onMonthChange } = props;
-  const { result, retry } = usePortalOverview(props, month);
-  const unavailableMonth = month !== undefined && result?.status === 'ready'
-    && !result.overview.availableMonths.some(option => option.ym === month);
-  useEffect(() => {
-    if (unavailableMonth) onMonthChange(undefined);
-  }, [unavailableMonth, onMonthChange]);
-  const ready = !unavailableMonth && result?.status === 'ready' ? result : null;
+  const { selection, onSelectionChange } = props;
+  const { result, retry } = usePortalOverview(props, selection.month, { academicYearId: selection.academicYearId });
+  const ready = result?.status === 'ready' ? result : null;
+  const history = ready?.overview.history;
 
   return (
     <div className="mx-auto max-w-[1108px] space-y-6 text-ink">
@@ -212,8 +231,13 @@ export function PortalHistoryScreen(props: HistoryProps) {
         <h1 className="font-serif text-[43px] leading-none tracking-tight">Historial</h1>
         {ready && <PortalStudentSelector student={ready.overview.student} students={ready.students} onStudentChange={props.onStudentChange} person />}
       </header>
-      <PortalOverviewFeedback result={unavailableMonth ? null : result} onRetry={retry} />
-      {ready && <HistoryMonth overview={ready.overview} onMonthChange={onMonthChange} />}
+      <PortalOverviewFeedback result={result} onRetry={retry} />
+      {ready && history?.selectedYearId && (
+        <HistoryMonth overview={ready.overview} yearId={history.selectedYearId} years={history.years} onSelectionChange={onSelectionChange} />
+      )}
+      {ready && !history?.selectedYearId && (
+        <p className={workspaceSurface + ' p-5 text-sm text-ink-secondary'}>Este estudiante aún no tiene un padrón disponible.</p>
+      )}
     </div>
   );
 }
