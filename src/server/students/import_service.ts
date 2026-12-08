@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { randomUUID, createHash } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
@@ -453,11 +453,34 @@ export class ImportService {
     },
     correlationId?: string
   ): Promise<ImportJobPreview> {
+    const client = await this.pool.connect();
+    try {
+      return await this.previewRosterImportOnClient(client, actorId, schoolId, params, correlationId);
+    } finally {
+      client.release();
+    }
+  }
+
+  private async previewRosterImportOnClient(
+    client: PoolClient,
+    actorId: string,
+    schoolId: string,
+    params: {
+      fileName: string;
+      fileFingerprint: string;
+      headers: string[];
+      rows: Record<string, string>[];
+      academicYearId?: string;
+      effectiveDate?: string;
+      columnMapping?: RosterColumnMapping;
+    },
+    correlationId?: string
+  ): Promise<ImportJobPreview> {
     if (!params.academicYearId) {
       throw new ValidationError('Debe seleccionar el año lectivo destino para importar el padrón');
     }
 
-    const yearRes = await this.pool.query(
+    const yearRes = await client.query(
       `SELECT id, name, status, start_date, end_date
        FROM app.academic_years
        WHERE school_id = $1 AND id = $2`,
@@ -516,29 +539,28 @@ export class ImportService {
     }
 
     // Precargar catálogo estructural activo del colegio (niveles, turnos, grados y secciones del año lectivo)
-    const [levelsRes, shiftsRes, gradesRes, secRes] = await Promise.all([
-      this.pool.query(
+    const levelsRes = await client.query(
         `SELECT id AS level_id, code AS level_code, name AS level_name
          FROM app.levels
          WHERE school_id = $1 AND active = TRUE
          ORDER BY name ASC`,
         [schoolId]
-      ),
-      this.pool.query(
+      );
+    const shiftsRes = await client.query(
         `SELECT id AS shift_id, level_id, code AS shift_code, name AS shift_name
          FROM app.shifts
          WHERE school_id = $1 AND active = TRUE
          ORDER BY name ASC`,
         [schoolId]
-      ),
-      this.pool.query(
+      );
+    const gradesRes = await client.query(
         `SELECT id AS grade_id, level_id, code AS grade_code, name AS grade_name, active
          FROM app.grades
          WHERE school_id = $1
          ORDER BY name ASC`,
         [schoolId]
-      ),
-      this.pool.query(
+      );
+    const secRes = await client.query(
         `SELECT sec.id AS section_id, sec.code AS section_code, sec.name AS section_name,
                 g.id AS grade_id, g.code AS grade_code, g.name AS grade_name,
                 l.id AS level_id, l.code AS level_code, l.name AS level_name,
@@ -550,8 +572,7 @@ export class ImportService {
          WHERE sec.school_id = $1 AND sec.academic_year_id = $2 AND sec.active = TRUE
          ORDER BY l.name ASC, g.name ASC, sec.name ASC, sh.name ASC`,
         [schoolId, params.academicYearId]
-      ),
-    ]);
+      );
 
     const catalogLevels = levelsRes.rows.map((r) => ({
       levelId: String(r.level_id),
@@ -955,7 +976,7 @@ export class ImportService {
         : {};
 
       if (docNumber) {
-        const docConflict = await this.pool.query(
+        const docConflict = await client.query(
           `SELECT code FROM app.students
            WHERE school_id = $1 AND UPPER(document_type) = UPPER($2) AND UPPER(document_number) = UPPER($3) AND code <> $4
            LIMIT 1`,
@@ -967,7 +988,7 @@ export class ImportService {
         }
       }
 
-      const existingStuRes = await this.pool.query(
+      const existingStuRes = await client.query(
         `SELECT id, given_names, family_names, document_type, document_number, status, version
          FROM app.students
          WHERE school_id = $1 AND code = $2`,
@@ -1014,7 +1035,7 @@ export class ImportService {
         (Boolean(rawDocType) && existingStu.document_type !== docType) ||
         (docNumber !== null && existingStu.document_number !== docNumber);
 
-      const enrRes = await this.pool.query(
+      const enrRes = await client.query(
         `SELECT e.id, e.section_id, e.valid_from, e.valid_to, e.status, e.version, sec.name AS section_name
          FROM app.enrollments e
          JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
@@ -1120,7 +1141,7 @@ export class ImportService {
         continue;
       }
 
-      const fixedRes = await this.pool.query(
+      const fixedRes = await client.query(
         `SELECT MAX(day_hit) AS latest_day FROM (
            SELECT gd.school_day AS day_hit
            FROM app.gate_expected ge
@@ -1181,7 +1202,6 @@ export class ImportService {
       `${a.levelName}|${a.gradeName}|${a.sectionName}`.localeCompare(`${b.levelName}|${b.gradeName}|${b.sectionName}`, 'es')
     );
 
-    const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
 
@@ -1275,8 +1295,6 @@ export class ImportService {
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
-    } finally {
-      client.release();
     }
   }
 

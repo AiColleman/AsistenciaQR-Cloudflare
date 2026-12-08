@@ -40,6 +40,7 @@ jobs:
           npm test -- \
             tests/unit/*-http.test.ts \
             tests/unit/workers-runtime.test.ts \
+            tests/unit/roster-preview-connections.test.ts \
             tests/unit/cloudflare-r2-queue.test.ts \
             tests/unit/identity-mail-brevo.test.ts \
             tests/unit/identity-mail-scheduled.test.ts \
