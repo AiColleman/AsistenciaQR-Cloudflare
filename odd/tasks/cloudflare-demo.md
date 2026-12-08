@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 11 — real roster-preview progress and bounded database queries. Baseline: f6e14ff. Delivery: single-pr; no PR requested.
+Current unit: 11 — real roster-preview progress completed in d9b2d1f. Baseline: f6e14ff. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -42,7 +42,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 10.3 — S11: editable Figma upload/review/progress prototype; inline; owner approved integration; checkpoint 27f4295.
 - [x] 10.4 — S1, S11: integrate photo import UI, activate migration 060 and push demo; inline; commit 565f99f pushed to demo/feature/cloudflare-demo. Typecheck, focused backend checks, independent Worker build and scoped recovery recheck PASS. Deployment check explicitly skipped.
 
-- [ ] 11 — S1, S4, S13: real streamed roster-preview progress and batched preview SQL; route inline with independent risk verification. VERIFIED, awaiting work-unit commit. About 360 authored lines including focused tests; single-pr strategy retained. Focused backend/typecheck checks and independent TEMP PostgreSQL verification passed; no frontend/browser/deployment checks.
+- [x] 11 — S1, S4, S13: real streamed roster-preview progress and batched preview SQL; route inline with independent risk verification. DONE in d9b2d1f. 364 authored changed lines including focused tests/docs; single-pr strategy retained. Focused backend/typecheck checks and independent TEMP PostgreSQL verification passed; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
 
 ## Log
 
