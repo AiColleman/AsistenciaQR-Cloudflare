@@ -1,23 +1,20 @@
-name: CI
+name: Cloudflare CI
 
 on:
   pull_request:
   push:
-    branches:
-      - main
-      - feature/fundacion-v3
-      - 'codex/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
+    if: github.repository == 'JOSECHOCCE/AsistenciaQR-Cloudflare'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -33,49 +30,26 @@ jobs:
           node-version: '24'
           cache: npm
       - name: Install locked dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Generate route types for a clean checkout
+        run: npm exec -- vinext typegen
       - name: Check types
-        run: npm run typecheck
-      - name: Test backend HTTP contracts
-        run: npm test -- tests/unit/*-http.test.ts
-      - name: Build for production
-        run: npm run build
-
-  publish-staging:
-    needs: verify
-    if: >-
-      github.repository == 'JOSECHOCCE/AsistenciaQR' &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/codex/piloto-ci-cd'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Check out the verified commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Publish the private ARM64 image
-        shell: bash
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run typecheck -- --incremental false
+      - name: Test backend contracts and Cloudflare adapters
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          export DOCKER_CONFIG="$RUNNER_TEMP/asistenciaqr-docker"
-          install -d -m 700 "$DOCKER_CONFIG"
-          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
-          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          unset GHCR_TOKEN
-
-          metadata="$RUNNER_TEMP/asistenciaqr-image.json"
-          docker buildx build --platform linux/arm64 --push \
-            --build-arg FAMILY_FLYER_QR_ORIGIN=https://asistencia.menteclara.world \
-            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$image:sha-$GITHUB_SHA" --metadata-file "$metadata" .
-
-          digest="$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")"
-          docker buildx imagetools create --prefer-index=false --tag "$image:staging" "$image@$digest"
-          printf 'Published `%s@%s` for `%s`.\n' "$image" "$digest" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          npm test -- \
+            tests/unit/*-http.test.ts \
+            tests/unit/workers-runtime.test.ts \
+            tests/unit/cloudflare-r2-queue.test.ts \
+            tests/unit/identity-mail-brevo.test.ts \
+            tests/unit/identity-mail-scheduled.test.ts \
+            tests/unit/identity-mail-config.test.ts \
+            tests/unit/telegram-cloudflare.test.ts \
+            tests/unit/telegram-worker-hooks.test.ts \
+            tests/unit/telegram-deadline.test.ts
+      - name: Build the Cloudflare Worker
+        run: npm run build:vinext
+      - name: Verify Worker package and public cache policy
+        run: |
+          test -s .cloudflare/output/v1/workers/default/bundle/index.js
+          cmp public/_headers .cloudflare/output/v1/workers/default/assets/_headers
