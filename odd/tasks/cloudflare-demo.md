@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 7.3 completed. Baseline: 96070fb. CI and guarded automatic deployment verified.
+Current unit: 10 — bulk photo import backend and Figma prototype. Baseline: 470f8f2. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -19,6 +19,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S10 — "cuando se elimina padron se borr absolutamente todo"; "un padron es independiente a otro, no guardan relación ninguna"; "hazlo". Agreed proposal: preserve a student with any enrollment in another year; offer removal of student records with no other-year enrollment together with their QR, photos and links, after a specific preview and confirmation. Preserve other years and unrelated guardians.
 
+- S11 — Owner: "okey implementalo eintegra el bakend, el prototipo me lo meustars en figam". Implement the accepted ZIP photo import proposal: year-scoped exact DNI/code matching, optional two-column Excel mapping, preview of matches/missing/duplicates, explicit replacement opt-in, background progress and failed-item retry. Preserve individual upload. Show the new screen in the original Figma file; visible app integration awaits approval. Assumptions: bounded ZIP uploads can be split into batches; photo history remains student-scoped.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -30,6 +32,10 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 7.3 — S1, S4, S5: CD; DONE. Implementation 9724c5a; conflict protection restored in 2e911be. Push run 47977324336 passed CI and deployment without --force. Independent verification confirmed the previous deployment preserved bindings, cron, Queue and private HTTP responses. Route: inline with independent verification; risk items 2, 4 and 5.
 - [ ] 9 — S1, S10: annual roster deletion with optional orphan-student cleanup; route: inline after read-only mapping, independent verification required for data, security, concurrency, and deployment. Status: IN_PROGRESS; preserve unrelated records, backups and audit; R2 cleanup must be retryable.
 - [ ] 8 — Workers AI; PENDING under earlier owner request.
+
+- [x] 10.1 — S1, S11: bounded photo ZIP parser and spreadsheet mapping; inline; focused tests RED (module absent) then GREEN (3 tests); committed in parser work unit.
+- [ ] 10.2 — S1, S11: durable preview/confirmation/status/retry API and Worker integration; inline, independent verification for risk 1/2/4/5; commit pending.
+- [ ] 10.3 — S11: editable Figma upload/review/progress prototype; inline; owner review pending.
 
 ## Log
 
@@ -84,3 +90,5 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L49 — Owner clarified that roster deletion and its dialog already exist and requested a prototype inside the original Figma file using its prior prompt-based workflow. Source review confirms the dialog expressly preserves student profiles; original Figma reference rX1gjginmpFotJAcMyARyM has editable interactive prototypes. The Figma plugin is installed and connected but exposes no design tools in this session; new prototype not created. Prompt prepared in the demo brief; owner review and integration remain pending.
 - L50 — Owner requested a new revision explaining student profiles and asked about backend status. Created an editable static revision from existing dialog in original Figma page: https://www.figma.com/design/rX1gjginmpFotJAcMyARyM/Asistencia-Escolar-v3?node-id=495-122. Backend/HTTP changes remain local, uncommitted and undeployed; UI option is not integrated; migration 059 remains unapplied. Pending owner visual approval.
 - L51 — Owner approved the Figma revision and requested push without deployment verification. Integrated the option and preview counts in the existing dialog. Typecheck PASS; focused backend units 2 files / 7 tests PASS; independent read-only verifier PASS. Migration 059 applied transactionally to the demo Neon database before push, using the migration role and recorded checksum. No frontend test or deployment check. Risk items 1, 2, 4 and 5.
+- L52 — Owner authorized backend implementation and a Figma prototype for bulk photo import. Explorer mapped current sanitizer, StudentTransactions, R2, XLSX parser and job patterns. Preserve ADMIN-only access and exact year-scoped identity matching; new frontend integration is pending visual approval. Route inline; existing single-pr strategy retained. No new cloud resources or deployment authorized in this request.
+- L53 — Archive parser accepts flat ZIP photo files and optional identifier/file Excel or CSV mapping. Rejects duplicate/unsafe names, encrypted/unsupported/truncated archives, CRC errors and bounded entry/archive sizes. Unit tests: 3 PASS after observed RED. No photo data written. Assumptions: ZIP <=20 MB, <=1000 files, image <=2 MB, declared total <=512 MB; larger sets can use multiple batches.
