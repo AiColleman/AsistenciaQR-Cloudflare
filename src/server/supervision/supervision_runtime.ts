@@ -107,7 +107,9 @@ export const supervisionHttp = createSupervisionHandlers({
   reportDay: (scope, input) => services().dashboard.reportDay(scope, input),
   gateSeries: (scope, input) => services().dashboard.gateSeries(scope, input),
   analyzeAttendance: async (aggregate, intent) => {
-    const ai = getCloudflareEnv()?.AI;
+    const environment = getCloudflareEnv();
+    if (environment?.AI_ANALYSIS_ENABLED !== 'true') throw new DependencyUnavailableError('El análisis con IA está pendiente de activación. Los gráficos siguen disponibles.');
+    const ai = environment.AI;
     if (!ai) throw new DependencyUnavailableError('El análisis con IA no está disponible en este momento.');
     try {
       const output = await ai.run('@cf/meta/llama-3.1-8b-instruct-fp8-fast', {

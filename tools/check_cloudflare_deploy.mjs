@@ -7,6 +7,7 @@ const worker = JSON.parse(readFileSync(`${root}/workers/default/worker.config.js
 const expectedEnv = {
   ASSETS: { type: 'assets' },
   AI: { type: 'ai' },
+  AI_ANALYSIS_ENABLED: { type: 'text', value: 'false' },
   HYPERDRIVE: { type: 'hyperdrive', id: '1f872b74bb1b422c8aaf50c9babbe0e7' },
   REPORTS_BUCKET: { type: 'r2', name: 'asistenciaqr-cloudflare-demo-reports' },
   PHOTOS_BUCKET: { type: 'r2', name: 'asistenciaqr-cloudflare-demo-photos' },
