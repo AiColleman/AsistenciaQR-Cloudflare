@@ -1,6 +1,6 @@
 # CI de la demo Cloudflare
 
-El workflow `.github/workflows/ci.yml` valida únicamente `JOSECHOCCE/AsistenciaQR-Cloudflare`. El primer push no inició ninguna ejecución porque Actions no estaba habilitado en el repositorio. El propietario ya pulsó Enable Actions on this repository; se está comprobando una nueva ejecución automática.
+El workflow `.github/workflows/ci.yml` valida únicamente `JOSECHOCCE/AsistenciaQR-Cloudflare`. Está activo y su [primera ejecución automática verificada](https://github.com/JOSECHOCCE/AsistenciaQR-Cloudflare/actions/runs/47969489248) terminó correctamente en Ubuntu 24.04 y Node 24.22.3: instalación, tipos, 174 pruebas de backend, compilación del Worker y política de caché.
 
 ## Qué comprueba
 
@@ -18,4 +18,4 @@ El workflow se declara para pushes, pull requests y ejecución manual. Usa permi
 
 Si no aparece una ejecución, comprobar que Actions esté permitido para este repositorio y que la política permita `actions/checkout` y `actions/setup-node`. No cambiar políticas del repositorio original. Para una ejecución manual, elegir la rama `feature/cloudflare-demo`.
 
-El complemento conectado permite leer ejecuciones y workflows, pero rechazó la consulta del endpoint de permisos de Actions. Hasta comprobar la configuración y observar una ejecución exitosa, la tarea 7.2 permanece pendiente de aceptación remota; las comprobaciones locales no reemplazan ese resultado.
+El bloqueo inicial era la activación del repositorio, aunque el workflow individual figuraba como activo. El propietario lo resolvió con Enable Actions on this repository. No fue necesario ampliar los permisos de lectura del workflow. El complemento permite consultar ejecuciones y resultados; la tarea 7.2 quedó cerrada con evidencia remota e independiente. El despliegue automático sigue pendiente en 7.3.
