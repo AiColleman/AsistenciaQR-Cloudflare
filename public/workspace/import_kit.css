@@ -20,6 +20,18 @@
   overflow-wrap: anywhere;
 }
 .ik-loader .app-loading-track { margin-block-start: 16px; }
+.ik-loader-heading, .ik-loader-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ik-loader-percent { font-size: 18px; font-weight: 700; color: var(--wine, #7a243a); font-variant-numeric: tabular-nums; }
+.ik-loader-footer { margin-top: 10px; color: var(--ink-muted, #6f5e57); font-size: 12px; flex-wrap: wrap; }
+.ik-loader-elapsed { font-variant-numeric: tabular-nums; }
+.ik-progress-track { height: 6px; margin-top: 16px; overflow: hidden; border-radius: 3px; background: var(--border-subtle, #eae0d7); }
+.ik-progress-track > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--wine, #7a243a); transition: width 180ms ease; }
+.ik-progress-track.is-pending > span { width: 35%; animation: ik-progress-travel 1.4s ease-in-out infinite; }
+@keyframes ik-progress-travel { from { transform: translateX(-110%); } to { transform: translateX(390%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ik-progress-track > span { transition: none; }
+  .ik-progress-track.is-pending > span { animation: none; width: 100%; opacity: .5; }
+}
 
 /* Auto-matching pills & sample value hints */
 .ik-auto-banner {

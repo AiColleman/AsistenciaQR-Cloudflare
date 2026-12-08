@@ -74,6 +74,30 @@ describe('ST-07 authenticated import HTTP boundary', () => {
     });
   }
 
+  it('streams actual preview progress before completion and sanitizes later failures', async () => {
+    const form = new FormData();
+    form.append('file', new File(['student_code\n90000001'], 'padron.csv'));
+    form.append('academicYearId', yearId);
+    const result = await service.previewImport();
+    service.previewImport.mockImplementation(async (_actor: unknown, _school: unknown, _input: unknown, _correlation: unknown, report: (value: unknown) => Promise<void>) => {
+      await report({ phase: 'validating', processed: 125, total: 250 });
+      return result;
+    });
+    const response = await handlers.preview(multipartRequest('/preview', form, { accept: 'application/x-ndjson' }));
+    expect(response.headers.get('content-type')).toContain('application/x-ndjson');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+    expect(events[0]).toMatchObject({ type: 'progress', phase: 'validating', processed: 125, total: 250 });
+    expect(events.at(-1)).toMatchObject({ type: 'complete', preview: { id: jobId } });
+
+    service.previewImport.mockRejectedValueOnce(new Error('private SQL detail'));
+    const failed = await handlers.preview(multipartRequest('/preview', form, { accept: 'application/x-ndjson' }));
+    const text = await failed.text();
+    expect(text).toContain('"type":"error"');
+    expect(text).not.toContain('private SQL');
+    expect(text).not.toContain('"type":"complete"');
+  });
+
   it('inspect detects CSV headers without mutating and blocks macros/formulas, cross-origin, and non-ADMIN', async () => {
     const form = new FormData();
     form.append('file', new File(['Codigo;Nombres;Apellidos\nEST-001;Ana;Prueba'], 'padron.csv', { type: 'text/csv' }));

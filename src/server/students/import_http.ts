@@ -5,8 +5,9 @@ import type { SessionView } from '../contracts/dtos/auth.js';
 import { resolveCorrelationId } from '../contracts/correlation.js';
 import { AppError, DependencyUnavailableError, ForbiddenError, ValidationError } from '../contracts/errors.js';
 import { getAppPool } from '../db/pool.js';
+import { scheduleBackgroundTask } from '../db/cloudflare_env.js';
 import { SystemClock } from '../utils/clock.js';
-import { ImportService, type RosterColumnMapping } from './import_service.js';
+import { ImportService, type ImportProgressReporter, type RosterColumnMapping } from './import_service.js';
 import { parseSpreadsheet } from './spreadsheet_parser.js';
 
 type Resource = 'inspect' | 'preview' | 'detail' | 'commit';
@@ -20,6 +21,44 @@ export interface ImportHttpDependencies {
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const MULTIPART_OVERHEAD_BYTES = 256 * 1024;
 const MAX_COMMIT_JSON_BYTES = 1024 * 1024; // 1 MB para soportar hasta 5 000 selectedRowKeys
+
+function safeImportError(error: unknown): AppError {
+  return error instanceof AppError ? error : error instanceof ZodError
+    ? new ValidationError('Revisa los datos enviados para la importación.')
+    : new DependencyUnavailableError();
+}
+
+function previewStream(
+  request: Request, headers: Headers, correlationId: string,
+  work: (report: ImportProgressReporter) => Promise<unknown>
+): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const encoder = new TextEncoder();
+  let disconnected = false;
+  void writer.closed.catch(() => { disconnected = true; });
+  const send = async (event: unknown) => {
+    if (request.signal.aborted || disconnected) throw new Error('Import preview stream cancelled');
+    await writer.write(encoder.encode(JSON.stringify(event) + '\n'));
+  };
+  const processing = (async () => {
+    try {
+      const preview = await work(async progress => send({ type: 'progress', ...progress }));
+      await send({ type: 'complete', preview });
+    } catch (error) {
+      const safe = safeImportError(error);
+      await send({ type: 'error', status: safe.statusCode, error: {
+        code: safe.code, message: safe.message, retryable: safe.retryable, correlationId,
+      } }).catch(() => {});
+    } finally {
+      await writer.close().catch(() => {});
+    }
+  })();
+  scheduleBackgroundTask(processing);
+  headers.set('Content-Type', 'application/x-ndjson; charset=utf-8');
+  headers.set('Cache-Control', 'private, no-store, no-transform');
+  return new Response(readable, { headers });
+}
 
 async function readBoundedJson(request: Request, maxBytes: number): Promise<unknown> {
   const reader = request.body?.getReader();
@@ -240,7 +279,7 @@ export function createImportHandlers(deps: ImportHttpDependencies) {
           columnMapping = mappingSchema.parse(parsedJson);
         }
 
-        const preview = await service.previewImport(
+        const run = (report?: ImportProgressReporter) => service.previewImport(
           actorId,
           schoolId,
           {
@@ -251,8 +290,13 @@ export function createImportHandlers(deps: ImportHttpDependencies) {
             effectiveDate,
             columnMapping,
           },
-          correlationId
+          correlationId,
+          report
         );
+        if (request.headers.get('accept')?.includes('application/x-ndjson')) {
+          return previewStream(request, headers, correlationId, run);
+        }
+        const preview = await run();
         return Response.json(preview, { status: 201, headers });
       }
 
@@ -271,12 +315,7 @@ export function createImportHandlers(deps: ImportHttpDependencies) {
       );
       return Response.json(result, { status: 200, headers });
     } catch (error) {
-      const safe =
-        error instanceof AppError
-          ? error
-          : error instanceof ZodError
-            ? new ValidationError('Revisa los datos enviados para la importación.')
-            : new DependencyUnavailableError();
+      const safe = safeImportError(error);
       return Response.json(
         { error: { code: safe.code, message: safe.message, correlationId, retryable: safe.retryable } },
         { status: safe.statusCode, headers }

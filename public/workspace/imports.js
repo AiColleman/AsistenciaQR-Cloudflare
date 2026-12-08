@@ -96,6 +96,48 @@ var SchoolImports = (function () {
       return parseResponse(response);
     }
 
+    async function readPreview(response, onProgress) {
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/x-ndjson')) return parseResponse(response);
+      if (!response.body) throw failure('unavailable');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let result = null;
+      const consume = line => {
+        if (!line.trim()) return;
+        const event = JSON.parse(line);
+        if (event.type === 'progress') {
+          if (Number.isInteger(event.processed) && Number.isInteger(event.total) && event.processed >= 0 && event.processed <= event.total) onProgress?.(event);
+        } else if (event.type === 'complete' && object(event.preview) && typeof event.preview.id === 'string') {
+          result = event.preview;
+        } else if (event.type === 'error') {
+          const state = event.status === 403 ? 'forbidden' : event.status === 401 ? 'expired' : event.status === 409 ? 'conflict' : event.status === 422 || event.status === 400 ? 'validation' : 'unavailable';
+          throw failure(state, { message: event.error?.message || '', code: event.error?.code || '' });
+        }
+      };
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          buffer += decoder.decode(value, { stream: !done });
+          let end;
+          while ((end = buffer.indexOf('\n')) !== -1) {
+            consume(buffer.slice(0, end));
+            buffer = buffer.slice(end + 1);
+          }
+          if (done) break;
+        }
+        if (buffer.trim()) consume(buffer);
+        if (!result) throw failure('unavailable', { message: 'La validación se interrumpió. Vuelve a intentarlo.' });
+        return result;
+      } catch (error) {
+        await reader.cancel().catch(() => {});
+        if (error.state) throw error;
+        throw failure(error.name === 'AbortError' ? 'cancelled' : 'unavailable');
+      } finally {
+        reader.releaseLock();
+      }
+    }
+
     return {
       loadYears(signal) {
         return send(`/api/v1/academic-years?${new URLSearchParams({ schoolId, limit: '100' })}`, {
@@ -114,7 +156,7 @@ var SchoolImports = (function () {
           signal,
         });
       },
-      previewImport({ file, academicYearId, effectiveDate, columnMapping }, signal) {
+      async previewImport({ file, academicYearId, effectiveDate, columnMapping }, signal, onProgress) {
         const form = new FormData();
         form.append('file', file);
         form.append('academicYearId', academicYearId);
@@ -122,12 +164,16 @@ var SchoolImports = (function () {
         if (columnMapping && Object.keys(columnMapping).length) {
           form.append('columnMapping', JSON.stringify(columnMapping));
         }
-        return send(`/api/v1/imports/preview?${new URLSearchParams({ schoolId })}`, {
-          method: 'POST',
-          headers: { Accept: 'application/json' },
-          body: form,
-          signal,
-        });
+        let response;
+        try {
+          response = await fetcher(`/api/v1/imports/preview?${new URLSearchParams({ schoolId })}`, {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: { Accept: 'application/x-ndjson' }, body: form, signal,
+          });
+        } catch (error) {
+          throw failure(error.name === 'AbortError' ? 'cancelled' : 'offline');
+        }
+        return readPreview(response, onProgress);
       },
       commitImport(jobId, selectedRowKeys, idempotencyKey, signal) {
         const payload = selectedRowKeys ? { selectedRowKeys } : {};
@@ -877,7 +923,10 @@ var SchoolImports = (function () {
             academicYearId: yearSelect.value,
             columnMapping: mapping,
           },
-          controller.signal
+          controller.signal,
+          progress => {
+            if (!disposed && version === generation && activeLoader) activeLoader.update(progress);
+          }
         );
         if (disposed || version !== generation) return;
         clearLoader();

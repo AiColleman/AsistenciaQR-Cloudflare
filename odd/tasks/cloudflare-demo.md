@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 10 — bulk photo import completed. Baseline: 470f8f2. Delivery: single-pr; no PR requested.
+Current unit: 11 — real roster-preview progress and bounded database queries. Baseline: f6e14ff. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -23,6 +23,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S12 — Owner: "me parec bien implemntalo lo mejor que puedas, mientras yo me encrgo de subir el padron , luego meteras registros pero me generaste un excel donde se subiria eso, para luego cone sos registro spreguntar ala ia". Prior proposal: "gráficos y estadísticas disponibles siempre; IA para pedirlos con lenguaje natural y explicar los resultados". Synthetic history import is deferred until the owner completes roster upload.
 
+- S13 — Owner: "noe si estara funionando pero se dera demasiado a ui no pondriamos un cargando con porentaek?"; authorization: "integralo". Integrate actual validated-row progress, percentage and elapsed time into the existing loader. Reduce repeated database queries. Preserve authenticated JSON clients, explicit final confirmation and annual roster isolation. No paid resources or live roster mutation during verification.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -39,6 +41,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 10.2 — S1, S11: durable preview/confirmation/status/retry API and Worker integration; inline; focused unit/isolated PostgreSQL checks PASS, Worker build PASS, independent verification PASS after one bounded correction; committed in backend work unit.
 - [x] 10.3 — S11: editable Figma upload/review/progress prototype; inline; owner approved integration; checkpoint 27f4295.
 - [x] 10.4 — S1, S11: integrate photo import UI, activate migration 060 and push demo; inline; commit 565f99f pushed to demo/feature/cloudflare-demo. Typecheck, focused backend checks, independent Worker build and scoped recovery recheck PASS. Deployment check explicitly skipped.
+
+- [ ] 11 — S1, S4, S13: real streamed roster-preview progress and batched preview SQL; route inline with independent risk verification. VERIFIED, awaiting work-unit commit. About 360 authored lines including focused tests; single-pr strategy retained. Focused backend/typecheck checks and independent TEMP PostgreSQL verification passed; no frontend/browser/deployment checks.
 
 ## Log
 
@@ -124,3 +128,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L68 — Owner requires no paid usage. Cloudflare subscription lookup using plugin failed for missing billing:read; Workers plan and current account-wide neuron consumption remain unknown. Added AI_ANALYSIS_ENABLED=false to demo Worker configuration and exact CD guard; model invocation is disabled until plan/quota are confirmed. Independent guard review PASS; stats GET and charts remain enabled. Local Worker build and deployment config guard PASS. No cloud billing settings changed.
 
 - L69 — Owner reconnected Cloudflare with billing read. Complete account subscription list: no Workers Paid; R2 PAYGO at $0 base. Cloudflare Workers plans dashboard explicitly showed Free / Current plan and 10,000 Workers AI neurons/day; Workers AI usage showed 0/10k today. R2 dashboard showed 58 class A, 94 class B, total storage 424.72 kB and $0.00 billable usage this period; demo photos/reports buckets Standard. Owner explicitly requires free use. Enabled AI_ANALYSIS_ENABLED=true and matching deployment configuration guard. Local Worker build and guard PASS; independent code verifier PASS. No new billing plan, paid change or deployment verification. R2 may charge if its free allowances are exceeded.
+
+- L70 — 2026-12-08 owner: "integralo" after the real-progress proposal. Read-only Cloudflare evidence: latest preview succeeded HTTP 201 but took 126871 ms; existing API only returns final JSON and the loader has no row progress. Unit 11 adds opt-in NDJSON progress to the same authenticated endpoint and batches reads/persistence; legacy JSON remains supported. Design follows existing school loader; explicit integration approval above. No new cloud resources or schema changes.
+
+- L71 — Unit 11 verification: focused backend tests RED before implementation (query budget: 760 statements; stream media type absent), then GREEN (2 files / 7 tests). Typecheck and JavaScript syntax checks PASS. Independent verification PASS: HTTP cancellation/authentication and real local PostgreSQL TEMP-only school/year isolation, JSONB persistence and rollback probes. No frontend/browser/live-deployment tests. New protocol is opt-in Accept: application/x-ndjson with progress {phase,processed,total}, final complete {preview}, or sanitized error. Legacy JSON remains 201.

@@ -21,6 +21,13 @@ import {
 export type ImportKind = 'ROSTER' | 'STUDENTS' | 'ENROLLMENTS' | 'GUARDIANS' | 'ASSIGNMENTS' | 'CALENDAR' | 'PHOTOS';
 export type ImportRowAction = 'CREATE' | 'MATCH' | 'DIFF' | 'UPDATE' | 'REJECT';
 
+export interface ImportProgress {
+  phase: 'reading' | 'validating' | 'saving';
+  processed: number;
+  total: number;
+}
+export type ImportProgressReporter = (progress: ImportProgress) => Promise<void>;
+
 export type RosterCanonicalField =
   | 'student_code'
   | 'given_names'
@@ -221,7 +228,8 @@ export class ImportService {
       effectiveDate?: string;
       columnMapping?: RosterColumnMapping;
     },
-    correlationId?: string
+    correlationId?: string,
+    onProgress?: ImportProgressReporter
   ): Promise<ImportJobPreview> {
     await this.assertAdmin(actorId, schoolId);
     assertAllowedImportFileName(input.fileName);
@@ -256,7 +264,7 @@ export class ImportService {
         academicYearId: input.academicYearId,
         effectiveDate: input.effectiveDate,
         columnMapping: input.columnMapping,
-      }, correlationId);
+      }, correlationId, onProgress);
     }
 
     // 3. Validación de encabezados obligatorios para compatibilidad STUDENTS
@@ -451,11 +459,13 @@ export class ImportService {
       effectiveDate?: string;
       columnMapping?: RosterColumnMapping;
     },
-    correlationId?: string
+    correlationId?: string,
+    onProgress?: ImportProgressReporter
   ): Promise<ImportJobPreview> {
+    await onProgress?.({ phase: 'reading', processed: 0, total: params.rows.length });
     const client = await this.pool.connect();
     try {
-      return await this.previewRosterImportOnClient(client, actorId, schoolId, params, correlationId);
+      return await this.previewRosterImportOnClient(client, actorId, schoolId, params, correlationId, onProgress);
     } finally {
       client.release();
     }
@@ -474,7 +484,8 @@ export class ImportService {
       effectiveDate?: string;
       columnMapping?: RosterColumnMapping;
     },
-    correlationId?: string
+    correlationId?: string,
+    onProgress?: ImportProgressReporter
   ): Promise<ImportJobPreview> {
     if (!params.academicYearId) {
       throw new ValidationError('Debe seleccionar el año lectivo destino para importar el padrón');
@@ -844,7 +855,40 @@ export class ImportService {
       else bucket.diffCount++;
     };
 
+    // Fetch only identities referenced by this file, always scoped to this school.
+    const codes = new Set(params.rows.map(row => readCell(row, 'student_code')));
+    const documents = [...new Set(params.rows.map(row => readCell(row, 'document_number').toUpperCase()).filter(Boolean))];
+    const identities = await client.query(
+      `SELECT id, code, given_names, family_names, document_type, document_number, status, version
+       FROM app.students WHERE school_id = $1
+         AND (code = ANY($2::text[]) OR UPPER(document_number) = ANY($3::text[]))`,
+      [schoolId, [...codes], documents]
+    );
+    const studentsByCode = new Map(identities.rows.map(row => [String(row.code), row]));
+    const studentsByDocument = new Map<string, typeof identities.rows>();
+    for (const student of identities.rows) {
+      if (!student.document_number || student.document_type == null) continue;
+      const key = `${String(student.document_type).toUpperCase()}:${String(student.document_number).toUpperCase()}`;
+      const matches = studentsByDocument.get(key) || [];
+      matches.push(student);
+      studentsByDocument.set(key, matches);
+    }
+    const studentIds = identities.rows.filter(row => codes.has(String(row.code))).map(row => row.id);
+    const enrollments = studentIds.length ? await client.query(
+      `SELECT DISTINCT ON (e.student_id) e.student_id, e.id, e.section_id, e.valid_from, e.valid_to,
+              e.status, e.version, sec.name AS section_name
+       FROM app.enrollments e
+       JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
+       WHERE e.school_id = $1 AND e.student_id = ANY($2::uuid[])
+         AND e.academic_year_id = $3 AND e.status = 'ACTIVE'
+       ORDER BY e.student_id, e.valid_from DESC`,
+      [schoolId, studentIds, params.academicYearId]
+    ) : { rows: [] };
+    const enrollmentsByStudent = new Map(enrollments.rows.map(row => [String(row.student_id), row]));
+    await onProgress?.({ phase: 'validating', processed: 0, total: params.rows.length });
+
     for (let i = 0; i < params.rows.length; i++) {
+      try {
       const rawRow = params.rows[i];
       const rowIndex = i + 1;
       const code = readCell(rawRow, 'student_code');
@@ -976,26 +1020,15 @@ export class ImportService {
         : {};
 
       if (docNumber) {
-        const docConflict = await client.query(
-          `SELECT code FROM app.students
-           WHERE school_id = $1 AND UPPER(document_type) = UPPER($2) AND UPPER(document_number) = UPPER($3) AND code <> $4
-           LIMIT 1`,
-          [schoolId, docType, docNumber, code]
-        );
-        if (docConflict.rows.length > 0) {
-          reject(`El documento ${docType} '${docNumber}' ya está asignado a otro estudiante ('${docConflict.rows[0].code}')`);
+        const docConflict = studentsByDocument.get(`${docType.toUpperCase()}:${docNumber.toUpperCase()}`)?.find(student => student.code !== code);
+        if (docConflict) {
+          reject(`El documento ${docType} '${docNumber}' ya está asignado a otro estudiante ('${docConflict.code}')`);
           continue;
         }
       }
 
-      const existingStuRes = await client.query(
-        `SELECT id, given_names, family_names, document_type, document_number, status, version
-         FROM app.students
-         WHERE school_id = $1 AND code = $2`,
-        [schoolId, code]
-      );
-
-      if (existingStuRes.rows.length === 0) {
+      const existingStu = studentsByCode.get(code);
+      if (!existingStu) {
         processedRows.push({
           rowIndex,
           rowKey: code,
@@ -1020,7 +1053,6 @@ export class ImportService {
         continue;
       }
 
-      const existingStu = existingStuRes.rows[0];
       if (existingStu.status !== 'ACTIVE') {
         reject(`El estudiante '${code}' está desactivado localmente; gestione su estado desde su ficha en Estudiantes`, {
           existingStudentId: existingStu.id,
@@ -1035,20 +1067,8 @@ export class ImportService {
         (Boolean(rawDocType) && existingStu.document_type !== docType) ||
         (docNumber !== null && existingStu.document_number !== docNumber);
 
-      const enrRes = await client.query(
-        `SELECT e.id, e.section_id, e.valid_from, e.valid_to, e.status, e.version, sec.name AS section_name
-         FROM app.enrollments e
-         JOIN app.sections sec ON sec.id = e.section_id AND sec.school_id = e.school_id
-         WHERE e.school_id = $1
-           AND e.student_id = $2
-           AND e.academic_year_id = $3
-           AND e.status = 'ACTIVE'
-         ORDER BY e.valid_from DESC
-         LIMIT 1`,
-        [schoolId, existingStu.id, params.academicYearId]
-      );
-
-      if (enrRes.rows.length === 0) {
+      const existingEnr = enrollmentsByStudent.get(String(existingStu.id));
+      if (!existingEnr) {
         processedRows.push({
           rowIndex,
           rowKey: code,
@@ -1075,7 +1095,6 @@ export class ImportService {
         continue;
       }
 
-      const existingEnr = enrRes.rows[0];
       if (existingEnr.section_id === resolvedSec.sectionId) {
         if (!identityChanged) {
           processedRows.push({
@@ -1196,12 +1215,19 @@ export class ImportService {
       });
       diffCount++;
       addSectionTotal(resolvedSec, 'DIFF');
+      } finally {
+        const processed = processedRows.length;
+        if (processed === i + 1 && (processed % 25 === 0 || processed === params.rows.length)) {
+          await onProgress?.({ phase: 'validating', processed, total: params.rows.length });
+        }
+      }
     }
 
     const sectionTotals = [...totalsBySection.values()].sort((a, b) =>
       `${a.levelName}|${a.gradeName}|${a.sectionName}`.localeCompare(`${b.levelName}|${b.gradeName}|${b.sectionName}`, 'es')
     );
 
+    await onProgress?.({ phase: 'saving', processed: params.rows.length, total: params.rows.length });
     try {
       await client.query('BEGIN');
 
@@ -1230,22 +1256,17 @@ export class ImportService {
       );
       const jobRow = jobInsert.rows[0];
 
-      for (const pr of processedRows) {
-        await client.query(
-          `INSERT INTO app.import_rows (
-             job_id, row_index, row_key, raw_data, action, validation_error, details
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [
-            jobRow.id,
-            pr.rowIndex,
-            pr.rowKey,
-            JSON.stringify(pr.rawData),
-            pr.action,
-            pr.validationError || null,
-            JSON.stringify(pr.details || {}),
-          ]
-        );
-      }
+      await client.query(
+        `INSERT INTO app.import_rows (job_id, row_index, row_key, raw_data, action, validation_error, details)
+         SELECT $1, row_index, row_key, raw_data, action, validation_error, details
+         FROM jsonb_to_recordset($2::jsonb) AS r(
+           row_index integer, row_key text, raw_data jsonb, action text, validation_error text, details jsonb
+         )`,
+        [jobRow.id, JSON.stringify(processedRows.map(row => ({
+          row_index: row.rowIndex, row_key: row.rowKey, raw_data: row.rawData, action: row.action,
+          validation_error: row.validationError || null, details: row.details || {},
+        }))) ]
+      );
 
       await client.query(
         `INSERT INTO app.audit_events (

@@ -297,11 +297,46 @@ var ImportKit = (function () {
   function createLoader(container, opts) {
     const meta = [opts.fileName, opts.rowCount ? `${opts.rowCount} filas` : ''].filter(Boolean).join(' · ');
     container.innerHTML = `<div class="ik-loader" role="status">
-      <strong class="ik-loader-title">${escHtml(opts.title || 'Procesando archivo…')}</strong>
+      <div class="ik-loader-heading"><strong class="ik-loader-title">${escHtml(opts.title || 'Procesando archivo…')}</strong><span class="ik-loader-percent"></span></div>
       ${meta ? `<p class="ik-loader-meta">${escHtml(meta)}</p>` : ''}
-      <div class="app-loading-track" aria-hidden="true"></div>
+      <div class="ik-progress-track is-pending" role="progressbar" aria-label="${escHtml(opts.title || 'Procesando archivo')}" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+      <div class="ik-loader-footer"><span class="ik-loader-count">Esperando al servidor…</span><span class="ik-loader-elapsed" aria-live="off"></span></div>
     </div>`;
-    return { stop() { container.replaceChildren(); } };
+    const title = container.querySelector('.ik-loader-title');
+    const percent = container.querySelector('.ik-loader-percent');
+    const track = container.querySelector('.ik-progress-track');
+    const fill = track.firstElementChild;
+    const count = container.querySelector('.ik-loader-count');
+    const elapsed = container.querySelector('.ik-loader-elapsed');
+    const started = Date.now();
+    const tick = () => {
+      const seconds = Math.floor((Date.now() - started) / 1000);
+      elapsed.textContent = `Tiempo transcurrido · ${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return {
+      update(progress) {
+        if (progress.phase === 'validating' && progress.total > 0) {
+          const value = Math.floor(progress.processed * 100 / progress.total);
+          title.textContent = 'Validando estudiantes…';
+          percent.textContent = `${value} %`;
+          count.textContent = `${progress.processed} de ${progress.total} filas validadas`;
+          track.classList.remove('is-pending');
+          track.setAttribute('aria-valuenow', String(value));
+          fill.style.width = `${value}%`;
+        } else {
+          title.textContent = progress.phase === 'saving' ? 'Preparando la revisión…' : 'Leyendo padrón y secciones…';
+          percent.textContent = '';
+          count.textContent = progress.phase === 'saving' ? `${progress.total} filas validadas · guardando revisión` : 'Consultando datos del año seleccionado';
+          track.classList.add('is-pending');
+          track.removeAttribute('aria-valuenow');
+          fill.style.width = '';
+        }
+        tick();
+      },
+      stop() { clearInterval(timer); container.replaceChildren(); },
+    };
   }
 
   return {
