@@ -31,6 +31,7 @@ export interface CloudflareQueueBinding<T = unknown> {
 }
 
 export interface CloudflareRuntimeEnv {
+  AI?: { run(model: string, input: { messages: Array<{ role: 'system' | 'user'; content: string }>; max_tokens: number }): Promise<unknown> };
   HYPERDRIVE?: CloudflareHyperdriveBinding;
   ASSETS?: CloudflareAssetsFetcher;
   REPORTS_BUCKET?: CloudflareR2BucketBinding;

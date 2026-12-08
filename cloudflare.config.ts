@@ -26,6 +26,7 @@ export default defineConfig({
     ],
     env: {
       ASSETS: bindings.assets(),
+      AI: bindings.ai(),
       HYPERDRIVE: bindings.hyperdrive({ id: "1f872b74bb1b422c8aaf50c9babbe0e7" }),
       REPORTS_BUCKET: bindings.r2({ name: "asistenciaqr-cloudflare-demo-reports" }),
       PHOTOS_BUCKET: bindings.r2({ name: "asistenciaqr-cloudflare-demo-photos" }),

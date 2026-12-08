@@ -5,6 +5,7 @@ import { DecisionInputSchema, type DecisionInput } from '../contracts/dtos/corre
 import { ReportContextFilterSchema, ReportExportFormatSchema } from '../contracts/dtos/report.js';
 import { REPORT_XLSX_MIME, REPORT_ZIP_MIME, type ReportChannel } from '../contracts/dtos/school_reports.js';
 import { AppError, ForbiddenError, ValidationError, formatErrorResponse } from '../contracts/errors.js';
+import { summarizeGateSeries } from './attendance_ai_aggregate.js';
 
 const identifier = z.string().uuid();
 const day = z.string().date();
@@ -46,6 +47,25 @@ const gateSeriesQuery = schoolQuery.extend({
   from: day,
   to: day,
 });
+const attendanceAiInput = z.object({ from: day, to: day, question: z.string().trim().min(1).max(240) }).strict();
+const allowedQuestionWords = new Set('que como cual cuales es son fue fueron va van esta estan la el las los de del en por para y un una unos unas al a me dame muestra mostrar explica explicar describe describir resume resumen analisis analiza comparar compara comparacion diferencia diferencias evolucion evoluciono tendencia tendencias asistencia asistencias ingreso ingresos entrada entradas llegada llegadas tardanza tardanzas tarde tardes dia dias fecha fechas periodo semanas semana mes meses hoy anterior anteriores respecto hubo hay tuvo mayor menor mas menos cuanto cuantos cantidad numero total promedio porcentaje porcentajes registrado registrados registradas registrada grafico grafica primaria secundaria nivel niveles'.split(' '));
+type AttendanceIntent = 'summary' | 'trend' | 'late' | 'late_trend' | 'monthly_max' | 'levels';
+function classifyQuestion(question: string): AttendanceIntent {
+  const words: string[] = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+  if (!words.length || words.some(word => !allowedQuestionWords.has(word))) throw new ValidationError('Pregunta por el resumen, la tendencia o las tardanzas de Puerta, sin nombres ni DNI.');
+  const isLate = words.some(word => ['tardanza', 'tardanzas', 'tarde', 'tardes'].includes(word));
+  const isLevel = words.some(word => ['primaria', 'secundaria', 'niveles', 'nivel'].includes(word));
+  const isRate = words.some(word => ['porcentaje', 'porcentajes', 'promedio'].includes(word));
+  if (words.some(word => ['dia', 'dias', 'hoy', 'semana', 'semanas', 'anterior', 'anteriores'].includes(word)) || (isRate && !isLate)) throw new ValidationError('Este análisis admite períodos mensuales y preguntas generales; prueba una de las preguntas sugeridas.');
+  if ((isLevel && (isLate || isRate || words.includes('mes'))) || (isLate && (words.includes('mas') || words.includes('mayor')))) throw new ValidationError('Esta comparación todavía no está disponible. Prueba con una de las preguntas sugeridas.');
+  if (words.includes('primaria') || words.includes('secundaria') || words.includes('niveles') || words.includes('nivel')) return 'levels';
+  if ((words.includes('mes') || words.includes('meses')) && (words.includes('mas') || words.includes('mayor'))) return 'monthly_max';
+  if (words.some(word => ['menor', 'menos', 'promedio'].includes(word))) throw new ValidationError('Por ahora pregunta por el resumen, el mes con más ingresos, la tendencia, tardanzas o comparación por niveles.');
+  if (isLate) return words.some(word => ['tendencia', 'tendencias', 'evolucion', 'evoluciono'].includes(word)) ? 'late_trend' : 'late';
+  if (words.some(word => ['cuanto', 'cuantos'].includes(word))) throw new ValidationError('Por ahora pregunta por el resumen, el mes con más ingresos, la tendencia, tardanzas o comparación por niveles.');
+  if (words.some(word => ['tendencia', 'tendencias', 'evolucion', 'evoluciono', 'comparar', 'compara', 'comparacion', 'diferencia', 'diferencias'].includes(word))) return 'trend';
+  return 'summary';
+}
 const reportDataQuery = schoolQuery.extend({
   channel: z.enum(['GATE', 'CLASS']),
   period: z.string().regex(/^[1-9]\d{3}(?:-(0[1-9]|1[0-2]))?$/).optional(),
@@ -95,6 +115,7 @@ export interface SupervisionDependencies {
   exportReport(scope: SupervisionAccess, input: ReportInput, key: string): Promise<unknown>;
   download(scope: SupervisionAccess, id: string): Promise<{ fileName: string; mimeType: string; fileContent: string }>;
   gateSeries?(scope: SupervisionAccess, input: { from: string; to: string }): Promise<unknown>;
+  analyzeAttendance?(aggregate: ReturnType<typeof summarizeGateSeries>, intent: AttendanceIntent): Promise<string>;
   reportCalendar(scope: SupervisionAccess, input: ReportCalendarInput): Promise<unknown>;
   reportDay(scope: SupervisionAccess, input: ReportDayInput): Promise<unknown>;
 }
@@ -234,6 +255,30 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
       }
       if (!deps.gateSeries) throw new ValidationError('Serie diaria de puerta no disponible.');
       return Response.json(await deps.gateSeries(scope, { from, to }), { headers });
+    }),
+    attendanceAi: (request: Request) => respond(request, async (headers) => {
+      requireJsonOrigin(request);
+      const { schoolId } = schoolQuery.parse(query(request));
+      const scope = await deps.authorize(request, schoolId);
+      assertEnabled(scope, 'GATE');
+      const { from, to, question } = attendanceAiInput.parse(await readJson(request));
+      if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 366 * 86400000) throw new ValidationError('Selecciona un rango válido de hasta un año hasta hoy.');
+      const intent = classifyQuestion(question);
+      if (!deps.gateSeries || !deps.analyzeAttendance) throw new ValidationError('Análisis no disponible.');
+      const series = await deps.gateSeries(scope, { from, to }) as Parameters<typeof summarizeGateSeries>[0];
+      const aggregate = summarizeGateSeries(series);
+      if (!aggregate.days.length) return Response.json({ answer: 'No hay jornadas de Puerta registradas en este período.', aggregate }, { headers });
+      const answer = await deps.analyzeAttendance(aggregate, intent);
+      return Response.json({ answer, aggregate }, { headers });
+    }),
+    attendanceAiStats: (request: Request) => respond(request, async (headers) => {
+      const { schoolId, from, to } = gateSeriesQuery.parse(query(request));
+      const scope = await deps.authorize(request, schoolId);
+      assertEnabled(scope, 'GATE');
+      if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 366 * 86400000) throw new ValidationError('Selecciona un rango válido de hasta un año hasta hoy.');
+      if (!deps.gateSeries) throw new ValidationError('Estadísticas no disponibles.');
+      const series = await deps.gateSeries(scope, { from, to }) as Parameters<typeof summarizeGateSeries>[0];
+      return Response.json({ aggregate: summarizeGateSeries(series) }, { headers });
     }),
   };
 }
