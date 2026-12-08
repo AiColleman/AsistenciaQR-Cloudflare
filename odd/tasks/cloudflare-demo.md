@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 12 — roster confirmation progress and batched new-student writes. Baseline: a083bb4. Delivery: single-pr; no PR requested.
+Current unit: 12 — roster confirmation progress completed in 1368940. Baseline: a083bb4. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -46,7 +46,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - [x] 11 — S1, S4, S13: real streamed roster-preview progress and batched preview SQL; route inline with independent risk verification. DONE in d9b2d1f. 364 authored changed lines including focused tests/docs; single-pr strategy retained. Focused backend/typecheck checks and independent TEMP PostgreSQL verification passed; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
 
-- [ ] 12 — S1, S4, S14: streamed confirmation progress and batched pure-new roster writes; route inline after read-only mapping, with independent verification for data/concurrency/security/delivery. VERIFIED, awaiting work-unit commit. Existing single-pr strategy retained. Focused backend/typecheck and independent TEMP PostgreSQL verification PASS; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
+- [x] 12 — S1, S4, S14: streamed confirmation progress and batched pure-new roster writes; route inline after read-only mapping, with independent verification for data/concurrency/security/delivery. DONE in 1368940 (314 authored changed lines including tests/docs). Existing single-pr strategy retained. Focused backend/typecheck and independent TEMP PostgreSQL verification PASS; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
 
 ## Log
 
