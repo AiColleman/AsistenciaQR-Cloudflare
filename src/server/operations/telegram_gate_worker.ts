@@ -53,6 +53,7 @@ export function createTelegramFetchTransport(
     async sendMessage(chatId, text) {
       const response = await fetchImpl(`${baseUrl}/sendMessage`, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
@@ -72,6 +73,7 @@ export function createTelegramFetchTransport(
       url.searchParams.set('allowed_updates', JSON.stringify(['message']));
       const response = await fetchImpl(url.toString(), {
         method: 'GET',
+        redirect: 'error',
         signal: AbortSignal.timeout((timeoutSeconds + 8) * 1000),
       });
       const body = (await response.json().catch(() => ({ ok: false }))) as TelegramGetUpdatesResponse;
@@ -303,6 +305,7 @@ export class TelegramGateNotificationRunner {
     workerId: string;
     limit?: number;
     leaseSeconds?: number;
+    deadlineMs?: number;
   }): Promise<Omit<TelegramGateWorkerRunResult, 'updatesFetched' | 'updatesLinked' | 'updatesStopped' | 'materialized'>> {
     const limit = options.limit ?? 20;
     const leaseSeconds = options.leaseSeconds ?? 30;
@@ -479,6 +482,12 @@ export class TelegramGateNotificationRunner {
           rec.dispatch_status === 'CANCELLED'
         ) {
           continue;
+        }
+
+        if (options.deadlineMs !== undefined && Date.now() + 10_000 >= options.deadlineMs) {
+          hasTransientFailure = true;
+          lastErrorMessage = 'Telegram dispatch deferred to the next scheduled run.';
+          break;
         }
 
         const guardianId = String(rec.guardian_id);

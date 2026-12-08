@@ -38,6 +38,11 @@ export default defineConfig({
       BREVO_FROM: bindings.text("invitaciones@controldeasistenciampb.art"),
       BREVO_API_KEY: bindings.secret(),
       IDENTITY_MAIL_KEY: bindings.secret(),
+      TELEGRAM_NOTIFICATIONS_ENABLED: bindings.text("false"),
+      TELEGRAM_BOT_USERNAME: bindings.text(""),
+      TELEGRAM_DELIVERY_ENABLED_FROM: bindings.text(""),
+      TELEGRAM_BOT_TOKEN: bindings.secret(),
+      TELEGRAM_WEBHOOK_SECRET: bindings.secret(),
     },
   }),
 });

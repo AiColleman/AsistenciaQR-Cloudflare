@@ -1,5 +1,16 @@
 import { z } from 'zod';
 import { DependencyUnavailableError } from '../contracts/errors.js';
+import { getCloudflareEnv } from '../db/cloudflare_env.js';
+
+export function telegramEnvironment(): Record<string, string | undefined> {
+  const runtime = getCloudflareEnv();
+  const result = { ...process.env };
+  for (const name of ['TELEGRAM_NOTIFICATIONS_ENABLED', 'TELEGRAM_BOT_USERNAME', 'TELEGRAM_BOT_TOKEN',
+    'TELEGRAM_DELIVERY_ENABLED_FROM', 'TELEGRAM_API_BASE_URL', 'TELEGRAM_WEBHOOK_SECRET']) {
+    if (typeof runtime?.[name] === 'string') result[name] = runtime[name];
+  }
+  return result;
+}
 
 export const DEFAULT_TELEGRAM_BOT_USERNAME = 'asitenciaqr_colegio_bot';
 export const TELEGRAM_LINK_TOKEN_TTL_SECONDS = 900;
@@ -26,13 +37,13 @@ export interface TelegramWorkerConfig {
 }
 
 export function isTelegramNotificationsEnabled(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = telegramEnvironment()
 ): boolean {
   return env.TELEGRAM_NOTIFICATIONS_ENABLED === 'true';
 }
 
 export function readTelegramBotPublicUsername(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = telegramEnvironment()
 ): string {
   const raw = env.TELEGRAM_BOT_USERNAME?.trim() || DEFAULT_TELEGRAM_BOT_USERNAME;
   const parsed = BotUsernameSchema.safeParse(raw);
@@ -51,7 +62,7 @@ export function buildTelegramStartDeepLink(botUsername: string, rawToken: string
 }
 
 export function readTelegramWorkerConfig(
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = telegramEnvironment()
 ): TelegramWorkerConfig | undefined {
   if (!env.TELEGRAM_NOTIFICATIONS_ENABLED || env.TELEGRAM_NOTIFICATIONS_ENABLED === 'false') {
     return undefined;
