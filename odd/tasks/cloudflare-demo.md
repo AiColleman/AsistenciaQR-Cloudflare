@@ -21,6 +21,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S11 — Owner: "okey implementalo eintegra el bakend, el prototipo me lo meustars en figam". Implement the accepted ZIP photo import proposal: year-scoped exact DNI/code matching, optional two-column Excel mapping, preview of matches/missing/duplicates, explicit replacement opt-in, background progress and failed-item retry. Preserve individual upload. Show the new screen in the original Figma file; visible app integration authorized by "integralo, pero igual siguen siendo semasiados genericas, una vez integradoo push". Assumptions: bounded ZIP uploads can be split into batches; photo history remains student-scoped.
 
+- S12 — Owner: "me parec bien implemntalo lo mejor que puedas, mientras yo me encrgo de subir el padron , luego meteras registros pero me generaste un excel donde se subiria eso, para luego cone sos registro spreguntar ala ia". Prior proposal: "gráficos y estadísticas disponibles siempre; IA para pedirlos con lenguaje natural y explicar los resultados". Synthetic history import is deferred until the owner completes roster upload.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -31,7 +33,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 7.2 — S1, S5, S9: CI; DONE. Implementation 2bdaad3, activation checkpoint c66f629. Automatic push run 47969489248 succeeded on Ubuntu 24.04 / Node 24.22.3, including 25 backend test files / 174 tests. Independent local and remote verification PASS. Route: inline workflow configuration after delegated map; risk 5 verified. No deployment job or production credentials.
 - [x] 7.3 — S1, S4, S5: CD; DONE. Implementation 9724c5a; conflict protection restored in 2e911be. Push run 47977324336 passed CI and deployment without --force. Independent verification confirmed the previous deployment preserved bindings, cron, Queue and private HTTP responses. Route: inline with independent verification; risk items 2, 4 and 5.
 - [ ] 9 — S1, S10: annual roster deletion with optional orphan-student cleanup; route: inline after read-only mapping, independent verification required for data, security, concurrency, and deployment. Status: IN_PROGRESS; preserve unrelated records, backups and audit; R2 cleanup must be retryable.
-- [ ] 8 — Workers AI; PENDING under earlier owner request.
+- [ ] 8 — S12: Workers AI attendance questions and charts; IN_PROGRESS. Reuse existing authorized reports, derive aggregates server-side, protect student data, handle no data/quota; inline implementation, independent security verification. Existing report graphs are available; visible UI design requires owner review before integration. Delivery single-pr; no deployment verification per owner instruction.
 
 - [x] 10.1 — S1, S11: bounded photo ZIP parser and spreadsheet mapping; inline; focused tests RED (module absent) then GREEN (3 tests); committed in parser work unit.
 - [x] 10.2 — S1, S11: durable preview/confirmation/status/retry API and Worker integration; inline; focused unit/isolated PostgreSQL checks PASS, Worker build PASS, independent verification PASS after one bounded correction; committed in backend work unit.
@@ -102,3 +104,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L58 — Independent scoped recovery recheck PASS; typecheck PASS after correction. RDD is globally off (read-only mode status). No review consent or deployment verification started. Risk: items 1/2/4/5 (stored photos, administrator access, asynchronous recovery and deployment).
 
 - L59 — Push confirmed: demo feature/cloudflare-demo advanced 470f8f2..565f99f, including parser f6649e0, backend 1008b7b, Figma checkpoint 27f4295 and integrated UI 565f99f. Source repository untouched. CI/CD run and live deployment deliberately not inspected. Remaining product acceptance: real synthetic photo upload through the deployed app and deferred Telegram end-to-end test.
+
+- L60 — Owner authorized AI questions, charts and interpretation; owner is uploading roster and plans synthetic history later. Existing gate-series graph and admin/MFA access can be reused; date range limited to95 days. Its on-time field includes unknown punctuality; do not feed that field to AI. Existing sim:history deletes school-wide history and must not be run. History XLSX is reference-only; no history import endpoint exists. Work one task at a time.
+
+- L61 — AI aggregate preparation: RED missing module, GREEN 3 focused tests; independent verification found no blocking defect. Pass only day/expected/entries/late, excluding names and existing inaccurate onTime; reject inconsistent counts. Totals are student-days, never unique students, and expected minus entries cannot be assumed absences. Typecheck PASS after fixing test typing and an ignored prior workbook helper import. This helper is not yet connected; auth/MFA, quota and feature still pending. No cloud writes.
