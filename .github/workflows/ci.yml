@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -53,3 +53,13 @@ jobs:
         run: |
           test -s .cloudflare/output/v1/workers/default/bundle/index.js
           cmp public/_headers .cloudflare/output/v1/workers/default/assets/_headers
+      - name: Check deployment configuration
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/cloudflare-demo'
+        run: node tools/check_cloudflare_deploy.mjs
+      - name: Deploy verified demo Worker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/cloudflare-demo' && vars.CLOUDFLARE_DEMO_DEPLOY_ENABLED == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEMO_DEPLOY_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          npx --no-install cf deploy --prebuilt --mode production --no-provision
