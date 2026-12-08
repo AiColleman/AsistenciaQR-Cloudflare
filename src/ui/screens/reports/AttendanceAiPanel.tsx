@@ -1,0 +1,82 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, BarChart3, Sparkles } from 'lucide-react';
+
+type Month = { month: string; expected: number; entries: number; late: number };
+type Analysis = { answer: string; aggregate: { from: string; to: string; months: Month[]; levels: { primary: number; secondary: number; other: number }; lateRate: number | null } };
+
+function firstDay(day: string) { return `${day.slice(0, 4)}-03-01` <= day ? `${day.slice(0, 4)}-03-01` : `${day.slice(0, 4)}-01-01`; }
+
+export function AttendanceAiPanel({ schoolId, today }: { schoolId: string; today: string }) {
+  const [from, setFrom] = useState(() => firstDay(today));
+  const [to, setTo] = useState(today);
+  const [question, setQuestion] = useState('');
+  const [data, setData] = useState<Analysis | null>(null);
+  const [stats, setStats] = useState<Analysis['aggregate'] | null>(null);
+  const [statsError, setStatsError] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const requestRef = useRef<AbortController | null>(null);
+  useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setStats(null); setStatsError('');
+    const params = new URLSearchParams({ schoolId, from, to });
+    fetch(`/api/v1/supervision/attendance-ai?${params}`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
+      .then(async response => { const body = await response.json(); if (!response.ok) throw new Error(body?.error?.message || 'No se pudieron cargar las estadísticas.'); return body; })
+      .then(body => { if (!controller.signal.aborted) setStats(body.aggregate); })
+      .catch(err => { if (!controller.signal.aborted) setStatsError(err instanceof Error ? err.message : 'No se pudieron cargar las estadísticas.'); });
+    return () => controller.abort();
+  }, [schoolId, from, to]);
+  async function ask(value: string) {
+    if (!value.trim() || loading) return;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setQuestion(value); setLoading(true); setError(''); setData(null);
+    try {
+      const response = await fetch(`/api/v1/supervision/attendance-ai?${new URLSearchParams({ schoolId })}`, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to, question: value }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body?.error?.message || 'No se pudo generar el análisis.');
+      if (!controller.signal.aborted) setData(body as Analysis);
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'No se pudo generar el análisis.');
+    } finally { if (!controller.signal.aborted) setLoading(false); }
+  }
+  const max = Math.max(1, ...(stats?.months.map(m => m.entries) ?? []));
+  const maxLevel = Math.max(1, stats?.levels.primary ?? 0, stats?.levels.secondary ?? 0, stats?.levels.other ?? 0);
+  return <section className="overflow-hidden rounded-2xl border border-wine/15 bg-white" aria-labelledby="attendance-ai-title">
+    <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+      <div>
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-wine"><Sparkles className="h-4 w-4" aria-hidden="true"/>Análisis con IA</p>
+        <h2 id="attendance-ai-title" className="mt-2 font-serif text-2xl text-ink">Pregunta por los ingresos</h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink-secondary">Consulta los datos de Puerta y compara la asistencia por nivel o mes.</p>
+        <div className="mt-5 grid grid-cols-2 gap-3 text-xs font-semibold text-ink-secondary">
+          <label>Desde<input type="date" value={from} max={to} disabled={loading} onChange={e => { setFrom(e.target.value); setData(null); }} className="mt-1 block w-full rounded-lg border border-hairline bg-white p-2 text-sm text-ink"/></label>
+          <label>Hasta<input type="date" value={to} min={from} max={today} disabled={loading} onChange={e => { setTo(e.target.value); setData(null); }} className="mt-1 block w-full rounded-lg border border-hairline bg-white p-2 text-sm text-ink"/></label>
+        </div>
+        <form className="mt-4 flex gap-2" onSubmit={event => { event.preventDefault(); void ask(question); }}>
+          <label className="sr-only" htmlFor="attendance-ai-question">Pregunta sobre asistencia</label>
+          <input id="attendance-ai-question" value={question} onChange={e => setQuestion(e.target.value)} maxLength={240} placeholder="Ej. ¿Qué mes tuvo más ingresos?" className="min-w-0 flex-1 rounded-xl border border-hairline bg-[#faf7f5] px-3 py-3 text-sm text-ink"/>
+          <button disabled={loading || !question.trim()} className="inline-flex items-center gap-2 rounded-xl bg-wine px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{loading ? 'Analizando…' : 'Preguntar'}<ArrowUpRight className="h-4 w-4"/></button>
+        </form>
+        <div className="mt-3 flex flex-wrap gap-2">{['Resumen de asistencia', 'Comparar primaria y secundaria', '¿Qué mes tuvo más ingresos?', 'Tendencia de tardanzas'].map(q => <button type="button" key={q} disabled={loading} onClick={() => void ask(q)} className="rounded-full border border-wine/15 px-3 py-1.5 text-xs text-wine hover:bg-wine/5 disabled:opacity-50">{q}</button>)}</div>
+        <p className="mt-3 text-xs text-ink-muted">Consultas generales de Puerta, sin nombres ni DNI. La respuesta puede contener errores.</p>
+      </div>
+      <div className="rounded-xl bg-[#f7f0eb] p-5" aria-live="polite">
+        {error ? <p role="alert" className="text-sm text-rose-800">{error}</p> : data ? <>
+          <p className="text-xs font-semibold uppercase tracking-wider text-wine">Lectura del período</p>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-ink">{data.answer}</p>
+        </> : <div className="flex min-h-36 flex-col justify-center"><BarChart3 className="h-7 w-7 text-wine/50"/><p className="mt-3 font-serif text-xl text-ink">Un vistazo a tus datos</p><p className="mt-2 text-sm text-ink-secondary">Elige un período y haz una pregunta para ver el análisis y el gráfico mensual.</p></div>}
+        {statsError && <p role="alert" className="mt-3 text-xs text-rose-800">{statsError}</p>}
+        {stats && stats.months.length === 0 && <p className="mt-3 text-xs text-ink-muted">No hay jornadas registradas en el período.</p>}
+        {stats && stats.months.length > 0 && <div className="mt-5 border-t border-wine/10 pt-4"><p className="flex items-center gap-2 text-xs font-semibold text-ink"><BarChart3 className="h-4 w-4 text-wine"/>Ingresos por mes</p><div className="mt-3 space-y-2">{stats.months.map(month => <div key={month.month} className="grid grid-cols-[4.5rem_1fr_3rem] items-center gap-2 text-xs"><span>{month.month}</span><span className="h-2 overflow-hidden rounded-full bg-wine/10"><span className="block h-full rounded-full bg-wine" style={{ width: `${100 * month.entries / max}%` }}/></span><span className="text-right tabular-nums">{month.entries}</span></div>)}</div><p className="mt-3 text-xs text-ink-muted">Cada ingreso cuenta en su jornada; no son estudiantes únicos.</p></div>}
+        {stats && stats.months.length > 0 && <div className="mt-4 border-t border-wine/10 pt-4"><p className="text-xs font-semibold text-ink">Cantidad de ingresos por nivel</p><div className="mt-3 space-y-2">{[['Primaria', stats.levels.primary], ['Secundaria', stats.levels.secondary], ...(stats.levels.other ? [['Otros niveles', stats.levels.other] as [string, number]] : [])].map(([label, value]) => <div key={label} className="grid grid-cols-[5.5rem_1fr_3rem] items-center gap-2 text-xs"><span>{label}</span><span className="h-2 overflow-hidden rounded-full bg-wine/10"><span className="block h-full rounded-full bg-wine" style={{ width: `${100 * Number(value) / maxLevel}%` }}/></span><span className="text-right tabular-nums">{value}</span></div>)}</div><p className="mt-3 text-xs text-ink-muted">Cantidades, no porcentajes de asistencia.</p></div>}
+      </div>
+    </div>
+  </section>;
+}
