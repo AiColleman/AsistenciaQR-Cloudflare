@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 7.2 prepared; remote acceptance pending Actions execution. Baseline: 2736fff. Checks: backend units and secret-free clean install/types/Worker build passed locally; GitHub run still absent.
+Current unit: 7.2; repository Actions enabled by owner, remote execution check in progress. Baseline: 2736fff. Local backend units and independent secret-free clean build passed.
 
 ## Specs
 
@@ -24,7 +24,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 6.2 — S1, S4–S6: Brevo HTTPS API and minute scheduled consumer active; synthetic invitation delivered to the approved inbox. Route: inline implementation; independent local/live verification PASS. Status: DONE. Implementation: 1eed54f; deployment: 0ba1a33ffa0e487ea0c39907d3223486; activation configuration and evidence committed with this update.
 - [ ] 6.3 — S1, S4, S5, S7: Telegram; implementation c31b333 and independent local/live activation verification PASS. Dedicated bot published in version c817d1564355494dbea24ca108b176cc. PENDING_INPUT: recipient must press Start on the portal-generated link, then verify a synthetic QR notification and revocation. Route: inline implementation/configuration after delegated map; independent verification for risks 2/4/5. Existing single-pr strategy retained.
 - [x] 7.1 — S1, S4, S8: public school crest/CSS cache; DONE. Route: inline configuration; independent HTTP verification PASS (risk 5). Published version a3b9d00bcf614f1e821bd51a534057cb with unchanged Worker code and assets; source/evidence committed with this update.
-- [ ] 7.2 — S1, S5, S9: CI; implementation 2bdaad3 pushed, local and independent clean-build verification PASS. PENDING_INPUT: inspect repository Actions permissions, then observe a successful remote execution. Route: inline workflow configuration after delegated map; independent verifier for risk 5. No CD or production credentials.
+- [ ] 7.2 — S1, S5, S9: CI; implementation 2bdaad3 pushed, local and independent clean-build verification PASS. Owner enabled repository Actions; actual remote run verification IN_PROGRESS. Route: inline workflow configuration after delegated map; independent verifier for risk 5. No CD or production credentials.
 - [ ] 7.3 — S5: CD; PENDING.
 - [ ] 8 — Workers AI; PENDING under earlier owner request.
 
@@ -64,3 +64,4 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L32 — Published workflow implementation 2bdaad3 to the private demo branch. Parent selected-backend check passed 25 files / 174 tests in 7.71 seconds. Local YAML helper parsers were unavailable; no parser result fabricated. Existing action pins were verified against their public action.yml sources. No frontend or integration-server suites.
 - L33 — Independent fresh-copy verification PASS: exact candidate archived outside the workspace, credential environment names removed, npm ci (289 packages), Vinext typegen, nonincremental typecheck and Worker build all exited 0. Worker entrypoint exists and packaged _headers matches source SHA-256. No unit suites repeated. This was Windows/Node 26.7/npm 11.19, not the intended Ubuntu/Node 24 runner. Engine/install-script/deprecation/sourcemap/bundler warnings did not fail checks.
 - L34 — Independent remote map confirms exact branch head and workflow content, active workflow registration and no skip marker. GitHub reports zero Actions runs/check runs; three unrelated third-party suites do not count as CI. The trigger failure cause is unproven. Connected GitHub Fetch rejected GET actions/permissions as an unsupported endpoint. Need the owner's Actions-permissions setting before safe continuation; do not invent a successful run, broaden permissions, deploy, or touch the original repository. Risk item 5. Task 7.3 remains pending. Rollback boundary: revert the demo CI workflow adaptation; app deployment/data unchanged.
+- L35 — Owner screenshots resolved the earlier uncertainty: actions were allowed by policy, but repository Actions itself was not enabled. The Actions page explicitly offered Enable Actions on this repository. Owner pressed that button and confirmed "ya esta". Preserve read-only permissions; push this activation checkpoint to verify the configured automatic trigger on the private demo branch. No new application tests or builds required locally; the missing proof is the Ubuntu/Node 24 execution.

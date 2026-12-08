@@ -1,6 +1,6 @@
 # CI de la demo Cloudflare
 
-El workflow `.github/workflows/ci.yml` valida únicamente `JOSECHOCCE/AsistenciaQR-Cloudflare`. Su ejecución remota todavía requiere comprobación: GitHub reconoce el workflow como activo, pero no creó una ejecución para el primer push de esta adaptación.
+El workflow `.github/workflows/ci.yml` valida únicamente `JOSECHOCCE/AsistenciaQR-Cloudflare`. El primer push no inició ninguna ejecución porque Actions no estaba habilitado en el repositorio. El propietario ya pulsó Enable Actions on this repository; se está comprobando una nueva ejecución automática.
 
 ## Qué comprueba
 
