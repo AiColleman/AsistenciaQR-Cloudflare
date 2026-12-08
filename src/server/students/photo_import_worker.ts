@@ -85,7 +85,7 @@ export async function processPhotoImportItem(pool: Pool, bucket: CloudflareR2Buc
 }
 
 export async function maintainPhotoImports(env: CloudflareRuntimeEnv) {
-  if (env.PHOTO_IMPORT_ENABLED !== 'true' || !env.HYPERDRIVE?.connectionString || !env.PHOTOS_BUCKET) return { disabled: true };
+  if (!env.HYPERDRIVE?.connectionString || !env.PHOTOS_BUCKET) return { disabled: true };
   const pool = createHyperdrivePool(env.HYPERDRIVE.connectionString);
   try {
     await settleExhaustedClaims(pool);

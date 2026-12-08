@@ -1,4 +1,4 @@
-# Bulk photo import backend
+# Bulk photo import
 
 Scope: private Cloudflare demo. An active administrator with MFA selects an academic year. The photo belongs to the student's existing profile; the selected year limits which students can match. Individual photo upload remains available.
 
@@ -36,6 +36,6 @@ Unconfirmed sources expire after 24 hours and confirmed sources after 72 hours. 
 
 ## Activation and review
 
-Apply migration `060_bulk_photo_import` to the demo database before enabling the scheduled path with Worker variable `PHOTO_IMPORT_ENABLED=true`. Retain existing Hyperdrive, private PHOTOS_BUCKET and REPORTS_QUEUE bindings. No new paid product is required. Source object keys are private implementation details and are never returned in status responses.
+Apply migration `060_bulk_photo_import` to the demo database before deploying this Worker. Scheduled maintenance runs when Hyperdrive and the private photos bucket are bound. Retain existing Hyperdrive, private PHOTOS_BUCKET and REPORTS_QUEUE bindings. No new paid product is required. Source object keys are private implementation details and are never returned in status responses.
 
-The visible import screen is pending approval of the Figma prototype. The backend routes and queue integration are implemented locally; no deployment is implied by this document.
+The approved screen is integrated under Students → Annual roster → Cargar fotos en lote. Upload a ZIP, review exact matches and confirm the displayed count. Progress resumes within the same browser session; recoverable failures can be retried. An acknowledged confirmation or retry continues polling if its immediate status request fails. Migration 060 was applied to the isolated demo database on 2026-12-08 and its recorded checksum matches the source. Deployment is left to the existing CI/CD after push; no deployment verification was requested.

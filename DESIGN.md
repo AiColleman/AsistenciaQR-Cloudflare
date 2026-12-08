@@ -55,3 +55,14 @@
    - **Control de Puerta (`CONTROL_STAFF`):** Cabina de escaneo y verificación fotográfica sin ruido administrativo.
    - **Docente (`TEACHER`):** Cuaderno de aula táctil, escaneable y cómodo en móvil y laptop.
    - **Apoderado (`GUARDIAN`):** Portal familiar cálido y sereno, claramente distinto del backoffice escolar.
+
+## Preferencias del propietario para prototipos — 2026-12-08
+
+- Consultar referencias concretas de **21st.dev antes de diseñar o refinar** botones, tablas, tarjetas e iconos. Elegirlas por su utilidad en el recorrido real y documentar las referencias utilizadas.
+- Evitar tarjetas genéricas: no resolver todos los indicadores como cajas idénticas con un número y una etiqueta. Establecer jerarquía entre el indicador principal, estados secundarios y acciones.
+- Mantener la identidad institucional (borgoña, marfil, Fraunces e Inter). Las referencias de 21st orientan estructura y comportamiento; no sustituyen la identidad del colegio.
+- Usar iconos consistentes y con función informativa. No añadir gráficas de tendencias o cifras que no representen datos del sistema.
+- Preparar las revisiones en el archivo original de Figma. La integración visible requiere la aprobación explícita del propietario.
+- Usar las referencias gratuitas disponibles. Si se agota una cuota, no activar cobros ni contratar planes sin autorización.
+
+Estas preferencias forman parte del contexto de diseño que debe leer Impeccable en este proyecto y se complementan con los briefs de cada superficie.

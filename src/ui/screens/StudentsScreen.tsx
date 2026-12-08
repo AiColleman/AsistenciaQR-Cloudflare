@@ -24,6 +24,7 @@ import {
 } from '@/ui/lib/workspace-api';
 import { WorkspaceModuleHost } from '@/ui/components/WorkspaceModuleHost';
 import { RosterDeletionDialog } from '@/ui/screens/RosterDeletionDialog';
+import { PhotoImportScreen } from '@/ui/screens/PhotoImportScreen';
 import {
   defaultRosterDate, IncorporationPlacement, SectionTransfer, useRosterWrite,
   type IncorporatedStudent, type Placement, type RosterActionContext,
@@ -59,6 +60,7 @@ export function StudentsScreen({
   const [rosterYearId, setRosterYearId] = useState('');
   const [rosterRevision, setRosterRevision] = useState(0);
   const [deleteRosterYear, setDeleteRosterYear] = useState<string | null>(null);
+  const [showPhotoImport, setShowPhotoImport] = useState(false);
   const detailRequest = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const drawerOpen = activeTab === 'roster' && (drawerMode === 'create' || drawerMode === 'transfer' || selected !== null);
@@ -312,13 +314,15 @@ export function StudentsScreen({
         </div>
       )}
 
-      {activeTab === 'roster' && <div className="flex justify-end">
+      {activeTab === 'roster' && !showPhotoImport && <div className="flex flex-wrap justify-end gap-3">
+        <button type="button" disabled={!rosterYearId} onClick={() => setShowPhotoImport(true)} className="inline-flex items-center gap-2 rounded-xl border border-wine/20 bg-white px-4 py-2.5 text-sm font-semibold text-wine disabled:opacity-50"><Camera className="size-4"/>Cargar fotos en lote</button>
         <button type="button" disabled={!rosterYearId} onClick={() => setDeleteRosterYear(rosterYearId)}
           className="rounded-xl border border-rose-300 bg-white px-4 py-2.5 text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50">
           Revisar borrado del padrón
         </button>
       </div>}
-      {activeTab === 'roster' && (
+      {activeTab === 'roster' && showPhotoImport && <PhotoImportScreen key={`${school.id}:${rosterYearId}`} schoolId={school.id} yearId={rosterYearId} onBack={() => { setShowPhotoImport(false); setRosterRevision(value => value + 1); }} onAccessFailure={onAccessFailure} />}
+      {activeTab === 'roster' && !showPhotoImport && (
         <WorkspaceModuleHost
           moduleKey="roster"
           school={school}
