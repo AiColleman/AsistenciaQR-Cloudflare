@@ -1,6 +1,6 @@
 # Telegram en la demo Cloudflare
 
-La adaptación reutiliza el Portal Familiar, los enlaces de un solo uso y el outbox de Puerta. La activación remota está pendiente de un bot exclusivo de la demo. El bot del colegio y sus credenciales no se reutilizan.
+La demo usa el bot exclusivo [@controlaistenciacloudflare_bot](https://t.me/controlaistenciacloudflare_bot), con webhook privado activo en Cloudflare. Se reutilizan el Portal Familiar, los enlaces de un solo uso y el outbox de Puerta. El bot del colegio y sus credenciales no se reutilizan. La vinculación del chat y la prueba de aviso real siguen pendientes.
 
 ## Activación
 
