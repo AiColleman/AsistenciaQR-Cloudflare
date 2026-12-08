@@ -1,5 +1,8 @@
 import vinextHandler from 'vinext/server/fetch-handler';
-import { processReportQueueBatch, type ReportQueueMessage } from './server/reports/report_queue_consumer.js';
+import type { ReportQueueMessage } from './server/reports/report_queue_consumer.js';
+import { processDemoQueue } from './server/students/photo_import_queue.js';
+import { maintainPhotoImports } from './server/students/photo_import_worker.js';
+import type { PhotoImportMessage } from './server/students/photo_import_service.js';
 import { processScheduledIdentityMail } from './server/auth/identity_mail_scheduled.js';
 import { withImmediateInvitationMail } from './server/auth/identity_mail_immediate.js';
 import { processRosterPhotoCleanup } from './server/students/roster_photo_cleanup.js';
@@ -19,10 +22,12 @@ export default {
     })(), (async () => {
       const outcomes = await processRosterPhotoCleanup(env);
       if (!outcomes.disabled) console.log(JSON.stringify({ worker: 'roster-photo-cleanup', outcomes }));
+    })(), (async () => {
+      await maintainPhotoImports(env);
     })() ]);
     if (results.some(result => result.status === 'rejected')) throw new Error('SCHEDULED_DISPATCH_UNAVAILABLE');
   },
-  async queue(batch: MessageBatch<ReportQueueMessage>, env: unknown): Promise<void> {
-    await processReportQueueBatch(batch, env);
+  async queue(batch: MessageBatch<ReportQueueMessage | PhotoImportMessage>, env: CloudflareRuntimeEnv): Promise<void> {
+    await processDemoQueue(batch, env);
   },
 };

@@ -21,12 +21,13 @@ export interface CloudflareR2PutOptions {
 
 export interface CloudflareR2BucketBinding {
   put(key: string, value: ArrayBuffer | ArrayBufferView | string | ReadableStream | null, options?: CloudflareR2PutOptions): Promise<unknown>;
-  get(key: string): Promise<CloudflareR2ObjectBody | null>;
+  get(key: string, options?: { range?: { offset: number; length: number } }): Promise<CloudflareR2ObjectBody | null>;
   delete(keys: string | string[]): Promise<void>;
 }
 
 export interface CloudflareQueueBinding<T = unknown> {
   send(message: T): Promise<void>;
+  sendBatch?(messages: Array<{ body: T }>): Promise<void>;
 }
 
 export interface CloudflareRuntimeEnv {

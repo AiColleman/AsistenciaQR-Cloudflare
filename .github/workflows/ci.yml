@@ -47,6 +47,9 @@ jobs:
             tests/unit/telegram-cloudflare.test.ts \
             tests/unit/telegram-worker-hooks.test.ts \
             tests/unit/roster-photo-cleanup.test.ts \
+            tests/unit/photo-import-archive.test.ts \
+            tests/unit/photo-import-http.test.ts \
+            tests/unit/photo-import-queue.test.ts \
             tests/unit/telegram-deadline.test.ts
       - name: Build the Cloudflare Worker
         run: npm run build:vinext
