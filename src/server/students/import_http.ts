@@ -28,9 +28,9 @@ function safeImportError(error: unknown): AppError {
     : new DependencyUnavailableError();
 }
 
-function previewStream(
+function importStream(
   request: Request, headers: Headers, correlationId: string,
-  work: (report: ImportProgressReporter) => Promise<unknown>
+  work: (report: ImportProgressReporter) => Promise<unknown>, resultKey: 'preview' | 'result' = 'preview'
 ): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();
@@ -44,7 +44,7 @@ function previewStream(
   const processing = (async () => {
     try {
       const preview = await work(async progress => send({ type: 'progress', ...progress }));
-      await send({ type: 'complete', preview });
+      await send({ type: 'complete', [resultKey]: preview });
     } catch (error) {
       const safe = safeImportError(error);
       await send({ type: 'error', status: safe.statusCode, error: {
@@ -294,7 +294,7 @@ export function createImportHandlers(deps: ImportHttpDependencies) {
           report
         );
         if (request.headers.get('accept')?.includes('application/x-ndjson')) {
-          return previewStream(request, headers, correlationId, run);
+          return importStream(request, headers, correlationId, run);
         }
         const preview = await run();
         return Response.json(preview, { status: 201, headers });
@@ -304,6 +304,11 @@ export function createImportHandlers(deps: ImportHttpDependencies) {
       uuid.parse(request.headers.get('Idempotency-Key'));
       const rawBody = await readBoundedJson(request, MAX_COMMIT_JSON_BYTES);
       const parsedBody = commitBodySchema.parse(rawBody ?? {});
+      if (request.headers.get('accept')?.includes('application/x-ndjson')) {
+        return importStream(request, headers, correlationId, report => service.commitImport(
+          actorId, schoolId, { jobId: jobId!, selectedRowKeys: parsedBody.selectedRowKeys }, correlationId, report
+        ), 'result');
+      }
       const result = await service.commitImport(
         actorId,
         schoolId,

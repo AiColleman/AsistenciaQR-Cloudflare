@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 11 — real roster-preview progress completed in d9b2d1f. Baseline: f6e14ff. Delivery: single-pr; no PR requested.
+Current unit: 12 — roster confirmation progress and batched new-student writes. Baseline: a083bb4. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -25,6 +25,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S13 — Owner: "noe si estara funionando pero se dera demasiado a ui no pondriamos un cargando con porentaek?"; authorization: "integralo". Integrate actual validated-row progress, percentage and elapsed time into the existing loader. Reduce repeated database queries. Preserve authenticated JSON clients, explicit final confirmation and annual roster isolation. No paid resources or live roster mutation during verification.
 
+- S14 — Owner: "onta nose muestra un porcentakje , y demaiado se esta demorando, usa 21st si vas hacer lo del porcentaje". Screenshot shows the confirmation stage for 810 CREATE rows, which S13 did not cover. Add true confirmation progress and reduce its repeated queries, preserving atomic commit, role/year/section checks, idempotent replay and conflict handling. Use 21st references within free access; no new paid resources.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -43,6 +45,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 10.4 — S1, S11: integrate photo import UI, activate migration 060 and push demo; inline; commit 565f99f pushed to demo/feature/cloudflare-demo. Typecheck, focused backend checks, independent Worker build and scoped recovery recheck PASS. Deployment check explicitly skipped.
 
 - [x] 11 — S1, S4, S13: real streamed roster-preview progress and batched preview SQL; route inline with independent risk verification. DONE in d9b2d1f. 364 authored changed lines including focused tests/docs; single-pr strategy retained. Focused backend/typecheck checks and independent TEMP PostgreSQL verification passed; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
+
+- [ ] 12 — S1, S4, S14: streamed confirmation progress and batched pure-new roster writes; route inline after read-only mapping, with independent verification for data/concurrency/security/delivery. VERIFIED, awaiting work-unit commit. Existing single-pr strategy retained. Focused backend/typecheck and independent TEMP PostgreSQL verification PASS; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
 
 ## Log
 
@@ -132,3 +136,9 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L70 — 2026-12-08 owner: "integralo" after the real-progress proposal. Read-only Cloudflare evidence: latest preview succeeded HTTP 201 but took 126871 ms; existing API only returns final JSON and the loader has no row progress. Unit 11 adds opt-in NDJSON progress to the same authenticated endpoint and batches reads/persistence; legacy JSON remains supported. Design follows existing school loader; explicit integration approval above. No new cloud resources or schema changes.
 
 - L71 — Unit 11 verification: focused backend tests RED before implementation (query budget: 760 statements; stream media type absent), then GREEN (2 files / 7 tests). Typecheck and JavaScript syntax checks PASS. Independent verification PASS: HTTP cancellation/authentication and real local PostgreSQL TEMP-only school/year isolation, JSONB persistence and rollback probes. No frontend/browser/live-deployment tests. New protocol is opt-in Accept: application/x-ndjson with progress {phase,processed,total}, final complete {preview}, or sanitized error. Legacy JSON remains 201.
+
+- L72 — 2026-12-08 owner: "onta nose muestra un porcentakje , y demaiado se esta demorando, usa 21st si vas hacer lo del porcentaje". Screenshot confirms pending commit of 810 synthetic rows/38 planned sections. Prior work covered preview only. Read-only map found one advisory-lock query and up to six data queries per new roster row. Unit12 adds opt-in commit streaming, grouped statuses/locks and a bounded fast path only when all selected rows are new identities; other edit flows remain supported. No live import is submitted by the agent.
+
+- L73 — Unit12 verification: RED confirmation scenario showed 5682 statements for 810 new rows with existing sections, and commit endpoint lacked NDJSON. GREEN: 3 focused backend files / 12 distinct tests across focused runs, typecheck and static JS syntax PASS. Pure-new path batches 100 rows inside the existing transaction; other edits retain original checks. Independent real local PostgreSQL TEMP probes PASS: 810 exact identities/enrollments/statuses, 810 granted advisory locks, failure after row800 rolls back all, school/document isolation and post-preflight conflict guard. No live import, frontend/browser or deployment check. The UI shows 0% while preparing, counts actual applied rows, caps at99% until final commit; success screen follows COMMIT. 21st progress references consulted with free metadata; paid code quota remains exhausted.
+
+- L74 — Scoped independent recheck caught fallback progress after a failed row-status UPDATE. Added rowFailed guard and an observed RED→GREEN regression for failure at row25. Final focused file: 5 tests PASS; independent bounded recheck PASS. This preserves actual progress and full transaction rollback.

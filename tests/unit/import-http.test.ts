@@ -232,5 +232,17 @@ describe('ST-07 authenticated import HTTP boundary', () => {
     service.commitImport.mockRejectedValueOnce(new ConflictError('El padrón cambió desde la vista previa'));
     const conflict = await handlers.commit(commitReq({}));
     expect(conflict.status).toBe(409);
+
+    const committed = { jobId, status: 'COMMITTED', createdCount: 810, rows: [] };
+    service.commitImport.mockImplementationOnce(async (_actor: unknown, _school: unknown, _input: unknown, _correlation: unknown, report: (value: unknown) => Promise<void>) => {
+      await report({ phase: 'applying', processed: 400, total: 810 });
+      await report({ phase: 'committing', processed: 810, total: 810 });
+      return committed;
+    });
+    const streamed = await handlers.commit(commitReq({}, { accept: 'application/x-ndjson' }));
+    expect(streamed.headers.get('content-type')).toContain('application/x-ndjson');
+    const events = (await streamed.text()).trim().split('\n').map(line => JSON.parse(line));
+    expect(events[0]).toMatchObject({ type: 'progress', processed: 400, total: 810 });
+    expect(events.at(-1)).toEqual({ type: 'complete', result: committed });
   });
 });

@@ -9,6 +9,7 @@ import {
   ConflictError,
 } from '../contracts/errors.js';
 import { assertAllowedImportFileName, parseSpreadsheet } from './spreadsheet_parser.js';
+import { insertNewRosterBatch, type NewRosterRow } from './new_roster_batch.js';
 import {
   compactLookupToken,
   matchCatalogLevel,
@@ -22,7 +23,7 @@ export type ImportKind = 'ROSTER' | 'STUDENTS' | 'ENROLLMENTS' | 'GUARDIANS' | '
 export type ImportRowAction = 'CREATE' | 'MATCH' | 'DIFF' | 'UPDATE' | 'REJECT';
 
 export interface ImportProgress {
-  phase: 'reading' | 'validating' | 'saving';
+  phase: 'reading' | 'validating' | 'saving' | 'preparing' | 'applying' | 'committing';
   processed: number;
   total: number;
 }
@@ -1388,7 +1389,8 @@ export class ImportService {
     actorId: string,
     schoolId: string,
     input: CommitImportInput,
-    correlationId?: string
+    correlationId?: string,
+    onProgress?: ImportProgressReporter
   ): Promise<CommitImportResult> {
     await this.assertAdmin(actorId, schoolId);
 
@@ -1406,6 +1408,7 @@ export class ImportService {
       return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
     };
 
+    await onProgress?.({ phase: 'preparing', processed: 0, total: 0 });
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -1482,6 +1485,7 @@ export class ImportService {
       );
 
       const rows = rowsRes.rows;
+      await onProgress?.({ phase: 'preparing', processed: 0, total: rows.length });
       const validRowKeys = new Set(rows.filter((r) => r.action !== 'REJECT').map((r) => String(r.row_key)));
       if (validRowKeys.size === 0) {
         throw new ValidationError('No existen filas válidas para confirmar en este lote de importación');
@@ -1504,9 +1508,17 @@ export class ImportService {
           .filter(Boolean)
       )].sort();
 
-      for (const lockCode of lockCodes) {
-        await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`, [schoolId, lockCode]);
-      }
+      // Each recursive step depends on the previous lock, preserving the sorted order.
+      await client.query(
+        `WITH RECURSIVE student_locks(position, locked) AS (
+           SELECT 1, pg_advisory_xact_lock(hashtextextended($1 || ':' || ($2::text[])[1], 0))
+           WHERE cardinality($2::text[]) > 0
+           UNION ALL
+           SELECT position + 1, pg_advisory_xact_lock(hashtextextended($1 || ':' || ($2::text[])[position + 1], 0))
+           FROM student_locks WHERE position < cardinality($2::text[])
+         ) SELECT count(*) FROM student_locks`,
+        [schoolId, lockCodes]
+      );
 
       let rosterYearEnd: string | null = null;
       let rosterDefaultEffectiveDate: string | null = null;
@@ -1727,7 +1739,28 @@ export class ImportService {
       let skippedCount = 0;
       let rejectedCount = 0;
 
-      for (const row of rows) {
+      const selectedRows = rows.filter(row => row.action !== 'REJECT' && (!selectedSet || selectedSet.has(row.row_key)));
+      let newRosterResults: Map<string, { studentId: string; enrollmentId: string }> | undefined;
+      if (job.kind === 'ROSTER' && selectedRows.length > 1 && selectedRows.every(row => row.action === 'CREATE' && row.details?.studentAction === 'CREATE')) {
+        const prepared: NewRosterRow[] = [];
+        for (const row of selectedRows) {
+          const data = row.raw_data || {}, details = row.details || {};
+          const code = String(data.student_code || row.row_key).trim();
+          let sectionId = String(details.sectionId || '');
+          if (details.willCreateSection && details.pendingStructure) sectionId = await ensurePlannedSection(sectionId, details.pendingStructure);
+          if (!sectionId || !validSectionIds.has(sectionId)) throw new ConflictError(`La sección configurada para '${code}' ya no existe en el año lectivo; genere una nueva vista previa`);
+          prepared.push({ rowId: row.id, code, givenNames: String(data.given_names || '').trim(), familyNames: String(data.family_names || '').trim(),
+            documentType: String(data.document_type ?? '').trim() || 'DNI', documentNumber: String(data.document_number ?? '').trim() || null,
+            sectionId, effectiveDate: String(details.effectiveDate || rosterDefaultEffectiveDate) });
+        }
+        newRosterResults = await insertNewRosterBatch(client, schoolId, job.academic_year_id, prepared, async processed => {
+          await onProgress?.({ phase: 'applying', processed, total: rows.length });
+        });
+      }
+
+      for (const [rowOffset, row] of rows.entries()) {
+        let rowFailed = false;
+        try {
         const rowIndex = Number(row.row_index);
         const rowKey = row.row_key;
         const action = row.action as ImportRowAction;
@@ -1765,6 +1798,13 @@ export class ImportService {
             `UPDATE app.import_rows SET commit_status = 'SKIPPED' WHERE id = $1`,
             [row.id]
           );
+          continue;
+        }
+
+        const inserted = newRosterResults?.get(row.id);
+        if (inserted) {
+          createdCount++;
+          processedRows.push({ rowIndex, rowKey, action: 'CREATE', status: 'COMMITTED', ...inserted });
           continue;
         }
 
@@ -2107,8 +2147,17 @@ export class ImportService {
           });
           await client.query(`UPDATE app.import_rows SET commit_status = 'COMMITTED' WHERE id = $1`, [row.id]);
         }
+        } catch (error) {
+          rowFailed = true;
+          throw error;
+        } finally {
+          if (!rowFailed && !newRosterResults && processedRows.length === rowOffset + 1 && (processedRows.length % 25 === 0 || processedRows.length === rows.length)) {
+            await onProgress?.({ phase: 'applying', processed: processedRows.length, total: rows.length });
+          }
+        }
       }
 
+      await onProgress?.({ phase: 'committing', processed: rows.length, total: rows.length });
       const committedAt = this.clock.now().toISOString();
 
       const result: CommitImportResult = {

@@ -297,10 +297,10 @@ var ImportKit = (function () {
   function createLoader(container, opts) {
     const meta = [opts.fileName, opts.rowCount ? `${opts.rowCount} filas` : ''].filter(Boolean).join(' · ');
     container.innerHTML = `<div class="ik-loader" role="status">
-      <div class="ik-loader-heading"><strong class="ik-loader-title">${escHtml(opts.title || 'Procesando archivo…')}</strong><span class="ik-loader-percent"></span></div>
+      <div class="ik-loader-heading"><strong class="ik-loader-title">${escHtml(opts.title || 'Procesando archivo…')}</strong><span class="ik-loader-percent">${opts.operation === 'commit' ? '0 %' : ''}</span></div>
       ${meta ? `<p class="ik-loader-meta">${escHtml(meta)}</p>` : ''}
-      <div class="ik-progress-track is-pending" role="progressbar" aria-label="${escHtml(opts.title || 'Procesando archivo')}" aria-valuemin="0" aria-valuemax="100"><span></span></div>
-      <div class="ik-loader-footer"><span class="ik-loader-count">Esperando al servidor…</span><span class="ik-loader-elapsed" aria-live="off"></span></div>
+      <div class="ik-progress-track${opts.operation === 'commit' ? '' : ' is-pending'}" role="progressbar" aria-label="${escHtml(opts.title || 'Procesando archivo')}" aria-valuemin="0" aria-valuemax="100" ${opts.operation === 'commit' ? 'aria-valuenow="0"' : ''}><span></span></div>
+      <div class="ik-loader-footer"><span class="ik-loader-count">${opts.operation === 'commit' ? 'Preparando confirmación · los cambios serán definitivos al terminar' : 'Esperando al servidor…'}</span><span class="ik-loader-elapsed" aria-live="off"></span></div>
     </div>`;
     const title = container.querySelector('.ik-loader-title');
     const percent = container.querySelector('.ik-loader-percent');
@@ -317,7 +317,16 @@ var ImportKit = (function () {
     const timer = setInterval(tick, 1000);
     return {
       update(progress) {
-        if (progress.phase === 'validating' && progress.total > 0) {
+        const commit = opts.operation === 'commit';
+        if (commit) {
+          const value = progress.total > 0 ? Math.min(99, Math.floor(progress.processed * 100 / progress.total)) : 0;
+          title.textContent = progress.phase === 'preparing' ? 'Preparando colegio y secciones…' : progress.phase === 'committing' ? 'Confirmando los cambios…' : 'Aplicando filas del padrón…';
+          percent.textContent = `${value} %`;
+          count.textContent = progress.phase === 'preparing' ? 'Comprobando el año, los permisos y las secciones' : `${progress.processed} de ${progress.total} filas procesadas · pendiente de confirmación final`;
+          track.classList.remove('is-pending');
+          track.setAttribute('aria-valuenow', String(value));
+          fill.style.width = `${value}%`;
+        } else if (progress.phase === 'validating' && progress.total > 0) {
           const value = Math.floor(progress.processed * 100 / progress.total);
           title.textContent = 'Validando estudiantes…';
           percent.textContent = `${value} %`;

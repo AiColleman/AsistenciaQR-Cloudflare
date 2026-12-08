@@ -108,8 +108,8 @@ var SchoolImports = (function () {
         const event = JSON.parse(line);
         if (event.type === 'progress') {
           if (Number.isInteger(event.processed) && Number.isInteger(event.total) && event.processed >= 0 && event.processed <= event.total) onProgress?.(event);
-        } else if (event.type === 'complete' && object(event.preview) && typeof event.preview.id === 'string') {
-          result = event.preview;
+        } else if (event.type === 'complete' && (object(event.preview) && typeof event.preview.id === 'string' || object(event.result) && typeof event.result.jobId === 'string')) {
+          result = event.preview || event.result;
         } else if (event.type === 'error') {
           const state = event.status === 403 ? 'forbidden' : event.status === 401 ? 'expired' : event.status === 409 ? 'conflict' : event.status === 422 || event.status === 400 ? 'validation' : 'unavailable';
           throw failure(state, { message: event.error?.message || '', code: event.error?.code || '' });
@@ -175,18 +175,19 @@ var SchoolImports = (function () {
         }
         return readPreview(response, onProgress);
       },
-      commitImport(jobId, selectedRowKeys, idempotencyKey, signal) {
+      async commitImport(jobId, selectedRowKeys, idempotencyKey, signal, onProgress) {
         const payload = selectedRowKeys ? { selectedRowKeys } : {};
-        return send(`/api/v1/imports/${encodeURIComponent(jobId)}/commit?${new URLSearchParams({ schoolId })}`, {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'Idempotency-Key': idempotencyKey,
-          },
-          body: JSON.stringify(payload),
-          signal,
-        });
+        let response;
+        try {
+          response = await fetcher(`/api/v1/imports/${encodeURIComponent(jobId)}/commit?${new URLSearchParams({ schoolId })}`, {
+            method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+            body: JSON.stringify(payload), signal,
+          });
+        } catch (error) {
+          throw failure(error.name === 'AbortError' ? 'cancelled' : 'offline');
+        }
+        return readPreview(response, onProgress);
       },
     };
   }
@@ -964,12 +965,15 @@ var SchoolImports = (function () {
         title: 'Confirmando importación en el colegio',
         fileName: selectedFile ? selectedFile.name : '',
         rowCount: partial ? selectedKeys.size : validPreviewRows().length,
+        operation: 'commit',
       });
       if (controller) controller.abort();
       controller = new AbortController();
 
       try {
-        const result = await api.commitImport(previewData.id, keysToSend, pendingCommitKey, controller.signal);
+        const result = await api.commitImport(previewData.id, keysToSend, pendingCommitKey, controller.signal, progress => {
+          if (!disposed && version === generation && activeLoader) activeLoader.update(progress);
+        });
         if (disposed || version !== generation) return;
         clearLoader();
         committedYearId = academicYearId;
