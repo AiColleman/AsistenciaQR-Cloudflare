@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 7.3 investigation. Baseline: 96070fb. CI passed; automatic deployment design and access require resolution.
+Current unit: 7.3 completed. Baseline: 96070fb. CI and guarded automatic deployment verified.
 
 ## Specs
 
@@ -25,7 +25,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [ ] 6.3 — S1, S4, S5, S7: Telegram; implementation c31b333 and independent local/live activation verification PASS. Dedicated bot published in version c817d1564355494dbea24ca108b176cc. PENDING_INPUT: recipient must press Start on the portal-generated link, then verify a synthetic QR notification and revocation. Route: inline implementation/configuration after delegated map; independent verification for risks 2/4/5. Existing single-pr strategy retained.
 - [x] 7.1 — S1, S4, S8: public school crest/CSS cache; DONE. Route: inline configuration; independent HTTP verification PASS (risk 5). Published version a3b9d00bcf614f1e821bd51a534057cb with unchanged Worker code and assets; source/evidence committed with this update.
 - [x] 7.2 — S1, S5, S9: CI; DONE. Implementation 2bdaad3, activation checkpoint c66f629. Automatic push run 47969489248 succeeded on Ubuntu 24.04 / Node 24.22.3, including 25 backend test files / 174 tests. Independent local and remote verification PASS. Route: inline workflow configuration after delegated map; risk 5 verified. No deployment job or production credentials.
-- [ ] 7.3 — S1, S4, S5: CD; IN_PROGRESS. Owner authorized cf CLI only inside GitHub Actions after CI. Prepare a disabled-by-default deployment step and verify preserved Worker resources before activation; independent verification required. No credentials reused or remote mutations made.
+- [x] 7.3 — S1, S4, S5: CD; DONE. Implementation 9724c5a; conflict protection restored in 2e911be. Push run 47977324336 passed CI and deployment without --force. Independent verification confirmed the previous deployment preserved bindings, cron, Queue and private HTTP responses. Route: inline with independent verification; risk items 2, 4 and 5.
 - [ ] 8 — Workers AI; PENDING under earlier owner request.
 
 ## Log
@@ -74,3 +74,4 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L42 — Owner authorized activation and created the dedicated deploy token secret. GitHub repository variable CLOUDFLARE_DEMO_DEPLOY_ENABLED=true was created and read back. Pre-deploy plugin readback confirmed 18 binding names/types, the compatibility flags, minute cron and existing deployment. Push this checkpoint to exercise CI and the first guarded automatic deployment; outcome pending.
 - L43 — First guarded push 37f9407: CI and artifact guard passed; deploy aborted because the existing Worker was last uploaded via script API. Readback confirms matching nonsecret binding identifiers/values, compatibility flags, cron, and no app/config differences from deployed 2736fff. Temporarily add --force for this one-time transition only; after successful deployment remove it immediately so future API edits remain conflict-protected. Live proof pending.
 - L44 — One-time transition passed all CI checks and deployment in GitHub run 47977151900, commit 4aba3a2. Removed --force immediately in this checkpoint; future pushes retain conflict protection. Plugin resource readback and a second deployment without force must pass before closing 7.3.
+- L45 — GitHub run 47977324336 completed successfully for 2e911be without --force, after CI and artifact guard. Independent post-deploy verification of run 47977151900 confirmed all 18 binding names/types, cron, Queue consumer and HTTPS private responses. Future pushes to the demo branch deploy after checks; remote dashboard/API edits can cause a protected conflict. Telegram end-to-end notification and revocation remain pending owner participation. Risk items 2, 4 and 5.
