@@ -606,3 +606,5 @@ ST-04 — el propietario confirmó que todos los avisos flotantes del tipo «Se 
 Cloudflare demo bulk photo import: parser f6649e0 and backend 1008b7b implemented locally with focused backend/PostgreSQL checks, typecheck and Worker build. Figma revision 501:132 ready for owner review; visual integration, migration 060 and deployment remain pending.
 
 2026-12-08 — Demo Cloudflare, tarea 10.4: pantalla de importación masiva integrada y aprobada para push; ZIP, revisión, confirmación, progreso y reintento conectados al backend. Migración 060 aplicada y checksum confirmado en Neon de demo. Typecheck, 9 pruebas enfocadas de backend, build de Worker y revisión independiente PASS; corregida recuperación de estado tras confirmación/reintento. Sin pruebas frontend, navegador ni comprobación de despliegue. Evidencia: odd/tasks/cloudflare-demo.md.
+
+Delivery: tarea 10.4 DONE, commit 565f99f pushed to demo/feature/cloudflare-demo. Deployment status not checked by explicit owner instruction. Pending acceptance: synthetic photo upload in deployed app and deferred Telegram test.

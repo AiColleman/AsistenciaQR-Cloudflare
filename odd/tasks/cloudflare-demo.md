@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 10 — bulk photo import backend and Figma prototype. Baseline: 470f8f2. Delivery: single-pr; no PR requested.
+Current unit: 10 — bulk photo import completed. Baseline: 470f8f2. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -36,7 +36,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 10.1 — S1, S11: bounded photo ZIP parser and spreadsheet mapping; inline; focused tests RED (module absent) then GREEN (3 tests); committed in parser work unit.
 - [x] 10.2 — S1, S11: durable preview/confirmation/status/retry API and Worker integration; inline; focused unit/isolated PostgreSQL checks PASS, Worker build PASS, independent verification PASS after one bounded correction; committed in backend work unit.
 - [x] 10.3 — S11: editable Figma upload/review/progress prototype; inline; owner approved integration; checkpoint 27f4295.
-- [ ] 10.4 — S1, S11: integrate photo import UI, activate migration 060 and push demo; inline; typecheck and focused backend checks PASS; independent build PASS and scoped recovery recheck PASS; integration complete, push pending.
+- [x] 10.4 — S1, S11: integrate photo import UI, activate migration 060 and push demo; inline; commit 565f99f pushed to demo/feature/cloudflare-demo. Typecheck, focused backend checks, independent Worker build and scoped recovery recheck PASS. Deployment check explicitly skipped.
 
 ## Log
 
@@ -100,3 +100,5 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L57 — Migration 060 applied through Neon plugin to demo project lively-truth-77796374, branch br-nameless-cake-b6897m71, database neondb; readback confirms both tables and source checksum f846d4ce60b4e8f990ab5a9d624096500df89c397f5cfe7599e5e252e55e5551. Independent integration review found POST-success/GET-failure recovery defect; corrected by switching to COMMITTED and polling until refreshed, preserving the action key and suppressing duplicate retry. Focused backend units: 4 files/9 tests PASS; integrated Worker build PASS. No frontend or deployment checks.
 
 - L58 — Independent scoped recovery recheck PASS; typecheck PASS after correction. RDD is globally off (read-only mode status). No review consent or deployment verification started. Risk: items 1/2/4/5 (stored photos, administrator access, asynchronous recovery and deployment).
+
+- L59 — Push confirmed: demo feature/cloudflare-demo advanced 470f8f2..565f99f, including parser f6649e0, backend 1008b7b, Figma checkpoint 27f4295 and integrated UI 565f99f. Source repository untouched. CI/CD run and live deployment deliberately not inspected. Remaining product acceptance: real synthetic photo upload through the deployed app and deferred Telegram end-to-end test.
