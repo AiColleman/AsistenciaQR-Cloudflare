@@ -34,3 +34,18 @@ export async function processScheduledIdentityMail(env: CloudflareRuntimeEnv, de
     await pool.end();
   }
 }
+
+export async function processImmediateInvitationMail(env: CloudflareRuntimeEnv, invitationId: string, dependencies = defaults): Promise<Record<string, number | boolean>> {
+  const strings = Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => typeof pair[1] === 'string'));
+  const config = readIdentityMailConfig({ ...strings, NODE_ENV: 'production' });
+  if (!config || strings.STAFF_INVITATION_MAIL_ENABLED !== 'true') return { disabled: true };
+  if (config.provider !== 'brevo' || !env.HYPERDRIVE?.connectionString) throw new Error('MAIL_RUNTIME_CONFIG_INVALID');
+  const pool = dependencies.poolFactory(env.HYPERDRIVE.connectionString);
+  try {
+    const queue = dependencies.queueFactory(pool, config, true);
+    const outcome = await deliverRecoveryOnce(queue, dependencies.senderFactory(config), randomUUID(), invitationId);
+    return outcome === 'idle' ? {} : { [outcome]: 1 };
+  } finally {
+    await pool.end();
+  }
+}

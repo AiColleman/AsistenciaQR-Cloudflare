@@ -117,6 +117,20 @@ describe('staff invitations delivered by the identity worker', () => {
     expect((await pool.query('SELECT id FROM app.invitations WHERE school_id=$1 AND email=$2', [school, email])).rowCount).toBe(0);
   });
 
+  it('claims the requested invitation ahead of backlog and gives concurrent workers only one claim', async () => {
+    const backlog = await auth.invite(admin, school, { email: newAddress(), roles: ['TEACHER'] }, randomUUID(),
+      (client, job) => queue.enqueueInvitation(client, job));
+    const target = await auth.invite(admin, school, { email: newAddress(), roles: ['TEACHER'] }, randomUUID(),
+      (client, job) => queue.enqueueInvitation(client, job));
+    const targetId = target.ack.resourceId!;
+    const [one, two] = await Promise.all([queue.claim(randomUUID(), targetId), queue.claim(randomUUID(), targetId)]);
+    expect([one, two].filter(Boolean)).toHaveLength(1);
+    const claimed = one ?? two;
+    expect((await pool.query('SELECT invitation_id FROM app.identity_recovery_deliveries WHERE id=$1', [claimed!.id])).rows[0].invitation_id).toBe(targetId);
+    expect((await pool.query('SELECT state FROM app.identity_recovery_deliveries WHERE invitation_id=$1', [backlog.ack.resourceId])).rows[0].state).toBe('PENDING');
+    await pool.query('DELETE FROM app.invitations WHERE id=ANY($1::uuid[])', [[backlog.ack.resourceId, targetId]]);
+  });
+
   it('discards a revoked invitation before SMTP and clears its encrypted payload', async () => {
     const created = await auth.invite(admin, school, { email: newAddress(), roles: ['TEACHER'] }, randomUUID(),
       (client, job) => queue.enqueueInvitation(client, job));

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 const wiring = vi.hoisted(() => ({ schedule: undefined as unknown }));
 vi.mock('vinext/server/fetch-handler', () => ({ default: { fetch: vi.fn() } }));
 vi.mock('cloudflare:workers', () => ({ waitUntil: vi.fn() }));
-vi.mock('../../src/server/auth/identity_mail_scheduled.js', () => ({ processScheduledIdentityMail: vi.fn().mockResolvedValue({ disabled: true }) }));
+vi.mock('../../src/server/auth/identity_mail_scheduled.js', () => ({ processScheduledIdentityMail: vi.fn().mockResolvedValue({ disabled: true }), processImmediateInvitationMail: vi.fn().mockResolvedValue({ disabled: true }) }));
 vi.mock('../../src/server/operations/telegram_cloudflare.js', () => ({ withTelegramGateDelivery: (_next: unknown, schedule: unknown) => { wiring.schedule = schedule; return vi.fn(); }, processCloudflareTelegram: vi.fn().mockResolvedValue({ disabled: true }) }));
 import worker from '../../src/worker.js';
 import { processScheduledIdentityMail } from '../../src/server/auth/identity_mail_scheduled.js';

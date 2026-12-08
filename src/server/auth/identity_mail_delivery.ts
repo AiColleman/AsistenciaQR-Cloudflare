@@ -2,8 +2,8 @@ import { MailExpired, MailLeaseLost, MailPayloadInvalid, type RecoveryMail, type
 export type RecoverySender = (message: RecoveryMail) => Promise<void>;
 export type RecoveryDeliveryQueue = Pick<RecoveryMailQueue, 'claim' | 'prepare' | 'acknowledge' | 'fail'>;
 
-export async function deliverRecoveryOnce(queue: RecoveryDeliveryQueue, send: RecoverySender, owner: string): Promise<'idle'|'ignored'|'sent'|'retry'|'failed'|'lease-lost'> {
-  const claim = await queue.claim(owner);
+export async function deliverRecoveryOnce(queue: RecoveryDeliveryQueue, send: RecoverySender, owner: string, invitationId?: string): Promise<'idle'|'ignored'|'sent'|'retry'|'failed'|'lease-lost'> {
+  const claim = invitationId === undefined ? await queue.claim(owner) : await queue.claim(owner, invitationId);
   if (!claim) return 'idle';
   let phase: 'prepare'|'send' = 'prepare';
   try {

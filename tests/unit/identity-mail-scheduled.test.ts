@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { processScheduledIdentityMail } from '../../src/server/auth/identity_mail_scheduled.js';
+import { processImmediateInvitationMail, processScheduledIdentityMail } from '../../src/server/auth/identity_mail_scheduled.js';
+import { withImmediateInvitationMail } from '../../src/server/auth/identity_mail_immediate.js';
 
 const env = {
   IDENTITY_MAIL_ENABLED: 'true', IDENTITY_MAIL_PROVIDER: 'brevo',
@@ -56,5 +57,47 @@ describe('scheduled identity mail dispatcher', () => {
     queue.claim.mockRejectedValue(new Error('database'));
     await expect(processScheduledIdentityMail(env, dependencies)).rejects.toThrow('database');
     expect(pool.end).toHaveBeenCalledOnce();
+  });
+  it('claims only the requested invitation and performs at most one delivery', async () => {
+    const { dependencies, queue, pool } = fixture();
+    const invitationId = 'e29a1350-a431-4b41-a002-e25d2d2712e3';
+    expect(await processImmediateInvitationMail({ ...env, STAFF_INVITATION_MAIL_ENABLED: 'true' }, invitationId, dependencies)).toEqual({ sent: 1 });
+    expect(queue.claim).toHaveBeenCalledOnce();
+    expect(queue.claim).toHaveBeenCalledWith(expect.any(String), invitationId);
+    expect(dependencies.queueFactory.mock.calls[0][2]).toBe(true);
+    expect(pool.end).toHaveBeenCalledOnce();
+  });
+});
+
+describe('immediate invitation mail', () => {
+  it('schedules the existing dispatcher after a successful invitation without delaying its response', async () => {
+    const pending: Promise<unknown>[] = [];
+    const deliver = vi.fn().mockResolvedValue({ sent: 1 });
+    const invitationId = 'e29a1350-a431-4b41-a002-e25d2d2712e3';
+    const body = JSON.stringify({ resourceId: invitationId });
+    const next = vi.fn().mockResolvedValue(new Response(body, { status: 201 }));
+    const fetch = withImmediateInvitationMail(next, p => pending.push(p), deliver);
+    const enabled = { ...env, STAFF_INVITATION_MAIL_ENABLED: 'true' };
+    const response = await fetch(new Request('https://demo.example.test/api/v1/staff/invitations?schoolId=demo', { method: 'POST' }), enabled);
+    expect(response.status).toBe(201);
+    expect(await response.text()).toBe(body);
+    expect(pending).toHaveLength(1);
+    await Promise.all(pending);
+    expect(deliver).toHaveBeenCalledOnce();
+    expect(deliver).toHaveBeenCalledWith(enabled, invitationId);
+  });
+
+  it('does not dispatch for failed, unrelated or disabled requests', async () => {
+    const pending: Promise<unknown>[] = [];
+    const deliver = vi.fn().mockResolvedValue({});
+    const next = vi.fn().mockResolvedValueOnce(new Response(null, { status: 409 })).mockResolvedValue(new Response(null, { status: 201 }));
+    const fetch = withImmediateInvitationMail(next, p => pending.push(p), deliver);
+    const enabled = { ...env, STAFF_INVITATION_MAIL_ENABLED: 'true' };
+    await fetch(new Request('https://demo.example.test/api/v1/staff/invitations', { method: 'POST' }), enabled);
+    await fetch(new Request('https://demo.example.test/api/v1/staff/invitations', { method: 'GET' }), enabled);
+    await fetch(new Request('https://demo.example.test/api/v1/me', { method: 'POST' }), enabled);
+    await fetch(new Request('https://demo.example.test/api/v1/staff/invitations', { method: 'POST' }), env);
+    expect(pending).toHaveLength(0);
+    expect(deliver).not.toHaveBeenCalled();
   });
 });

@@ -67,8 +67,9 @@ export class RecoveryMailQueue {
       [id, job.correlationId, this.seal(id, payload), messageId, job.invitationId, job.expiresAt],
     );
   }
-  async claim(owner: string): Promise<MailClaim | undefined> {
+  async claim(owner: string, invitationId?: string): Promise<MailClaim | undefined> {
     z.string().uuid().parse(owner);
+    if (invitationId !== undefined) z.string().uuid().parse(invitationId);
     await this.pool.query(`WITH expired AS (
       SELECT id FROM app.identity_recovery_deliveries WHERE state IN ('PENDING','SENDING')
         AND (lease_until IS NULL OR lease_until<=clock_timestamp()) AND (expires_at<=clock_timestamp() OR attempts>=6)
@@ -79,9 +80,10 @@ export class RecoveryMailQueue {
     const result = await this.pool.query(`WITH candidate AS (
       SELECT id FROM app.identity_recovery_deliveries WHERE attempts<6 AND expires_at>clock_timestamp() AND available_at<=clock_timestamp()
       AND ($2 OR invitation_id IS NULL)
+      AND ($3::uuid IS NULL OR invitation_id=$3::uuid)
       AND (state='PENDING' OR (state='SENDING' AND lease_until<=clock_timestamp())) ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
     ) UPDATE app.identity_recovery_deliveries q SET state='SENDING',lease_owner=$1,lease_until=clock_timestamp()+interval '60 seconds',
-      fence=q.fence+1,attempts=q.attempts+1,updated_at=clock_timestamp() FROM candidate c WHERE q.id=c.id RETURNING q.id,q.fence,q.attempts`, [owner, this.includeInvitations]);
+      fence=q.fence+1,attempts=q.attempts+1,updated_at=clock_timestamp() FROM candidate c WHERE q.id=c.id RETURNING q.id,q.fence,q.attempts`, [owner, this.includeInvitations, invitationId ?? null]);
     const row = result.rows[0];
     return row ? {id:row.id,owner,fence:String(row.fence),attempts:row.attempts} : undefined;
   }
