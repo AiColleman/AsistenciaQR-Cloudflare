@@ -57,8 +57,31 @@ describe('attendance AI HTTP boundary', () => {
     expect(t.analyzeAttendance.mock.calls[2][1]).toBe('late_trend');
     expect((await t.handlers.attendanceAi(t.request({ ...input, question: '¿Qué mes tuvo más tardanzas?' }))).status).toBe(422);
     expect((await t.handlers.attendanceAi(t.request({ ...input, question: 'Porcentaje de primaria' }))).status).toBe(422);
-    expect((await t.handlers.attendanceAi(t.request({ ...input, question: '¿Qué día hubo más ingresos?' }))).status).toBe(422);
+    expect((await t.handlers.attendanceAi(t.request({ ...input, question: '¿Qué día hubo más ingresos?' }))).status).toBe(200);
     expect((await t.handlers.attendanceAi(t.request({ ...input, question: '¿Qué porcentaje de asistencia?' }))).status).toBe(422);
+  });
+  it('supports today and this week only when the selected dates match the school calendar', async () => {
+    const t = setup();
+    const today = { from: '2026-12-08', to: '2026-12-08', question: '¿Cómo van los ingresos hoy?' };
+    t.gateSeries.mockResolvedValueOnce({ ...series, from: today.from, to: today.to, days: [{ ...series.days[0], day: today.from }] });
+    expect((await t.handlers.attendanceAi(t.request(today))).status).toBe(200);
+    expect(t.analyzeAttendance.mock.calls[0][1]).toBe('day_summary');
+    expect((t.analyzeAttendance.mock.calls[0][0] as { days: Array<{ day: string }> }).days[0].day).toBe('2026-12-08');
+    const week = { from: '2026-12-07', to: '2026-12-08', question: '¿Cómo variaron los ingresos esta semana?' };
+    t.gateSeries.mockResolvedValueOnce({ ...series, from: week.from, to: week.to, days: [{ ...series.days[0], day: week.from }, { ...series.days[0], day: week.to }] });
+    expect((await t.handlers.attendanceAi(t.request(week))).status).toBe(200);
+    expect(t.analyzeAttendance.mock.calls[1][1]).toBe('week_trend');
+    expect((t.analyzeAttendance.mock.calls[1][0] as { days: Array<{ day: string }> }).days.map(d => d.day)).toEqual(['2026-12-07', '2026-12-08']);
+    expect((await t.handlers.attendanceAi(t.request({ ...week, from: '2026-12-01' }))).status).toBe(422);
+    expect((await t.handlers.attendanceAi(t.request({ ...today, from: '2026-12-07' }))).status).toBe(422);
+    const month = { from: '2026-12-01', to: '2026-12-08', question: '¿Cómo va la asistencia este mes?' };
+    expect((await t.handlers.attendanceAi(t.request(month))).status).toBe(200);
+    expect((await t.handlers.attendanceAi(t.request({ ...month, question: '¿Cómo variaron los ingresos este mes?' }))).status).toBe(200);
+    expect(t.analyzeAttendance.mock.calls.at(-1)?.[1]).toBe('trend');
+    expect((await t.handlers.attendanceAi(t.request({ ...month, from: '2026-11-01' }))).status).toBe(422);
+    expect((await t.handlers.attendanceAi(t.request({ ...month, from: '2026-03-01', question: '¿Qué día tuvo más ingresos este mes?' }))).status).toBe(422);
+    t.authorize.mockResolvedValueOnce({ ...scope, schoolDay: '2026-01-01' });
+    expect((await t.handlers.attendanceAi(t.request({ ...week, from: '2025-12-29', to: '2026-01-01' }))).status).toBe(200);
   });
   it('serves monthly statistics without invoking AI', async () => {
     const t = setup();

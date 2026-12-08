@@ -6,6 +6,7 @@ import { AuthenticationError, DependencyUnavailableError, ForbiddenError, NotFou
 import { CorrectionService } from '../corrections/correction_service.js';
 import { getAppPool } from '../db/pool.js';
 import { getCloudflareEnv } from '../db/cloudflare_env.js';
+import { buildAttendanceAiPrompt } from './attendance_ai_prompt.js';
 import { runFamilyIdempotent, withFamilyTransaction } from '../families/family_transactions.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { buildExportDataSource } from '../reports/report_queue_consumer.js';
@@ -108,19 +109,11 @@ export const supervisionHttp = createSupervisionHandlers({
   analyzeAttendance: async (aggregate, intent) => {
     const ai = getCloudflareEnv()?.AI;
     if (!ai) throw new DependencyUnavailableError('El análisis con IA no está disponible en este momento.');
-    const prompts = {
-      summary: 'Resume los ingresos registrados en el período.',
-      trend: 'Describe los cambios de ingresos entre las jornadas con datos.',
-      late: 'Resume las tardanzas registradas y su proporción sobre los ingresos.',
-      late_trend: 'Describe cómo cambiaron las tardanzas registradas por mes.',
-      monthly_max: 'Indica el mes con más ingresos registrados y la cifra. Si existe empate, menciónalo.',
-      levels: 'Compara los ingresos registrados de primaria y secundaria. Si hay otro nivel, indícalo.',
-    };
     try {
       const output = await ai.run('@cf/meta/llama-3.1-8b-instruct-fp8-fast', {
         messages: [
           { role: 'system', content: 'Responde brevemente en español usando solo los datos proporcionados. Los totales son registros por alumno y jornada, no alumnos únicos. No infieras faltas a partir de esperados menos ingresos: puede haber jornadas abiertas o exenciones. No infieras causas ni puntualidad de aula. Si faltan datos, dilo.' },
-          { role: 'user', content: `${prompts[intent]}\nDatos de Puerta: ${JSON.stringify({ from: aggregate.from, to: aggregate.to, months: aggregate.months, levels: aggregate.levels, totals: aggregate.totals, lateRate: aggregate.lateRate, maxEntries: aggregate.maxEntries, monthsWithMostEntries: aggregate.monthsWithMostEntries })}` },
+          { role: 'user', content: buildAttendanceAiPrompt(aggregate, intent) },
         ], max_tokens: 250,
       });
       const answer = typeof output === 'object' && output !== null && 'response' in output ? output.response : null;

@@ -4,13 +4,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, BarChart3, Sparkles } from 'lucide-react';
 
 type Month = { month: string; expected: number; entries: number; late: number };
-type Analysis = { answer: string; aggregate: { from: string; to: string; months: Month[]; levels: { primary: number; secondary: number; other: number }; lateRate: number | null } };
+type Day = { day: string; expected: number; entries: number; late: number };
+type Analysis = { answer: string; aggregate: { from: string; to: string; days: Day[]; months: Month[]; levels: { primary: number; secondary: number; other: number }; lateRate: number | null } };
+type Preset = 'day' | 'week' | 'month' | 'custom';
 
 function firstDay(day: string) { return `${day.slice(0, 4)}-03-01` <= day ? `${day.slice(0, 4)}-03-01` : `${day.slice(0, 4)}-01-01`; }
+function weekStart(day: string) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  return date.toISOString().slice(0, 10);
+}
 
 export function AttendanceAiPanel({ schoolId, today }: { schoolId: string; today: string }) {
   const [from, setFrom] = useState(() => firstDay(today));
   const [to, setTo] = useState(today);
+  const [preset, setPreset] = useState<Preset>('custom');
   const [question, setQuestion] = useState('');
   const [data, setData] = useState<Analysis | null>(null);
   const [stats, setStats] = useState<Analysis['aggregate'] | null>(null);
@@ -47,7 +55,15 @@ export function AttendanceAiPanel({ schoolId, today }: { schoolId: string; today
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'No se pudo generar el análisis.');
     } finally { if (!controller.signal.aborted) setLoading(false); }
   }
-  const max = Math.max(1, ...(stats?.months.map(m => m.entries) ?? []));
+  function selectPreset(value: Preset) {
+    setPreset(value); setData(null); setError('');
+    if (value === 'custom') return;
+    setTo(today);
+    setFrom(value === 'day' ? today : value === 'week' ? weekStart(today) : `${today.slice(0, 7)}-01`);
+  }
+  const dayChart = preset === 'day' || preset === 'week' || preset === 'month';
+  const bars = dayChart ? (stats?.days ?? []).map(row => ({ label: row.day, value: row.entries })) : (stats?.months ?? []).map(row => ({ label: row.month, value: row.entries }));
+  const max = Math.max(1, ...bars.map(row => row.value));
   const maxLevel = Math.max(1, stats?.levels.primary ?? 0, stats?.levels.secondary ?? 0, stats?.levels.other ?? 0);
   return <section className="overflow-hidden rounded-2xl border border-wine/15 bg-white" aria-labelledby="attendance-ai-title">
     <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
@@ -55,16 +71,17 @@ export function AttendanceAiPanel({ schoolId, today }: { schoolId: string; today
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-wine"><Sparkles className="h-4 w-4" aria-hidden="true"/>Análisis con IA</p>
         <h2 id="attendance-ai-title" className="mt-2 font-serif text-2xl text-ink">Pregunta por los ingresos</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-secondary">Consulta los datos de Puerta y compara la asistencia por nivel o mes.</p>
+        <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filtro de período">{([['day','Hoy'], ['week','Esta semana'], ['month','Este mes'], ['custom','Rango de fechas']] as const).map(([value,label]) => <button type="button" key={value} disabled={loading} aria-pressed={preset===value} onClick={() => selectPreset(value)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${preset===value?'bg-wine text-white':'bg-wine/5 text-wine'} disabled:opacity-50`}>{label}</button>)}</div>
         <div className="mt-5 grid grid-cols-2 gap-3 text-xs font-semibold text-ink-secondary">
-          <label>Desde<input type="date" value={from} max={to} disabled={loading} onChange={e => { setFrom(e.target.value); setData(null); }} className="mt-1 block w-full rounded-lg border border-hairline bg-white p-2 text-sm text-ink"/></label>
-          <label>Hasta<input type="date" value={to} min={from} max={today} disabled={loading} onChange={e => { setTo(e.target.value); setData(null); }} className="mt-1 block w-full rounded-lg border border-hairline bg-white p-2 text-sm text-ink"/></label>
+          <label>Desde<input type="date" value={from} max={to} disabled={loading} onChange={e => { setPreset('custom'); setFrom(e.target.value); setData(null); }} className="mt-1 block w-full rounded-lg border border-hairline bg-white p-2 text-sm text-ink"/></label>
+          <label>Hasta<input type="date" value={to} min={from} max={today} disabled={loading} onChange={e => { setPreset('custom'); setTo(e.target.value); setData(null); }} className="mt-1 block w-full rounded-lg border border-hairline bg-white p-2 text-sm text-ink"/></label>
         </div>
         <form className="mt-4 flex gap-2" onSubmit={event => { event.preventDefault(); void ask(question); }}>
           <label className="sr-only" htmlFor="attendance-ai-question">Pregunta sobre asistencia</label>
           <input id="attendance-ai-question" value={question} onChange={e => setQuestion(e.target.value)} maxLength={240} placeholder="Ej. ¿Qué mes tuvo más ingresos?" className="min-w-0 flex-1 rounded-xl border border-hairline bg-[#faf7f5] px-3 py-3 text-sm text-ink"/>
           <button disabled={loading || !question.trim()} className="inline-flex items-center gap-2 rounded-xl bg-wine px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{loading ? 'Analizando…' : 'Preguntar'}<ArrowUpRight className="h-4 w-4"/></button>
         </form>
-        <div className="mt-3 flex flex-wrap gap-2">{['Resumen de asistencia', 'Comparar primaria y secundaria', '¿Qué mes tuvo más ingresos?', 'Tendencia de tardanzas'].map(q => <button type="button" key={q} disabled={loading} onClick={() => void ask(q)} className="rounded-full border border-wine/15 px-3 py-1.5 text-xs text-wine hover:bg-wine/5 disabled:opacity-50">{q}</button>)}</div>
+        <div className="mt-3 flex flex-wrap gap-2">{[...(preset==='day'?['¿Cómo van los ingresos hoy?']:preset==='week'?['¿Cómo variaron los ingresos esta semana?']:[]), 'Resumen de asistencia', 'Comparar primaria y secundaria', '¿Qué mes tuvo más ingresos?', 'Tendencia de tardanzas'].map(q => <button type="button" key={q} disabled={loading} onClick={() => void ask(q)} className="rounded-full border border-wine/15 px-3 py-1.5 text-xs text-wine hover:bg-wine/5 disabled:opacity-50">{q}</button>)}</div>
         <p className="mt-3 text-xs text-ink-muted">Consultas generales de Puerta, sin nombres ni DNI. La respuesta puede contener errores.</p>
       </div>
       <div className="rounded-xl bg-[#f7f0eb] p-5" aria-live="polite">
@@ -74,7 +91,7 @@ export function AttendanceAiPanel({ schoolId, today }: { schoolId: string; today
         </> : <div className="flex min-h-36 flex-col justify-center"><BarChart3 className="h-7 w-7 text-wine/50"/><p className="mt-3 font-serif text-xl text-ink">Un vistazo a tus datos</p><p className="mt-2 text-sm text-ink-secondary">Elige un período y haz una pregunta para ver el análisis y el gráfico mensual.</p></div>}
         {statsError && <p role="alert" className="mt-3 text-xs text-rose-800">{statsError}</p>}
         {stats && stats.months.length === 0 && <p className="mt-3 text-xs text-ink-muted">No hay jornadas registradas en el período.</p>}
-        {stats && stats.months.length > 0 && <div className="mt-5 border-t border-wine/10 pt-4"><p className="flex items-center gap-2 text-xs font-semibold text-ink"><BarChart3 className="h-4 w-4 text-wine"/>Ingresos por mes</p><div className="mt-3 space-y-2">{stats.months.map(month => <div key={month.month} className="grid grid-cols-[4.5rem_1fr_3rem] items-center gap-2 text-xs"><span>{month.month}</span><span className="h-2 overflow-hidden rounded-full bg-wine/10"><span className="block h-full rounded-full bg-wine" style={{ width: `${100 * month.entries / max}%` }}/></span><span className="text-right tabular-nums">{month.entries}</span></div>)}</div><p className="mt-3 text-xs text-ink-muted">Cada ingreso cuenta en su jornada; no son estudiantes únicos.</p></div>}
+        {stats && bars.length > 0 && <div className="mt-5 border-t border-wine/10 pt-4"><p className="flex items-center gap-2 text-xs font-semibold text-ink"><BarChart3 className="h-4 w-4 text-wine"/>{dayChart?'Ingresos por día':'Ingresos por mes'}</p><div className="mt-3 max-h-64 space-y-2 overflow-y-auto">{bars.map(bar => <div key={bar.label} className="grid grid-cols-[5.5rem_1fr_3rem] items-center gap-2 text-xs"><span>{bar.label}</span><span className="h-2 overflow-hidden rounded-full bg-wine/10"><span className="block h-full rounded-full bg-wine" style={{ width: `${100 * bar.value / max}%` }}/></span><span className="text-right tabular-nums">{bar.value}</span></div>)}</div><p className="mt-3 text-xs text-ink-muted">Solo se muestran jornadas registradas. Los ingresos no son estudiantes únicos.</p></div>}
         {stats && stats.months.length > 0 && <div className="mt-4 border-t border-wine/10 pt-4"><p className="text-xs font-semibold text-ink">Cantidad de ingresos por nivel</p><div className="mt-3 space-y-2">{[['Primaria', stats.levels.primary], ['Secundaria', stats.levels.secondary], ...(stats.levels.other ? [['Otros niveles', stats.levels.other] as [string, number]] : [])].map(([label, value]) => <div key={label} className="grid grid-cols-[5.5rem_1fr_3rem] items-center gap-2 text-xs"><span>{label}</span><span className="h-2 overflow-hidden rounded-full bg-wine/10"><span className="block h-full rounded-full bg-wine" style={{ width: `${100 * Number(value) / maxLevel}%` }}/></span><span className="text-right tabular-nums">{value}</span></div>)}</div><p className="mt-3 text-xs text-ink-muted">Cantidades, no porcentajes de asistencia.</p></div>}
       </div>
     </div>

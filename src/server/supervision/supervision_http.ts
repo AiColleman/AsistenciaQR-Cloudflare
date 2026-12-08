@@ -6,6 +6,7 @@ import { ReportContextFilterSchema, ReportExportFormatSchema } from '../contract
 import { REPORT_XLSX_MIME, REPORT_ZIP_MIME, type ReportChannel } from '../contracts/dtos/school_reports.js';
 import { AppError, ForbiddenError, ValidationError, formatErrorResponse } from '../contracts/errors.js';
 import { summarizeGateSeries } from './attendance_ai_aggregate.js';
+import type { AttendanceIntent } from './attendance_ai_prompt.js';
 
 const identifier = z.string().uuid();
 const day = z.string().date();
@@ -48,22 +49,37 @@ const gateSeriesQuery = schoolQuery.extend({
   to: day,
 });
 const attendanceAiInput = z.object({ from: day, to: day, question: z.string().trim().min(1).max(240) }).strict();
-const allowedQuestionWords = new Set('que como cual cuales es son fue fueron va van esta estan la el las los de del en por para y un una unos unas al a me dame muestra mostrar explica explicar describe describir resume resumen analisis analiza comparar compara comparacion diferencia diferencias evolucion evoluciono tendencia tendencias asistencia asistencias ingreso ingresos entrada entradas llegada llegadas tardanza tardanzas tarde tardes dia dias fecha fechas periodo semanas semana mes meses hoy anterior anteriores respecto hubo hay tuvo mayor menor mas menos cuanto cuantos cantidad numero total promedio porcentaje porcentajes registrado registrados registradas registrada grafico grafica primaria secundaria nivel niveles'.split(' '));
-type AttendanceIntent = 'summary' | 'trend' | 'late' | 'late_trend' | 'monthly_max' | 'levels';
-function classifyQuestion(question: string): AttendanceIntent {
+const allowedQuestionWords = new Set('que como cual cuales es son fue fueron va van esta este estan la el las los de del en por para y un una unos unas al a me dame muestra mostrar explica explicar describe describir resume resumen analisis analiza comparar compara comparacion diferencia diferencias evolucion evoluciono variaron vario tendencia tendencias asistencia asistencias ingreso ingresos entrada entradas llegada llegadas tardanza tardanzas tarde tardes dia dias fecha fechas periodo semanas semana mes meses hoy anterior anteriores respecto hubo hay tuvo mayor menor mas menos cuanto cuantos cantidad numero total promedio porcentaje porcentajes registrado registrados registradas registrada grafico grafica primaria secundaria nivel niveles'.split(' '));
+function classifyQuestion(question: string, from: string, to: string, schoolDay: string): AttendanceIntent {
   const words: string[] = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+|\d+/g) ?? [];
   if (!words.length || words.some(word => !allowedQuestionWords.has(word))) throw new ValidationError('Pregunta por el resumen, la tendencia o las tardanzas de Puerta, sin nombres ni DNI.');
   const isLate = words.some(word => ['tardanza', 'tardanzas', 'tarde', 'tardes'].includes(word));
   const isLevel = words.some(word => ['primaria', 'secundaria', 'niveles', 'nivel'].includes(word));
   const isRate = words.some(word => ['porcentaje', 'porcentajes', 'promedio'].includes(word));
-  if (words.some(word => ['dia', 'dias', 'hoy', 'semana', 'semanas', 'anterior', 'anteriores'].includes(word)) || (isRate && !isLate)) throw new ValidationError('Este análisis admite períodos mensuales y preguntas generales; prueba una de las preguntas sugeridas.');
+  if (words.some(word => ['anterior', 'anteriores'].includes(word)) || (isRate && !isLate)) throw new ValidationError('Esta comparación todavía no está disponible.');
+  if (words.includes('este') && words.includes('mes') && (from !== `${schoolDay.slice(0, 7)}-01` || to !== schoolDay)) throw new ValidationError('Para consultar este mes, selecciona el filtro mensual.');
+  if (words.includes('hoy')) {
+    if (from !== schoolDay || to !== schoolDay || isLate || isLevel || words.includes('mas') || words.includes('mayor')) throw new ValidationError('Para consultar hoy, selecciona el filtro diario de hoy.');
+    return 'day_summary';
+  }
+  if (words.includes('semana') || words.includes('semanas')) {
+    const date = new Date(`${schoolDay}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+    const monday = date.toISOString().slice(0, 10);
+    if (from !== monday || to !== schoolDay || isLate || isLevel || words.includes('mas') || words.includes('mayor')) throw new ValidationError('Para consultar esta semana, selecciona el filtro semanal.');
+    return words.some(word => ['tendencia', 'tendencias', 'variaron', 'vario', 'evolucion', 'evoluciono'].includes(word)) ? 'week_trend' : 'week_summary';
+  }
+  if (words.includes('dia') || words.includes('dias')) {
+    if ((words.includes('mas') || words.includes('mayor')) && !isLate && !isLevel) return 'daily_max';
+    throw new ValidationError('Prueba preguntar qué día tuvo más ingresos o selecciona el filtro diario.');
+  }
   if ((isLevel && (isLate || isRate || words.includes('mes'))) || (isLate && (words.includes('mas') || words.includes('mayor')))) throw new ValidationError('Esta comparación todavía no está disponible. Prueba con una de las preguntas sugeridas.');
   if (words.includes('primaria') || words.includes('secundaria') || words.includes('niveles') || words.includes('nivel')) return 'levels';
   if ((words.includes('mes') || words.includes('meses')) && (words.includes('mas') || words.includes('mayor'))) return 'monthly_max';
   if (words.some(word => ['menor', 'menos', 'promedio'].includes(word))) throw new ValidationError('Por ahora pregunta por el resumen, el mes con más ingresos, la tendencia, tardanzas o comparación por niveles.');
-  if (isLate) return words.some(word => ['tendencia', 'tendencias', 'evolucion', 'evoluciono'].includes(word)) ? 'late_trend' : 'late';
+  if (isLate) return words.some(word => ['tendencia', 'tendencias', 'evolucion', 'evoluciono', 'variaron', 'vario'].includes(word)) ? 'late_trend' : 'late';
   if (words.some(word => ['cuanto', 'cuantos'].includes(word))) throw new ValidationError('Por ahora pregunta por el resumen, el mes con más ingresos, la tendencia, tardanzas o comparación por niveles.');
-  if (words.some(word => ['tendencia', 'tendencias', 'evolucion', 'evoluciono', 'comparar', 'compara', 'comparacion', 'diferencia', 'diferencias'].includes(word))) return 'trend';
+  if (words.some(word => ['tendencia', 'tendencias', 'evolucion', 'evoluciono', 'variaron', 'vario', 'comparar', 'compara', 'comparacion', 'diferencia', 'diferencias'].includes(word))) return 'trend';
   return 'summary';
 }
 const reportDataQuery = schoolQuery.extend({
@@ -263,7 +279,7 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
       assertEnabled(scope, 'GATE');
       const { from, to, question } = attendanceAiInput.parse(await readJson(request));
       if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 366 * 86400000) throw new ValidationError('Selecciona un rango válido de hasta un año hasta hoy.');
-      const intent = classifyQuestion(question);
+      const intent = classifyQuestion(question, from, to, scope.schoolDay);
       if (!deps.gateSeries || !deps.analyzeAttendance) throw new ValidationError('Análisis no disponible.');
       const series = await deps.gateSeries(scope, { from, to }) as Parameters<typeof summarizeGateSeries>[0];
       const aggregate = summarizeGateSeries(series);

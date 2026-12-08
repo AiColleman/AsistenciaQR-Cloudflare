@@ -40,5 +40,7 @@ export function summarizeGateSeries(series: GateSeries) {
   const months = [...byMonth.values()];
   const maxEntries = months.length ? Math.max(...months.map(month => month.entries)) : null;
   const monthsWithMostEntries = maxEntries === null ? [] : months.filter(month => month.entries === maxEntries).map(month => month.month);
-  return { ...base, months, levels, lateRate, maxEntries, monthsWithMostEntries };
+  const maxDayEntries = base.days.length ? Math.max(...base.days.map(row => row.entries)) : null;
+  const daysWithMostEntries = maxDayEntries === null ? [] : base.days.filter(row => row.entries === maxDayEntries).map(row => row.day);
+  return { ...base, months, levels, lateRate, maxEntries, monthsWithMostEntries, maxDayEntries, daysWithMostEntries };
 }
