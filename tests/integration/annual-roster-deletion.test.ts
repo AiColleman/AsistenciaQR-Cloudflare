@@ -86,6 +86,76 @@ describe('annual roster deletion', () => {
     expect((await pool.query(`SELECT COUNT(*)::int AS n FROM app.class_results WHERE school_id=$1`, [otherSchool])).rows[0].n).toBe(1);
   });
 
+  it('offers removal only for students without enrollment in another year', async () => {
+    const orphan = randomUUID();
+    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,'ONLY-2025','Synthetic','Student')`, [orphan, school]);
+    await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2025-01-01','2025-12-31')`, [school, target, orphan, targetSection]);
+    const preview = await service.preview(actor, school, target, true);
+    expect(preview.counts.studentsToDelete).toBe(1);
+    expect(preview.counts.studentsToKeep).toBe(1);
+    await service.remove(actor, school, target, { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken, deleteOrphans: true }, undefined, ctx());
+    expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(0);
+    expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [student])).rowCount).toBe(1);
+    expect((await pool.query('SELECT id FROM app.enrollments WHERE id=$1', [otherEnrollment])).rowCount).toBe(1);
+  });
+
+  it('continues to keep orphan profiles when cleanup is not selected', async () => {
+    const orphan = randomUUID();
+    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,'KEEP-SYN','Synthetic','Student')`, [orphan, school]);
+    await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2025-01-01','2025-12-31')`, [school, target, orphan, targetSection]);
+    const preview = await service.preview(actor, school, target);
+    await service.remove(actor, school, target, { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken }, undefined, ctx());
+    expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(1);
+  });
+
+  it('does not delete privacy evidence through a cascading student deletion', async () => {
+    const orphan = randomUUID();
+    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,'PRIV-SYN','Synthetic','Student')`, [orphan, school]);
+    await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2025-01-01','2025-12-31')`, [school, target, orphan, targetSection]);
+    await pool.query(`INSERT INTO app.privacy_requests(school_id,student_id,requester_id,request_type,details) VALUES($1,$2,$3,'ARCO_ACCESS','Synthetic')`, [school, orphan, actor]);
+    const preview = await service.preview(actor, school, target, true);
+    await expect(service.remove(actor, school, target, { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken, deleteOrphans: true }, undefined, ctx())).rejects.toMatchObject({ code: 'ROSTER_CLEANUP_BLOCKED' });
+    expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(1);
+    expect((await pool.query('SELECT id FROM app.privacy_requests WHERE student_id=$1', [orphan])).rowCount).toBe(1);
+  });
+
+  it('reports a conflict instead of deleting an orphan with a historical exemption', async () => {
+    const orphan = randomUUID();
+    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,'EXEMPT-SYN','Synthetic','Student')`, [orphan, school]);
+    await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2025-01-01','2025-12-31')`, [school, target, orphan, targetSection]);
+    await pool.query(`INSERT INTO app.exemptions(school_id,student_id,start_date,end_date,reason) VALUES($1,$2,'2025-01-01','2025-12-31','Synthetic')`, [school, orphan]);
+    const preview = await service.preview(actor, school, target, true);
+    await expect(service.remove(actor, school, target, { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken, deleteOrphans: true }, undefined, ctx())).rejects.toMatchObject({ code: 'ROSTER_CLEANUP_BLOCKED' });
+    expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(1);
+  });
+
+  it('refuses cleanup if another year enrollment is added after preview', async () => {
+    const orphan = randomUUID();
+    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,'NEW-SYN','Synthetic','Student')`, [orphan, school]);
+    await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2025-01-01','2025-12-31')`, [school, target, orphan, targetSection]);
+    const preview = await service.preview(actor, school, target, true);
+    await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2026-01-01','2026-12-31')`, [school, otherYear, orphan, otherSection]);
+    await expect(service.remove(actor, school, target, { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken, deleteOrphans: true }, undefined, ctx())).rejects.toMatchObject({ code: 'ROSTER_PREVIEW_STALE' });
+    expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(1);
+  });
+
+  it('removes orphan links and QR while queueing both private photo objects in the same commit', async () => {
+    const orphan = randomUUID(), guardian = randomUUID(), photo = randomUUID();
+    const imageKey = `photos/${school}/${orphan}/image.png`, thumbKey = `photos/${school}/${orphan}/thumb.png`;
+    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,'PHOTO-SYN','Synthetic','Student')`, [orphan, school]);
+    await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2025-01-01','2025-12-31')`, [school, target, orphan, targetSection]);
+    await pool.query(`INSERT INTO app.guardians(id,school_id,given_names,family_names) VALUES($1,$2,'Synthetic','Guardian')`, [guardian, school]);
+    await pool.query(`INSERT INTO app.guardian_student_links(school_id,guardian_id,student_id,valid_from) VALUES($1,$2,$3,'2025-01-01')`, [school, guardian, orphan]);
+    await pool.query(`INSERT INTO app.student_qr_credentials(school_id,student_id,token_hash,status) VALUES($1,$2,$3,'ACTIVE')`, [school, orphan, orphan.replaceAll('-', '').repeat(2)]);
+    await pool.query(`INSERT INTO app.student_photos(id,school_id,student_id,file_hash,mime_type,byte_size,r2_image_key,r2_thumbnail_key) VALUES($1,$2,$3,$4,'image/png',10,$5,$6)`, [photo, school, orphan, 'b'.repeat(64), imageKey, thumbKey]);
+    const preview = await service.preview(actor, school, target, true);
+    await service.remove(actor, school, target, { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken, deleteOrphans: true }, undefined, ctx());
+    expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(0);
+    expect((await pool.query('SELECT id FROM app.guardians WHERE id=$1', [guardian])).rowCount).toBe(1);
+    expect((await pool.query('SELECT object_key,state FROM app.student_photo_cleanup_jobs WHERE school_id=$1 ORDER BY object_key', [school])).rows)
+      .toEqual([{ object_key: imageKey, state: 'PENDING' }, { object_key: thumbKey, state: 'PENDING' }]);
+  });
+
   it('rejects a wrong year, a stale preview and an unverified session without deleting records', async () => {
     const preview = await service.preview(actor, school, target);
     const input = { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken };

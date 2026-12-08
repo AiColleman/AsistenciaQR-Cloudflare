@@ -6,7 +6,7 @@ import { useRosterWrite } from './roster-enrollment';
 
 interface Preview {
   year: { id: string; name: string };
-  counts: { enrollments: number; gateEntries: number; classResults: number };
+  counts: { enrollments: number; gateEntries: number; classResults: number; studentsToDelete?: number; studentsToKeep?: number; photosToDelete?: number; qrToDelete?: number; guardianLinksToDelete?: number };
   previewToken: string;
 }
 
@@ -25,6 +25,7 @@ export function RosterDeletionDialog({ schoolId, yearId, onClose, onSuccess, onA
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [deleteOrphans, setDeleteOrphans] = useState(false);
   const write = useRosterWrite(schoolId);
 
   useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal(); }, []);
@@ -34,6 +35,7 @@ export function RosterDeletionDialog({ schoolId, yearId, onClose, onSuccess, onA
     setError('');
     setPreview(null);
     const params = new URLSearchParams({ schoolId, academicYearId: yearId });
+    if (deleteOrphans) params.set('deleteOrphans', 'true');
     fetch(`/api/v1/roster/deletion?${params}`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
       .then(async response => {
         if (response.status === 401) onAccessFailure('expired');
@@ -45,7 +47,7 @@ export function RosterDeletionDialog({ schoolId, yearId, onClose, onSuccess, onA
       .catch(err => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'No se pudo revisar el padrón.'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [schoolId, yearId, attempt, onAccessFailure]);
+  }, [schoolId, yearId, attempt, onAccessFailure, deleteOrphans]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,8 +57,9 @@ export function RosterDeletionDialog({ schoolId, yearId, onClose, onSuccess, onA
     try {
       await write('/api/v1/roster/deletion', 'POST', {
         academicYearId: preview.year.id, yearName: confirmation, reason: reason.trim(), previewToken: preview.previewToken,
+        ...(deleteOrphans ? { deleteOrphans: true } : {}),
       });
-      onSuccess(`Se borró el padrón de ${preview.year.name} y sus asistencias.`);
+      onSuccess(deleteOrphans ? `Se borró el padrón de ${preview.year.name} y las fichas seleccionadas. Las fotos se eliminan en segundo plano.` : `Se borró el padrón de ${preview.year.name} y sus asistencias.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo borrar el padrón.');
     } finally { setSaving(false); }
@@ -85,7 +88,19 @@ export function RosterDeletionDialog({ schoolId, yearId, onClose, onSuccess, onA
                 <div key={String(label)} className="rounded-xl border border-wine/10 bg-white p-3"><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-1 text-xl font-semibold">{Number(count).toLocaleString('es-PE')}</dd></div>)}
             </dl>
           </div>
-          <p className="text-sm text-ink-secondary">También se borrarán las correcciones y registros de importación relacionados. Las fichas, cuentas, auditorías, exportaciones y copias de seguridad no se borran.</p>
+          <div className="rounded-xl border border-hairline bg-[#faf5ef] p-4 text-sm">
+            <label className="flex items-start gap-3 font-semibold">
+              <input type="checkbox" checked={deleteOrphans} disabled={saving} onChange={event => { setPreview(null); setConfirmation(''); setDeleteOrphans(event.target.checked); }} className="mt-1 accent-wine" />
+              <span>Eliminar también las fichas sin matrícula en otro año</span>
+            </label>
+            <div className="ml-7 mt-2 space-y-2 text-ink-secondary">
+              <p>La ficha reúne los datos del estudiante, como nombre, DNI o código y foto.</p>
+              <p>Si marcas la opción, también se eliminan sus QR y vínculos con apoderados. Si tiene matrícula en otro año, su ficha se conserva.</p>
+              {deleteOrphans && <p>Se eliminarán {preview.counts.studentsToDelete ?? 0} fichas, {preview.counts.qrToDelete ?? 0} QR, {preview.counts.photosToDelete ?? 0} fotos y {preview.counts.guardianLinksToDelete ?? 0} vínculos; se conservarán {preview.counts.studentsToKeep ?? 0} fichas.</p>}
+              <p>Las fotos se eliminan en segundo plano. Se conservan cuentas, auditorías, exportaciones y copias de seguridad.</p>
+            </div>
+          </div>
+          <p className="text-sm text-ink-secondary">También se borrarán las correcciones y registros de importación relacionados.</p>
           <label className="block text-sm font-semibold">Motivo del borrado
             <textarea value={reason} onChange={event => setReason(event.target.value)} minLength={10} maxLength={500} required rows={2} disabled={saving}
               placeholder="Escribe el motivo" className="mt-2 w-full rounded-xl border border-wine/15 bg-white px-3 py-2.5 text-sm font-normal focus:border-wine focus:outline-none" />

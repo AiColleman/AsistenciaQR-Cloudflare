@@ -43,4 +43,11 @@ describe('roster deletion HTTP boundary', () => {
       { yearName: body.yearName, reason: body.reason, previewToken: body.previewToken }, expect.any(String),
       expect.objectContaining({ sessionToken: 'opaque', idempotencyKey: key, requestHash: expect.stringMatching(/^[a-f0-9]{64}$/) }));
   });
+  it('passes the explicit orphan cleanup choice through preview and confirmation', async () => {
+    const previewRequest = new Request(`${request().url}&deleteOrphans=true`, { headers: { cookie: 'school_session=opaque' } });
+    expect((await handlers.GET(previewRequest)).status).toBe(200);
+    expect(service.preview).toHaveBeenCalledWith(actor, school, year, true);
+    expect((await handlers.POST(request('POST', { ...body, deleteOrphans: true }, { 'Idempotency-Key': key }))).status).toBe(200);
+    expect(service.remove).toHaveBeenCalledWith(actor, school, year, expect.objectContaining({ deleteOrphans: true }), expect.any(String), expect.any(Object));
+  });
 });
