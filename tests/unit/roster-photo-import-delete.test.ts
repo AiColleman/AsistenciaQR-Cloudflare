@@ -29,6 +29,7 @@ describe('annual roster photo-import cleanup', () => {
     expect(queue?.values).toEqual(['school', 'year']);
     expect(remove?.values).toEqual(['school', 'year']);
     expect(f.queries.indexOf(queue!)).toBeLessThan(f.queries.indexOf(remove!));
+    expect(f.queries.some(x => x.sql.includes('ANNUAL_ROSTER_DELETED'))).toBe(false);
   });
   it('refuses to delete when an upload or photo worker is still active', async () => {
     const f = fixture(true);

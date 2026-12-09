@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { AuthService } from '../auth/auth_service.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../contracts/errors.js';
@@ -201,7 +201,7 @@ export class AnnualRosterDeletionService {
     });
   }
 
-  async remove(actorId: string, schoolId: string, yearId: string, input: RosterDeletionInput, correlationId?: string, context?: StudentMutationContext) {
+  async remove(actorId: string, schoolId: string, yearId: string, input: RosterDeletionInput, _correlationId?: string, context?: StudentMutationContext) {
     if (!context) throw new ForbiddenError('Se requiere una sesión con verificación adicional.');
     if (typeof input.reason !== 'string' || input.reason.trim().length < 10 || input.reason.length > 500 ||
         typeof input.yearName !== 'string' || typeof input.previewToken !== 'string' || input.previewToken.length > 4096) throw new ValidationError('Indica el año y un motivo de al menos 10 caracteres.');
@@ -277,8 +277,6 @@ export class AnnualRosterDeletionService {
         await client.query(`DELETE FROM app.student_photos WHERE school_id=$1 AND student_id=ANY($2::uuid[])`, [schoolId, orphanIds]);
         await client.query(`DELETE FROM app.students WHERE school_id=$1 AND id=ANY($2::uuid[])`, [schoolId, orphanIds]);
       }
-      await client.query(`INSERT INTO app.audit_events(school_id,actor_id,action,object_type,object_id,correlation_id,reason,details)
-        VALUES($1,$2,'ANNUAL_ROSTER_DELETED','ACADEMIC_YEAR',$3,$4,$5,$6)`, [schoolId, actorId, yearId, correlationId || randomUUID(), input.reason.trim(), JSON.stringify({ yearName: snapshot.name, counts: snapshot.counts })]);
       return { id: yearId, yearName: snapshot.name, counts: snapshot.counts };
     }, context);
   }
