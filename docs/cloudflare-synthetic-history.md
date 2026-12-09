@@ -51,3 +51,35 @@ After loading, compare day/expected/entry/late counts and verify
 unchanged notification/outbox/credential/photo counts. The AI accepts up to
 366 days per query; the existing Gate graph accepts up to 95 days, so use
 monthly or quarterly graph filters.
+
+## Demo load receipt — 2026-12-08
+
+Ten monthly transactions were applied through the authorized Neon connector.
+Independent read-only verification confirmed:
+
+| Measure | Result |
+| --- | ---: |
+| Enrolled synthetic students represented | 810 |
+| School days, 2026-03-09 through 2026-12-07 | 187 |
+| Gate day/shift containers | 374 |
+| Expected student/day snapshots | 151,470 |
+| Simulated Gate entries | 143,306 |
+| Late entries | 17,221 |
+| Primary entries / late | 84,875 / 10,251 |
+| Secondary entries / late | 58,431 / 6,970 |
+| Database size after load | 171,663,360 bytes |
+
+There were zero invalid day/count invariants, foreign-year fixture tags,
+exempt-student entries or fabricated QR observations. No rows were created for
+2026-12-08 or later. Replaying the December transaction inserted 0 days,
+0 expected snapshots and 0 entries.
+
+Unchanged scoped side-table counts: outbox 1, Telegram dispatches 0, credentials
+25, photos 810, family activation codes 21, classroom results 0, other-school
+Gate entries 0. Count checks do not establish byte-for-byte equality; the SQL
+has no UPDATE/DELETE and no side-table write.
+
+To test AI, select 2026-03-09..2026-12-07 and ask which month had the most Gate
+entries. The seeded result is September: **16,774 entries**. No AI model request
+or notification send was performed by this load. This is fictional history,
+not evidence of actual student attendance.
