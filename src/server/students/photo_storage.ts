@@ -5,8 +5,9 @@ export interface StoredPhotoKeys {
   r2ThumbnailKey: string;
 }
 
-export function studentPhotoKeys(schoolId: string, studentId: string, version: number, photoUuid: string, mimeType: string): StoredPhotoKeys {
-  const base = `photos/${schoolId}/${studentId}/v${version}-${photoUuid}`;
+export function studentPhotoKeys(schoolId: string, studentId: string, version: number, photoUuid: string, mimeType: string, dni?: string | null): StoredPhotoKeys {
+  const prefix = dni && /^[0-9]{8}$/.test(dni) ? `${dni}-${schoolId}` : schoolId;
+  const base = `photos/${prefix}/${studentId}/v${version}-${photoUuid}`;
   const ext = photoExtension(mimeType);
   return { r2ImageKey: `${base}-original.${ext}`, r2ThumbnailKey: `${base}-thumb.${ext}` };
 }
@@ -28,10 +29,11 @@ export async function storeStudentPhotoInR2(params: {
   version: number;
   photoUuid: string;
   mimeType: string;
+  dni?: string | null;
   sanitizedBuffer: Buffer;
   thumbnailBuffer: Buffer;
 }): Promise<StoredPhotoKeys> {
-  const { r2ImageKey, r2ThumbnailKey } = studentPhotoKeys(params.schoolId, params.studentId, params.version, params.photoUuid, params.mimeType);
+  const { r2ImageKey, r2ThumbnailKey } = studentPhotoKeys(params.schoolId, params.studentId, params.version, params.photoUuid, params.mimeType, params.dni);
 
   await params.bucket.put(r2ImageKey, new Uint8Array(params.sanitizedBuffer), {
     httpMetadata: { contentType: params.mimeType, cacheControl: 'private, no-store' },

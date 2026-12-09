@@ -31,6 +31,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S16 — "cuando me refiero borrar definitivamente es todo rastro, un padron es independiente a otro, y si hay manera acelera eso de r2". Correct the photo cleanup backlog and eliminate roster-associated artifacts safely. Treat other rosters as independent, retain school isolation, prevent in-flight imports from restoring deleted data, and address historical import metadata, audit and backups explicitly. No paid resources. The owner's request supersedes the earlier preservation decision; avoid global deletion of shared resources. Verify with isolated synthetic data and independent risk review.
 
+- S17 — "quiero que en r2 parezca por dni, entonces l foto solo se puede actualizar o eliminr si se hace desde el sistema? se podria?" Make student DNI visible in R2 object names while preserving UUID-based associations, private storage, safe replacement and roster cleanup. Existing photo pointers require a recoverable, verified migration; account administrators with R2 write permissions remain able to change objects outside the application.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -57,8 +59,13 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 14.1 — S16: speed up bounded R2 cleanup while preserving lease/retry safety; inline. Bounded bulk deletion of 200 fresh files plus up to 24 individual retries; fenced acknowledgements, due-time protection, fallback and independent TEMP PostgreSQL verification PASS. DONE sweep raised to 500. Existing single-pr strategy.
 - [ ] 14.2 — S16: eliminate year-scoped import artifacts safely and handle upload/cleanup races; pending 14.1.
 - [ ] 14.3 — S16: assess complete erasure scope including audit/backups and safe recovery of already-deleted demo roster; pending earlier work.
+- [x] 15.1 — S17: DNI-readable names for new photo uploads, retaining UUID ownership and safe cleanup; inline. Focused backend tests/typecheck and independent key/SQL security probes PASS; changed-DNI race inspected but not dynamically reproduced. Existing objects remain unchanged.
+- [ ] 15.2 — S17: prepare safe migration of existing photo pairs and pointers; no deletion of current objects before the owner authorizes it.
 
 ## Log
+
+- L88 — Owner: "quiero que en r2 parezca por dni, entonces l foto solo se puede actualizar o eliminr si se hace desde el sistema? se podria?" Existing snapshot: 810 active photos, all with valid DNI. Direct R2 changes can affect bytes without synchronizing thumbnails/metadata; the account owner retains storage access. Mapping identified UUID prefix ownership checks, mutable DNI and upload races. Deliver in sequential units; preserve original photos and isolate existing migrations.
+- L89 — Unit15.1: new keys use photos/<DNI>-<school UUID>/<student UUID>/..., with legacy fallback for invalid/missing DNI. Both upload paths revalidate identity before publication; roster cleanup accepts both safely anchored layouts. RED1 then GREEN focused 10 tests, typecheck and independent PostgreSQL ownership/security probes PASS. DNI changes after upload do not rename existing keys. Existing 810 photos are not yet migrated. No frontend, live mutation or deployment check.
 
 - L77 — Owner: "cuando me refiero borrar definitivamente es todo rastro, un padron es independiente a otro, y si hay manera acelera eso de r2". Earlier read-only diagnosis: 1648 pending R2 deletes, one per minute, 810 null-student import records, completed cleanup rows retained. R2 import uploads can race roster deletion. Work sequentially, preserve unrelated roster data, and do not claim backup/audit erasure without evidence.
 

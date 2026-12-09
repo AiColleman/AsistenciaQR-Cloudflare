@@ -239,8 +239,8 @@ export class AnnualRosterDeletionService {
           EXISTS(SELECT 1 FROM app.telegram_notification_dispatches WHERE student_id=ANY($2::uuid[])) OR
           EXISTS(SELECT 1 FROM app.retention_policies WHERE school_id=$1 AND category='CREDENTIALS_PHOTOS' AND is_active) OR
           EXISTS(SELECT 1 FROM app.student_photos p WHERE p.student_id=ANY($2::uuid[]) AND
-            ((p.r2_image_key IS NOT NULL AND p.r2_image_key NOT LIKE 'photos/'||p.school_id::text||'/'||p.student_id::text||'/%') OR
-             (p.r2_thumbnail_key IS NOT NULL AND p.r2_thumbnail_key NOT LIKE 'photos/'||p.school_id::text||'/'||p.student_id::text||'/%'))) OR
+            ((p.r2_image_key IS NOT NULL AND p.r2_image_key NOT LIKE 'photos/'||p.school_id::text||'/'||p.student_id::text||'/%' AND p.r2_image_key !~ ('^photos/[0-9]{8}-'||p.school_id::text||'/'||p.student_id::text||'/')) OR
+             (p.r2_thumbnail_key IS NOT NULL AND p.r2_thumbnail_key NOT LIKE 'photos/'||p.school_id::text||'/'||p.student_id::text||'/%' AND p.r2_thumbnail_key !~ ('^photos/[0-9]{8}-'||p.school_id::text||'/'||p.student_id::text||'/')))) OR
           EXISTS(SELECT 1 FROM app.student_photos p JOIN app.student_photos other
             ON other.id<>p.id AND other.student_id<>ALL($2::uuid[])
             AND (other.r2_image_key IN (p.r2_image_key,p.r2_thumbnail_key) OR other.r2_thumbnail_key IN (p.r2_image_key,p.r2_thumbnail_key))

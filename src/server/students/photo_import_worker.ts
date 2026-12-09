@@ -36,12 +36,15 @@ export async function processPhotoImportItem(pool: Pool, bucket: CloudflareR2Buc
     if (compressed.length !== entry.length) throw new ValidationError('La fotografía está dañada.');
     const image = await sanitize(extractPhotoEntry(compressed, entry));
     const photoId = randomUUID();
-    const planned = studentPhotoKeys(claimed.school_id,claimed.student_id,1,photoId,image.mimeType);
+    const identity = (await pool.query(`SELECT document_type,document_number FROM app.students WHERE school_id=$1 AND id=$2`, [claimed.school_id, claimed.student_id])).rows[0];
+    if (!identity) throw new ConflictError('El estudiante ya no está disponible.');
+    const dni = identity.document_type === 'DNI' ? identity.document_number : null;
+    const planned = studentPhotoKeys(claimed.school_id,claimed.student_id,1,photoId,image.mimeType,dni);
     keys = [planned.r2ImageKey,planned.r2ThumbnailKey];
     for (const key of keys) await pool.query(`INSERT INTO app.student_photo_cleanup_jobs(school_id,object_key,available_at)
       VALUES($1,$2,clock_timestamp()+interval '1 hour') ON CONFLICT DO NOTHING`,[claimed.school_id,key]);
     const stored = await storeStudentPhotoInR2({ bucket, schoolId: claimed.school_id, studentId: claimed.student_id,
-      photoUuid: photoId, version: 1, mimeType: image.mimeType, sanitizedBuffer: image.sanitizedBuffer, thumbnailBuffer: image.thumbnailBuffer });
+      photoUuid: photoId, version: 1, mimeType: image.mimeType, dni, sanitizedBuffer: image.sanitizedBuffer, thumbnailBuffer: image.thumbnailBuffer });
     keys = [stored.r2ImageKey, stored.r2ThumbnailKey];
     const clock = new SystemClock(), tx = new StudentTransactions(pool, clock, new AuthService(pool, clock, secret));
     const outcome = await tx.run(claimed.actor_id, claimed.school_id, async client => {
@@ -51,8 +54,9 @@ export async function processPhotoImportItem(pool: Pool, bucket: CloudflareR2Buc
       if (!live) throw new ConflictError('El trabajo debe revisarse nuevamente.');
       const account = (await client.query('SELECT session_epoch FROM app.accounts WHERE id=$1 FOR SHARE', [claimed.actor_id])).rows[0];
       if (Number(account?.session_epoch) !== Number(claimed.actor_epoch) || !(await client.query('SELECT account_id FROM app.account_mfa WHERE account_id=$1 FOR SHARE', [claimed.actor_id])).rowCount) throw new ForbiddenError();
-      const student = (await client.query(`SELECT id FROM app.students WHERE id=$1 AND school_id=$2 AND status='ACTIVE' FOR UPDATE`, [claimed.student_id, claimed.school_id])).rows[0];
+      const student = (await client.query(`SELECT id,document_type,document_number FROM app.students WHERE id=$1 AND school_id=$2 AND status='ACTIVE' FOR UPDATE`, [claimed.student_id, claimed.school_id])).rows[0];
       if (!student || !(await client.query(`SELECT id FROM app.enrollments WHERE student_id=$1 AND school_id=$2 AND academic_year_id=$3 FOR SHARE`, [claimed.student_id, claimed.school_id, claimed.academic_year_id])).rowCount) throw new ConflictError('La matrícula cambió.');
+      if (student.document_type !== identity.document_type || student.document_number !== identity.document_number) throw new ConflictError('El documento cambió durante la carga.');
       const active = (await client.query(`SELECT id FROM app.student_photos WHERE student_id=$1 AND school_id=$2 AND status='ACTIVE'`, [student.id, claimed.school_id])).rows[0];
       if (!claimed.replace_existing && active) {
         await client.query(`UPDATE app.photo_import_items SET status='SKIPPED',error_code='EXISTING_PHOTO',lease_owner=NULL,lease_until=NULL WHERE id=$1`, [id]);

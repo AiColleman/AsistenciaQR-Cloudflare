@@ -139,10 +139,11 @@ describe('annual roster deletion', () => {
     expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(1);
   });
 
-  it('removes orphan links and QR while queueing both private photo objects in the same commit', async () => {
+  it.each(['legacy', 'dni'])('removes orphan links and QR while queueing %s private photo objects in the same commit', async (kind) => {
     const orphan = randomUUID(), guardian = randomUUID(), photo = randomUUID();
-    const imageKey = `photos/${school}/${orphan}/image.png`, thumbKey = `photos/${school}/${orphan}/thumb.png`;
-    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,'PHOTO-SYN','Synthetic','Student')`, [orphan, school]);
+    const prefix = kind === 'dni' ? `00123456-${school}` : school;
+    const imageKey = `photos/${prefix}/${orphan}/image.png`, thumbKey = `photos/${prefix}/${orphan}/thumb.png`;
+    await pool.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,$3,'Synthetic','Student')`, [orphan, school, `PHOTO-${kind}`]);
     await pool.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from,valid_to) VALUES($1,$2,$3,$4,'2025-01-01','2025-12-31')`, [school, target, orphan, targetSection]);
     await pool.query(`INSERT INTO app.guardians(id,school_id,given_names,family_names) VALUES($1,$2,'Synthetic','Guardian')`, [guardian, school]);
     await pool.query(`INSERT INTO app.guardian_student_links(school_id,guardian_id,student_id,valid_from) VALUES($1,$2,$3,'2025-01-01')`, [school, guardian, orphan]);
@@ -152,7 +153,7 @@ describe('annual roster deletion', () => {
     await service.remove(actor, school, target, { yearName: '2025', reason: 'Retirar padrón de demostración', previewToken: preview.previewToken, deleteOrphans: true }, undefined, ctx());
     expect((await pool.query('SELECT id FROM app.students WHERE id=$1', [orphan])).rowCount).toBe(0);
     expect((await pool.query('SELECT id FROM app.guardians WHERE id=$1', [guardian])).rowCount).toBe(1);
-    expect((await pool.query('SELECT object_key,state FROM app.student_photo_cleanup_jobs WHERE school_id=$1 ORDER BY object_key', [school])).rows)
+    expect((await pool.query('SELECT object_key,state FROM app.student_photo_cleanup_jobs WHERE school_id=$1 AND object_key=ANY($2::text[]) ORDER BY object_key', [school, [imageKey, thumbKey]])).rows)
       .toEqual([{ object_key: imageKey, state: 'PENDING' }, { object_key: thumbKey, state: 'PENDING' }]);
   });
 

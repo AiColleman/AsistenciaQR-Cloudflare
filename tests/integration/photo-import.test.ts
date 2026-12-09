@@ -71,7 +71,10 @@ describe('bulk photo import with PostgreSQL and public HTTP boundary',()=>{
     const item=job.items.find((i:{status:string})=>i.status==='READY');
     const outcomes=await Promise.all([processPhotoImportItem(pool,bucket,item.id,secret,sanitized),processPhotoImportItem(pool,bucket,item.id,secret,sanitized)]);
     expect(outcomes.sort()).toEqual(['DONE','SKIPPED']);
-    expect((await pool.query(`SELECT count(*)::int AS n FROM app.student_photos WHERE student_id=$1 AND status='ACTIVE'`,[a])).rows[0].n).toBe(1);
+    const photos = (await pool.query(`SELECT r2_image_key,r2_thumbnail_key FROM app.student_photos WHERE student_id=$1 AND status='ACTIVE'`,[a])).rows;
+    expect(photos).toHaveLength(1);
+    expect(photos[0].r2_image_key).toMatch(new RegExp(`^photos/00123456-${school}/${a}/`));
+    expect(photos[0].r2_thumbnail_key).toMatch(new RegExp(`^photos/00123456-${school}/${a}/`));
     expect(await processPhotoImportItem(pool,bucket,item.id,secret,sanitized)).toBe('SKIPPED');
   });
   it('preserves an existing photo by default and rejects a stale replacement preview',async()=>{

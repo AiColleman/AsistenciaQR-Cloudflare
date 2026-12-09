@@ -551,7 +551,10 @@ export class StudentService {
     const photosBucket = getPhotosBucket();
     const photoId = randomUUID();
     let r2Keys: { r2ImageKey: string; r2ThumbnailKey: string } | null = null;
+    let photoIdentity: { document_type: string | null; document_number: string | null } | null = null;
     if (photosBucket) {
+      photoIdentity = (await this.pool.query(`SELECT document_type,document_number FROM app.students WHERE school_id=$1 AND id=$2`, [schoolId, studentId])).rows[0] ?? null;
+      if (!photoIdentity) throw new NotFoundError('Estudiante no encontrado en la institución');
       r2Keys = await storeStudentPhotoInR2({
         bucket: photosBucket,
         schoolId,
@@ -559,6 +562,7 @@ export class StudentService {
         version: 1,
         photoUuid: photoId,
         mimeType: sanitized.mimeType,
+        dni: photoIdentity.document_type === 'DNI' ? photoIdentity.document_number : null,
         sanitizedBuffer: sanitized.sanitizedBuffer,
         thumbnailBuffer: sanitized.thumbnailBuffer,
       });
@@ -568,9 +572,12 @@ export class StudentService {
     try {
       return await new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
         workExecuted = true;
-        const student = (await client.query(`SELECT id,status FROM app.students WHERE school_id=$1 AND id=$2 FOR UPDATE`, [schoolId,studentId])).rows[0];
+        const student = (await client.query(`SELECT id,status,document_type,document_number FROM app.students WHERE school_id=$1 AND id=$2 FOR UPDATE`, [schoolId,studentId])).rows[0];
         if (!student) throw new NotFoundError('Estudiante no encontrado en la institución');
         if (student.status !== 'ACTIVE') throw new ConflictError('El estudiante está desactivado.', 'STUDENT_INACTIVE');
+        if (photoIdentity && (student.document_type !== photoIdentity.document_type || student.document_number !== photoIdentity.document_number)) {
+          throw new ConflictError('El documento cambió durante la carga. Vuelve a intentarlo.');
+        }
 
         // 1. Marcar cualquier fotografía previa como SUPERSEDED
         await client.query(

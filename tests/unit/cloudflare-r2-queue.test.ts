@@ -77,6 +77,7 @@ import {
   deleteStudentPhotosFromR2,
   getPhotosBucket,
   loadStoredPhotoBytes,
+  studentPhotoKeys,
   storeStudentPhotoInR2,
 } from '../../src/server/students/photo_storage.js';
 import { ControlledTestClock } from '../../src/server/utils/clock.js';
@@ -85,6 +86,16 @@ describe('Cloudflare R2 & Queue helpers', () => {
   beforeEach(() => {
     state.reportsMap.clear();
     state.photosMap.clear();
+  });
+
+  it('places an eight-digit DNI near the start of private photo keys', () => {
+    const keys = studentPhotoKeys('school-1', 'student-1', 1, 'uuid-1', 'image/jpeg', '00123456');
+    expect(keys.r2ImageKey).toBe('photos/00123456-school-1/student-1/v1-uuid-1-original.jpg');
+    expect(keys.r2ThumbnailKey).toBe('photos/00123456-school-1/student-1/v1-uuid-1-thumb.jpg');
+  });
+  it('keeps the existing private key layout when no valid DNI is available', () => {
+    expect(studentPhotoKeys('school-1', 'student-1', 1, 'uuid-1', 'image/jpeg', '../bad').r2ImageKey)
+      .toBe('photos/school-1/student-1/v1-uuid-1-original.jpg');
   });
 
   it('stores and reads private student photos in R2 with no-store cache policy', async () => {
