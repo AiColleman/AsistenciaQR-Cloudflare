@@ -56,6 +56,7 @@ jobs:
             tests/unit/identity-mail-config.test.ts \
             tests/unit/telegram-cloudflare.test.ts \
             tests/unit/telegram-worker-hooks.test.ts \
+            tests/unit/gate-cloudflare.test.ts \
             tests/unit/roster-photo-cleanup.test.ts \
             tests/unit/photo-import-archive.test.ts \
             tests/unit/photo-import-http.test.ts \

@@ -1,3 +1,4 @@
+import { processScheduledGateOpening } from './server/gate/gate_cloudflare.js';
 import vinextHandler from 'vinext/server/fetch-handler';
 import type { ReportQueueMessage } from './server/reports/report_queue_consumer.js';
 import { processDemoQueue } from './server/students/photo_import_queue.js';
@@ -14,6 +15,9 @@ export default {
   fetch: withImmediateInvitationMail(withTelegramGateDelivery(vinextHandler.fetch, waitUntil), waitUntil),
   async scheduled(_controller: unknown, env: CloudflareRuntimeEnv): Promise<void> {
     const results = await Promise.allSettled([ (async () => {
+      const outcomes = await processScheduledGateOpening(env);
+      console.log(JSON.stringify({ worker: 'gate-opening', outcomes }));
+    })(), (async () => {
       const outcomes = await processScheduledIdentityMail(env);
       if (!outcomes.disabled) console.log(JSON.stringify({ worker: 'identity-mail', outcomes }));
     })(), (async () => {

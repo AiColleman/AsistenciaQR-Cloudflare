@@ -27,3 +27,9 @@ Se revalidan el colegio, ingreso, cuenta, rol, vínculo y suscripción del desti
 Para detener envíos, cambiar `TELEGRAM_NOTIFICATIONS_ENABLED=false` en el Worker mediante el complemento y en la configuración local. El webhook devuelve 404 mientras el canal está apagado. Conservar las suscripciones y su historial. No es necesario modificar Brevo.
 
 Referencia: [Telegram Bot API: webhooks y autenticación](https://core.telegram.org/bots/api#setwebhook).
+
+## Apertura de Puerta en Cloudflare
+
+El cron existente ejecuta `processScheduledGateOpening` con Hyperdrive y reloj real. Reutiliza `GateService.openDueGateDays`: solo abre turnos pendientes dentro del horario vigente, con calendario lectivo, colegio habilitado y año abierto; conserva los bloqueos e idempotencia existentes. Correo, Telegram y limpieza siguen ejecutándose aunque falle la apertura. No se requiere mantener el proceso Node `gate_closure_worker` para abrir turnos en Cloudflare. No se añade cierre automático en este cambio.
+
+Evidencia local: adaptador2pruebas PASS, regresión del cron1prueba PASS, typecheck PASS, verificación independiente de configuración/aislamiento PASS. Ejecución del cron desplegado no comprobada.
