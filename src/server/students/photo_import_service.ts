@@ -6,6 +6,7 @@ import type { CloudflareR2BucketBinding, CloudflareQueueBinding } from '../db/cl
 import type { Clock } from '../utils/clock.js';
 import { StudentTransactions, type StudentMutationContext } from './student_transactions.js';
 import { indexPhotoArchive, photoIdentifiers } from './photo_import_archive.js';
+import { uploadMultipartArchive } from './multipart_archive.js';
 
 export interface PhotoImportMessage { kind: 'PHOTO_IMPORT'; itemId: string }
 export interface PhotoImportInput { academicYearId: string; replaceExisting: boolean; archive: Buffer; mapping?: { name: string; bytes: Buffer } }
@@ -32,6 +33,7 @@ export class PhotoImportService {
     const entries = indexPhotoArchive(input.archive), identifiers = photoIdentifiers(entries, input.mapping);
     const id = randomUUID(), key = `photo-imports/${school}/${id}/archive.zip`;
       const result = await this.tx.run(actor, school, async client => {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${school}`]);
         const students = await roster(client, school, input.academicYearId), hash = fingerprint(students);
         const candidates = new Map<string, typeof students>();
         for (const s of students) for (const identifier of s.document_type === 'DNI' && /^[0-9]{8}$/.test(s.document_number ?? '') ? [s.document_number] : []) {
@@ -41,8 +43,8 @@ export class PhotoImportService {
         const frequency = new Map<string, number>();
         for (const m of matches) if (m.hits.length === 1) frequency.set(m.hits[0].id, (frequency.get(m.hits[0].id) ?? 0) + 1);
         const missing = students.filter(s => !frequency.has(s.id)).length;
-        await client.query(`INSERT INTO app.photo_import_jobs(id,school_id,academic_year_id,actor_id,actor_epoch,replace_existing,archive_key,snapshot_hash,missing_count)
-          SELECT $1,$2,$3,$4,session_epoch,$5,$6,$7,$8 FROM app.accounts WHERE id=$4`, [id, school, input.academicYearId, actor, input.replaceExisting, key, hash, missing]);
+        await client.query(`INSERT INTO app.photo_import_jobs(id,school_id,academic_year_id,actor_id,actor_epoch,replace_existing,archive_key,snapshot_hash,missing_count,archive_protocol)
+          SELECT $1,$2,$3,$4,session_epoch,$5,$6,$7,$8,'MULTIPART' FROM app.accounts WHERE id=$4`, [id, school, input.academicYearId, actor, input.replaceExisting, key, hash, missing]);
         const values = matches.map(({ entry, hits }) => {
           const student = hits.length === 1 ? hits[0] : undefined;
           const error = !hits.length ? 'NO_MATCH' : hits.length > 1 ? 'AMBIGUOUS_IDENTIFIER' : frequency.get(student!.id)! > 1 ? 'DUPLICATE_STUDENT' : undefined;
@@ -56,11 +58,11 @@ export class PhotoImportService {
       }, context);
       // Reserve a durable expiration record before storing bytes. Replaying an upload can
       // complete a failed R2 write without creating abandoned source objects.
-      const storedJob = (await this.pool.query('SELECT archive_key,status,expires_at>clock_timestamp() AS unexpired FROM app.photo_import_jobs WHERE id=$1 AND school_id=$2 AND actor_id=$3', [result.id,school,actor])).rows[0];
-      if (storedJob.status === 'PREVIEWED') {
+      const storedJob = (await this.pool.query('SELECT archive_key,status,archive_ready,expires_at>clock_timestamp() AS unexpired FROM app.photo_import_jobs WHERE id=$1 AND school_id=$2 AND actor_id=$3', [result.id,school,actor])).rows[0];
+      if (!storedJob) throw new ConflictError('La importación ya no existe. Vuelve a cargar el archivo.');
+      if (storedJob.status === 'PREVIEWED' && !storedJob.archive_ready) {
         if (!storedJob.unexpired) throw new ConflictError('La importación venció. Inicia otra carga.');
-        await this.bucket.put(storedJob.archive_key,new Uint8Array(input.archive),{httpMetadata:{contentType:'application/zip',cacheControl:'private, no-store'}});
-        await this.pool.query(`UPDATE app.photo_import_jobs SET archive_ready=TRUE WHERE id=$1 AND status='PREVIEWED'`,[result.id]);
+        await uploadMultipartArchive(this.pool, this.bucket, school, actor, result.id, new Uint8Array(input.archive));
       }
       return await this.status(actor, school, result.id);
   }
@@ -82,6 +84,7 @@ export class PhotoImportService {
 
   async act(actor: string, school: string, id: string, input: PhotoImportAction, context: StudentMutationContext) {
     return this.tx.run(actor, school, async client => {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, [`structure:${school}`]);
       const job = (await client.query(`SELECT * FROM app.photo_import_jobs WHERE id=$1 AND school_id=$2 AND actor_id=$3 FOR UPDATE`, [id, school, actor])).rows[0];
       if (!job) throw new NotFoundError();
       if (!job.archive_ready) throw new ConflictError('La carga del ZIP no terminó. Repite la carga con la misma clave.');

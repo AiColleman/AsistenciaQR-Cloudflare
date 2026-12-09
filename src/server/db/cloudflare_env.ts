@@ -19,7 +19,17 @@ export interface CloudflareR2PutOptions {
   customMetadata?: Record<string, string>;
 }
 
+export interface CloudflareR2MultipartUpload {
+  key: string;
+  uploadId: string;
+  uploadPart(partNumber: number, value: ArrayBuffer | ArrayBufferView): Promise<{ partNumber: number; etag: string }>;
+  complete(parts: Array<{ partNumber: number; etag: string }>): Promise<unknown>;
+  abort(): Promise<void>;
+}
+
 export interface CloudflareR2BucketBinding {
+  createMultipartUpload(key: string, options?: CloudflareR2PutOptions): Promise<CloudflareR2MultipartUpload>;
+  resumeMultipartUpload(key: string, uploadId: string): CloudflareR2MultipartUpload;
   put(key: string, value: ArrayBuffer | ArrayBufferView | string | ReadableStream | null, options?: CloudflareR2PutOptions): Promise<unknown>;
   get(key: string, options?: { range?: { offset: number; length: number } }): Promise<CloudflareR2ObjectBody | null>;
   delete(keys: string | string[]): Promise<void>;

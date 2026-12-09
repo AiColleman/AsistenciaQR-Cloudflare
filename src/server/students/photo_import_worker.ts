@@ -10,6 +10,7 @@ import { sanitizeAndStripExif } from './image_sanitizer.js';
 import { storeStudentPhotoInR2, studentPhotoKeys } from './photo_storage.js';
 import { StudentTransactions } from './student_transactions.js';
 import { dispatchPhotoImport } from './photo_import_service.js';
+import { cleanOneMultipartAttempt } from './multipart_archive.js';
 
 async function settleExhaustedClaims(pool: Pool, itemId?: string) {
   await pool.query(`UPDATE app.photo_import_items SET status='FAILED',error_code='ATTEMPTS_EXHAUSTED',retryable=FALSE,lease_owner=NULL,lease_until=NULL
@@ -89,8 +90,10 @@ export async function maintainPhotoImports(env: CloudflareRuntimeEnv) {
   const pool = createHyperdrivePool(env.HYPERDRIVE.connectionString);
   try {
     await settleExhaustedClaims(pool);
+    for (let i=0; i<2; i++) if (!(await cleanOneMultipartAttempt(pool, env.PHOTOS_BUCKET))) break;
     await dispatchPhotoImport(pool, env.REPORTS_QUEUE);
-    const expired = (await pool.query(`SELECT j.id,j.archive_key FROM app.photo_import_jobs j WHERE j.status<>'EXPIRED' AND j.expires_at<=clock_timestamp()
+    const expired = (await pool.query(`SELECT j.id,j.archive_key FROM app.photo_import_jobs j WHERE j.status<>'EXPIRED' AND j.archive_ready AND j.expires_at<=clock_timestamp()
+      AND NOT EXISTS (SELECT 1 FROM app.student_photo_cleanup_jobs c WHERE c.school_id=j.school_id AND c.object_key=j.archive_key AND c.state='PROCESSING')
       AND NOT EXISTS(SELECT 1 FROM app.photo_import_items i WHERE i.job_id=j.id AND i.status='PROCESSING' AND i.lease_until>clock_timestamp()) ORDER BY j.expires_at LIMIT 1`)).rows[0];
     if (expired) {
       await env.PHOTOS_BUCKET.delete(expired.archive_key);

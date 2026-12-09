@@ -10,6 +10,21 @@ const student = { id: 'student', code: 'SIM-0001', document_type: 'DNI', documen
 afterEach(() => vi.restoreAllMocks());
 
 describe('DNI-only photo matching', () => {
+  it('does not upload a previously completed archive again on a replay', async () => {
+    const client = { query: async (sql: string) => {
+      if (sql.includes('FROM app.academic_years')) return { rows: [{}], rowCount: 1 };
+      if (sql.includes('FROM app.students')) return { rows: [student], rowCount: 1 };
+      return { rows: [], rowCount: 1 };
+    } };
+    vi.spyOn(StudentTransactions.prototype, 'run').mockImplementation(async (_actor, _school, work) => work(client as never));
+    const bucket = { put: vi.fn() };
+    const pool = { query: async () => ({ rows: [{ archive_key: 'archive.zip', status: 'PREVIEWED', unexpired: true, archive_ready: true }] }) };
+    const service = new PhotoImportService(pool as never, clock, {} as never, 'local-test-secret', bucket as never);
+    vi.spyOn(service, 'status').mockResolvedValue({} as never);
+    const archive = buildZip([{ name: '00123456.jpg', content: Buffer.from('synthetic photo') }]);
+    await service.preview('actor', 'school', { academicYearId: 'year', replaceExisting: false, archive }, {} as never);
+    expect(bucket.put).not.toHaveBeenCalled();
+  });
   it('matches DNI despite a different legacy code, rejects code-only files and preserves UUID', async () => {
     let items: Array<{ student_id: string | null; status: string }> = [];
     const client = { query: async (sql: string, args: unknown[] = []) => {
@@ -19,8 +34,12 @@ describe('DNI-only photo matching', () => {
       return { rows: [], rowCount: 0 };
     } };
     vi.spyOn(StudentTransactions.prototype, 'run').mockImplementation(async (_actor, _school, work) => work(client as never));
-    const pool = { query: async () => ({ rows: [{ archive_key: 'archive.zip', status: 'PREVIEWED', unexpired: true }] }) };
-    const service = new PhotoImportService(pool as never, clock, {} as never, 'local-test-secret', { put: vi.fn() } as never);
+    const query = async (sql: string) => sql.startsWith('SELECT archive_key')
+      ? { rows: [{ archive_key: 'archive.zip', status: 'PREVIEWED', archive_ready: false, unexpired: true }], rowCount: 1 }
+      : { rows: [{ id: 'reservation' }], rowCount: 1 };
+    const pool = { query, connect: async () => ({ query, release() {} }) };
+    const upload = { uploadId: 'multipart-id', uploadPart: vi.fn().mockResolvedValue({ partNumber: 1, etag: 'etag' }), complete: vi.fn().mockResolvedValue({}), abort: vi.fn() };
+    const service = new PhotoImportService(pool as never, clock, {} as never, 'local-test-secret', { createMultipartUpload: vi.fn().mockResolvedValue(upload) } as never);
     vi.spyOn(service, 'status').mockResolvedValue({} as never);
     const archive = buildZip(['00123456.jpg', 'SIM-0001.jpg'].map(name => ({ name, content: Buffer.from('synthetic photo') })));
     await service.preview('actor', 'school', { academicYearId: 'year', replaceExisting: false, archive }, {} as never);

@@ -19,7 +19,16 @@ const auth = new AuthService(pool,clock,secret);
 const school=randomUUID(),actor=randomUUID(),year=randomUUID(),otherYear=randomUUID();
 const a=randomUUID(),b=randomUUID(),outside=randomUUID();
 const objects=new Map<string,Buffer>();
+const multipartParts=new Map<string,Buffer>();
+function multipart(key:string,uploadId:string) {
+  return { key, uploadId,
+    uploadPart:vi.fn(async(partNumber:number,bytes:ArrayBuffer|ArrayBufferView)=>{multipartParts.set(uploadId,Buffer.from(bytes as Uint8Array));return {partNumber,etag:'synthetic'};}),
+    complete:vi.fn(async()=>{const bytes=multipartParts.get(uploadId);if(!bytes)throw new Error('No such upload (10024)');objects.set(key,bytes);multipartParts.delete(uploadId);return {};}),
+    abort:vi.fn(async()=>{multipartParts.delete(uploadId);}) };
+}
 const bucket={
+  createMultipartUpload:vi.fn(async(key:string)=>multipart(key,randomUUID())),
+  resumeMultipartUpload:vi.fn((key:string,uploadId:string)=>multipart(key,uploadId)),
   put:vi.fn(async(key:string,bytes:ArrayBuffer|ArrayBufferView|string|null)=>{objects.set(key,Buffer.from(bytes as Uint8Array));}),
   get:vi.fn(async(key:string,options?:{range?:{offset:number;length:number}})=>{let data=objects.get(key);if(!data)return null;if(options?.range)data=data.subarray(options.range.offset,options.range.offset+options.range.length);return {arrayBuffer:async()=>Uint8Array.from(data!).buffer,text:async()=>data!.toString()};}),
   delete:vi.fn(async(keys:string|string[])=>{for(const k of [keys].flat())objects.delete(k);}),
@@ -50,7 +59,7 @@ describe('bulk photo import with PostgreSQL and public HTTP boundary',()=>{
     for(const [y,name] of [[year,'2026'],[otherYear,'2025']]) await setup.query(`INSERT INTO app.academic_years(id,school_id,name,start_date,end_date) VALUES($1,$2,$3,$4,$5)`,[y,school,name,name+'-01-01',name+'-12-31']);
     for(const [s,y]of [[section,year],[oldSection,otherYear]])await setup.query(`INSERT INTO app.sections(id,school_id,academic_year_id,grade_id,shift_id,name) VALUES($1,$2,$3,$4,$5,'A')`,[s,school,y,grade,shift]);
     for(const [id,code,y,s]of [[a,'00123456',year,section],[b,'00234567',year,section],[outside,'00345678',otherYear,oldSection]]){
-      await setup.query(`INSERT INTO app.students(id,school_id,code,given_names,family_names) VALUES($1,$2,$3,'Synthetic','Student')`,[id,school,code]);
+      await setup.query(`INSERT INTO app.students(id,school_id,code,document_type,document_number,given_names,family_names) VALUES($1,$2,$3,'DNI',$3,'Synthetic','Student')`,[id,school,code]);
       await setup.query(`INSERT INTO app.enrollments(school_id,academic_year_id,student_id,section_id,valid_from) VALUES($1,$2,$3,$4,'2025-01-01')`,[school,y,id,s]);
     }
   });

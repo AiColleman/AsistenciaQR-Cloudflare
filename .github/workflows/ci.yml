@@ -43,6 +43,8 @@ jobs:
             tests/unit/roster-preview-connections.test.ts \
             tests/unit/student-dni.test.ts \
             tests/unit/dni-links.test.ts \
+            tests/unit/multipart-archive.test.ts \
+            tests/unit/roster-photo-import-delete.test.ts \
             tests/unit/import-commit-batch.test.ts \
             tests/unit/cloudflare-r2-queue.test.ts \
             tests/unit/identity-mail-brevo.test.ts \

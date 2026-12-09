@@ -134,6 +134,7 @@ export class AnnualRosterDeletionService {
         (SELECT COALESCE(md5(string_agg(id::text||':'||version::text,',' ORDER BY id)),md5('')) FROM app.class_results WHERE school_id=$1 AND session_id IN (SELECT id FROM target_sessions)) AS cr_hash,
         (SELECT COALESCE(md5(string_agg(id::text||':'||version::text,',' ORDER BY id)),md5('')) FROM app.class_roster WHERE school_id=$1 AND session_id IN (SELECT id FROM target_sessions)) AS roster_hash,
         (SELECT COALESCE(md5(string_agg(id::text||':'||status,',' ORDER BY id)),md5('')) FROM app.import_jobs WHERE school_id=$1 AND academic_year_id=$2 AND kind IN ('ROSTER','ENROLLMENTS')) AS import_hash,
+        (SELECT COALESCE(md5(string_agg(id::text||':'||status||':'||archive_ready::text,',' ORDER BY id)),md5('')) FROM app.photo_import_jobs WHERE school_id=$1 AND academic_year_id=$2) AS photo_import_hash,
         (SELECT COALESCE(md5(string_agg(id::text||':'||version::text,',' ORDER BY id)),md5('')) FROM app.session_transfers WHERE school_id=$1 AND session_id IN (SELECT id FROM target_sessions)) AS transfers_hash,
         (SELECT COALESCE(md5(string_agg(id::text||':'||version::text,',' ORDER BY id)),md5('')) FROM app.discrepancies WHERE school_id=$1 AND class_session_id IN (SELECT id FROM target_sessions)) AS discrepancy_hash,
         (SELECT COALESCE(md5(string_agg(c.id::text||':'||c.version::text,',' ORDER BY c.id)),md5('')) FROM app.corrections c
@@ -211,13 +212,20 @@ export class AnnualRosterDeletionService {
       await client.query(`LOCK TABLE app.academic_years,app.sections,app.enrollments,app.gate_days,app.gate_expected,app.gate_entries,
         app.class_sessions,app.class_roster,app.class_results,app.discrepancies,app.session_transfers,
         app.corrections,app.import_jobs,app.import_rows,app.privacy_requests,app.retention_policies,
-        app.scan_contexts,app.scan_previews IN SHARE ROW EXCLUSIVE MODE`);
+        app.scan_contexts,app.scan_previews,app.photo_import_jobs,app.photo_import_items,app.photo_archive_attempts IN SHARE ROW EXCLUSIVE MODE`);
       if (input.deleteOrphans === true) await client.query(`LOCK TABLE app.students,app.student_photos,app.student_qr_credentials,
         app.guardian_student_links,app.family_activation_codes,app.card_batch_items,app.exports,app.exemptions,
         app.telegram_notification_dispatches IN SHARE ROW EXCLUSIVE MODE`);
       const snapshot = await this.snapshot(client, schoolId, yearId, input.deleteOrphans === true);
       if (input.yearName !== snapshot.name) throw new ValidationError('Escribe exactamente el año que deseas borrar.');
       this.validateToken(input.previewToken, actorId, schoolId, yearId, snapshot.fingerprint);
+
+      const photoImportBlocked = await client.query(`SELECT EXISTS (
+        SELECT 1 FROM app.photo_import_jobs j WHERE j.school_id=$1 AND j.academic_year_id=$2 AND (
+          j.archive_protocol <> 'MULTIPART'
+          OR EXISTS (SELECT 1 FROM app.photo_import_items i WHERE i.job_id=j.id AND i.status='PROCESSING')
+        )) AS found`, [schoolId, yearId]);
+      if (photoImportBlocked.rows[0].found) throw new ConflictError('Hay una carga de fotos en curso o pendiente de recuperación. No se borró el padrón.', 'ROSTER_PHOTO_IMPORT_IN_PROGRESS');
 
       const orphanIds: string[] = input.deleteOrphans === true ? (await client.query(`SELECT DISTINCT s.id FROM app.students s
         JOIN app.enrollments e ON e.student_id=s.id WHERE s.school_id=$1 AND e.school_id=$1 AND e.academic_year_id=$2
@@ -250,6 +258,9 @@ export class AnnualRosterDeletionService {
       await client.query(`${targets} DELETE FROM app.gate_entries WHERE school_id=$1 AND gate_day_id IN (SELECT id FROM target_days)`, [schoolId, yearId]);
       await client.query(`${targets} DELETE FROM app.gate_days WHERE school_id=$1 AND id IN (SELECT id FROM target_days)`, [schoolId, yearId]);
       await client.query(`DELETE FROM app.import_jobs WHERE school_id=$1 AND academic_year_id=$2 AND kind IN ('ROSTER','ENROLLMENTS')`, [schoolId, yearId]);
+      await client.query(`UPDATE app.photo_archive_attempts SET state='ERASING',updated_at=clock_timestamp()
+        WHERE school_id=$1 AND academic_year_id=$2 AND job_id IN (SELECT id FROM app.photo_import_jobs WHERE school_id=$1 AND academic_year_id=$2)`, [schoolId, yearId]);
+      await client.query(`DELETE FROM app.photo_import_jobs WHERE school_id=$1 AND academic_year_id=$2`, [schoolId, yearId]);
       await client.query(`DELETE FROM app.enrollments WHERE school_id=$1 AND academic_year_id=$2`, [schoolId, yearId]);
       if (orphanIds.length) {
         const referencedCredentials = await client.query(`SELECT EXISTS(SELECT 1 FROM app.student_qr_credentials q
