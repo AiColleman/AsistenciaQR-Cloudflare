@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 13 — DNI-only visible student identity. Baseline: 038714e. Delivery: single-pr; no PR requested.
+Current unit: 13 — DNI-only identity completed in 768038d. Baseline: 038714e. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -50,7 +50,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - [x] 12 — S1, S4, S14: streamed confirmation progress and batched pure-new roster writes; route inline after read-only mapping, with independent verification for data/concurrency/security/delivery. DONE in 1368940 (314 authored changed lines including tests/docs). Existing single-pr strategy retained. Focused backend/typecheck and independent TEMP PostgreSQL verification PASS; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
 
-- [ ] 13 — S1, S15: DNI-only student entry and matching; VERIFIED; commit pending. Route inline after bounded read-only map; independent identity/integrity verification PASS. Existing single-pr strategy retained. RDD globally off, disabled/unmanaged. No live data mutation or deployment check.
+- [x] 13 — S1, S15: DNI-only student entry and matching; DONE in 768038d (395 authored changed lines including tests/docs). Route inline after bounded read-only map; independent identity/integrity verification PASS. Existing single-pr strategy retained. RDD globally off, disabled/unmanaged. No live data mutation or deployment check.
 
 ## Log
 
