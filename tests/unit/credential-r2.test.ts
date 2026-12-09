@@ -53,3 +53,20 @@ it('caches A4 and PVC from verified individual artifacts with one R2 read per ca
   expect((await storage.readPdfArtifact(school,batch.artifactPath,batch.checksum)).toString()).toContain('/MediaBox [0 0 595.28 841.89]');
   expect((await storage.readPdfArtifact(school,batch.printArtifactPath!,batch.printChecksum!)).toString()).toContain('/MediaBox [0 0 242.65 153.01]');
 });
+
+
+it('embeds current sanitized RGB JPEG without resizing and keeps the QR through batch printing', async () => {
+  const { default: sharp } = await import('sharp');
+  const photo=await sharp({create:{width:120,height:180,channels:3,background:'#4599aa'}}).jpeg().toBuffer();
+  const objects=new Map<string,Buffer>();
+  runtime.env={REPORTS_BUCKET:{get:async(key:string)=>objects.has(key)?{arrayBuffer:async()=>new Uint8Array(objects.get(key)!).buffer}:null,put:async(key:string,bytes:Uint8Array)=>{objects.set(key,Buffer.from(bytes));}}};
+  const storage=new FileSystemPdfCardStorage('/unused');
+  const item=await storage.generateCardPdf({schoolId:school,studentId:student,credentialId:credential,token:'ab'.repeat(32),studentPhoto:photo,studentName:'Synthetic Student'});
+  const pdf=(await storage.readPdfArtifact(school,item.artifactPath,item.checksum)).toString('latin1');
+  expect(pdf).toContain('/W 120 /H 180');
+  expect(pdf).toContain(photo.toString('hex').slice(0,100));
+  const batch=await storage.generateBatchPdf({schoolId:school,batchId:student,items:[{...item,studentId:student,credentialId:credential,studentName:'Synthetic Student',studentPhoto:photo}]});
+  const pvc=(await storage.readPdfArtifact(school,batch.printArtifactPath!,batch.printChecksum!)).toString('latin1');
+  expect(pvc).toContain('/W 120 /H 180');
+  expect(pvc).toContain('% StudentCardQR 37');
+});

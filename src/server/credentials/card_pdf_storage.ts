@@ -132,6 +132,34 @@ function readStoredCardQr(pdf: Buffer): boolean[][] {
   return matrix;
 }
 
+// Only already-sanitized, ordinary RGB JPEGs use the lossless fast path.
+// Unsupported JPEGs retain the existing decoder and normalization path.
+export function fastCardJpegSize(bytes: Buffer): {width: number; height: number} | undefined {
+  if (bytes.length < 32 || bytes.length > 200_000 || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+      bytes[bytes.length-2] !== 0xff || bytes[bytes.length-1] !== 0xd9) return undefined;
+  let at = 2;
+  let dimensions: {width: number; height: number} | undefined;
+  while (at + 4 <= bytes.length) {
+    if (bytes[at++] !== 0xff) return undefined;
+    while (at < bytes.length && bytes[at] === 0xff) at++;
+    const marker = bytes[at++];
+    if (marker === 0xda) return dimensions;
+    if (marker === 0xd9 || marker === 0xe1 || marker === 0xee) return undefined;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (at + 2 > bytes.length) return undefined;
+    const length = bytes.readUInt16BE(at);
+    if (length < 2 || at + length > bytes.length) return undefined;
+    if (marker === 0xc0 || marker === 0xc2) {
+      if (length < 17 || bytes[at+2] !== 8 || bytes[at+7] !== 3) return undefined;
+      const height = bytes.readUInt16BE(at+3), width = bytes.readUInt16BE(at+5);
+      if (!width || !height || width * height > 20_000_000) return undefined;
+      dimensions = {width,height};
+    }
+    at += length;
+  }
+  return undefined;
+}
+
 type CardFace = {
   schoolName: string;
   academicYearName: string;
@@ -192,11 +220,16 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
     const photo = card.encodedPhoto ?? await encodeCurrentPhoto(card.studentPhoto!);
     rect(10, 48.5, 51, 72.7, line);
     rect(10.4, 48.9, 50.2, 71.9, white);
-    commands.push(
-      'q 48 0 0 69.75 ' + (x + 11.5).toFixed(2) + ' ' + (y + h - 119.75).toFixed(2) + ' cm',
-      'BI /W 228 /H 330 /BPC 8 /CS /DeviceRGB /F [/ASCIIHexDecode /DCTDecode] ID',
+    const size = fastCardJpegSize(photo) ?? {width:228, height:330};
+    const left = x + 11.5, bottom = y + h - 119.75;
+    const scale = Math.max(48 / size.width, 69.75 / size.height);
+    const width = size.width * scale, height = size.height * scale;
+    commands.push('% StudentCardPhoto',
+      `q ${left.toFixed(2)} ${bottom.toFixed(2)} 48 69.75 re W n`,
+      `${width.toFixed(2)} 0 0 ${height.toFixed(2)} ${(left+(48-width)/2).toFixed(2)} ${(bottom+(69.75-height)/2).toFixed(2)} cm`,
+      `BI /W ${size.width} /H ${size.height} /BPC 8 /CS /DeviceRGB /F [/ASCIIHexDecode /DCTDecode] ID`,
       photo.toString('hex').replace(/.{120}/g, '$&\n') + '>',
-      'EI Q'
+      'EI Q', '% EndStudentCardPhoto'
     );
   }
 
@@ -246,7 +279,7 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
 async function encodeCurrentPhoto(input: Buffer): Promise<Buffer> {
     let photo: Buffer;
     if (getCloudflareEnv()) {
-      photo = encodeCardJpegWithPhoton(input, 228, 330, 87);
+      photo = fastCardJpegSize(input) ? input : encodeCardJpegWithPhoton(input, 228, 330, 87);
     } else {
       const { default: sharp } = await import('sharp');
       photo = await sharp(input, { limitInputPixels: 20_000_000, failOn: 'warning' })
@@ -273,7 +306,7 @@ export async function renderBatchPrintPdf(
     const matrix = readStoredCardQr(stored);
     // Individual PDFs already contain the sanitized 228x330 JPEG. Reuse it;
     // never decode/resize every photograph again while building a section.
-    const image = /BI \/W 228 \/H 330 \/BPC 8 \/CS \/DeviceRGB \/F \[\/ASCIIHexDecode \/DCTDecode\] ID\n([a-f0-9\n]+)>\nEI Q/.exec(stored.toString('latin1'));
+    const image = /% StudentCardPhoto\n[\s\S]*?BI \/W \d+ \/H \d+ \/BPC 8 \/CS \/DeviceRGB \/F \[\/ASCIIHexDecode \/DCTDecode\] ID\n([a-f0-9\n]+)>\nEI Q\n% EndStudentCardPhoto/.exec(stored.toString('latin1')) ?? /BI \/W 228 \/H 330 \/BPC 8 \/CS \/DeviceRGB \/F \[\/ASCIIHexDecode \/DCTDecode\] ID\n([a-f0-9\n]+)>\nEI Q/.exec(stored.toString('latin1'));
     const storedPhoto=image ? Buffer.from(image[1].replace(/\n/g,''),'hex') : undefined;
     const currentPhoto=card.encodedStudentPhoto ?? (card.studentPhoto ? await encodeCurrentPhoto(card.studentPhoto) : undefined);
     const photoResolved=card.photoResolved || Boolean(card.studentPhoto || card.encodedStudentPhoto);
