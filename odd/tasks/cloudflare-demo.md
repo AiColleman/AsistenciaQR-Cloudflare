@@ -35,6 +35,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S18 — "corrije que ambos se guarden en r2 y esa tu arquitectura imagen mas detallado mas minucioso en donde diga donde se guarrdan eso pdfs ta bein osea ser mas preciso". Store student card and family flyer PDF/ZIP artifacts in private R2; keep authorized downloads, integrity, encrypted family artifacts and idempotent retry. Update the architecture image with exact storage locations. Existing family bytea artifacts are staged safely until verified offload; do not resume photo migration.
 
+- S19 — Owner: "de los 811 estudiantes como metimos registros para probar la ia worker"; authorization: "hazlo" after proposal for synthetic March-to-yesterday attendance without deleting existing records or sending notifications. Scope: current demo roster/year only; actual preflight found 810 students enrolled from 2026-03-09. Seed the Gate history currently queried by Workers AI, preserve classroom independence, dates/calendar/schedules/enrollment validity, skip existing containers and make retries additive/idempotent.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -68,7 +70,14 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 16.2 — S18: family encrypted PDF/ZIP offload after commit, verified references and recoverable staging; inline. Focused backend GREEN27 across 2 files; typecheck PASS after fixture annotation fix. Independent PostgreSQL TEMP and R2 integrity probes PASS. Migration064 applied to Neon demo; no live artifact mutation or deployment check.
 - [x] 16.3 — S18: precise architecture image/documentation; inline. ImageGen output inspected for bucket names, object paths, Neon reference/staging fields and QR/PDF flows. Saved docs/arquitectura-cloudflare-actual.png; source prompt recorded in chat. No frontend/browser/deployment checks.
 
+- [x] 17.1 — S12, S19: bounded additive synthetic Gate history generator; inline. RED missing module then GREEN2 focused real PostgreSQL TEMP tests; parent calendar spot check1 PASS; typecheck PASS. Independent actual-schema TEMP/FK, rollback, exemption and retry probes PASS. Single-pr; RDD globally off.
+- [ ] 17.2 — S19: execute verified monthly batches through Neon plugin against exact demo school/year; preserve data and no notifications; inline remote operation after17.1 commit.
+- [ ] 17.3 — S19: verify aggregate coverage and record precise counts/limits; inline documentation and push, no deployment check.
+
 ## Log
+
+- L98 — 2026-12-08 owner: "hazlo". Preflight confirms school d9e88e80-832f-406d-90ec-0340b69b4416, year b264b018-a3e5-40d3-9bb1-f95d0c2d0719, 810 synthetic DNI00000001..00000810, enrollment from2026-03-09, no gate/class results and ~20MB DB. Gate history only is sufficient for current AI; Aula remains independent. Build additive month-scoped SQL, skip whole existing day/shift containers, use declared MANUAL entries and deterministic fixture IDs; never execute destructive sim:history. Existing schedules/calendar resolve historical days; no enrollment backdating, notifications, credentials, photos or corrections. Forecast <=400 lines excluding evidence; risk1/2/4.
+
 
 - L95 — 2026-12-08 owner request S18; later "continua". Route: inline implementation after read-only ODD map. Risk items 1/2/4/5 require independent verification. Existing single-pr strategy retained. Forecast approximately 450 authored lines excluding generated image. Family storage must avoid R2 IO inside idempotency transaction. Photo migration remains stopped.
 
@@ -192,3 +201,5 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L96 — T16.1 committed c7405e8. T16.2 uses Neon encrypted bytea as post-commit durable staging until R2 copy/readback/decrypt verification and scoped CAS adoption. Failed upload returns503; same-key retry returns the same batch/codes. New tests included in CI. Independent verifier checked real PostgreSQL migration/ACL/constraints/down refusal and isolated storage probes; simultaneous concurrency and SET ROLE not exercised. RDD remains globally off (disabled/unmanaged). Migration064 activation first failed due connector multi-statement preparation; readback confirmed rollback, then statement-separated transaction succeeded. Existing expired family artifacts are not bulk-migrated. Document retention/cleanup and object backup coverage remain pre-existing gaps.
 
 - L97 — T16.2 committed 430a786. Parent post-verification spot check passed3 family R2 tests. Architecture image updated to explain individual/section card PDF paths, encrypted family PDF/ZIP path, both bucket names and transient Neon staging. No new paid resource. T16.3 passive documentation/image structural readback complete. Photo migration remains stopped.
+
+- L99 — T17.1 ready: exact allowlist and roster fingerprint, monthly transaction, existing parents skipped wholly, configured calendar/schedules/enrollment/exemptions, declared MANUAL data and no fake QR. Local initial tests hit5s timeout; fixture statistics/JIToff and bounded timeout applied; final2 PASS. Independent verifier probed real schema checks/defaults/indexes and mapped FKs, post-insert rollback, inactive actor/stale fingerprint and rerun0/0/0. Separate-session contention not exercised. JSON plan10 months generated; no remote writes yet. Baseline notifications0/outbox1/QR25/photos810/familyCodes21/classResults0/otherSchoolEntries0, no existingGateDays.
