@@ -66,7 +66,7 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - [x] 16.1 — S18: student card PDF generation/download through private R2; inline. RED2 then GREEN23 across 3 focused backend files. Independent security/integrity verification PASS; commit c7405e8; single-pr strategy.
 - [x] 16.2 — S18: family encrypted PDF/ZIP offload after commit, verified references and recoverable staging; inline. Focused backend GREEN27 across 2 files; typecheck PASS after fixture annotation fix. Independent PostgreSQL TEMP and R2 integrity probes PASS. Migration064 applied to Neon demo; no live artifact mutation or deployment check.
-- [ ] 16.3 — S18: precise architecture image/documentation and delivery; inline; no frontend/browser/deployment checks.
+- [x] 16.3 — S18: precise architecture image/documentation; inline. ImageGen output inspected for bucket names, object paths, Neon reference/staging fields and QR/PDF flows. Saved docs/arquitectura-cloudflare-actual.png; source prompt recorded in chat. No frontend/browser/deployment checks.
 
 ## Log
 
@@ -190,3 +190,5 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L74 — Scoped independent recheck caught fallback progress after a failed row-status UPDATE. Added rowFailed guard and an observed RED→GREEN regression for failure at row25. Final focused file: 5 tests PASS; independent bounded recheck PASS. This preserves actual progress and full transaction rollback.
 
 - L96 — T16.1 committed c7405e8. T16.2 uses Neon encrypted bytea as post-commit durable staging until R2 copy/readback/decrypt verification and scoped CAS adoption. Failed upload returns503; same-key retry returns the same batch/codes. New tests included in CI. Independent verifier checked real PostgreSQL migration/ACL/constraints/down refusal and isolated storage probes; simultaneous concurrency and SET ROLE not exercised. RDD remains globally off (disabled/unmanaged). Migration064 activation first failed due connector multi-statement preparation; readback confirmed rollback, then statement-separated transaction succeeded. Existing expired family artifacts are not bulk-migrated. Document retention/cleanup and object backup coverage remain pre-existing gaps.
+
+- L97 — T16.2 committed 430a786. Parent post-verification spot check passed3 family R2 tests. Architecture image updated to explain individual/section card PDF paths, encrypted family PDF/ZIP path, both bucket names and transient Neon staging. No new paid resource. T16.3 passive documentation/image structural readback complete. Photo migration remains stopped.
