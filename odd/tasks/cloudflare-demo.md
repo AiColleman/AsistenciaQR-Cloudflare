@@ -29,6 +29,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S15 — Owner: "me referia que nuestro sistema hay codigo de estuafdinate y dni por separado, hay que eliminar codigo de estuadiante para que solamente quede dni como vinculo princiapal para vincular padres etc, fotos etc,   hay alguna manera qe se actualice ?". Scope narrowed by: "no solo ha ese cambio yo voy a eliminr el padron y cargar nuevamente para ue no hagas mas y te demores". Use DNI as the only entered/visible student identity in roster upload, student forms, family and photo matching. Preserve UUID relationships and private QR tokens. Owner deletes/reloads the existing roster: no existing-data migration, R2 operations or storage synchronization feature. Compatibility DTO/DB code fields may remain internal and derive their value from DNI. Preserve eight digits, including leading zeros. Update the existing screens only; no redesign or additional prototype. Check focused backend regressions, typecheck and independent identity/linking verification; no frontend/browser/live checks.
 
+- S16 — "cuando me refiero borrar definitivamente es todo rastro, un padron es independiente a otro, y si hay manera acelera eso de r2". Correct the photo cleanup backlog and eliminate roster-associated artifacts safely. Treat other rosters as independent, retain school isolation, prevent in-flight imports from restoring deleted data, and address historical import metadata, audit and backups explicitly. No paid resources. The owner's request supersedes the earlier preservation decision; avoid global deletion of shared resources. Verify with isolated synthetic data and independent risk review.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -52,7 +54,15 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - [x] 13 — S1, S15: DNI-only student entry and matching; DONE in 768038d (395 authored changed lines including tests/docs). Route inline after bounded read-only map; independent identity/integrity verification PASS. Existing single-pr strategy retained. RDD globally off, disabled/unmanaged. No live data mutation or deployment check.
 
+- [x] 14.1 — S16: speed up bounded R2 cleanup while preserving lease/retry safety; inline. Focused backend tests and independent synthetic + isolated PostgreSQL TEMP probes PASS; commit recorded in git history. Dedicated integration database unavailable; separate-connection contention not exercised. Existing single-pr strategy.
+- [ ] 14.2 — S16: eliminate year-scoped import artifacts safely and handle upload/cleanup races; pending 14.1.
+- [ ] 14.3 — S16: assess complete erasure scope including audit/backups and safe recovery of already-deleted demo roster; pending earlier work.
+
 ## Log
+
+- L77 — Owner: "cuando me refiero borrar definitivamente es todo rastro, un padron es independiente a otro, y si hay manera acelera eso de r2". Earlier read-only diagnosis: 1648 pending R2 deletes, one per minute, 810 null-student import records, completed cleanup rows retained. R2 import uploads can race roster deletion. Work sequentially, preserve unrelated roster data, and do not claim backup/audit erasure without evidence.
+
+- L78 — Unit14.1: each scheduled invocation claims up to25 items individually, stopping before admitting another after20 seconds; retries and fencing preserved. RED1 then GREEN5 focused tests, typecheck and isolated real PostgreSQL TEMP probes PASS. Integration assertions adapted but dedicated database unavailable; concurrent locking inspected rather than exercised with separate connections. No live data mutation.
 
 - L75 — 2026-12-08 owner: "me referia que nuestro sistema hay codigo de estuafdinate y dni por separado, hay que eliminar codigo de estuadiante para que solamente quede dni como vinculo princiapal para vincular padres etc, fotos etc,   hay alguna manera qe se actualice ?"; latest narrowing: "no solo ha ese cambio yo voy a eliminr el padron y cargar nuevamente para ue no hagas mas y te demores". One bounded DNI identity unit; school/year and UUID relationships remain. No migration of existing SIM records, no new files for the owner, no R2 synchronization. Existing compatibility code is derived from DNI for new entries and document edits. Mapping confirmed separate code/document paths in loader, photos and guardian imports. Owner explicitly requests only the existing-form change, without additional design work.
 

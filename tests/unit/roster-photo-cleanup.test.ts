@@ -15,6 +15,17 @@ describe('roster photo cleanup', () => {
     expect(f.query.mock.calls[1][0]).toContain("state='DONE'");
     expect(f.pool.end).toHaveBeenCalledOnce();
   });
+  it('drains multiple available objects in one invocation', async () => {
+    const f = fixture();
+    f.query.mockReset()
+      .mockResolvedValueOnce({ rows: [{ id: 'one', object_key: 'photos/one', fence: '1' }] })
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ id: 'two', object_key: 'photos/two', fence: '1' }] })
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [] });
+    expect(await processRosterPhotoCleanup(f.env as never, f.deps as never)).toEqual({ deleted: 2 });
+    expect(f.remove.mock.calls.map(call => call[0])).toEqual(['photos/one', 'photos/two']);
+  });
   it('keeps the job pending when object deletion fails', async () => {
     const f = fixture();
     f.remove.mockRejectedValue(new Error('private object key'));

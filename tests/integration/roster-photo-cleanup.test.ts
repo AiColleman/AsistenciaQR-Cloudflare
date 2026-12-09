@@ -19,8 +19,8 @@ describe('durable photo cleanup with PostgreSQL', () => {
     try {
       await pool.query(`INSERT INTO app.schools(id,name) VALUES($1,'Synthetic')`, [school]);
       await pool.query(`INSERT INTO app.student_photo_cleanup_jobs(school_id,object_key,created_at) VALUES($1,$2,clock_timestamp()-interval '1 second'),($1,$3,clock_timestamp())`, [school, first, second]);
-      expect(await processRosterPhotoCleanup(env as never)).toEqual({ retry: 1 });
-      expect(await processRosterPhotoCleanup(env as never)).toEqual({ deleted: 1 });
+      expect(await processRosterPhotoCleanup(env as never)).toEqual({ retry: 1, deleted: 1 });
+      expect(await processRosterPhotoCleanup(env as never)).toEqual({});
       expect(remove.mock.calls.map(call => call[0])).toEqual([first, second]);
       const rows = (await pool.query('SELECT object_key,state,available_at>clock_timestamp() AS delayed FROM app.student_photo_cleanup_jobs WHERE school_id=$1 ORDER BY object_key', [school])).rows;
       expect(rows).toEqual([{ object_key: first, state: 'PENDING', delayed: true }, { object_key: second, state: 'DONE', delayed: false }]);
@@ -39,7 +39,7 @@ describe('durable photo cleanup with PostgreSQL', () => {
       await pool.query(`INSERT INTO app.schools(id,name) VALUES($1,'Synthetic')`, [school]);
       await pool.query(`INSERT INTO app.student_photo_cleanup_jobs(school_id,object_key) VALUES($1,$2),($1,$3)`, [school, first, second]);
       const outcomes = await Promise.all([processRosterPhotoCleanup(env as never), processRosterPhotoCleanup(env as never)]);
-      expect(outcomes).toEqual([{ deleted: 1 }, { deleted: 1 }]);
+      expect(outcomes.reduce((sum, result) => sum + Number(result.deleted ?? 0), 0)).toBe(2);
       expect(remove.mock.calls.map(call => call[0]).sort()).toEqual([first, second].sort());
       expect((await pool.query(`SELECT count(*)::int AS n FROM app.student_photo_cleanup_jobs WHERE school_id=$1 AND state='DONE'`, [school])).rows[0].n).toBe(2);
     } finally {
