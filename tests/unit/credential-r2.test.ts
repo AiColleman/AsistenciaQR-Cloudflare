@@ -39,3 +39,17 @@ it('fails closed when a Worker has no R2 binding or R2 cannot save the PDF', asy
   runtime.env = { REPORTS_BUCKET: { put: async () => { throw new Error('offline'); } } };
   await expect(storage.generateCardPdf(params)).rejects.toThrow();
 });
+
+it('caches A4 and PVC from verified individual artifacts with one R2 read per card', async () => {
+  const objects=new Map<string,Buffer>();
+  const get=vi.fn(async(key:string)=>objects.has(key)?{arrayBuffer:async()=>new Uint8Array(objects.get(key)!).buffer}:null);
+  const put=vi.fn(async(key:string,bytes:Uint8Array)=>{objects.set(key,Buffer.from(bytes));});
+  runtime.env={REPORTS_BUCKET:{get,put}};
+  const storage=new FileSystemPdfCardStorage('/unused');
+  const item=await storage.generateCardPdf({schoolId:school,studentId:student,credentialId:credential,token:'ab'.repeat(32)});
+  const batch=await storage.generateBatchPdf({schoolId:school,batchId:student,items:[{...item,studentId:student,credentialId:credential,studentCode:'00000001',studentName:'Registro Sintético'}]});
+  expect(batch.printArtifactPath).toBe(`/storage/schools/${school}/batch-prints/${student}.pdf`);
+  expect(get).toHaveBeenCalledTimes(1);
+  expect((await storage.readPdfArtifact(school,batch.artifactPath,batch.checksum)).toString()).toContain('/MediaBox [0 0 595.28 841.89]');
+  expect((await storage.readPdfArtifact(school,batch.printArtifactPath!,batch.printChecksum!)).toString()).toContain('/MediaBox [0 0 242.65 153.01]');
+});

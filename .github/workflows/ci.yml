@@ -48,6 +48,8 @@ jobs:
             tests/unit/import-commit-batch.test.ts \
             tests/unit/cloudflare-r2-queue.test.ts \
             tests/unit/credential-r2.test.ts \
+            tests/unit/credential-layouts.test.ts \
+            tests/unit/credential-bulk.test.ts \
             tests/unit/family-flyer-r2.test.ts \
             tests/unit/identity-mail-brevo.test.ts \
             tests/unit/identity-mail-scheduled.test.ts \

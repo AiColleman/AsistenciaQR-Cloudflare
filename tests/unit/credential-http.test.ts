@@ -248,7 +248,7 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
       for (const extra of ['scope=school', `scope=section&sectionId=${sectionId}`, `scope=shift&shiftId=${sectionId}&forceReissue=true`]) {
         const response = await handlers.previewBatches(request(extra));
         expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({ totalStudents: 2, archiveBatchLimit: 80 });
+        expect(await response.json()).toMatchObject({ totalStudents: 2, archiveBatchLimit: 8 });
       }
       expect(service.previewCardBatches).toHaveBeenLastCalledWith(actorId, schoolId, { academicYearId: yearId, scope: 'shift', shiftId: sectionId, forceReissue: true });
       for (const extra of ['scope=section', 'scope=shift', `scope=school&sectionId=${sectionId}`, 'scope=school&forceReissue=1']) {
@@ -433,6 +433,14 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
       expect(batchPdfRes.headers.get('content-type')).toBe('application/pdf');
       expect(batchPdfRes.headers.get('content-disposition')).toBe('attachment; filename="lote-carnets-2026-primaria-1-a.pdf"');
       expect(service.recordBatchDownloadAudit).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts guarded individual preparation and prepared-only batch consolidation', async () => {
+      expect((await handlers.issue(postJson('/issue',{studentId,onlyIfMissing:true}))).status).toBe(201);
+      expect(service.issueCredential).toHaveBeenLastCalledWith(actorId,schoolId,{studentId,onlyIfMissing:true});
+      expect((await handlers.createBatch(postJson('/batches',{sectionId,prepared:true}))).status).toBe(201);
+      expect(service.createCardBatch).toHaveBeenLastCalledWith(actorId,schoolId,expect.objectContaining({prepared:true}));
+      expect((await handlers.createBatch(postJson('/batches',{sectionId,prepared:true,forceReissue:true}))).status).toBe(422);
     });
 
     it('exports already-issued cards as a private CR80 PDF with full names and their original QR matrices', async () => {

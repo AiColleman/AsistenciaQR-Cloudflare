@@ -25,7 +25,8 @@ function zipFiles(bytes: Buffer) {
     const length = bytes.readUInt32LE(offset + 18);
     const nameLength = bytes.readUInt16LE(offset + 26);
     const start = offset + 30 + nameLength + bytes.readUInt16LE(offset + 28);
-    files.push({ name: bytes.subarray(offset + 30, offset + 30 + nameLength).toString(), content: inflateRawSync(bytes.subarray(start, start + length)) });
+    const data=bytes.subarray(start,start+length);
+    files.push({ name: bytes.subarray(offset + 30, offset + 30 + nameLength).toString(), content: bytes.readUInt16LE(offset+8)===0?data:inflateRawSync(data) });
     offset = start + length;
   }
   return files;
@@ -65,7 +66,7 @@ describe('bulk credentials service and verified archive', () => {
     const generateBatchPdf = vi.fn(async (_params: PdfBatchGeneratorParams) => ({ artifactPath: `/storage/schools/${school}/batches/${batch}.pdf`, checksum: 'a'.repeat(64) }));
     const service = new CredentialService({ query, connect: async () => client } as any, clock as any, {} as any, { generateCardPdf: vi.fn(), generateBatchPdf });
     const issue = vi.spyOn(service, 'issueCredential').mockResolvedValue({ credentialId: 'issued', studentId: 'missing', token: 'secret-token', tokenHash: 'secret-hash', status: 'ACTIVE', pdfArtifactPath: 'private', pdfChecksum: 'checksum', issuedAt: clock.now().toISOString() });
-    return { service, client, generateBatchPdf, issue };
+    return { service, client, generateBatchPdf, issue, query };
   }
 
   it.each([undefined, true])('missingOnly=%s retains legacy batch membership or actually omits existing cards', async (missingOnly) => {
@@ -89,6 +90,25 @@ describe('bulk credentials service and verified archive', () => {
     await expect(raced.service.createCardBatch(actor, school, { sectionId: section, missingOnly: true })).rejects.toMatchObject({ code: 'NO_MISSING_CREDENTIALS' });
     expect(raced.issue).toHaveBeenCalledWith(actor, school, { studentId: 'missing', revocationReason: undefined, onlyIfMissing: true });
     expect(raced.client.query).not.toHaveBeenCalled();
+  });
+
+  it('consolidates a prepared section without issuing cards and refuses incomplete preparation', async () => {
+    const {service,query,client,issue,generateBatchPdf}=batchService(true);
+    const original=query.getMockImplementation()!;
+    const row={student_id:student,code:'00000001',given_names:'Synthetic',family_names:'One',credential_id:credential,credential_version:2,pdf_artifact_path:'private',pdf_checksum:'a'.repeat(64)};
+    query.mockImplementation(async(sql,args)=>{
+      if(sql.includes('FROM app.enrollments')) return {rows:[row]};
+      return original(sql,args);
+    });
+    client.query.mockImplementation(async(sql)=>({rows:sql.includes('FROM app.enrollments')?[{...row,id:credential}]:[{}]}));
+    const result=await service.createCardBatch(actor,school,{sectionId:section,prepared:true});
+    expect(result.totalStudents).toBe(1);
+    expect(issue).not.toHaveBeenCalled();
+    expect(generateBatchPdf.mock.calls[0][0].items[0]).toMatchObject({credentialId:credential,artifactPath:'private'});
+    generateBatchPdf.mockClear();
+    query.mockImplementation(async(sql,args)=>sql.includes('FROM app.enrollments')?{rows:[{...row,credential_id:null}]}:original(sql,args));
+    await expect(service.createCardBatch(actor,school,{sectionId:section,prepared:true})).rejects.toMatchObject({code:'CREDENTIAL_PREPARATION_REQUIRED'});
+    expect(generateBatchPdf).not.toHaveBeenCalled();
   });
 
   it('rechecks missing-only issuance after the student lock and leaves any active credential intact', async () => {

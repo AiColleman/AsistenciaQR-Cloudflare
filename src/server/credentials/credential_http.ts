@@ -82,6 +82,7 @@ const batchArchiveBodySchema = z.object({
 const issueBodySchema = z
   .object({
     studentId: uuid,
+    onlyIfMissing: z.boolean().optional(),
   })
   .strict();
 
@@ -90,10 +91,12 @@ const batchBodySchema = z
     sectionId: uuid,
     forceReissue: z.boolean().optional().default(false),
     missingOnly: z.boolean().optional(),
+    prepared: z.boolean().optional(),
     reason: z.string().trim().max(300).optional(),
   })
   .strict()
   .superRefine((val, ctx) => {
+    if (val.prepared && (val.forceReissue || val.missingOnly)) ctx.addIssue({code:z.ZodIssueCode.custom,path:['prepared'],message:'La consolidación solo reutiliza carnets preparados.'});
     if (val.forceReissue && val.missingOnly) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['missingOnly'], message: 'Solo faltantes no admite reemisión.' });
     }
@@ -323,30 +326,34 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
       if (resource === 'downloadBatchPdf') {
         // /api/v1/credentials/batches/{id}/pdf
         const batchId = uuid.parse(segments.at(-2));
-        if ('format' in query && query.format === 'pvc') {
-          const info = await service.getBatchPrintData(actorId, schoolId, batchId);
-          const pdfBytes = await renderBatchPrintPdf(info, (path, checksum) => deps.readPdf(schoolId, path, checksum));
+        const format='format' in query && query.format==='pvc' ? 'pvc' : 'a4';
+        const artifact=await service.getBatchArtifact(actorId,schoolId,batchId,format);
+        if ((format==='pvc' && !artifact.printAvailable) || artifact.printAvailable===false) {
+          const info = await service.getBatchPrintData(actorId, schoolId, batchId,true);
+          const pdfBytes = await renderBatchPrintPdf(info, (path, checksum) => deps.readPdf(schoolId, path, checksum),format);
           const current = await service.getBatchPrintData(actorId, schoolId, batchId, false);
           if (serializeBatchPrintSnapshot(info) !== serializeBatchPrintSnapshot(current)) {
             throw new ConflictError('Las credenciales del lote cambiaron. Vuelve a descargar para imprenta.');
           }
-          await service.recordBatchDownloadAudit(actorId, schoolId, batchId, 'pvc');
+          await service.recordBatchDownloadAudit(actorId, schoolId, batchId, format==='pvc'?'pvc':undefined);
           const filename = [info.academicYearName, info.levelName, info.groupLabel].map(safeFilenamePart).join('-').toLowerCase();
           const pdfHeaders = new Headers(headers);
           pdfHeaders.set('Content-Type', 'application/pdf');
-          pdfHeaders.set('Content-Disposition', `attachment; filename="carnets-pvc-${filename}.pdf"`);
+          pdfHeaders.set('Content-Disposition', `attachment; filename="carnets-${format}-${filename}.pdf"`);
           return new Response(new Uint8Array(pdfBytes), { status: 200, headers: pdfHeaders });
         }
-        const info = await service.getBatchArtifact(actorId, schoolId, batchId);
+        const info = artifact;
         const pdfBytes = await deps.readPdf(schoolId, info.pdfArtifactPath, info.pdfChecksum);
-        await service.recordBatchDownloadAudit(actorId, schoolId, info.batchId);
+        const current=await service.getBatchArtifact(actorId,schoolId,batchId,format);
+        if(JSON.stringify(info)!==JSON.stringify(current)) throw new ConflictError('El lote cambió. Vuelve a descargar.');
+        await service.recordBatchDownloadAudit(actorId, schoolId, info.batchId,format==='pvc'?'pvc':undefined);
         const filename = [info.academicYearName, info.levelName, info.sectionLabel]
           .filter((part): part is string => Boolean(part)).map(safeFilenamePart).join('-').toLowerCase();
         const pdfHeaders = new Headers(headers);
         pdfHeaders.set('Content-Type', 'application/pdf');
         pdfHeaders.set(
           'Content-Disposition',
-          `attachment; filename="lote-carnets-${filename}.pdf"`
+          `attachment; filename="${format==='pvc'?'carnets-pvc':'lote-carnets'}-${filename}.pdf"`
         );
         return new Response(new Uint8Array(pdfBytes), { status: 200, headers: pdfHeaders });
       }
@@ -368,7 +375,7 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
             httpStatus,
           },
           async () => {
-            const issued = await service.issueCredential(actorId, schoolId, { studentId: body.studentId });
+            const issued = await service.issueCredential(actorId, schoolId, { studentId: body.studentId, ...(body.onlyIfMissing?{onlyIfMissing:true}:{}) });
             return {
               credentialId: issued.credentialId,
               studentId: issued.studentId,
@@ -398,6 +405,7 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
               sectionId: body.sectionId,
               forceReissue: body.forceReissue,
               missingOnly: body.missingOnly,
+              ...(body.prepared?{prepared:true}:{}),
               reason: body.reason,
             });
             return {

@@ -8,6 +8,7 @@ No local filesystem is used for document persistence in the Worker.
 | --- | --- | --- | --- |
 | Individual student card PDF | `asistenciaqr-cloudflare-demo-reports` | `credentials/schools/{schoolId}/cards/{credentialId}.pdf` | `app.student_qr_credentials.pdf_artifact_path`, `pdf_checksum` |
 | Student section batch PDF | same reports bucket | `credentials/schools/{schoolId}/batches/{batchId}.pdf` | `app.card_batches.pdf_artifact_path`, `pdf_checksum` |
+| Section PVC/print PDF | same reports bucket | `credentials/schools/{schoolId}/batch-prints/{batchId}.pdf` | `app.card_batches.pvc_artifact_path`, `pvc_checksum` |
 | Family linkage PDF or ZIP | same reports bucket | `family-flyers/{schoolId}/{academicYearId}/{batchId}-{ciphertextSha256}.enc` | `app.family_flyer_batches.r2_object_key`, `r2_checksum` |
 | Student original and thumbnail | `asistenciaqr-cloudflare-demo-photos` | `photos/{DNI}-{schoolId}/{studentId}/...` for new uploads; legacy UUID keys remain | `app.student_photos.r2_image_key`, `r2_thumbnail_key` |
 | Report export | reports bucket | existing export object key | `app.exports.r2_object_key` |
@@ -42,3 +43,26 @@ Pre-existing limitations: roster deletion and database backups do not yet own
 all family flyer/card artifacts. This change does not claim complete document
 erasure, object backup coverage or direct-R2 synchronization. Student photo
 migration remains stopped at the owner's request.
+
+## Bounded card issuance and original print formats
+
+The original card export supports A4 (eight CR80 cards per page) and PVC/print
+(one 85.60 x 53.98 mm CR80 card per page). The current UI retains both choices.
+The original crest is bundled as a small pre-encoded image; the synthetic demo
+school keeps its database identity but displays María Parado de Bellido on cards.
+Printed DNI is selected from `students.document_number`, not an institutional code.
+
+The UI prepares individual cards in groups of three requests, retaining each
+request's idempotency key on retry. Missing-only requests cannot rotate an
+already-active credential. After preparation, `prepared: true` consolidates the
+section without issuing more credentials. Roles, membership and card snapshots
+are revalidated before the completed batch is committed. Legacy API callers
+retain the original optional batch behavior.
+
+The compositor verifies individual R2 artifacts and reuses their QR and embedded
+JPEG rather than decoding every photo again. Both print layouts are cached in
+R2 with SHA-256 and precomputed ZIP CRC32. Cached downloads reject changed
+credential/student/photo metadata. ZIPs use the stored method and at most eight
+sections per part, avoiding image processing and compression of an entire school
+in one request. All parts retain the selected A4/PVC format and section folders.
+Migration `065_card_print_cache` is required before deploying this flow.

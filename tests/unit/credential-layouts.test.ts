@@ -37,3 +37,25 @@ it('reuses verified individual QR in A4 and PVC without rotating tokens or decod
     }
   } finally {rmSync(root,{recursive:true,force:true});}
 });
+
+
+it('uses current photos after issuance and removes deleted photos without rotating QR', async () => {
+  const { default: sharp } = await import('sharp');
+  const photo=await sharp({create:{width:40,height:60,channels:3,background:'#4499aa'}}).jpeg().toBuffer();
+  const root=mkdtempSync(path.join(tmpdir(),'card-current-photo-'));
+  try {
+    const storage=new FileSystemPdfCardStorage(root);
+    const id='00000000-0000-4000-8000-000000000001';
+    const artifact=await storage.generateCardPdf({schoolId:id,studentId:id,credentialId:id,token:'ab'.repeat(32),studentName:'Registro Sintético'});
+    const info={batchId:id,schoolName:'I.E.P. María Parado de Bellido',academicYearName:'2026',levelName:'Primaria',sectionLabel:'A',groupLabel:'1.° A',shiftLabel:'Mañana',cards:[{...artifact,credentialId:id,studentName:'Registro Sintético',studentCode:'00000001',studentPhoto:photo,photoResolved:true,version:1}]};
+    const read=(p:string,c:string)=>storage.readPdfArtifact(id,p,c);
+    const withPhoto=await renderBatchPrintPdf(info,read,'pvc');
+    expect(withPhoto.toString('latin1')).toContain('/W 228 /H 330');
+    info.cards[0]={...info.cards[0],studentPhoto:undefined as any};
+    // Use an individual PDF for the removal case because the parser rejects batch dimensions.
+    const old=await storage.generateCardPdf({schoolId:id,studentId:id,credentialId:id,token:'ab'.repeat(32),studentName:'Registro Sintético',studentPhoto:photo});
+    const removed=await renderBatchPrintPdf({...info,cards:[{...info.cards[0],...old}]},read,'pvc');
+    expect(removed.toString('latin1')).not.toContain('/W 228 /H 330');
+    expect(removed.toString('latin1')).toContain('% StudentCardQR 37');
+  } finally {rmSync(root,{recursive:true,force:true});}
+});

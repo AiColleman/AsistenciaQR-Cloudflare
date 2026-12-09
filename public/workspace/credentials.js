@@ -408,10 +408,11 @@ var SchoolCredentials = (function () {
       loadPhotoUrl(studentId, signal) {
         return requestJson('GET', `/api/v1/students/${studentId}/photo`, { signal });
       },
-      issueCredential(studentId, idempotencyKey) {
+      issueCredential(studentId, idempotencyKey, signal, onlyIfMissing) {
         return requestJson('POST', '/api/v1/credentials/issue', {
-          body: { studentId },
+          body: { studentId, ...(onlyIfMissing ? { onlyIfMissing:true } : {}) },
           idempotencyKey,
+          signal,
         });
       },
       previewBatches(params, signal) {
@@ -424,10 +425,11 @@ var SchoolCredentials = (function () {
           signal,
         });
       },
-      reissueCredential(credentialId, payload, idempotencyKey) {
+      reissueCredential(credentialId, payload, idempotencyKey, signal) {
         return requestJson('POST', `/api/v1/credentials/${credentialId}/reissue`, {
           body: payload,
           idempotencyKey,
+          signal,
         });
       },
       revokeCredential(credentialId, payload, idempotencyKey) {
@@ -1558,6 +1560,38 @@ var SchoolCredentials = (function () {
       node('credBatchTitle').textContent = label;
     }
 
+    async function prepareSection(job, forceReissue, signal) {
+      if (!job.cards) {
+        const data=await api.listCredentials({academicYearId:yearSelect.value,sectionId:job.section.sectionId,limit:100},signal);
+        if(!Array.isArray(data?.items) || data.items.length===100) throw failure('validation','No se pudo preparar la sección completa. Divide el grupo antes de emitir.');
+        job.cards=data.items.filter(row=>row.studentStatus==='ACTIVE').map(row=>({row,key:newUuid(),done:!forceReissue && row.credential?.status==='ACTIVE' && row.credential?.pdfAvailable}));
+      }
+      const progress=()=>{
+        if(disposed) return;
+        const done=job.cards.filter(card=>card.done).length;
+        const percent=job.cards.length?Math.floor(done*100/job.cards.length):0;
+        batchMessage('credBatchStatus',`${batchGroup(job.section)} · ${done} de ${job.cards.length} carnés · ${percent}%`);
+      };
+      progress();
+      const pending=job.cards.filter(card=>!card.done);
+      for(let start=0;start<pending.length;start+=3) {
+        const outcomes=await Promise.allSettled(pending.slice(start,start+3).map(async card=>{
+          const row=card.row;
+          try {
+            if(forceReissue && row.credential?.status==='ACTIVE') {
+              await api.reissueCredential(row.credential.id,{studentId:row.studentId,reason:'Reemisión masiva de sección',expectedVersion:row.credential.version},card.key,signal);
+            } else await api.issueCredential(row.studentId,card.key,signal,true);
+          } catch(error) {
+            if(error?.code!=='CREDENTIAL_ALREADY_ACTIVE' || forceReissue) throw error;
+          }
+          card.done=true;
+          progress();
+        }));
+        const failed=outcomes.find(result=>result.status==='rejected');
+        if(failed) throw failed.reason;
+      }
+    }
+
     async function issueBatches() {
       if (!batchDispatch || busy) return;
       const { jobs, forceReissue } = batchDispatch;
@@ -1571,7 +1605,9 @@ var SchoolCredentials = (function () {
           if (disposed) return;
           batchMessage('credBatchStatus', `${index + 1} de ${pending.length} · ${batchGroup(job.section)}`);
           try {
-            const result = await api.createBatch({ sectionId: job.section.sectionId, forceReissue, ...(forceReissue ? {} : { missingOnly: true }) }, job.key, batchAbort.signal);
+            await prepareSection(job,forceReissue,batchAbort.signal);
+            batchMessage('credBatchStatus',`${batchGroup(job.section)} · Guardando PDF A4 y para imprenta…`);
+            const result = await api.createBatch({ sectionId: job.section.sectionId, prepared:true }, job.key, batchAbort.signal);
             if (!result?.batchId) throw failure('unavailable', 'No se confirmó la generación del lote.');
             job.result = result;
             job.error = '';

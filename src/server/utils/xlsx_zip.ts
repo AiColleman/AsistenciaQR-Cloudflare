@@ -12,7 +12,7 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
-function crc32(buf: Buffer): number {
+export function crc32(buf: Buffer): number {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
     c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
@@ -40,7 +40,7 @@ export function colLetter(index: number): string {
   return out;
 }
 
-export function buildZip(entries: Array<{ name: string; content: Buffer }>): Buffer {
+export function buildZip(entries: Array<{ name: string; content: Buffer; crc32?: number }>, options: { store?: boolean } = {}): Buffer {
   const localParts: Buffer[] = [];
   const centralParts: Buffer[] = [];
   let offset = 0;
@@ -48,14 +48,15 @@ export function buildZip(entries: Array<{ name: string; content: Buffer }>): Buf
   for (const entry of entries) {
     const nameBuf = Buffer.from(entry.name, 'utf8');
     const dataBuf = entry.content;
-    const compressed = deflateRawSync(dataBuf);
-    const crc = crc32(dataBuf);
+    const compressed = options.store ? dataBuf : deflateRawSync(dataBuf);
+    const crc = entry.crc32 ?? crc32(dataBuf);
+    if(!Number.isInteger(crc) || crc<0 || crc>0xffffffff) throw new Error('Invalid ZIP checksum');
 
     const local = Buffer.alloc(30 + nameBuf.length);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0, 6);
-    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(options.store ? 0 : 8, 8);
     local.writeUInt16LE(0, 10);
     local.writeUInt16LE(0, 12);
     local.writeUInt32LE(crc, 14);
@@ -70,7 +71,7 @@ export function buildZip(entries: Array<{ name: string; content: Buffer }>): Buf
     central.writeUInt16LE(20, 4);
     central.writeUInt16LE(20, 6);
     central.writeUInt16LE(0, 8);
-    central.writeUInt16LE(8, 10);
+    central.writeUInt16LE(options.store ? 0 : 8, 10);
     central.writeUInt16LE(0, 12);
     central.writeUInt16LE(0, 14);
     central.writeUInt32LE(crc, 16);

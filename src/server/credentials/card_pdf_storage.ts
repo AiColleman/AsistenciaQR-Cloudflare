@@ -14,11 +14,12 @@ import type {
 import { encodeQrMatrix } from './qr_matrix.js';
 import { SCHOOL_CREST_JPEG } from './school_crest.js';
 import { cardSchoolName } from './school_branding.js';
+import { crc32 } from '../utils/xlsx_zip.js';
 
 const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_RE = new RegExp(`^${UUID_PART}$`, 'i');
 const ARTIFACT_PATH_RE = new RegExp(
-  `^\\/storage\\/schools\\/(${UUID_PART})\\/(cards|batches)\\/(${UUID_PART})\\.pdf$`,
+  `^\\/storage\\/schools\\/(${UUID_PART})\\/(cards|batches|batch-prints)\\/(${UUID_PART})\\.pdf$`,
   'i'
 );
 const CR80_WIDTH = 242.65;
@@ -188,20 +189,7 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
   field(year, 201, 25, 9.3, 32, 'F4', white);
 
   if (card.studentPhoto || card.encodedPhoto) {
-    let photo: Buffer;
-    if (card.encodedPhoto) photo = card.encodedPhoto;
-    else if (getCloudflareEnv()) {
-      photo = encodeCardJpegWithPhoton(card.studentPhoto!, 228, 330, 87);
-    } else {
-      const { default: sharp } = await import('sharp');
-      photo = await sharp(card.studentPhoto!, { limitInputPixels: 20_000_000, failOn: 'warning' })
-        .rotate()
-        .resize(228, 330, { fit: 'cover', position: 'attention' })
-        .flatten({ background: '#FCF9F6' })
-        .toColourspace('srgb')
-        .jpeg({ quality: 87 })
-        .toBuffer();
-    }
+    const photo = card.encodedPhoto ?? await encodeCurrentPhoto(card.studentPhoto!);
     rect(10, 48.5, 51, 72.7, line);
     rect(10.4, 48.9, 50.2, 71.9, white);
     commands.push(
@@ -255,6 +243,23 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
   return commands.join('\n');
 }
 
+async function encodeCurrentPhoto(input: Buffer): Promise<Buffer> {
+    let photo: Buffer;
+    if (getCloudflareEnv()) {
+      photo = encodeCardJpegWithPhoton(input, 228, 330, 87);
+    } else {
+      const { default: sharp } = await import('sharp');
+      photo = await sharp(input, { limitInputPixels: 20_000_000, failOn: 'warning' })
+        .rotate()
+        .resize(228, 330, { fit: 'cover', position: 'attention' })
+        .flatten({ background: '#FCF9F6' })
+        .toColourspace('srgb')
+        .jpeg({ quality: 87 })
+        .toBuffer();
+    }
+    return photo;
+}
+
 export async function renderBatchPrintPdf(
   batch: BatchPrintDownloadInfo,
   readCard: (artifactPath: string, checksum: string) => Promise<Buffer>,
@@ -269,17 +274,44 @@ export async function renderBatchPrintPdf(
     // Individual PDFs already contain the sanitized 228x330 JPEG. Reuse it;
     // never decode/resize every photograph again while building a section.
     const image = /BI \/W 228 \/H 330 \/BPC 8 \/CS \/DeviceRGB \/F \[\/ASCIIHexDecode \/DCTDecode\] ID\n([a-f0-9\n]+)>\nEI Q/.exec(stored.toString('latin1'));
+    const storedPhoto=image ? Buffer.from(image[1].replace(/\n/g,''),'hex') : undefined;
+    const currentPhoto=card.encodedStudentPhoto ?? (card.studentPhoto ? await encodeCurrentPhoto(card.studentPhoto) : undefined);
+    const photoResolved=card.photoResolved || Boolean(card.studentPhoto || card.encodedStudentPhoto);
+    const photoMatches=!photoResolved || (currentPhoto ? Boolean(storedPhoto?.equals(currentPhoto)) : !storedPhoto);
     const position=index%perPage;
     if(position===0) pages.push({width:format==='a4'?595.28:CR80_WIDTH,height:format==='a4'?841.89:CR80_HEIGHT,content:''});
     const x=format==='a4'?42+(position%2)*(CR80_WIDTH+25):0;
     const y=format==='a4'?769.89-(Math.floor(position/2)+1)*CR80_HEIGHT-Math.floor(position/2)*20:0;
+    const original=stored.toString('latin1');
+    const labels=[...original.matchAll(/BT \/F3 ([\d.]+) Tf [^\n]* Td \(([^\n]*)\) Tj ET/g)]
+      .filter(m=>!['10.2','6.3'].includes(m[1]))
+      .map(m=>m[2].replace(/\\([0-7]{1,3}|[\\()])/g,(_,escaped)=>/^[0-7]+$/.test(escaped)?String.fromCharCode(parseInt(escaped,8)):escaped));
+    if(photoMatches && labels.join(' ').normalize('NFC')===card.studentName.trim().replace(/\s+/g,' ').normalize('NFC')) {
+      // Preserve the already rendered photo and QR drawing commands. Only
+      // current labels change; translating a verified face avoids thousands
+      // of geometry/string operations per section on the Worker.
+      let content=refreshCardContent(stored,batch.schoolName,card.studentCode);
+      const replaceField=(font:string,size:string,value:string,width:number)=>{
+        if(!value) return;
+        const scale=Math.min(100,width/(Number(size)*textEmWidth(value))*100).toFixed(2);
+        const re=new RegExp('BT /'+font+' '+size.replace('.','\\.')+' Tf [\\d.]+ Tz ([\\d.]+) ([\\d.]+) Td [^\\n]+');
+        content=content.replace(re,(_,left,bottom)=>`BT /${font} ${size} Tf ${scale} Tz ${left} ${bottom} Td (${pdfEscape(value)}) Tj ET`);
+      };
+      replaceField('F2','7.4',batch.groupLabel,image?98:156.5);
+      replaceField('F2','5.8',batch.shiftLabel.toUpperCase(),148);
+      replaceField('F4','9.3',batch.academicYearName.match(/\b\d{4}\b/)?.[0]||'',32);
+      replaceField('F4','4.8','ID '+card.credentialId.slice(0,8).toUpperCase()+' · V'+card.version,50);
+      pages[pages.length-1].content+='q 1 0 0 1 '+(x-(CARD_PREVIEW_WIDTH-CR80_WIDTH)/2).toFixed(3)+' '+
+        (y-(CARD_PREVIEW_HEIGHT-CR80_HEIGHT)/2).toFixed(3)+' cm\n'+content+'\nQ\n';
+      continue;
+    }
     const content = await renderCardStream(x, y, {
       schoolName: batch.schoolName,
       academicYearName: batch.academicYearName,
       shiftLabel: batch.shiftLabel,
       groupLabel: batch.groupLabel,
       studentName: card.studentName,
-      encodedPhoto: image ? Buffer.from(image[1].replace(/\n/g,''),'hex') : undefined,
+      encodedPhoto: photoResolved ? currentPhoto : storedPhoto,
       studentCode: card.studentCode,
       credentialId: card.credentialId,
       version: card.version,
@@ -290,8 +322,7 @@ export async function renderBatchPrintPdf(
 }
 
 /** Correct legacy presentation after integrity validation, retaining its exact QR. */
-export function refreshCardBranding(pdf: Buffer, schoolName: string, dni: string): Buffer {
-  readStoredCardQr(pdf);
+function refreshCardContent(pdf: Buffer, schoolName: string, dni: string): string {
   const file=pdf.toString('latin1');
   const marker=/6 0 obj\n<< \/Length (\d+) >>\nstream\n/.exec(file)!;
   const start=marker.index+marker[0].length;
@@ -311,7 +342,12 @@ export function refreshCardBranding(pdf: Buffer, schoolName: string, dni: string
       'BI /W 96 /H 96 /BPC 8 /CS /DeviceRGB /F [/ASCIIHexDecode /DCTDecode] ID\n'+
       Buffer.from(SCHOOL_CREST_JPEG,'base64').toString('hex')+'>\nEI Q';
   }
-  return assemblePdf([{width:CARD_PREVIEW_WIDTH,height:CARD_PREVIEW_HEIGHT,content}]);
+  return content;
+}
+
+export function refreshCardBranding(pdf: Buffer, schoolName: string, dni: string): Buffer {
+  readStoredCardQr(pdf);
+  return assemblePdf([{width:CARD_PREVIEW_WIDTH,height:CARD_PREVIEW_HEIGHT,content:refreshCardContent(pdf,schoolName,dni)}]);
 }
 
 function assemblePdf(pages: Array<{ width: number; height: number; content: string }>): Buffer {
@@ -457,6 +493,25 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
 
   async generateBatchPdf(params: PdfBatchGeneratorParams): Promise<PdfCardArtifact> {
     const artifactPath = `/storage/schools/${params.schoolId}/batches/${params.batchId}.pdf`;
+    if (params.items.length && params.items.every(i=>i.artifactPath && i.checksum)) {
+      const cache=new Map<string,Buffer>();
+      const read=async(path:string,checksum:string)=>{
+        const key=path+':'+checksum;
+        if(!cache.has(key)) cache.set(key,await this.readPdfArtifact(params.schoolId,path,checksum));
+        return cache.get(key)!;
+      };
+      const preparedPhotos=await Promise.all(params.items.map(async i=>i.studentPhoto ? encodeCurrentPhoto(i.studentPhoto) : undefined));
+      const info: BatchPrintDownloadInfo={batchId:params.batchId,schoolName:params.schoolName||'',academicYearName:params.academicYearName||'',
+        levelName:'',sectionLabel:params.sectionLabel||'',groupLabel:params.items[0].groupLabel||params.sectionLabel||'',shiftLabel:params.items[0].shiftLabel||'',
+        cards:params.items.map((i,index)=>({photoResolved:true,encodedStudentPhoto:preparedPhotos[index],artifactPath:i.artifactPath!,checksum:i.checksum!,credentialId:i.credentialId,
+          studentCode:i.studentCode||'',studentName:i.studentName||'',version:i.version||2}))};
+      const a4=await renderBatchPrintPdf(info,read,'a4');
+      const pvc=await renderBatchPrintPdf(info,read,'pvc');
+      const printArtifactPath=`/storage/schools/${params.schoolId}/batch-prints/${params.batchId}.pdf`;
+      await this.writeArtifact(params.schoolId,artifactPath,a4);
+      await this.writeArtifact(params.schoolId,printArtifactPath,pvc);
+      return {artifactPath,checksum:createHash('sha256').update(a4).digest('hex'),printArtifactPath,printChecksum:createHash('sha256').update(pvc).digest('hex'),crc32:crc32(a4),printCrc32:crc32(pvc)};
+    }
 
     // A4 portrait sheet (595.28 x 841.89 pt), 2 columns x 4 rows of CR-80 cards per page
     const pageW = 595.28;
