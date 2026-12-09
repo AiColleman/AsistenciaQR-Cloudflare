@@ -3,6 +3,7 @@ import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { Clock } from '../utils/clock.js';
 import { AuthService } from '../auth/auth_service.js';
 import { loadStoredPhotoBytes } from '../students/photo_storage.js';
+import { cardSchoolName } from './school_branding.js';
 import {
   AppError,
   ForbiddenError,
@@ -230,6 +231,7 @@ export interface CardArtifactDownloadInfo {
   credentialId: string;
   studentId: string;
   studentCode: string;
+  schoolName?: string;
   pdfArtifactPath: string;
   pdfChecksum: string;
 }
@@ -370,7 +372,7 @@ export class CredentialService {
 
     // 1. Validar existencia y estado del estudiante + contexto de carnet para el PDF
     const stuRes = await this.pool.query(
-      `SELECT s.id, s.status, s.code, s.given_names, s.family_names,
+      `SELECT s.id, s.status, s.document_number AS code, s.given_names, s.family_names,
               sc.name AS school_name,
               ay.name AS academic_year_name,
               lv.name AS level_name,
@@ -733,7 +735,7 @@ export class CredentialService {
     let omittedCount = Number(omittedRes.rows[0]?.cnt || 0);
 
     const enrRes = await this.pool.query(
-      `SELECT e.student_id, s.code, s.given_names, s.family_names, photo.image_data AS student_photo, photo.r2_image_key AS student_photo_r2_key
+      `SELECT e.student_id, s.document_number AS code, s.given_names, s.family_names, photo.image_data AS student_photo, photo.r2_image_key AS student_photo_r2_key
        FROM app.enrollments e
        JOIN app.students s ON s.id = e.student_id
        LEFT JOIN app.student_photos photo
@@ -1152,7 +1154,7 @@ export class CredentialService {
       `SELECT name FROM app.schools WHERE id = $1`,
       [schoolId]
     );
-    const schoolName = schoolRes.rows[0]?.name || 'Institución educativa';
+    const schoolName = cardSchoolName(schoolRes.rows[0]?.name || 'Institución educativa');
 
     let academicYear: { id: string; name: string; status: string } | null = null;
     if (filters.academicYearId) {
@@ -1224,7 +1226,7 @@ export class CredentialService {
     const rowsRes = await this.pool.query(
       `SELECT
          s.id AS student_id,
-         s.code AS student_code,
+         s.document_number AS student_code,
          s.given_names,
          s.family_names,
          s.status AS student_status,
@@ -1347,9 +1349,10 @@ export class CredentialService {
     await this.assertAdmin(actorId, schoolId);
 
     const res = await this.pool.query(
-      `SELECT c.id, c.student_id, c.status, c.pdf_artifact_path, c.pdf_checksum, s.code AS student_code
+      `SELECT c.id, c.student_id, c.status, c.pdf_artifact_path, c.pdf_checksum, s.document_number AS student_code, sc.name AS school_name
        FROM app.student_qr_credentials c
        JOIN app.students s ON s.id = c.student_id AND s.school_id = c.school_id
+       JOIN app.schools sc ON sc.id=c.school_id
        WHERE c.id = $1 AND c.school_id = $2`,
       [credentialId, schoolId]
     );
@@ -1368,6 +1371,7 @@ export class CredentialService {
       credentialId: row.id,
       studentId: row.student_id,
       studentCode: row.student_code,
+      schoolName: cardSchoolName(row.school_name),
       pdfArtifactPath: row.pdf_artifact_path,
       pdfChecksum: row.pdf_checksum,
     };
@@ -1500,7 +1504,7 @@ export class CredentialService {
     const { rows } = await this.pool.query(
       `SELECT cb.total_students, sc.name AS school_name, ay.name AS academic_year_name,
               lv.name AS level_name, gr.name AS grade_name, sec.name AS section_name,
-              sh.name AS shift_name, s.status AS student_status, s.code, s.given_names, s.family_names,
+              sh.name AS shift_name, s.status AS student_status, s.document_number AS code, s.given_names, s.family_names,
               c.id AS credential_id, c.version, c.pdf_artifact_path, c.pdf_checksum,
               CASE WHEN $4::boolean THEN photo.image_data END AS student_photo,
               CASE WHEN $4::boolean THEN photo.r2_image_key END AS student_photo_r2_key,

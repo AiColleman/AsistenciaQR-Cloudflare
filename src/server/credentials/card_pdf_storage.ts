@@ -12,6 +12,8 @@ import type {
   PdfCardGeneratorParams,
 } from './credential_service.js';
 import { encodeQrMatrix } from './qr_matrix.js';
+import { SCHOOL_CREST_JPEG } from './school_crest.js';
+import { cardSchoolName } from './school_branding.js';
 
 const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_RE = new RegExp(`^${UUID_PART}$`, 'i');
@@ -140,9 +142,11 @@ type CardFace = {
   token?: string;
   credentialId: string;
   studentPhoto?: Buffer;
+  encodedPhoto?: Buffer;
 };
 
 async function renderCardStream(x: number, y: number, card: CardFace, printQr?: boolean[][]): Promise<string> {
+  card = { ...card, schoolName: cardSchoolName(card.schoolName) };
   const w = CR80_WIDTH;
   const h = CR80_HEIGHT;
   const commands = ['q'];
@@ -171,9 +175,11 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
   rect(0, 35, w, 1, peach);
   rect(10, 8.5, 18, 18, peach);
   rect(10.4, 8.9, 17.2, 17.2, burgundy);
-  const monogram = card.schoolName.toLowerCase().includes('maría parado de bellido') ||
-    card.schoolName.toLowerCase().includes('maria parado de bellido') ? 'MPB' : 'IE';
-  text(monogram, monogram === 'MPB' ? 12.4 : 15, 20.2, 6.3, 'F3', white);
+  if (/mar[ií]a parado de bellido/i.test(card.schoolName)) {
+    commands.push('q 17.2 0 0 17.2 '+(x+10.4).toFixed(2)+' '+(y+h-26.1).toFixed(2)+' cm',
+      'BI /W 96 /H 96 /BPC 8 /CS /DeviceRGB /F [/ASCIIHexDecode /DCTDecode] ID',
+      Buffer.from(SCHOOL_CREST_JPEG,'base64').toString('hex')+'>','EI Q');
+  } else text('IE',15,20.2,6.3,'F3',white);
   text('CARNET ESTUDIANTIL', 35, 13, 5.2, 'F2', peach);
   field(card.schoolName, 35, 25, 10.2, 154, 'F3', white);
   rect(194, 9, 0.35, 17, peach);
@@ -181,13 +187,14 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
   const year = card.academicYearName.match(/\b\d{4}\b/)?.[0] ?? card.academicYearName;
   field(year, 201, 25, 9.3, 32, 'F4', white);
 
-  if (card.studentPhoto) {
+  if (card.studentPhoto || card.encodedPhoto) {
     let photo: Buffer;
-    if (getCloudflareEnv()) {
-      photo = encodeCardJpegWithPhoton(card.studentPhoto, 228, 330, 87);
+    if (card.encodedPhoto) photo = card.encodedPhoto;
+    else if (getCloudflareEnv()) {
+      photo = encodeCardJpegWithPhoton(card.studentPhoto!, 228, 330, 87);
     } else {
       const { default: sharp } = await import('sharp');
-      photo = await sharp(card.studentPhoto, { limitInputPixels: 20_000_000, failOn: 'warning' })
+      photo = await sharp(card.studentPhoto!, { limitInputPixels: 20_000_000, failOn: 'warning' })
         .rotate()
         .resize(228, 330, { fit: 'cover', position: 'attention' })
         .flatten({ background: '#FCF9F6' })
@@ -205,7 +212,7 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
     );
   }
 
-  const identityX = card.studentPhoto ? 68.5 : 10;
+  const identityX = card.studentPhoto || card.encodedPhoto ? 68.5 : 10;
   const identityWidth = 166.5 - identityX;
   text('ESTUDIANTE', identityX, 53, 5.3, 'F2', burgundy);
   const { fontSize, lines } = fitStudentName(card.studentName, identityWidth);
@@ -213,7 +220,7 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
   rect(identityX, 86.5, identityWidth, 0.35, line);
   text('GRADO Y SECCIÓN', identityX, 95.4, 4.7, 'F2', muted);
   field(card.groupLabel, identityX, 104, 7.4, identityWidth, 'F2', ink);
-  text('CÓDIGO ESTUDIANTIL', identityX, 113, 4.7, 'F2', muted);
+  text('DNI', identityX, 113, 4.7, 'F2', muted);
   field(card.studentCode, identityX, 122, 7.2, identityWidth, 'F4', burgundy);
 
   rect(173, 47, 0.35, 78, line);
@@ -250,25 +257,61 @@ async function renderCardStream(x: number, y: number, card: CardFace, printQr?: 
 
 export async function renderBatchPrintPdf(
   batch: BatchPrintDownloadInfo,
-  readCard: (artifactPath: string, checksum: string) => Promise<Buffer>
+  readCard: (artifactPath: string, checksum: string) => Promise<Buffer>,
+  format: 'a4' | 'pvc' = 'pvc',
 ): Promise<Buffer> {
-  const pages = [];
-  for (const card of batch.cards) {
-    const matrix = readStoredCardQr(await readCard(card.artifactPath, card.checksum));
-    const content = await renderCardStream(0, 0, {
+  const pages: Array<{width:number;height:number;content:string}> = [];
+  const perPage = format === 'a4' ? 8 : 1;
+  for (let index=0;index<batch.cards.length;index++) {
+    const card=batch.cards[index];
+    const stored = await readCard(card.artifactPath, card.checksum);
+    const matrix = readStoredCardQr(stored);
+    // Individual PDFs already contain the sanitized 228x330 JPEG. Reuse it;
+    // never decode/resize every photograph again while building a section.
+    const image = /BI \/W 228 \/H 330 \/BPC 8 \/CS \/DeviceRGB \/F \[\/ASCIIHexDecode \/DCTDecode\] ID\n([a-f0-9\n]+)>\nEI Q/.exec(stored.toString('latin1'));
+    const position=index%perPage;
+    if(position===0) pages.push({width:format==='a4'?595.28:CR80_WIDTH,height:format==='a4'?841.89:CR80_HEIGHT,content:''});
+    const x=format==='a4'?42+(position%2)*(CR80_WIDTH+25):0;
+    const y=format==='a4'?769.89-(Math.floor(position/2)+1)*CR80_HEIGHT-Math.floor(position/2)*20:0;
+    const content = await renderCardStream(x, y, {
       schoolName: batch.schoolName,
       academicYearName: batch.academicYearName,
       shiftLabel: batch.shiftLabel,
       groupLabel: batch.groupLabel,
       studentName: card.studentName,
-      studentPhoto: card.studentPhoto,
+      encodedPhoto: image ? Buffer.from(image[1].replace(/\n/g,''),'hex') : undefined,
       studentCode: card.studentCode,
       credentialId: card.credentialId,
       version: card.version,
     }, matrix);
-    pages.push({ width: CR80_WIDTH, height: CR80_HEIGHT, content });
+    pages[pages.length-1].content += content+'\n';
   }
   return assemblePdf(pages);
+}
+
+/** Correct legacy presentation after integrity validation, retaining its exact QR. */
+export function refreshCardBranding(pdf: Buffer, schoolName: string, dni: string): Buffer {
+  readStoredCardQr(pdf);
+  const file=pdf.toString('latin1');
+  const marker=/6 0 obj\n<< \/Length (\d+) >>\nstream\n/.exec(file)!;
+  const start=marker.index+marker[0].length;
+  let content=file.slice(start,start+Number(marker[1]));
+  const name=cardSchoolName(schoolName);
+  const titleScale=Math.min(100,154/(10.2*textEmWidth(name))*100);
+  content=content.replace(/BT \/F3 10\.2 Tf [\d.]+ Tz ([\d.]+) ([\d.]+) Td [^\n]+/,
+    (_,x,y)=>`BT /F3 10.2 Tf ${titleScale.toFixed(2)} Tz ${x} ${y} Td (${pdfEscape(name)}) Tj ET`);
+  content=content.replace(pdfEscape('CÓDIGO ESTUDIANTIL'),'DNI');
+  if (/^\d{8}$/.test(dni)) content=content.replace(/BT \/F4 7\.2 Tf [\d.]+ Tz ([\d.]+) ([\d.]+) Td [^\n]+/,
+    (_,x,y)=>`BT /F4 7.2 Tf 100 Tz ${x} ${y} Td (${dni}) Tj ET`);
+  if (/mar[ií]a parado de bellido/i.test(name) && !content.includes('/W 96 /H 96')) {
+    content=content.replace(/BT \/F3 6\.3 Tf [^\n]+/,'');
+    const left=(CARD_PREVIEW_WIDTH-CR80_WIDTH)/2+10.4;
+    const bottom=(CARD_PREVIEW_HEIGHT-CR80_HEIGHT)/2+CR80_HEIGHT-26.1;
+    content+='\nq 17.2 0 0 17.2 '+left.toFixed(2)+' '+bottom.toFixed(2)+' cm\n'+
+      'BI /W 96 /H 96 /BPC 8 /CS /DeviceRGB /F [/ASCIIHexDecode /DCTDecode] ID\n'+
+      Buffer.from(SCHOOL_CREST_JPEG,'base64').toString('hex')+'>\nEI Q';
+  }
+  return assemblePdf([{width:CARD_PREVIEW_WIDTH,height:CARD_PREVIEW_HEIGHT,content}]);
 }
 
 function assemblePdf(pages: Array<{ width: number; height: number; content: string }>): Buffer {

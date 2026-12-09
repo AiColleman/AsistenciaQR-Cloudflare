@@ -100,7 +100,7 @@ describe('ST-11 backend QR matrix, private PDF storage, and authenticated HTTP b
           const pdf = (await storage.readPdfArtifact(schoolId, artifact.artifactPath, artifact.checksum)).toString('latin1');
           expect(pdf).toContain('CONTROL DE ASISTENCIA');
           expect(pdf).toContain(shiftLabel.startsWith('Primaria') ? 'PRIMARIA' : 'SECUNDARIA');
-          expect(pdf.includes('/DCTDecode')).toBe(Boolean(studentPhoto));
+          expect(pdf.includes('/W 228 /H 330')).toBe(Boolean(studentPhoto));
         }
       } finally {
         rmSync(tempRoot, { recursive: true, force: true });

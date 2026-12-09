@@ -13,7 +13,7 @@ import {
 import { getAppPool } from '../db/pool.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { SystemClock } from '../utils/clock.js';
-import { FileSystemPdfCardStorage, renderBatchPrintPdf } from './card_pdf_storage.js';
+import { FileSystemPdfCardStorage, refreshCardBranding, renderBatchPrintPdf } from './card_pdf_storage.js';
 import { CredentialService, serializeBatchPrintSnapshot } from './credential_service.js';
 import { createBatchArchive, MAX_ARCHIVE_BATCHES } from './credential_archive.js';
 
@@ -308,7 +308,8 @@ export function createCredentialHandlers(deps: CredentialHttpDependencies) {
         // /api/v1/credentials/{id}/card
         const credentialId = uuid.parse(segments.at(-2));
         const info = await service.getCardByCredentialId(actorId, schoolId, credentialId);
-        const pdfBytes = await deps.readPdf(schoolId, info.pdfArtifactPath, info.pdfChecksum);
+        const stored = await deps.readPdf(schoolId, info.pdfArtifactPath, info.pdfChecksum);
+        const pdfBytes = info.schoolName ? refreshCardBranding(stored,info.schoolName,info.studentCode) : stored;
         await service.recordCardDownloadAudit(actorId, schoolId, info.credentialId, info.studentId);
         const pdfHeaders = new Headers(headers);
         pdfHeaders.set('Content-Type', 'application/pdf');

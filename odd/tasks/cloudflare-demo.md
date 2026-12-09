@@ -37,6 +37,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S19 — Owner: "de los 811 estudiantes como metimos registros para probar la ia worker"; authorization: "hazlo" after proposal for synthetic March-to-yesterday attendance without deleting existing records or sending notifications. Scope: current demo roster/year only; actual preflight found 810 students enrolled from 2026-03-09. Seed the Gate history currently queried by Workers AI, preserve classroom independence, dates/calendar/schedules/enrollment validity, skip existing containers and make retries additive/idempotent.
 
+- S20 — Owner: "sigu sin poder descargar por lotes como el original se podia en dos formatos a4 y listo para imprimir creo era algo asi ademas el carner es del colegio maria paradod e bellido revisa el original como estaba". Restore reliable scoped emission/download with A4 eight-cards/page and PVC one-card/page, preserve existing QR tokens during reuse/retry, canonical María Parado de Bellido name/crest and actual DNI. Compare original read-only; keep current controls and private access. No frontend/browser tests or deployment verification.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -74,7 +76,14 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 17.2 — S19: monthly batches applied through Neon plugin after54764fb. 10 committed months,374 shift-days,151470 expected and143306 declared MANUAL entries,17221 late;810 students/187 school days. No modifications outside Gate history; baseline side-table counts unchanged.
 - [x] 17.3 — S19: independent read-only Neon verification PASS, zero invalid aggregate/scope/exemption records; December replay0/0/0. Receipt in docs/cloudflare-synthetic-history.md. No model invocation, notifications, browser or deployment check.
 
+- [x] 18.1 — S20: canonical institutional crest/name and actual DNI, legacy download branding refresh and shared A4/PVC QR compositor; inline. RED1 then GREEN24 across4focused backend files; original asset inspected. Independent verification at feature end pending.
+- [ ] 18.2 — S20: bounded per-student emission with resumable keys, prepared batch finalization and cached A4/PVC artifacts; inline, migration and backend checks; independent security/integrity verification.
+- [ ] 18.3 — S20: PDF render inspection, integration evidence and push; inline documentation; no browser/frontend tests or deployment status check.
+
 ## Log
+
+- L102 — 2026-12-09 owner S20. Original sources verified at origin/codex/piloto-ci-cd and sibling AsitenciaEscolar3 (read-only). Original formats already exist: A4 eight CR80 cards and PVC one CR80 perpage; actual crest in public/workspace/school-crest.png. Confirmed missing QR in reused-card A4 path and frontend break after first unavailable section; live demo has0batches and17active/8revoked credentials. Worker batch resource/time failure remains a probable class, not captured runtime exception. Plan bounds issuance requests and reuses verified individual PDF drawing streams without reprocessing photos, caches both batch formats for bounded archive reads. Existing single-pr strategy retained; forecast approximately650lines plus tests/assets. Photos/history untouched.
+
 
 - L98 — 2026-12-08 owner: "hazlo". Preflight confirms school d9e88e80-832f-406d-90ec-0340b69b4416, year b264b018-a3e5-40d3-9bb1-f95d0c2d0719, 810 synthetic DNI00000001..00000810, enrollment from2026-03-09, no gate/class results and ~20MB DB. Gate history only is sufficient for current AI; Aula remains independent. Build additive month-scoped SQL, skip whole existing day/shift containers, use declared MANUAL entries and deterministic fixture IDs; never execute destructive sim:history. Existing schedules/calendar resolve historical days; no enrollment backdating, notifications, credentials, photos or corrections. Forecast <=400 lines excluding evidence; risk1/2/4.
 
@@ -207,3 +216,5 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - L100 — T17.2 execution completed: March2026 34/13770/13266; April40/16200/15036; May40/16200/15215; June42/17010/16178; July40/16200/15554; August40/16200/15051; September44/17820/16774; October42/17010/16134; November42/17010/16310; December10/4050/3788 (shift-days/expected/entries). Exact range2026-03-09..2026-12-07. Final readback:143306entries,17221late,810students,187days,invalid0; DB171663360bytes. Outbox1,notifications0,QR25,photos810,familyCodes21,classResults0,otherSchoolEntries0 equal preflight. Every month used one transaction through Neon connector, no network in SQL transaction. No AI model or notification send invoked.
 
 - L101 — Independent live SELECT verified S19: primary84875entries/10251late, secondary58431/6970; daily late<=entries<=expected, scope/year/fixture/method/exemption guards all valid. Side-table counts unchanged. Counts do not prove previous rows byte equality; source performs no UPDATE/DELETE. Author replay of December inserted0/0/0. T17.1 implementation54764fb; T17.2 load receipt8b15aff. T17.3 docs/typecheck/local and independent verification complete. Risk1/2/4, RDD disabled/unmanaged. AI data ready; no model call or deploy check.
+
+- L103 — T18.1 adds official pre-encoded96px crest from existing publicschoolasset, canonicalname resolver withoutchanging school databaseidentity, actual document_number projection and DNIlabel. Shared compositor recovers verified existing QR and embedded228x330JPEG, supports8/pageA4 and1/pagePVC without photo re-encoding. Legacy individual download refresh retainsQR after checksumvalidation. Existing photo test now checks228x330marker separately from96pxcrest. Backend24PASS and typecheck/syntax checks recorded; no frontend tests.

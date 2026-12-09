@@ -62,13 +62,7 @@ var SchoolCredentials = (function () {
   }[name] || ''}</svg>`;
 
   function buildCrestSvg() {
-    return `<svg class="pvc-crest" viewBox="0 0 80 80" aria-hidden="true">
-      <circle cx="40" cy="40" r="36" fill="#fef3c7" stroke="#e5a95c" stroke-width="3.5"/>
-      <path d="M40 7 A33 33 0 0 0 40 73 Z" fill="#132245"/>
-      <path d="M40 7 A33 33 0 0 1 40 73 Z" fill="#881337"/>
-      <rect x="9" y="31" width="62" height="18" rx="3" fill="#fffaf4"/>
-      <text x="40" y="43.5" text-anchor="middle" font-family="Georgia, serif" font-size="13.5" font-weight="700" fill="#132245">MPB</text>
-    </svg>`;
+    return '<img class="pvc-crest" src="/workspace/school-crest.png" alt="Escudo de María Parado de Bellido">';
   }
 
   function buildGuillocheSvg() {
