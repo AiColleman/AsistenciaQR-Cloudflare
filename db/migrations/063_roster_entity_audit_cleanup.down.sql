@@ -1,0 +1,13 @@
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.enrollments;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.students;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.student_photos;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.guardian_student_links;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.family_activation_codes;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.student_qr_credentials;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.gate_days;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.gate_entries;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.class_sessions;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.class_results;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.session_transfers;
+DROP TRIGGER IF EXISTS roster_audit_cleanup ON app.corrections;
+DROP FUNCTION IF EXISTS app.erase_roster_entity_audit();

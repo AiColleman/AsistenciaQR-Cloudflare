@@ -248,6 +248,7 @@ export class AnnualRosterDeletionService {
         if (blocked.rows[0].found) throw new ConflictError('Las fichas tienen archivos, solicitudes o políticas de conservación que requieren revisión. No se borró ningún dato.', 'ROSTER_CLEANUP_BLOCKED');
       }
 
+      await client.query("SELECT set_config('app.roster_erasure','on',true)");
       await client.query(`${targets} DELETE FROM app.discrepancies WHERE school_id=$1 AND class_session_id IN (SELECT id FROM target_sessions)`, [schoolId, yearId]);
       await client.query(`${targets} DELETE FROM app.corrections c WHERE c.school_id=$1 AND (
         c.target_id IN (SELECT id FROM target_days) OR c.target_id IN (SELECT id FROM target_sessions)

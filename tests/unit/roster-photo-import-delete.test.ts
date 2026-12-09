@@ -26,9 +26,12 @@ describe('annual roster photo-import cleanup', () => {
     await f.service.remove('actor', 'school', 'year', input, undefined, {} as never);
     const queue = f.queries.find(x => x.sql.includes('UPDATE app.photo_archive_attempts') && x.sql.includes('photo_import_jobs'));
     const remove = f.queries.find(x => x.sql.includes('DELETE FROM app.photo_import_jobs'));
+    const erasure = f.queries.find(x => x.sql.includes("set_config('app.roster_erasure'"));
     expect(queue?.values).toEqual(['school', 'year']);
     expect(remove?.values).toEqual(['school', 'year']);
     expect(f.queries.indexOf(queue!)).toBeLessThan(f.queries.indexOf(remove!));
+    expect(erasure).toBeDefined();
+    expect(f.queries.indexOf(erasure!)).toBeLessThan(f.queries.indexOf(remove!));
     expect(f.queries.some(x => x.sql.includes('ANNUAL_ROSTER_DELETED'))).toBe(false);
   });
   it('refuses to delete when an upload or photo worker is still active', async () => {
