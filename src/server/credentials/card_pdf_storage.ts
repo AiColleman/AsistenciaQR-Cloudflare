@@ -1,7 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ConflictError, NotFoundError } from '../contracts/errors.js';
+import { ConflictError, DependencyUnavailableError, NotFoundError } from '../contracts/errors.js';
 import { getCloudflareEnv } from '../db/cloudflare_env.js';
 import { encodeCardJpegWithPhoton } from '../students/photon_sanitizer.js';
 import type {
@@ -372,9 +372,21 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
     }
   }
 
+  private async writeArtifact(schoolId: string, artifactPath: string, bytes: Buffer): Promise<void> {
+    const target = this.resolveSafePath(schoolId, artifactPath);
+    const env = getCloudflareEnv();
+    if (env) {
+      if (!env.REPORTS_BUCKET) throw new DependencyUnavailableError();
+      await env.REPORTS_BUCKET.put('credentials' + artifactPath.slice('/storage'.length), bytes, {
+        httpMetadata: { contentType: 'application/pdf', cacheControl: 'private, no-store' },
+      });
+      return;
+    }
+    await this.writeAtomic(target, bytes);
+  }
+
   async generateCardPdf(params: PdfCardGeneratorParams): Promise<PdfCardArtifact> {
     const artifactPath = `/storage/schools/${params.schoolId}/cards/${params.credentialId}.pdf`;
-    const target = this.resolveSafePath(params.schoolId, artifactPath);
 
     // Single CR-80 card (242.65 x 153.01 pt) centered on a clean printable sheet with subtle cut frame
     const pageW = CARD_PREVIEW_WIDTH;
@@ -396,13 +408,12 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
 
     const bytes = assemblePdf([{ width: pageW, height: pageH, content }]);
     const checksum = createHash('sha256').update(bytes).digest('hex');
-    await this.writeAtomic(target, bytes);
+    await this.writeArtifact(params.schoolId, artifactPath, bytes);
     return { artifactPath, checksum };
   }
 
   async generateBatchPdf(params: PdfBatchGeneratorParams): Promise<PdfCardArtifact> {
     const artifactPath = `/storage/schools/${params.schoolId}/batches/${params.batchId}.pdf`;
-    const target = this.resolveSafePath(params.schoolId, artifactPath);
 
     // A4 portrait sheet (595.28 x 841.89 pt), 2 columns x 4 rows of CR-80 cards per page
     const pageW = 595.28;
@@ -460,7 +471,7 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
 
     const bytes = assemblePdf(pages);
     const checksum = createHash('sha256').update(bytes).digest('hex');
-    await this.writeAtomic(target, bytes);
+    await this.writeArtifact(params.schoolId, artifactPath, bytes);
     return { artifactPath, checksum };
   }
 
@@ -471,6 +482,13 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
     const target = this.resolveSafePath(schoolId, artifactPath);
     let bytes: Buffer;
     try {
+      const env = getCloudflareEnv();
+      if (env) {
+        if (!env.REPORTS_BUCKET) throw new DependencyUnavailableError();
+        const object = await env.REPORTS_BUCKET.get('credentials' + artifactPath.slice('/storage'.length));
+        if (!object) throw new NotFoundError('El archivo PDF del carnet no está disponible.');
+        bytes = Buffer.from(await object.arrayBuffer());
+      } else {
       const stat = await lstat(target);
       if (stat.isSymbolicLink() || !stat.isFile()) {
         throw new NotFoundError('Artefacto PDF no disponible.');
@@ -480,8 +498,9 @@ export class FileSystemPdfCardStorage implements PdfCardGenerator {
         throw new NotFoundError('Artefacto PDF no disponible.');
       }
       bytes = await readFile(realTarget);
+      }
     } catch (err) {
-      if (err instanceof NotFoundError) throw err;
+      if (err instanceof NotFoundError || err instanceof DependencyUnavailableError) throw err;
       throw new NotFoundError('El archivo PDF del carnet no está disponible en el almacenamiento privado.');
     }
     const actual = Buffer.from(createHash('sha256').update(bytes).digest('hex'), 'utf8');

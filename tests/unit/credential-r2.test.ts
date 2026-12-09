@@ -1,0 +1,41 @@
+import { createHash } from 'node:crypto';
+import { beforeEach, expect, it, vi } from 'vitest';
+const runtime = vi.hoisted(() => ({ env: undefined as any }));
+vi.mock('../../src/server/db/cloudflare_env.js', () => ({ getCloudflareEnv: () => runtime.env }));
+import { FileSystemPdfCardStorage } from '../../src/server/credentials/card_pdf_storage.js';
+
+const school = '00000000-0000-4000-8000-000000000001';
+const student = '00000000-0000-4000-8000-000000000002';
+const credential = '00000000-0000-4000-8000-000000000003';
+beforeEach(() => { runtime.env = undefined; });
+
+it('persists cards and batches in private R2 and verifies subsequent downloads without a local disk', async () => {
+  const objects = new Map<string, Buffer>();
+  const put = vi.fn(async (key: string, bytes: Uint8Array) => { objects.set(key, Buffer.from(bytes)); });
+  const get = vi.fn(async (key: string) => objects.has(key) ? { arrayBuffer: async () => new Uint8Array(objects.get(key)!).buffer } : null);
+  runtime.env = { REPORTS_BUCKET: { put, get } };
+  const storage = new FileSystemPdfCardStorage('/unwritable/card-storage');
+  const params = { schoolId: school, studentId: student, credentialId: credential, token: 'ab'.repeat(32) };
+  const card = await storage.generateCardPdf(params);
+  const bytes = await storage.readPdfArtifact(school, card.artifactPath, card.checksum);
+  expect(bytes.toString('ascii', 0, 8)).toBe('%PDF-1.4');
+  expect(put).toHaveBeenCalledWith(`credentials/schools/${school}/cards/${credential}.pdf`, expect.any(Buffer), {
+    httpMetadata: { contentType: 'application/pdf', cacheControl: 'private, no-store' },
+  });
+  const batch = await storage.generateBatchPdf({ schoolId: school, batchId: credential, sectionId: student, items: [] });
+  expect((await storage.readPdfArtifact(school, batch.artifactPath, batch.checksum)).toString()).toContain('%PDF');
+  await expect(storage.readPdfArtifact(student, card.artifactPath, card.checksum)).rejects.toThrow();
+  await expect(storage.readPdfArtifact(school, '/storage/schools/' + school + '/cards/../../x.pdf', card.checksum)).rejects.toThrow();
+  objects.set(`credentials/schools/${school}/cards/${credential}.pdf`, Buffer.from('corrupt'));
+  await expect(storage.readPdfArtifact(school, card.artifactPath, card.checksum)).rejects.toThrow();
+  expect(createHash('sha256').update(bytes).digest('hex')).toBe(card.checksum);
+});
+
+it('fails closed when a Worker has no R2 binding or R2 cannot save the PDF', async () => {
+  const storage = new FileSystemPdfCardStorage('/unwritable/card-storage');
+  const params = { schoolId: school, studentId: student, credentialId: credential, token: 'ab'.repeat(32) };
+  runtime.env = {};
+  await expect(storage.generateCardPdf(params)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+  runtime.env = { REPORTS_BUCKET: { put: async () => { throw new Error('offline'); } } };
+  await expect(storage.generateCardPdf(params)).rejects.toThrow();
+});

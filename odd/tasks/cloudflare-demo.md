@@ -33,6 +33,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S17 — "quiero que en r2 parezca por dni, entonces l foto solo se puede actualizar o eliminr si se hace desde el sistema? se podria?" Make student DNI visible in R2 object names while preserving UUID-based associations, private storage, safe replacement and roster cleanup. Existing photo pointers require a recoverable, verified migration; account administrators with R2 write permissions remain able to change objects outside the application.
 
+- S18 — "corrije que ambos se guarden en r2 y esa tu arquitectura imagen mas detallado mas minucioso en donde diga donde se guarrdan eso pdfs ta bein osea ser mas preciso". Store student card and family flyer PDF/ZIP artifacts in private R2; keep authorized downloads, integrity, encrypted family artifacts and idempotent retry. Update the architecture image with exact storage locations. Existing family bytea artifacts are staged safely until verified offload; do not resume photo migration.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -62,7 +64,14 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 - [x] 15.1 — S17: DNI-readable names for new photo uploads, retaining UUID ownership and safe cleanup; inline, pushed ce27262. Focused backend tests/typecheck and independent key/SQL security probes PASS; changed-DNI race inspected but not dynamically reproduced. Existing objects remain unchanged.
 - [ ] 15.2 — S17: prepare safe migration of existing photo pairs and pointers; no deletion of current objects before the owner authorizes it.
 
+- [x] 16.1 — S18: student card PDF generation/download through private R2; inline. RED2 then GREEN23 across 3 focused backend files. Independent risk verification at feature end pending; single-pr strategy.
+- [ ] 16.2 — S18: family encrypted PDF/ZIP offload after commit, verified references and recoverable staging; inline, migration and focused backend checks, independent security/integrity verification.
+- [ ] 16.3 — S18: precise architecture image/documentation and delivery; inline; no frontend/browser/deployment checks.
+
 ## Log
+
+- L95 — 2026-12-08 owner request S18; later "continua". Route: inline implementation after read-only ODD map. Risk items 1/2/4/5 require independent verification. Existing single-pr strategy retained. Forecast approximately 450 authored lines excluding generated image. Family storage must avoid R2 IO inside idempotency transaction. Photo migration remains stopped.
+
 
 - L88 — Owner: "quiero que en r2 parezca por dni, entonces l foto solo se puede actualizar o eliminr si se hace desde el sistema? se podria?" Existing snapshot: 810 active photos, all with valid DNI. Direct R2 changes can affect bytes without synchronizing thumbnails/metadata; the account owner retains storage access. Mapping identified UUID prefix ownership checks, mutable DNI and upload races. Deliver in sequential units; preserve original photos and isolate existing migrations.
 - L89 — Unit15.1: new keys use photos/<DNI>-<school UUID>/<student UUID>/..., with legacy fallback for invalid/missing DNI. Both upload paths revalidate identity before publication; roster cleanup accepts both safely anchored layouts. RED1 then GREEN focused 10 tests, typecheck and independent PostgreSQL ownership/security probes PASS. DNI changes after upload do not rename existing keys. Existing 810 photos are not yet migrated. No frontend, live mutation or deployment check.
