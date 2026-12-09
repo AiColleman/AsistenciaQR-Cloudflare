@@ -26,6 +26,43 @@ describe('roster photo cleanup', () => {
     expect(await processRosterPhotoCleanup(f.env as never, f.deps as never)).toEqual({ deleted: 2 });
     expect(f.remove.mock.calls.map(call => call[0])).toEqual(['photos/one', 'photos/two']);
   });
+  it('deletes a claimed group in one R2 request and acknowledges the fenced group', async () => {
+    const f = fixture();
+    f.query.mockReset()
+      .mockResolvedValueOnce({ rows: [{ id: 'one', object_key: 'photos/one', fence: '1' }, { id: 'two', object_key: 'photos/two', fence: '2' }] })
+      .mockResolvedValueOnce({ rowCount: 2 })
+      .mockResolvedValueOnce({ rows: [] });
+    expect(await processRosterPhotoCleanup(f.env as never, f.deps as never)).toEqual({ deleted: 2 });
+    expect(f.remove).toHaveBeenCalledOnce();
+    expect(f.remove).toHaveBeenCalledWith(['photos/one', 'photos/two']);
+    expect(f.query.mock.calls[1][0]).toContain('fence');
+    expect(f.query.mock.calls[0][0]).toContain('available_at<=clock_timestamp()');
+  });
+  it('requeues the whole group after an uncertain partial R2 failure', async () => {
+    const f = fixture();
+    f.query.mockReset().mockResolvedValueOnce({ rows: [{ id: 'one', object_key: 'photos/one', fence: '1' }, { id: 'two', object_key: 'photos/two', fence: '2' }] }).mockResolvedValueOnce({ rowCount: 2 }).mockResolvedValue({ rows: [] });
+    f.remove.mockRejectedValue(new Error('R2 failed'));
+    expect(await processRosterPhotoCleanup(f.env as never, f.deps as never)).toEqual({ retry: 2 });
+    expect(f.query.mock.calls[1][0]).toContain("state='PENDING'");
+    expect(f.query.mock.calls[1][0]).toContain('j.fence=c.fence');
+  });
+  it('continues with older retries after a successful group', async () => {
+    const f = fixture();
+    f.query.mockReset()
+      .mockResolvedValueOnce({ rows: [{ id: 'one', object_key: 'photos/one', fence: '1' }, { id: 'two', object_key: 'photos/two', fence: '2' }] })
+      .mockResolvedValueOnce({ rowCount: 2 })
+      .mockResolvedValueOnce({ rows: [{ id: 'retry', object_key: 'photos/retry', fence: '3' }] })
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [] });
+    expect(await processRosterPhotoCleanup(f.env as never, f.deps as never)).toEqual({ deleted: 3 });
+    expect(f.remove.mock.calls.map(call => call[0])).toEqual([['photos/one', 'photos/two'], 'photos/retry']);
+  });
+  it('does not claim success or sweep when a group lease is lost', async () => {
+    const f = fixture();
+    f.query.mockReset().mockResolvedValueOnce({ rows: [{ id: 'one', object_key: 'photos/one', fence: '1' }, { id: 'two', object_key: 'photos/two', fence: '2' }] }).mockResolvedValueOnce({ rowCount: 1 });
+    expect(await processRosterPhotoCleanup(f.env as never, f.deps as never)).toEqual({ deleted: 1, leaseLost: 1 });
+    expect(f.query.mock.calls.some(call => /DELETE FROM app\.student_photo_cleanup_jobs/.test(call[0]))).toBe(false);
+  });
   it('removes completed cleanup records after deletion without removing pending records', async () => {
     const f = fixture();
     await processRosterPhotoCleanup(f.env as never, f.deps as never);
