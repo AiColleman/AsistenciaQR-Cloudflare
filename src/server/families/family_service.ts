@@ -31,6 +31,9 @@ import {
 } from './family_flyer_batch.js';
 import { parseGuardianImport, resolveGuardianImportColumns } from './family_import_columns.js';
 import { withFamilyTransaction } from './family_transactions.js';
+import { getCloudflareEnv } from '../db/cloudflare_env.js';
+import { loadFamilyFlyerArtifact, type FamilyFlyerArtifactRow } from './family_flyer_storage.js';
+import { DependencyUnavailableError } from '../contracts/errors.js';
 
 export interface Guardian {
   id: string;
@@ -1019,16 +1022,20 @@ export class FamilyService {
   async readFamilyFlyerBatch(actorId: string, schoolId: string, batchId: string) {
     await this.assertAdminAccess(actorId, schoolId);
     const year = await this.familyRosterYear(this.pool, schoolId);
-    const { rows } = await this.pool.query<Pick<FamilyFlyerBatchRow, 'file_name'> & { encrypted_pdf: Buffer }>(
-      `SELECT file_name, encrypted_pdf FROM app.family_flyer_batches
+    const { rows } = await this.pool.query<Pick<FamilyFlyerBatchRow, 'file_name'> & FamilyFlyerArtifactRow>(
+      `SELECT file_name, encrypted_pdf, r2_object_key, r2_checksum FROM app.family_flyer_batches
        WHERE id = $1 AND school_id = $2 AND academic_year_id = $3 AND expires_at > $4`,
       [batchId, schoolId, year.id, this.clock.now()]
     );
     const [row] = rows;
     if (!row) throw new NotFoundError('El lote no está disponible para el año lectivo vigente o ya venció.');
+    const env = getCloudflareEnv();
+    if (env && !env.REPORTS_BUCKET) throw new DependencyUnavailableError();
+    const pdfBuffer = await loadFamilyFlyerArtifact(this.pool, env?.REPORTS_BUCKET, schoolId, year.id, batchId, row, this.flyerSecret);
+    await this.assertAdminAccess(actorId, schoolId);
     return {
       fileName: row.file_name,
-      pdfBuffer: openFamilyFlyerPdf(row.encrypted_pdf, this.flyerSecret, schoolId, batchId),
+      pdfBuffer,
     };
   }
 

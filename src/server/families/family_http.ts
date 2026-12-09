@@ -295,11 +295,10 @@ export function createFamilyHandlers(deps: FamilyHttpDependencies) {
         );
 
         const replayed = freshPdfBase64 === null;
-        let pdfBase64: string | null = freshPdfBase64;
-        if (replayed && persisted.batch?.id) {
-          const original = await deps.familyService().readFamilyFlyerBatch(session.accountId, schoolId, persisted.batch.id);
-          pdfBase64 = original.pdfBuffer.toString('base64');
-        }
+        // Offload only after the idempotency transaction commits. A failed R2
+        // copy retains the encrypted staging bytes; retry reuses this batch.
+        const original = await deps.familyService().readFamilyFlyerBatch(session.accountId, schoolId, persisted.batch.id);
+        const pdfBase64 = original.pdfBuffer.toString('base64');
         const isArchive = persisted.batch?.fileName.endsWith('.zip');
         return jsonResponse({
           ...persisted, ...(isArchive ? { archiveBase64: pdfBase64 } : { pdfBase64 }), replayed,

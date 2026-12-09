@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { GET as getAccessPage } from '../../src/app/access/route.js';
 import { createFamilyHandlers } from '../../src/server/families/family_http.js';
 import { createAccessHandlers } from '../../src/server/auth/access_http.js';
-import { ConflictError, ForbiddenError } from '../../src/server/contracts/errors.js';
+import { ConflictError, DependencyUnavailableError, ForbiddenError } from '../../src/server/contracts/errors.js';
 import type { FamilyService } from '../../src/server/families/family_service.js';
 
 const schoolId = randomUUID();
@@ -316,6 +316,24 @@ describe('ST-10 Family HTTP boundary & /access/family-code (DEC-23)', () => {
     expect(body2.pdfBase64).toBe(body1.pdfBase64);
     expect(body2.batch.id).toBe(batchId);
     expect(transactionRevalidations.has('families.issueFlyers')).toBe(true);
+  });
+
+  it('retries a failed post-commit artifact upload without issuing new family codes', async () => {
+    const { handlers, mockFamily } = buildFamilyDeps();
+    vi.mocked(mockFamily.readFamilyFlyerBatch).mockRejectedValueOnce(new DependencyUnavailableError());
+    const init = {
+      method: 'POST',
+      headers: { cookie: 'school_session=tok', origin: 'http://localhost:3000',
+        'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ mode: 'PENDING_ONLY' }),
+    };
+    const url = `http://localhost:3000/api/v1/families/flyers?schoolId=${schoolId}`;
+    expect((await handlers.issueFlyers(new Request(url, init))).status).toBe(503);
+    const retry = await handlers.issueFlyers(new Request(url, init));
+    expect(retry.status).toBe(201);
+    expect((await retry.json()).replayed).toBe(true);
+    expect(mockFamily.issueFamilyFlyers).toHaveBeenCalledTimes(1);
+    expect(mockFamily.readFamilyFlyerBatch).toHaveBeenCalledTimes(2);
   });
 
   it('requires verified administration for batch PDF downloads and returns a private attachment', async () => {

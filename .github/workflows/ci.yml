@@ -47,6 +47,8 @@ jobs:
             tests/unit/roster-photo-import-delete.test.ts \
             tests/unit/import-commit-batch.test.ts \
             tests/unit/cloudflare-r2-queue.test.ts \
+            tests/unit/credential-r2.test.ts \
+            tests/unit/family-flyer-r2.test.ts \
             tests/unit/identity-mail-brevo.test.ts \
             tests/unit/identity-mail-scheduled.test.ts \
             tests/unit/identity-mail-config.test.ts \
