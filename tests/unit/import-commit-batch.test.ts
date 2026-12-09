@@ -36,6 +36,16 @@ function fixture() {
 }
 
 describe('batched new roster confirmation', () => {
+  it.each(['student_code', 'document_number', 'document_type'])('rejects stale preview identity in %s before writing', async field => {
+    const f = fixture();
+    f.rows.splice(1);
+    const row = f.rows[0].raw_data as Record<string, string>;
+    row[field] = field === 'document_type' ? 'CE' : 'SIM-OLD';
+    await expect(f.service.commitImport('admin', f.school, { jobId: f.jobId })).rejects.toThrow('vuelve a validar');
+    expect(f.commands.some(sql => sql.includes('INSERT INTO app.students'))).toBe(false);
+    expect(f.commands).toContain('ROLLBACK');
+  });
+
   it('applies 810 new rows with actual progress, bounded queries, and identical replay', async () => {
     const f = fixture();
     const progress: Array<{ phase: string; processed: number; total: number }> = [];
@@ -47,6 +57,7 @@ describe('batched new roster confirmation', () => {
     expect(progress.find(value => value.phase === 'applying' && value.processed > 0)).toBeDefined();
     expect(progress.at(-1)).toMatchObject({ phase: 'committing', processed: 810, total: 810 });
     expect(f.commands.at(-1)).toBe('COMMIT');
+    f.rows[0].raw_data.student_code = 'SIM-OLD'; // A stored response is still replayed without applying rows again.
     const replay = await f.service.commitImport('admin', f.school, { jobId: f.jobId });
     expect(replay).toEqual(result);
     await expect(f.service.commitImport('admin', f.school, { jobId: f.jobId, selectedRowKeys: [f.rows[0].row_key] })).rejects.toMatchObject({ code: 'CONFLICT' });

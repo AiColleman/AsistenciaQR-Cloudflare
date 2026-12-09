@@ -94,7 +94,7 @@ export function RosterDeletionDialog({ schoolId, yearId, onClose, onSuccess, onA
               <span>Eliminar también las fichas sin matrícula en otro año</span>
             </label>
             <div className="ml-7 mt-2 space-y-2 text-ink-secondary">
-              <p>La ficha reúne los datos del estudiante, como nombre, DNI o código y foto.</p>
+              <p>La ficha reúne los datos del estudiante, como nombre, DNI y foto.</p>
               <p>Si marcas la opción, también se eliminan sus QR y vínculos con apoderados. Si tiene matrícula en otro año, su ficha se conserva.</p>
               {deleteOrphans && <p>Se eliminarán {preview.counts.studentsToDelete ?? 0} fichas, {preview.counts.qrToDelete ?? 0} QR, {preview.counts.photosToDelete ?? 0} fotos y {preview.counts.guardianLinksToDelete ?? 0} vínculos; se conservarán {preview.counts.studentsToKeep ?? 0} fichas.</p>}
               <p>Las fotos se eliminan en segundo plano. Se conservan cuentas, auditorías, exportaciones y copias de seguridad.</p>

@@ -551,11 +551,10 @@ export async function fetchStudentPhoto(
 export async function createStudentRecord(
   schoolId: string,
   input: {
-    code: string;
     givenNames: string;
     familyNames: string;
-    documentType?: string | null;
-    documentNumber?: string | null;
+    documentType?: 'DNI';
+    documentNumber: string;
   }
 ): Promise<StudentRecord> {
   const params = new URLSearchParams({ schoolId });

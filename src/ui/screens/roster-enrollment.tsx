@@ -171,7 +171,7 @@ export function SectionTransfer({ context, schoolId, day, saving, onSaving, onCl
       <p className="text-sm text-ink-secondary">Usa esta opción después de importar el padrón del año lectivo seleccionado.</p>
       <fieldset className="space-y-4" disabled={saving}>
         {selectField('Buscar estudiante', <input className={inputClass} value={query} type="search" maxLength={100}
-          onChange={event => { setQuery(event.target.value); clearSelection(); }} placeholder="Nombre, DNI o código institucional" />)}
+          onChange={event => { setQuery(event.target.value); clearSelection(); }} placeholder="Nombre o DNI" />)}
         <div className="grid gap-3 sm:grid-cols-3">
           {selectField('Turno', <select className={inputClass} value={shift} onChange={event => {
             setShift(event.target.value); setGrade(''); setSection(''); clearSelection();

@@ -11,14 +11,12 @@ var SchoolImports = (function () {
   const MACRO_EXT = /\.(xlsm|xlsb|xltm|xlam|docm|dotm|pptm|vbs|js|exe|bat|cmd)$/i;
 
   const TARGET_FIELDS = [
-    { key: 'student_code', label: 'Código del estudiante', desc: 'Identificador único institucional tratado como texto', required: true, aliases: ['student_code', 'codigo', 'código', 'cod_estudiante', 'codigo_estudiante', 'id_estudiante', 'code', 'cod_matricula', 'codigo_matricula', 'cod_alumno'], smartMatch: (t) => /\b(cod|codigo|matricula|id)\b/.test(t) && !/\b(doc|dni|secc|grado|aula)\b/.test(t) },
+    { key: 'document_number', label: 'DNI del estudiante', desc: 'Identificador obligatorio de 8 dígitos; conserva los ceros iniciales', required: true, aliases: ['document_number', 'dni', 'dni_estudiante', 'dni_alumno', 'documento', 'nro_documento', 'num_documento', 'nro_doc', 'num_doc', 'doc_identidad'], smartMatch: (t) => /\b(dni|doc|documento|identidad)\b/.test(t) && !/\b(tipo)\b/.test(t) },
     { key: 'given_names', label: 'Nombres', desc: 'Conserva acentos y formato original', required: true, aliases: ['given_names', 'nombres', 'nombre', 'first_name', 'nombre_del_escolar', 'nombres_estudiante', 'nombres_alumno'], smartMatch: (t) => /\b(nombre|nombres)\b/.test(t) && !/\b(apellido|apoderado|familiar|seccion|grado)\b/.test(t) },
     { key: 'family_names', label: 'Apellidos', desc: 'Apellidos completos del estudiante', required: true, aliases: ['family_names', 'apellidos', 'apellido', 'last_name', 'apellidos_completos', 'apellidos_estudiante', 'apellidos_alumno'], smartMatch: (t) => /\b(apellido|apellidos)\b/.test(t) && !/\b(apoderado|familiar)\b/.test(t) },
     { key: 'level', label: 'Nivel', desc: 'Primaria o Secundaria según catálogo', required: true, aliases: ['level', 'nivel', 'nivel_educativo', 'nivel_educ'], smartMatch: (t) => /\b(nivel|educ|modalidad)\b/.test(t) },
     { key: 'grade', label: 'Grado', desc: 'Grado escolar (acepta 1ro, 1°, Primero, etc.)', required: true, aliases: ['grade', 'grado', 'grado_escolar'], smartMatch: (t) => /\b(grado)\b/.test(t) },
     { key: 'section', label: 'Sección', desc: 'Sección anual; se crea automáticamente si es nueva', required: true, aliases: ['section', 'seccion', 'sección', 'aula', 'aula_letra', 'letra', 'salon'], smartMatch: (t) => /\b(seccion|secc|aula|salon|letra)\b/.test(t) },
-    { key: 'document_number', label: 'Documento (DNI)', desc: 'Dato opcional de identificación', required: false, aliases: ['document_number', 'dni', 'documento', 'nro_documento', 'num_documento', 'nro_doc', 'num_doc', 'doc_identidad'], smartMatch: (t) => /\b(dni|doc|documento|identidad)\b/.test(t) && !/\b(tipo)\b/.test(t) },
-    { key: 'document_type', label: 'Tipo de documento', desc: 'Opcional; conserva el tipo actual si se omite', required: false, aliases: ['document_type', 'tipo_documento', 'tipo_doc'], smartMatch: (t) => /\b(tipo)\b/.test(t) && /\b(doc|documento)\b/.test(t) },
     { key: 'shift', label: 'Turno (verificación)', desc: 'Opcional; se valida contra el nivel y turno del colegio', required: false, aliases: ['shift', 'turno', 'turno_escolar', 'jornada'], smartMatch: (t) => /\b(turno|jornada|horario)\b/.test(t) },
     { key: 'academic_year', label: 'Año lectivo (verificación)', desc: 'Opcional; verifica que coincida con el año elegido', required: false, aliases: ['academic_year', 'anio', 'año', 'ano', 'periodo', 'anio_lectivo'], smartMatch: (t) => /\b(anio|ano|periodo|lectivo)\b/.test(t) },
   ];
@@ -360,7 +358,7 @@ var SchoolImports = (function () {
                     <tr>
                       <th scope="col" class="col-check"><input type="checkbox" id="impSelectAllRows" aria-label="Seleccionar todas las filas válidas" disabled></th>
                       <th scope="col" class="col-num">Fila</th>
-                      <th scope="col">Código e identidad</th>
+                      <th scope="col">DNI e identidad</th>
                       <th scope="col">Sección resuelta</th>
                       <th scope="col">Diagnóstico</th>
                     </tr>
@@ -667,7 +665,7 @@ var SchoolImports = (function () {
         const isReject = row.action === 'REJECT';
         const checked = !isReject && selectedKeys.has(row.rowKey);
         const fullName = [raw.family_names, raw.given_names].filter(Boolean).join(', ') || 'Sin nombre';
-        const codeMeta = [raw.student_code || row.rowKey, raw.document_number ? `${raw.document_type || 'DNI'} ${raw.document_number}` : ''].filter(Boolean).join(' · ');
+        const codeMeta = `DNI ${raw.document_number || row.rowKey}`;
         const secMain = d.sectionName ? `${d.gradeName || ''} · ${d.sectionName}` : [raw.level, raw.grade, raw.section].filter(Boolean).join(' / ') || '—';
         const secSub = [d.shiftName ? `${d.levelName || ''} · Turno ${d.shiftName}` : '', d.willCreateSection ? 'Sección nueva' : ''].filter(Boolean).join(' · ');
         const diag = describeRowDiagnosis(row);
@@ -1006,10 +1004,10 @@ var SchoolImports = (function () {
 
     function downloadRosterTemplateXlsx() {
       if (typeof ImportKit === 'undefined') return;
-      const headers = ['codigo_estudiante', 'nombres', 'apellidos', 'dni', 'nivel', 'grado', 'seccion', 'turno'];
+      const headers = ['dni', 'nombres', 'apellidos', 'nivel', 'grado', 'seccion', 'turno'];
       const rows = [
-        ['EST-2026-001', 'Lucía', 'Paredes Soto', '71223344', 'Primaria', '3.°', 'A', 'Mañana'],
-        ['EST-2026-002', 'Mateo', 'Quispe Huamán', '72334455', 'Secundaria', '1.°', 'B', 'Tarde'],
+        ['00000001', 'Lucía', 'Paredes Soto', 'Primaria', '3.°', 'A', 'Mañana'],
+        ['00000002', 'Mateo', 'Quispe Huamán', 'Secundaria', '1.°', 'B', 'Tarde'],
       ];
       ImportKit.downloadXlsx(document, 'plantilla_padron_estudiantes_2026.xlsx', 'Padron2026', headers, rows);
     }
@@ -1018,15 +1016,14 @@ var SchoolImports = (function () {
       if (!previewData || typeof ImportKit === 'undefined') return;
       const rejected = (previewData.rows || []).filter(r => r.action === 'REJECT');
       if (!rejected.length) return;
-      const headers = ['fila', 'codigo_estudiante', 'nombres', 'apellidos', 'dni', 'nivel', 'grado', 'seccion', 'turno', 'motivo_rechazo'];
+      const headers = ['fila', 'dni', 'nombres', 'apellidos', 'nivel', 'grado', 'seccion', 'turno', 'motivo_rechazo'];
       const rows = rejected.map(r => {
         const raw = r.rawData || {};
         return [
           String(r.rowIndex),
-          raw.student_code || '',
+          raw.document_number || '',
           raw.given_names || '',
           raw.family_names || '',
-          raw.document_number || '',
           raw.level || '',
           raw.grade || '',
           raw.section || '',
@@ -1043,7 +1040,7 @@ var SchoolImports = (function () {
       if (previewData && Array.isArray(previewData.rows)) {
         for (const r of previewData.rows) previewByIdx.set(r.rowIndex, r);
       }
-      const headers = ['fila', 'codigo', 'nombres', 'apellidos', 'accion_preview', 'estado_confirmacion', 'detalle'];
+      const headers = ['fila', 'dni', 'nombres', 'apellidos', 'accion_preview', 'estado_confirmacion', 'detalle'];
       const lines = [headers.map(csvSafeCell).join(',')];
       for (const row of commitData.rows || []) {
         const orig = previewByIdx.get(row.rowIndex);

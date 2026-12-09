@@ -433,8 +433,8 @@ var SchoolGate = (function () {
             <div class="dialog-content">
               <div class="dialog-two-cols">
                 <label class="form-field">
-                  Código del estudiante
-                  <input data-el="excStudentCode" type="text" placeholder="Código del padrón" maxlength="64" required>
+                  DNI del estudiante
+                  <input data-el="excStudentCode" type="text" placeholder="DNI de 8 dígitos" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required>
                 </label>
                 <label class="form-field">
                   Hora declarada de llegada

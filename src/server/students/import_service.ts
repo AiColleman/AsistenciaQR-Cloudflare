@@ -271,7 +271,7 @@ export class ImportService {
     // 3. Validación de encabezados obligatorios para compatibilidad STUDENTS
     const headers = parsed.headers.map((h) => h.trim().toLowerCase());
     if (input.kind === 'STUDENTS') {
-      const required = ['student_code', 'given_names', 'family_names'];
+      const required = ['document_number', 'given_names', 'family_names'];
       const missing = required.filter((r) => !headers.includes(r));
       if (missing.length > 0) {
         throw new ValidationError(`Encabezados incompatibles en la plantilla de importación: faltan [${missing.join(', ')}]`);
@@ -291,21 +291,25 @@ export class ImportService {
     for (let i = 0; i < rows.length; i++) {
       const rawRow = rows[i];
       const rowIndex = i + 1;
-      const code = (rawRow['student_code'] || '').trim();
+      const code = (rawRow['document_number'] || '').trim();
+      const suppliedDocType = (rawRow['document_type'] || 'DNI').trim().toUpperCase();
+      rawRow.student_code = code;
+      rawRow.document_number = code;
       const givenNames = (rawRow['given_names'] || '').trim();
       const familyNames = (rawRow['family_names'] || '').trim();
 
-      if (!code || code.length < 3 || code.length > 50 || !/^[A-Za-z0-9\-_]+$/.test(code)) {
+      if (!/^[0-9]{8}$/.test(code) || suppliedDocType !== 'DNI') {
         processedRows.push({
           rowIndex,
           rowKey: this.safeRowKey(code, rowIndex),
           rawData: rawRow,
           action: 'REJECT',
-          validationError: 'Código de estudiante inválido (debe tener entre 3 y 50 caracteres alfanuméricos)',
+          validationError: 'El DNI es obligatorio y debe contener exactamente 8 dígitos.',
         });
         rejectedCount++;
         continue;
       }
+      rawRow.document_type = 'DNI';
 
       if (seenCodesInFile.has(code)) {
         processedRows.push({
@@ -313,7 +317,7 @@ export class ImportService {
           rowKey: code,
           rawData: rawRow,
           action: 'REJECT',
-          validationError: `Código de estudiante '${code}' duplicado dentro del mismo archivo`,
+          validationError: `DNI '${code}' duplicado dentro del mismo archivo`,
         });
         rejectedCount++;
         continue;
@@ -543,7 +547,7 @@ export class ImportService {
     }
 
     const requiredFields: RosterCanonicalField[] = [
-      'student_code', 'given_names', 'family_names', 'level', 'grade', 'section',
+      'document_number', 'given_names', 'family_names', 'level', 'grade', 'section',
     ];
     const missingFields = requiredFields.filter((f) => !resolvedMapping[f]);
     if (missingFields.length > 0) {
@@ -857,7 +861,7 @@ export class ImportService {
     };
 
     // Fetch only identities referenced by this file, always scoped to this school.
-    const codes = new Set(params.rows.map(row => readCell(row, 'student_code')));
+    const codes = new Set(params.rows.map(row => readCell(row, 'document_number')));
     const documents = [...new Set(params.rows.map(row => readCell(row, 'document_number').toUpperCase()).filter(Boolean))];
     const identities = await client.query(
       `SELECT id, code, given_names, family_names, document_type, document_number, status, version
@@ -892,14 +896,14 @@ export class ImportService {
       try {
       const rawRow = params.rows[i];
       const rowIndex = i + 1;
-      const code = readCell(rawRow, 'student_code');
+      const code = readCell(rawRow, 'document_number');
       const givenNames = readCell(rawRow, 'given_names');
       const familyNames = readCell(rawRow, 'family_names');
       const levelVal = readCell(rawRow, 'level');
       const gradeVal = readCell(rawRow, 'grade');
       const sectionVal = readCell(rawRow, 'section');
       const rawDocType = readCell(rawRow, 'document_type');
-      const docType = rawDocType || 'DNI';
+      const docType = 'DNI';
       const docNumber = readCell(rawRow, 'document_number') || null;
       const shiftVal = readCell(rawRow, 'shift');
       const yearVal = readCell(rawRow, 'academic_year');
@@ -911,7 +915,7 @@ export class ImportService {
         level: levelVal,
         grade: gradeVal,
         section: sectionVal,
-        document_type: rawDocType || null,
+        document_type: 'DNI',
         document_number: docNumber,
         shift: shiftVal || null,
         academic_year: yearVal || null,
@@ -929,13 +933,13 @@ export class ImportService {
         rejectedCount++;
       };
 
-      if (!code || code.length < 3 || code.length > 50 || !/^[A-Za-z0-9\-_]+$/.test(code)) {
-        reject('Código de estudiante inválido (debe tener entre 3 y 50 caracteres alfanuméricos, guiones o guiones bajos)');
+      if (!/^[0-9]{8}$/.test(code) || (rawDocType && rawDocType.toUpperCase() !== 'DNI')) {
+        reject('El DNI es obligatorio y debe contener exactamente 8 dígitos.');
         continue;
       }
 
       if (seenCodes.has(code)) {
-        reject(`Código de estudiante '${code}' repetido dentro del mismo archivo`);
+        reject(`DNI '${code}' repetido dentro del mismo archivo`);
         continue;
       }
       seenCodes.add(code);
@@ -1500,7 +1504,18 @@ export class ImportService {
         }
       }
 
-      // Bloqueo preventivo en orden determinista por código de estudiante (previene deadlocks)
+      // Old pending previews must satisfy the current identity contract before any writes.
+      for (const row of rows) {
+        if (row.action === 'REJECT' || (selectedSet && !selectedSet.has(row.row_key))) continue;
+        const data = row.raw_data || {};
+        const dni = String(data.document_number ?? '');
+        if (!/^[0-9]{8}$/.test(dni) || String(data.document_type ?? 'DNI').toUpperCase() !== 'DNI' ||
+            String(data.student_code ?? row.row_key) !== dni || String(row.row_key) !== dni) {
+          throw new ConflictError('La vista previa usa una identificación anterior; vuelve a validar el archivo con DNI.');
+        }
+      }
+
+      // Acquire student identity locks in deterministic order to prevent deadlocks.
       const lockCodes = [...new Set(
         rows
           .filter((r) => r.action !== 'REJECT' && (!selectedSet || selectedSet.has(r.row_key)))

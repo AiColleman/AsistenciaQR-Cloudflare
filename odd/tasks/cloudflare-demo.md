@@ -1,7 +1,7 @@
 # Cloudflare course demonstration
 
 Objective: finish the isolated Cloudflare demonstration. Branch: feature/cloudflare-demo; delivery: single-pr (no PR requested).
-Current unit: 12 — roster confirmation progress completed in 1368940. Baseline: a083bb4. Delivery: single-pr; no PR requested.
+Current unit: 13 — DNI-only visible student identity. Baseline: 038714e. Delivery: single-pr; no PR requested.
 
 ## Specs
 
@@ -27,6 +27,8 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - S14 — Owner: "onta nose muestra un porcentakje , y demaiado se esta demorando, usa 21st si vas hacer lo del porcentaje". Screenshot shows the confirmation stage for 810 CREATE rows, which S13 did not cover. Add true confirmation progress and reduce its repeated queries, preserving atomic commit, role/year/section checks, idempotent replay and conflict handling. Use 21st references within free access; no new paid resources.
 
+- S15 — Owner: "me referia que nuestro sistema hay codigo de estuafdinate y dni por separado, hay que eliminar codigo de estuadiante para que solamente quede dni como vinculo princiapal para vincular padres etc, fotos etc,   hay alguna manera qe se actualice ?". Scope narrowed by: "no solo ha ese cambio yo voy a eliminr el padron y cargar nuevamente para ue no hagas mas y te demores". Use DNI as the only entered/visible student identity in roster upload, student forms, family and photo matching. Preserve UUID relationships and private QR tokens. Owner deletes/reloads the existing roster: no existing-data migration, R2 operations or storage synchronization feature. Compatibility DTO/DB code fields may remain internal and derive their value from DNI. Preserve eight digits, including leading zeros. Update the existing screens only; no redesign or additional prototype. Check focused backend regressions, typecheck and independent identity/linking verification; no frontend/browser/live checks.
+
 ## Tasks
 
 - [x] 5 — Synthetic roster, QR uniqueness, private photos, queued CSV to R2: previously verified and pushed in d79c494.
@@ -48,7 +50,13 @@ Acceptance for 6.1: the confirmed hostname invokes asistencia-escolar-v3 over va
 
 - [x] 12 — S1, S4, S14: streamed confirmation progress and batched pure-new roster writes; route inline after read-only mapping, with independent verification for data/concurrency/security/delivery. DONE in 1368940 (314 authored changed lines including tests/docs). Existing single-pr strategy retained. Focused backend/typecheck and independent TEMP PostgreSQL verification PASS; no frontend/browser/deployment checks. RDD off globally, disabled/unmanaged.
 
+- [ ] 13 — S1, S15: DNI-only student entry and matching; VERIFIED; commit pending. Route inline after bounded read-only map; independent identity/integrity verification PASS. Existing single-pr strategy retained. RDD globally off, disabled/unmanaged. No live data mutation or deployment check.
+
 ## Log
+
+- L75 — 2026-12-08 owner: "me referia que nuestro sistema hay codigo de estuafdinate y dni por separado, hay que eliminar codigo de estuadiante para que solamente quede dni como vinculo princiapal para vincular padres etc, fotos etc,   hay alguna manera qe se actualice ?"; latest narrowing: "no solo ha ese cambio yo voy a eliminr el padron y cargar nuevamente para ue no hagas mas y te demores". One bounded DNI identity unit; school/year and UUID relationships remain. No migration of existing SIM records, no new files for the owner, no R2 synchronization. Existing compatibility code is derived from DNI for new entries and document edits. Mapping confirmed separate code/document paths in loader, photos and guardian imports. Owner explicitly requests only the existing-form change, without additional design work.
+
+- L76 — Unit13: DNI-only entry/matching; UUIDs and opaque QR preserved. RED4 then GREEN12 initial identity tests; affected backend suite60/9 files PASS. Independent loopback PostgreSQL TEMP verification found stale-preview and CE-normalization gaps; bounded correction RED4 then GREEN19/2 files, targeted independent recheck and parent spot check PASS. Stored hashes remain unchanged after rejected writes; legacy committed replay preserved. Final typecheck, static JS syntax and diff checks PASS. No frontend/browser/live checks or data migration. New regressions included in existing CI.
 
 - L1 — 2026-12-07 owner request: "puedes continuar ?, ya estan instalados todos los complementos , termina el 6.1".
 - L2 — Reconciled this checkout with Engram #1880/#1884/#1886. The older task document in #1843 belongs to the earlier checkout and used D1; the owner later chose Neon PostgreSQL + Hyperdrive. This file restores the current task identity and sequence without treating historical D1 checkboxes as current.

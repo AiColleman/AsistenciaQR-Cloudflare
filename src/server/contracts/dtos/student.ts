@@ -5,11 +5,7 @@ export type StudentStatus = z.infer<typeof StudentStatusEnumSchema>;
 
 export const StudentInputSchema = z
   .object({
-    code: z
-      .string()
-      .min(3, { message: 'El código de estudiante debe tener al menos 3 caracteres' })
-      .max(50, { message: 'El código no puede exceder 50 caracteres' })
-      .regex(/^[A-Za-z0-9\-_]+$/, { message: 'El código solo puede contener caracteres alfanuméricos, guiones y guiones bajos' }),
+    code: z.string().max(50).optional(), // Compatibility alias; never an independent identity.
     givenNames: z
       .string()
       .min(1, { message: 'Los nombres son obligatorios' })
@@ -21,7 +17,13 @@ export const StudentInputSchema = z
     documentType: z.string().max(20).optional().default('DNI'),
     documentNumber: z.string().max(30).nullable().optional(),
   })
-  .strict({ message: 'No se permiten campos adicionales en StudentInput' });
+  .strict({ message: 'No se permiten campos adicionales en StudentInput' })
+  .superRefine((input, ctx) => {
+    if (!/^[0-9]{8}$/.test(input.documentNumber ?? '')) ctx.addIssue({ code: 'custom', path: ['documentNumber'], message: 'El DNI es obligatorio y debe contener exactamente 8 dígitos.' });
+    if (input.documentType !== 'DNI') ctx.addIssue({ code: 'custom', path: ['documentType'], message: 'El estudiante se identifica por DNI.' });
+    if (input.code !== undefined && input.code !== input.documentNumber) ctx.addIssue({ code: 'custom', path: ['code'], message: 'Usa únicamente el DNI del estudiante.' });
+  })
+  .transform(input => ({ ...input, code: input.documentNumber!, documentNumber: input.documentNumber!, documentType: 'DNI' }));
 
 export type StudentInput = z.input<typeof StudentInputSchema>;
 
@@ -37,7 +39,11 @@ export const StudentUpdateInputSchema = z
       .min(10, { message: 'El motivo de edición debe tener al menos 10 caracteres' })
       .max(1000),
   })
-  .strict({ message: 'No se permiten campos adicionales en StudentUpdateInput' });
+  .strict({ message: 'No se permiten campos adicionales en StudentUpdateInput' })
+  .superRefine((input, ctx) => {
+    if (input.documentNumber !== undefined && !/^[0-9]{8}$/.test(input.documentNumber ?? '')) ctx.addIssue({ code: 'custom', path: ['documentNumber'], message: 'El DNI debe contener exactamente 8 dígitos.' });
+    if (input.documentType !== undefined && input.documentType !== 'DNI') ctx.addIssue({ code: 'custom', path: ['documentType'], message: 'El estudiante se identifica por DNI.' });
+  });
 
 export type StudentUpdateInput = z.infer<typeof StudentUpdateInputSchema>;
 

@@ -36,8 +36,8 @@ describe('roster import preview connection usage', () => {
     } as unknown as Pool;
     const clock = new ControlledTestClock('2026-03-01T08:00:00.000Z');
     const service = new ImportService(pool, clock, {} as AuthService);
-    const rows = Array.from({ length: 250 }, (_, index) => `${90000000 + index},Alumno,Ejemplo,Primaria,1,A,DNI,${90000000 + index}`);
-    const content = ['student_code,given_names,family_names,level,grade,section,document_type,document_number', ...rows].join('\n');
+    const rows = Array.from({ length: 250 }, (_, index) => `Alumno,Ejemplo,Primaria,1,A,DNI,${index === 0 ? '00000001' : 90000000 + index}`);
+    const content = ['given_names,family_names,level,grade,section,document_type,document_number', ...rows].join('\n');
 
     const progress: Array<{ phase: string; processed: number; total: number }> = [];
     const preview = await service.previewImport('admin', 'school', { kind: 'ROSTER', fileName: 'roster.csv', content, academicYearId: 'year' }, undefined, async value => { progress.push(value); });
@@ -46,6 +46,7 @@ describe('roster import preview connection usage', () => {
     expect(preview.createdRows).toBe(250);
     expect(preview.rejectedRows).toBe(0);
     expect(preview.rows.every(row => row.action === 'CREATE')).toBe(true);
+    expect(preview.rows[0]).toMatchObject({ rowKey: '00000001', rawData: { student_code: '00000001', document_number: '00000001' } });
     expect(savedRows).toBe(250);
     expect(standaloneQueries).toBeLessThanOrEqual(1);
     expect(connections).toBe(1);
@@ -57,7 +58,7 @@ describe('roster import preview connection usage', () => {
     expect(validated).toEqual([...validated].sort((a, b) => a - b));
 
     identities.push(
-      { id: 'existing', code: '90000000', given_names: 'Alumno', family_names: 'Ejemplo', document_type: 'DNI', document_number: '90000000', status: 'ACTIVE', version: 1 },
+      { id: 'existing', code: '00000001', given_names: 'Alumno', family_names: 'Ejemplo', document_type: 'DNI', document_number: '00000001', status: 'ACTIVE', version: 1 },
       { id: 'another', code: 'OTHER-CODE', document_type: 'dni', document_number: '90000001', status: 'ACTIVE', version: 1 },
       { id: 'inactive', code: '90000002', document_type: 'DNI', document_number: '90000002', status: 'INACTIVE', version: 1 },
     );

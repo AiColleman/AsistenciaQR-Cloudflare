@@ -87,7 +87,7 @@ function renderPage(item: FamilyFlyerItem, index: number, total: number): string
 
   top = fittedText(item.studentName, top + 105, 22, 92, true);
   top = fittedText(item.sectionLabel, top + 4, 12, 64);
-  top = fittedText('Código del estudiante ' + item.studentCode, top + 3, 11, 30);
+  top = fittedText('DNI del estudiante ' + item.studentCode, top + 3, 11, 30);
 
   const matrix = encodeQrMatrix(item.qrPayload);
   const qrSize = Math.min(184, 588 - top);

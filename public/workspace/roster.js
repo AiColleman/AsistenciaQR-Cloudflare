@@ -125,8 +125,8 @@ var SchoolRoster = (function () {
           <div class="roster-search">
             <label class="search-field" for="rosterQuery">
               ${icon('search')}
-              <span class="sr-only">Nombre o código del estudiante</span>
-              <input id="rosterQuery" name="q" type="search" placeholder="Buscar por nombre, código o DNI" autocomplete="off" maxlength="100">
+              <span class="sr-only">Nombre o DNI del estudiante</span>
+              <input id="rosterQuery" name="q" type="search" placeholder="Buscar por nombre o DNI" autocomplete="off" maxlength="100">
             </label>
             <button class="button button-secondary" type="submit">Buscar</button>
           </div>
@@ -135,7 +135,7 @@ var SchoolRoster = (function () {
           <thead>
             <tr>
               <th scope="col">Estudiante</th>
-              <th scope="col">Código</th>
+              <th scope="col">DNI</th>
               <th scope="col">Grado y sección</th>
               <th scope="col">Turno</th>
             </tr>
@@ -293,7 +293,7 @@ var SchoolRoster = (function () {
       countEl.textContent = totalCount > 0 ? `${totalCount} ${totalCount === 1 ? 'estudiante' : 'estudiantes'}` : '';
       if (!items.length) {
         if (hasNarrowFilters()) {
-          renderMessageRow('No hay coincidencias', 'Cambia el nombre, el código o los filtros de búsqueda.', false);
+          renderMessageRow('No hay coincidencias', 'Cambia el nombre, el DNI o los filtros de búsqueda.', false);
         } else if (currentYear && currentYear.status === 'CLOSED') {
           renderMessageRow('Año cerrado sin registros', 'No se registraron estudiantes en el padrón de este año lectivo.', false);
         } else {

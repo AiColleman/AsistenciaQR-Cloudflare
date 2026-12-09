@@ -1353,15 +1353,15 @@ export class FamilyService {
   }> {
     const { input, sheet: parsed } = parseGuardianImport(fileInput);
     const {
-      studentCode: colStudentCode, studentDocument: colStudentDoc,
+      studentDocument: colStudentDoc,
       guardianGivenNames: colGiven, guardianFamilyNames: colFamily, guardianFullName: colFullName,
       relationship: colRel, guardianPhone: colPhone, guardianEmail: colEmail,
       guardianDocument: colGuardianDoc, isPrimaryContact: colPrimary,
     } = resolveGuardianImportColumns(parsed.headers, input.columnMapping);
 
-    if (!colStudentCode && !colStudentDoc) {
+    if (!colStudentDoc) {
       throw new ValidationError(
-        'El archivo debe incluir la columna codigo_estudiante (o dni_estudiante) para identificar sin ambigüedad a cada alumno.'
+        'El archivo debe incluir la columna dni_estudiante para identificar a cada alumno.'
       );
     }
     if (!colFullName && (!colGiven || !colFamily)) {
@@ -1374,13 +1374,11 @@ export class FamilyService {
     const stuRes = await queryRunner.query(
       `SELECT s.id, s.code, s.document_number, s.given_names, s.family_names
        FROM app.students s ${annualFamilyEnrollment(2, 3)}
-       WHERE s.school_id = $1 AND s.status = 'ACTIVE'`,
+       WHERE s.school_id = $1 AND s.status = 'ACTIVE' AND s.document_type = 'DNI'`,
       [schoolId, rosterYear.id, rosterYear.roster_day]
     );
-    const studentByCode = new Map<string, any>();
     const studentsByDoc = new Map<string, any[]>();
     for (const s of stuRes.rows) {
-      studentByCode.set(String(s.code).trim().toUpperCase(), s);
       if (s.document_number) {
         const docKey = String(s.document_number).trim().toUpperCase();
         const arr = studentsByDoc.get(docKey) || [];
@@ -1438,7 +1436,6 @@ export class FamilyService {
 
     parsed.rows.forEach((raw, idx) => {
       const rowNumber = idx + 2;
-      const rawCode = colStudentCode ? String(raw[colStudentCode] || '').trim() : '';
       const rawStuDoc = colStudentDoc ? String(raw[colStudentDoc] || '').trim() : '';
 
       let givenNames = colGiven ? String(raw[colGiven] || '').trim() : '';
@@ -1478,31 +1475,23 @@ export class FamilyService {
         });
       };
 
-      // 1. Emparejamiento estricto por código o documento exacto (prohibido adivinar por apellido)
+      // Match only the exact student DNI; never infer identity from surnames.
       let matchedStudent: any = null;
-      if (rawCode) {
-        matchedStudent = studentByCode.get(rawCode.toUpperCase()) || null;
-        if (!matchedStudent) {
-          return reject(rawCode, 'Código no encontrado en el padrón activo', `El código ${rawCode} no existe en el padrón activo.`);
-        }
-        if (rawStuDoc && String(matchedStudent.document_number ?? '').trim().toUpperCase() !== rawStuDoc.toUpperCase()) {
-          return reject(rawCode, `${matchedStudent.given_names} ${matchedStudent.family_names}`, 'El código y el documento del estudiante no coinciden.');
-        }
-      } else if (rawStuDoc) {
+      if (/^[0-9]{8}$/.test(rawStuDoc)) {
         const docMatches = studentsByDoc.get(rawStuDoc.toUpperCase()) || [];
         if (docMatches.length === 0) {
           return reject(rawStuDoc, 'Documento no encontrado en el padrón activo', `El documento ${rawStuDoc} no corresponde a un estudiante activo.`);
         }
         if (docMatches.length > 1) {
-          return reject(rawStuDoc, 'Documento duplicado', 'Documento ambiguo; indica codigo_estudiante.');
+          return reject(rawStuDoc, 'DNI duplicado', 'El DNI está repetido en el padrón. Corrige el padrón antes de vincular.');
         }
         matchedStudent = docMatches[0];
       } else {
-        return reject('—', 'Sin identificador de estudiante', 'Falta codigo_estudiante o dni_estudiante (no se vincula por apellido).');
+        return reject('—', 'DNI inválido', 'Indica dni_estudiante con exactamente 8 dígitos (no se vincula por apellido).');
       }
 
       const studentId = String(matchedStudent.id);
-      const studentCode = String(matchedStudent.code);
+      const studentCode = String(matchedStudent.document_number);
       const studentLabel = `${matchedStudent.given_names || ''} ${matchedStudent.family_names || ''}`.trim() || studentCode;
 
       if (!givenNames || !familyNames) {

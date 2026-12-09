@@ -56,7 +56,7 @@ export function photoIdentifiers(entries: PhotoArchiveEntry[], mapping?: { name:
   if (mapping && mapping.bytes.length > 1024 * 1024) throw new ValidationError('La relación Excel o CSV debe pesar hasta 1 MB.');
   const files = new Set(entries.map(e => e.name));
   const rows = mapping ? parseSpreadsheet(mapping.name, mapping.bytes) : undefined;
-  if (rows && (rows.headers.length !== 2 || rows.headers[0] !== 'identifier' || rows.headers[1] !== 'file' || rows.rows.length > 1000)) throw new ValidationError('Usa las columnas identifier y file, con los DNI o códigos guardados como texto.');
+  if (rows && (rows.headers.length !== 2 || rows.headers[0] !== 'identifier' || rows.headers[1] !== 'file' || rows.rows.length > 1000)) throw new ValidationError('Usa las columnas identifier y file, con el DNI del estudiante guardado como texto.');
   const pairs = rows ? rows.rows.map(r => [r.file, r.identifier]) : entries.map(e => [e.name, e.name.replace(/\.[^.]+$/, '')]);
   const result = new Map<string, string>(), identifiers = new Set<string>();
   for (const [name, id] of pairs) {

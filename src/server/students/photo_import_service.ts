@@ -14,7 +14,7 @@ export interface PhotoImportAction { action: 'confirm' | 'retry'; previewToken?:
 async function roster(client: PoolClient, school: string, year: string) {
   const exists = await client.query('SELECT id FROM app.academic_years WHERE id=$1 AND school_id=$2', [year, school]);
   if (!exists.rowCount) throw new NotFoundError('No se encontró el año lectivo.');
-  return (await client.query(`SELECT s.id,s.code,s.document_number,s.given_names,s.family_names,s.version,
+  return (await client.query(`SELECT s.id,s.code,s.document_type,s.document_number,s.given_names,s.family_names,s.version,
     (SELECT id FROM app.student_photos p WHERE p.student_id=s.id AND p.school_id=$1 AND p.status='ACTIVE') AS photo_id
     FROM app.students s WHERE s.school_id=$1 AND s.status='ACTIVE' AND EXISTS
     (SELECT 1 FROM app.enrollments e WHERE e.student_id=s.id AND e.school_id=$1 AND e.academic_year_id=$2) ORDER BY s.id`, [school, year])).rows;
@@ -34,7 +34,7 @@ export class PhotoImportService {
       const result = await this.tx.run(actor, school, async client => {
         const students = await roster(client, school, input.academicYearId), hash = fingerprint(students);
         const candidates = new Map<string, typeof students>();
-        for (const s of students) for (const identifier of new Set([s.code, s.document_number].filter(Boolean))) {
+        for (const s of students) for (const identifier of s.document_type === 'DNI' && /^[0-9]{8}$/.test(s.document_number ?? '') ? [s.document_number] : []) {
           const list = candidates.get(identifier) ?? []; list.push(s); candidates.set(identifier, list);
         }
         const matches = entries.map(entry => { const hits = candidates.get(identifiers.get(entry.name) ?? '') ?? []; return { entry, hits }; });

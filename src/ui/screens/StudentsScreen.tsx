@@ -69,10 +69,8 @@ export function StudentsScreen({
   const writeRoster = useRosterWrite(school.id);
 
   // Form state for create / edit / deactivate
-  const [formCode, setFormCode] = useState('');
   const [formGiven, setFormGiven] = useState('');
   const [formFamily, setFormFamily] = useState('');
-  const [formDocType, setFormDocType] = useState('DNI');
   const [formDocNum, setFormDocNum] = useState('');
   const [deactivateReason, setDeactivateReason] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -132,10 +130,8 @@ export function StudentsScreen({
       shiftId: context.shifts.length === 1 ? context.shifts[0].id : '',
       gradeId: '', sectionId: '', date: defaultRosterDate(context, school.day),
     });
-    setFormCode('');
     setFormGiven('');
     setFormFamily('');
-    setFormDocType('DNI');
     setFormDocNum('');
     setFormError(null);
     setDrawerMode(mode);
@@ -144,7 +140,6 @@ export function StudentsScreen({
   function openEditDrawer(st: StudentRecord) {
     setFormGiven(st.givenNames);
     setFormFamily(st.familyNames);
-    setFormDocType(st.documentType || 'DNI');
     setFormDocNum(st.documentNumber || '');
     setFormError(null);
     setDrawerMode('edit');
@@ -159,8 +154,8 @@ export function StudentsScreen({
       const { student: created } = await writeRoster<IncorporatedStudent>('/api/v1/students/enrollments', 'POST', {
         academicYearId: rosterAction.year.id, sectionId: placement.sectionId, validFrom: placement.date,
         student: {
-          code: formCode.trim(), givenNames: formGiven.trim(), familyNames: formFamily.trim(),
-          documentType: formDocNum.trim() ? formDocType : undefined, documentNumber: formDocNum.trim() || null,
+          givenNames: formGiven.trim(), familyNames: formFamily.trim(),
+          documentType: 'DNI', documentNumber: formDocNum.trim(),
         },
       });
       const section = rosterAction.sections.find(item => item.id === placement.sectionId)?.name;
@@ -184,8 +179,8 @@ export function StudentsScreen({
       const updated = await updateStudentRecord(school.id, selected.id, {
         givenNames: formGiven.trim(),
         familyNames: formFamily.trim(),
-        documentType: formDocNum.trim() ? formDocType : null,
-        documentNumber: formDocNum.trim() || null,
+        documentType: 'DNI',
+        documentNumber: formDocNum.trim(),
         expectedVersion: selected.version,
       });
       setNotice(`Datos actualizados para ${updated.givenNames} ${updated.familyNames}.`);
@@ -446,7 +441,6 @@ export function StudentsScreen({
                       <h3 className="mt-4 font-serif text-2xl font-medium text-ink">
                         {selected.givenNames} {selected.familyNames}
                       </h3>
-                      <p className="mt-1 font-mono text-xs text-ink-muted">{selected.code}</p>
                     </div>
 
                     <dl className="divide-y divide-wine/8 rounded-2xl border border-wine/10 bg-white/75 px-4 text-xs">
@@ -457,10 +451,10 @@ export function StudentsScreen({
                         </dd>
                       </div>
                       <div className="flex justify-between py-3.5">
-                        <dt className="text-ink-muted">Documento</dt>
+                        <dt className="text-ink-muted">DNI</dt>
                         <dd className="font-mono font-semibold text-ink">
                           {selected.documentNumber
-                            ? `${selected.documentType || 'DNI'} · ${selected.documentNumber}`
+                            ? selected.documentNumber
                             : 'No registrado'}
                         </dd>
                       </div>
@@ -527,18 +521,6 @@ export function StudentsScreen({
                     {drawerMode === 'create' && rosterAction && (
                       <p className="text-sm text-ink-secondary">Usa esta opción después de importar el padrón del año lectivo seleccionado.</p>
                     )}
-                    {drawerMode === 'create' && (
-                      <label className="block text-xs font-semibold text-ink-secondary">
-                        Código del estudiante
-                        <input
-                          required
-                          value={formCode}
-                          onChange={(e) => setFormCode(e.target.value)}
-                          placeholder="Ej. EST-2026-061"
-                          className="mt-1.5 w-full rounded-xl border border-wine/15 bg-white px-3.5 py-2.5 text-sm font-normal text-ink focus:border-wine focus:outline-none"
-                        />
-                      </label>
-                    )}
                     <label className="block text-xs font-semibold text-ink-secondary">
                       Nombres
                       <input
@@ -557,29 +539,20 @@ export function StudentsScreen({
                         className="mt-1.5 w-full rounded-xl border border-wine/15 bg-white px-3.5 py-2.5 text-sm font-normal text-ink focus:border-wine focus:outline-none"
                       />
                     </label>
-                    <div className="grid grid-cols-2 gap-3">
                       <label className="block text-xs font-semibold text-ink-secondary">
-                        Tipo doc.
-                        <select
-                          value={formDocType}
-                          onChange={(e) => setFormDocType(e.target.value)}
-                          className="mt-1.5 w-full rounded-xl border border-wine/15 bg-white px-3 py-2.5 text-sm font-normal text-ink focus:border-wine focus:outline-none"
-                        >
-                          <option value="DNI">DNI</option>
-                          <option value="CE">CE</option>
-                          <option value="PASSPORT">Pasaporte</option>
-                        </select>
-                      </label>
-                      <label className="block text-xs font-semibold text-ink-secondary">
-                        Número
+                        DNI del estudiante
                         <input
+                          required
+                          inputMode="numeric"
+                          pattern="[0-9]{8}"
+                          minLength={8}
+                          maxLength={8}
                           value={formDocNum}
                           onChange={(e) => setFormDocNum(e.target.value)}
-                          placeholder="Opcional"
+                          placeholder="8 dígitos"
                           className="mt-1.5 w-full rounded-xl border border-wine/15 bg-white px-3.5 py-2.5 text-sm font-normal text-ink focus:border-wine focus:outline-none"
                         />
                       </label>
-                    </div>
                     {drawerMode === 'create' && rosterAction && (
                       <IncorporationPlacement context={rosterAction} value={placement} onChange={setPlacement} />
                     )}

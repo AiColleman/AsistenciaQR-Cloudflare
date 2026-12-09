@@ -1390,7 +1390,7 @@ export function GateScreen({
       setBanner({
         tone: 'warning',
         title: 'Completa los datos del ingreso',
-        desc: 'Indica el punto de ingreso, el código del estudiante, la hora de llegada y el motivo.',
+        desc: 'Indica el punto de ingreso, el DNI del estudiante, la hora de llegada y el motivo.',
       });
       return;
     }
@@ -1934,7 +1934,7 @@ export function GateScreen({
             }}
             placeholder={
               gateOperator && operatorCanScan ? 'Escanea el carné o busca un estudiante…' : rosterReady
-                ? 'Busca por nombre, apellido o código…'
+                ? 'Busca por nombre, apellido o DNI…'
                 : entriesLoading
                   ? 'Cargando el padrón del turno…'
                   : currentGateDay
@@ -2857,7 +2857,7 @@ export function GateScreen({
               <div className="mt-4 space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block space-y-1 font-medium text-ink">
-                    <span>Código del estudiante</span>
+                    <span>DNI del estudiante</span>
                     <input
                       type="text"
                       required

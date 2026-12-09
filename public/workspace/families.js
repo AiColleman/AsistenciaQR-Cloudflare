@@ -725,7 +725,7 @@ var SchoolFamilies = (function () {
               </div>
 
               <div class="st-fam-filters">
-                <input class="st-fam-input" id="stFamSearch" type="search" placeholder="Buscar estudiante, código, apoderado o celular…" value="${escapeHtml(state.search)}">
+                <input class="st-fam-input" id="stFamSearch" type="search" placeholder="Buscar estudiante, DNI, apoderado o celular…" value="${escapeHtml(state.search)}">
                 <select class="st-fam-select" id="stFamCoverageFilter" aria-label="Filtrar por cobertura">
                   <option value="ALL" ${state.coverageFilter === 'ALL' ? 'selected' : ''}>Todos los estados</option>
                   <option value="UNCOVERED" ${state.coverageFilter === 'UNCOVERED' ? 'selected' : ''}>Sin apoderado</option>
@@ -974,7 +974,7 @@ var SchoolFamilies = (function () {
         ? 'El lote reemplazará un código pendiente.'
         : 'El lote reemplazará ' + replaceCount + ' códigos pendientes.';
       rows.innerHTML = `<table>
-        <thead><tr><th scope="col">Estudiante</th><th scope="col">Código</th><th scope="col">Sección</th></tr></thead>
+        <thead><tr><th scope="col">Estudiante</th><th scope="col">DNI</th><th scope="col">Sección</th></tr></thead>
         <tbody>${review.students.map(student => `<tr>
           <th scope="row">${escapeHtml(student.studentName)}</th>
           <td>${escapeHtml(student.studentCode)}</td>

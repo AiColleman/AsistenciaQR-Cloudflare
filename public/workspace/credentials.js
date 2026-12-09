@@ -199,7 +199,7 @@ var SchoolCredentials = (function () {
           <div class="pvc-divider"></div>
           <div class="pvc-meta-grid">
             <div>
-              <span class="pvc-field-label">Código</span>
+              <span class="pvc-field-label">DNI</span>
               <span class="pvc-meta-val">${escapeHtml(cfg.code)}</span>
             </div>
             <div>
@@ -533,8 +533,8 @@ var SchoolCredentials = (function () {
             <div class="cred-search-row">
               <label class="search-field" for="credFilterQuery">
                 ${icon('search')}
-                <span class="sr-only">Buscar por estudiante o código</span>
-                <input id="credFilterQuery" name="q" type="search" placeholder="Buscar por código o nombre del estudiante" autocomplete="off" maxlength="100">
+                <span class="sr-only">Buscar por estudiante o DNI</span>
+                <input id="credFilterQuery" name="q" type="search" placeholder="Buscar por DNI o nombre del estudiante" autocomplete="off" maxlength="100">
               </label>
               <button class="button secondary button-secondary" type="submit" id="credSearchBtn">Buscar</button>
             </div>

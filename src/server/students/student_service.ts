@@ -200,11 +200,11 @@ export class StudentService {
     const input = StudentInputSchema.parse(rawInput);
     // Verificar unicidad de código de estudiante en la escuela
     const existing = await client.query(
-      `SELECT 1 FROM app.students WHERE school_id = $1 AND code = $2`,
+      `SELECT 1 FROM app.students WHERE school_id = $1 AND (code = $2 OR (document_type = 'DNI' AND document_number = $2))`,
       [schoolId, input.code]
     );
     if (existing.rows.length > 0) {
-      throw new ConflictError(`Ya existe un estudiante con el código '${input.code}' en esta institución`);
+      throw new ConflictError(`Ya existe un estudiante con el DNI '${input.documentNumber}' en esta institución`);
     }
 
     const insertRes = await client.query(
@@ -397,12 +397,20 @@ export class StudentService {
       const newDocType = input.documentType ?? current.document_type;
       const newDocNumber = input.documentNumber !== undefined ? input.documentNumber : current.document_number;
 
+      if (newDocType !== 'DNI' || !/^[0-9]{8}$/.test(newDocNumber ?? '')) throw new ValidationError('Indica un DNI de exactamente 8 dígitos.');
+      if (newDocNumber !== current.document_number) {
+        const duplicate = await client.query(`SELECT 1 FROM app.students WHERE school_id=$1 AND id<>$2
+          AND (code=$3 OR (document_type='DNI' AND document_number=$3))`, [schoolId, studentId, newDocNumber]);
+        if (duplicate.rows.length) throw new ConflictError('El DNI ya pertenece a otro estudiante de esta institución.');
+      }
+
       const updateRes = await client.query(
         `UPDATE app.students
          SET given_names = $1,
              family_names = $2,
              document_type = $3,
              document_number = $4,
+             code = $4,
              version = version + 1,
              updated_at = NOW()
          WHERE school_id = $5 AND id = $6
