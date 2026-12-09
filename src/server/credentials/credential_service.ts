@@ -781,6 +781,17 @@ export class CredentialService {
     const batchItems: BatchItemResult[] = [];
     const pdfBatchItems: PdfBatchItemParam[] = [];
 
+    // Bound concurrent R2 reads to avoid one network round trip per student.
+    const photos = new Map<string, Buffer | null>();
+    const photoRows = input.missingOnly ? [] : enrRes.rows;
+    for (let offset = 0; offset < photoRows.length; offset += 6) {
+      const group = photoRows.slice(offset, offset + 6);
+      const values = await Promise.all(group.map(row => loadStoredPhotoBytes({
+        r2Key: row.student_photo_r2_key, dbBuffer: row.student_photo,
+      })));
+      group.forEach((row, index) => photos.set(row.student_id, values[index]));
+    }
+
     // 3. Procesar cada estudiante: reutilizar credencial activa o emitir nueva
     for (const row of enrRes.rows) {
       const studentId = row.student_id;
@@ -800,7 +811,7 @@ export class CredentialService {
         continue;
       }
 
-      const rowPhoto = await loadStoredPhotoBytes({
+      const rowPhoto = photos.has(studentId) ? photos.get(studentId) : await loadStoredPhotoBytes({
         r2Key: row.student_photo_r2_key,
         dbBuffer: row.student_photo,
       });
