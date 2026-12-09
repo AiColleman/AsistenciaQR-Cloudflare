@@ -770,29 +770,12 @@ export class GateService {
         ]
       );
 
-      let totalExempt = 0;
-
-      for (const row of enrRes.rows) {
-        // Verificar si el estudiante cuenta con una exención activa para esta fecha en GATE o ALL
-        const exRes = await client.query(
-          `SELECT reason FROM app.exemptions 
-           WHERE school_id = $1 
-             AND student_id = $2 
-             AND context IN ('GATE', 'ALL') 
-             AND start_date <= $3 
-             AND end_date >= $3 
-             AND status = 'APPROVED'
-           LIMIT 1`,
-          [schoolId, row.student_id, input.schoolDay]
-        );
-
-        const isExempt = exRes.rows.length > 0;
-        const exemptionReason = isExempt ? exRes.rows[0].reason : null;
-        if (isExempt) {
-          totalExempt++;
-        }
-
-        const snapshot = {
+      // Preserve the selected roster snapshot while resolving exemptions and
+      // inserting all expected students in one database round trip.
+      const snapshots = enrRes.rows.map(row => ({
+        studentId: row.student_id,
+        sectionId: row.section_id,
+        snapshot: {
           studentCode: row.student_code,
           givenNames: row.given_names,
           familyNames: row.family_names,
@@ -804,24 +787,29 @@ export class GateService {
           levelName: row.level_name,
           levelCode: row.level_code,
           enrollmentId: row.enrollment_id,
-        };
-
-        await client.query(
-          `INSERT INTO app.gate_expected (
-             gate_day_id, school_id, student_id, section_id, enrollment_snapshot, exempt, exemption_reason, created_at
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [
-            gateDayId,
-            schoolId,
-            row.student_id,
-            row.section_id,
-            JSON.stringify(snapshot),
-            isExempt,
-            exemptionReason,
-            now,
-          ]
-        );
-      }
+        },
+      }));
+      const inserted = await client.query<{ total: number; exempt: number }>(
+        `WITH inserted AS (
+          INSERT INTO app.gate_expected (
+            gate_day_id, school_id, student_id, section_id, enrollment_snapshot, exempt, exemption_reason, created_at
+          )
+          SELECT $1::uuid, $2::uuid, (r.item->>'studentId')::uuid, (r.item->>'sectionId')::uuid,
+                 r.item->'snapshot', ex.found IS TRUE, ex.reason, $5::timestamptz
+          FROM jsonb_array_elements($3::jsonb) AS r(item)
+          LEFT JOIN LATERAL (
+            SELECT TRUE AS found, reason FROM app.exemptions
+            WHERE school_id=$2::uuid AND student_id=(r.item->>'studentId')::uuid
+              AND context IN ('GATE','ALL') AND start_date<=$4::date AND end_date>=$4::date
+              AND status='APPROVED'
+            LIMIT 1
+          ) ex ON TRUE
+          RETURNING exempt
+        ) SELECT count(*)::int AS total, count(*) FILTER (WHERE exempt)::int AS exempt FROM inserted`,
+        [gateDayId, schoolId, JSON.stringify(snapshots), input.schoolDay, now]
+      );
+      if (inserted.rows[0].total !== enrRes.rows.length) throw new Error('GATE_SNAPSHOT_INCOMPLETE');
+      const totalExempt = inserted.rows[0].exempt;
 
       // Auditoría append-only
       await client.query(

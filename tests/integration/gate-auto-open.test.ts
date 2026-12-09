@@ -168,7 +168,7 @@ describe('Apertura automática programada de jornadas de Puerta', () => {
     );
 
     const s1 = await studentService.createStudent(adminAccountId, schoolId, {
-      code: 'EST-AUTO-01',
+      documentNumber: '99000001',
       givenNames: 'Demo',
       familyNames: 'Uno',
     });
@@ -180,7 +180,7 @@ describe('Apertura automática programada de jornadas de Puerta', () => {
     );
 
     const s2 = await studentService.createStudent(adminAccountId, schoolId, {
-      code: 'EST-AUTO-02',
+      documentNumber: '99000002',
       givenNames: 'Demo',
       familyNames: 'Exento',
     });
@@ -197,7 +197,7 @@ describe('Apertura automática programada de jornadas de Puerta', () => {
     );
 
     const s3 = await studentService.createStudent(adminAccountId, schoolId, {
-      code: 'EST-AUTO-03',
+      documentNumber: '99000003',
       givenNames: 'Demo',
       familyNames: 'Tarde',
     });
@@ -206,6 +206,32 @@ describe('Apertura automática programada de jornadas de Puerta', () => {
        VALUES ($1, $2, $3, $4, '2026-03-01', 'ACTIVE', 1)`,
       [schoolId, s3.id, secT.rows[0].id, academicYearId]
     );
+  });
+
+  it('opens 480 students with a constant query budget and preserves snapshot and exemptions', async () => {
+    const section = await pool.query(`SELECT section_id FROM app.enrollments WHERE school_id=$1 AND student_id=$2`, [schoolId, studentMananaId]);
+    await pool.query(`WITH students AS (
+      INSERT INTO app.students(school_id,code,given_names,family_names,status)
+      SELECT $1,'BULK-'||n,'Synthetic','Student '||n,'ACTIVE' FROM generate_series(1,478) n RETURNING id
+    ) INSERT INTO app.enrollments(school_id,student_id,section_id,academic_year_id,valid_from,status,version)
+      SELECT $1,id,$2,$3,'2026-03-01','ACTIVE',1 FROM students`, [schoolId,section.rows[0].section_id,academicYearId]);
+    let statements=0;
+    const countedPool = {
+      query: pool.query.bind(pool),
+      connect: async () => {
+        const client=await pool.connect();
+        return {query: (sql: string, args?: unknown[]) => {statements++; return client.query(sql,args);},release:()=>client.release()};
+      },
+    };
+    const service = new GateService(countedPool as any,clock,authService,structureService,studentService);
+    clock.set('2026-03-02T12:15:00.000Z');
+    const result=await service.openDueGateDays({schoolIds:[schoolId]});
+    expect(result.opened).toBe(1);
+    expect(statements).toBeLessThan(40);
+    const saved=await pool.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE exempt)::int AS exempt,
+      bool_and(enrollment_snapshot ?& ARRAY['studentCode','givenNames','familyNames','sectionId','sectionName','sectionCode','gradeName','gradeCode','levelName','levelCode','enrollmentId']) AS complete
+      FROM app.gate_expected WHERE gate_day_id IN (SELECT id FROM app.gate_days WHERE school_id=$1 AND school_day='2026-03-02')`,[schoolId]);
+    expect(saved.rows[0]).toEqual({total:480,exempt:1,complete:true});
   });
 
   it('abre cada turno al llegar su hora open_time en día lectivo con idempotencia y auditoría SCHEDULED', async () => {
