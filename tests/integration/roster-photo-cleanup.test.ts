@@ -23,7 +23,7 @@ describe('durable photo cleanup with PostgreSQL', () => {
       expect(await processRosterPhotoCleanup(env as never)).toEqual({});
       expect(remove.mock.calls.map(call => call[0])).toEqual([first, second]);
       const rows = (await pool.query('SELECT object_key,state,available_at>clock_timestamp() AS delayed FROM app.student_photo_cleanup_jobs WHERE school_id=$1 ORDER BY object_key', [school])).rows;
-      expect(rows).toEqual([{ object_key: first, state: 'PENDING', delayed: true }, { object_key: second, state: 'DONE', delayed: false }]);
+      expect(rows).toEqual([{ object_key: first, state: 'PENDING', delayed: true }]);
     } finally {
       await pool.query('DELETE FROM app.student_photo_cleanup_jobs WHERE school_id=$1', [school]);
       await pool.query('DELETE FROM app.schools WHERE id=$1', [school]);
@@ -41,7 +41,7 @@ describe('durable photo cleanup with PostgreSQL', () => {
       const outcomes = await Promise.all([processRosterPhotoCleanup(env as never), processRosterPhotoCleanup(env as never)]);
       expect(outcomes.reduce((sum, result) => sum + Number(result.deleted ?? 0), 0)).toBe(2);
       expect(remove.mock.calls.map(call => call[0]).sort()).toEqual([first, second].sort());
-      expect((await pool.query(`SELECT count(*)::int AS n FROM app.student_photo_cleanup_jobs WHERE school_id=$1 AND state='DONE'`, [school])).rows[0].n).toBe(2);
+      expect((await pool.query(`SELECT count(*)::int AS n FROM app.student_photo_cleanup_jobs WHERE school_id=$1`, [school])).rows[0].n).toBe(0);
     } finally {
       await pool.query('DELETE FROM app.student_photo_cleanup_jobs WHERE school_id=$1', [school]);
       await pool.query('DELETE FROM app.schools WHERE id=$1', [school]);

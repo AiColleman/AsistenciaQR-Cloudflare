@@ -38,6 +38,12 @@ export async function processRosterPhotoCleanup(env: CloudflareRuntimeEnv, depen
       outcomes[status] = (outcomes[status] || 0) + 1;
       if (!result.rowCount) break;
     }
+    if (!outcomes.leaseLost) {
+      await pool.query(`DELETE FROM app.student_photo_cleanup_jobs WHERE id IN (
+        SELECT id FROM app.student_photo_cleanup_jobs WHERE state='DONE' ORDER BY updated_at,id LIMIT 100
+        FOR UPDATE SKIP LOCKED
+      ) AND state='DONE'`);
+    }
     return outcomes;
   } finally {
     await pool.end();

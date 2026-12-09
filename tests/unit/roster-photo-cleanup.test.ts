@@ -26,6 +26,11 @@ describe('roster photo cleanup', () => {
     expect(await processRosterPhotoCleanup(f.env as never, f.deps as never)).toEqual({ deleted: 2 });
     expect(f.remove.mock.calls.map(call => call[0])).toEqual(['photos/one', 'photos/two']);
   });
+  it('removes completed cleanup records after deletion without removing pending records', async () => {
+    const f = fixture();
+    await processRosterPhotoCleanup(f.env as never, f.deps as never);
+    expect(f.query.mock.calls.some(call => /DELETE FROM app\.student_photo_cleanup_jobs/.test(call[0]) && /state='DONE'/.test(call[0]))).toBe(true);
+  });
   it('keeps the job pending when object deletion fails', async () => {
     const f = fixture();
     f.remove.mockRejectedValue(new Error('private object key'));
