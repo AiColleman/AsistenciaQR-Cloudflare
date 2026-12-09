@@ -512,6 +512,7 @@ export function GateScreen({
 }: GateScreenProps) {
   const gateOperator = role === 'CONTROL_STAFF';
   const previewRequestInFlight = useRef(false);
+  const autoConfirmQr = useRef(false);
   const entriesRequestVersion = useRef(0);
   const cameraRequestVersion = useRef(0);
   const [loading, setLoading] = useState(true);
@@ -1043,15 +1044,8 @@ export function GateScreen({
         );
         pendingConfirmKeyRef.current = null;
         setPhotoBroken(false);
+        autoConfirmQr.current = true;
         setActivePreview(pv);
-        soundFX.open();
-        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-          try {
-            navigator.vibrate(35);
-          } catch {
-            // ignore
-          }
-        }
       } catch (err) {
         const e = err as Error & { code?: string };
         soundFX.alert();
@@ -1293,6 +1287,14 @@ export function GateScreen({
       setBusy(false);
     }
   }, [activeContext?.gateDayId, activePreview, busy, currentGateDay?.id, gateApi, gateOperator, loadEntries, school.id]);
+
+  // QR readings commit through the existing idempotent confirmation endpoint.
+  // Manual identity checks retain their explicit confirmation step.
+  useEffect(() => {
+    if (!autoConfirmQr.current || busy || !activePreview) return;
+    autoConfirmQr.current = false;
+    void handleConfirmPreview();
+  }, [activePreview, busy, handleConfirmPreview]);
 
   useEffect(() => {
     if (!gateOperator || loading || busy || activePreview) return;

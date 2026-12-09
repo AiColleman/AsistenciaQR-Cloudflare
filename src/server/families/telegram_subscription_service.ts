@@ -1,3 +1,4 @@
+import { cardSchoolName } from '../credentials/school_branding.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { getAppPool } from '../db/pool.js';
@@ -507,7 +508,7 @@ export class TelegramSubscriptionService {
         chatId,
         schoolId: String(row.school_id),
         guardianId: String(row.guardian_id),
-        text: `Avisos de Puerta activados en ${String(row.school_name)}. Recibirás aquí la notificación cuando tus estudiantes vinculados ingresen por Puerta. Puedes desactivarlo en cualquier momento con /stop o desde tu Portal Familiar.`,
+        text: `Avisos de Puerta activados en ${cardSchoolName(String(row.school_name))}. Recibirás aquí la notificación cuando tus estudiantes vinculados ingresen por Puerta. Puedes desactivarlo en cualquier momento con /stop o desde tu Portal Familiar.`,
       };
     }, transaction);
   }

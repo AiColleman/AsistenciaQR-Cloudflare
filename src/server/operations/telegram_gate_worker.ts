@@ -1,3 +1,4 @@
+import { cardSchoolName } from '../credentials/school_branding.js';
 import type { Pool } from 'pg';
 import type {
   NotificationChannel,
@@ -407,8 +408,8 @@ export class TelegramGateNotificationRunner {
       const dateLabel = formatSchoolDatePe(schoolDay);
       const header =
         ev.event_type === 'GateEntryCorrected.v1'
-          ? `Actualización de ingreso en Puerta — ${String(entry.school_name)}`
-          : `Ingreso registrado en Puerta — ${String(entry.school_name)}`;
+          ? `Actualización de ingreso en Puerta — ${cardSchoolName(String(entry.school_name))}`
+          : `Ingreso registrado en Puerta — ${cardSchoolName(String(entry.school_name))}`;
       const renderedText = `${header}\nEstudiante: ${studentName}\nFecha: ${dateLabel} · Hora: ${timeLabel}\nEstado: ${punctualityLabel}`;
 
       const recipientsRes = await this.pool.query(
