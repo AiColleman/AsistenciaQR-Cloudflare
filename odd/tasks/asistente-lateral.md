@@ -14,8 +14,8 @@ Branch: feature/cloudflare-demo · Delivery: single-pr · Runner: focused backen
 - [x] T3 S1-S3: 15 pruebas backend enfocadas PASS, typecheck PASS y revisión independiente de SQL, roles, fechas y privacidad PASS; sin navegador, pruebas frontend ni verificación de despliegue. Entrega en el commit de integración.
 
 - [x] T4 S4: detalle autorizado del ranking; inline; RED→GREEN HTTP, typecheck y verificación independiente PostgreSQL local PASS.
-- [ ] T5 S4: seguimientos y gráfica semanal; inline.
-- [ ] T6 S4: verificación enfocada y entrega; inline.
+- [x] T5 S4: seguimientos por nivel/mes y gráfica semanal; inline; RED→GREEN backend, typecheck y verificación independiente PASS.
+- [x] T6 S4: verificación enfocada y entrega; sin pruebas frontend ni navegador, según instrucción del propietario.
 
 ## Log
 - L1: «una pantalla a la derecha, que se oculta y abre, asistente ia, agrega esas cosas mas y elimina de reportes eso de la ia, que cosas mas podria audar la ia».
@@ -28,3 +28,5 @@ Branch: feature/cloudflare-demo · Delivery: single-pr · Runner: focused backen
 - L4: «adelante» para los seguimientos, gráficos por período y detalle que respalda las cifras. Mantener identidades fuera del modelo.
 
 - L5: Detalle nominal revalida sesión, rol y MFA dentro de la transacción. Verificado con datos sintéticos, dos colegios y años, conteo y exenciones; sin datos remotos.
+
+- L6: T4 commit dd55e72. T5 consultas por nivel y mes previo; gráfica semanal usa la métrica consultada. Backend: 14 pruebas aprobadas; typecheck PASS. Verificación independiente detectó y confirmó corrección de la métrica y fechas. No se verificó interfaz visual ni despliegue.

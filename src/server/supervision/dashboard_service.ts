@@ -645,6 +645,9 @@ export class DashboardService {
         primaryEntries: number;
         secondaryEntries: number;
         otherLevelEntries: number;
+        primaryLate: number;
+        secondaryLate: number;
+        otherLevelLate: number;
         morningExpected: number;
         morningEntries: number;
         morningLate: number;
@@ -663,6 +666,9 @@ export class DashboardService {
           primaryEntries: 0,
           secondaryEntries: 0,
           otherLevelEntries: 0,
+          primaryLate: 0,
+          secondaryLate: 0,
+          otherLevelLate: 0,
           morningExpected: 0,
           morningEntries: 0,
           morningLate: 0,
@@ -677,9 +683,9 @@ export class DashboardService {
         current.entries += ent;
         current.late += lat;
         const level = row.level_name.trim().toLowerCase();
-        if (level === 'primaria' || level === 'educación primaria' || level === 'educacion primaria') current.primaryEntries += ent;
-        else if (level === 'secundaria' || level === 'educación secundaria' || level === 'educacion secundaria') current.secondaryEntries += ent;
-        else current.otherLevelEntries += ent;
+        if (level === 'primaria' || level === 'educación primaria' || level === 'educacion primaria') { current.primaryEntries += ent; current.primaryLate += lat; }
+        else if (level === 'secundaria' || level === 'educación secundaria' || level === 'educacion secundaria') { current.secondaryEntries += ent; current.secondaryLate += lat; }
+        else { current.otherLevelEntries += ent; current.otherLevelLate += lat; }
         current.onTime += Math.max(0, ent - lat);
 
         const isAfternoon =
