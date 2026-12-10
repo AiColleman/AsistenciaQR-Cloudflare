@@ -48,7 +48,7 @@ const gateSeriesQuery = schoolQuery.extend({
   from: day,
   to: day,
 });
-const attendanceAiInput = z.object({ from: day, to: day, question: z.string().trim().min(1).max(240) }).strict();
+const attendanceAiInput = z.object({ from: day, to: day, question: z.string().trim().min(1).max(240), detail: z.object({studentId:identifier,yearId:identifier,kind:z.enum(['late','missing'])}).strict().optional() }).strict();
 const allowedQuestionWords = new Set('que como cual cuales es son fue fueron va van esta este estan la el las los de del en por para y un una unos unas al a me dame muestra mostrar explica explicar describe describir resume resumen analisis analiza comparar compara comparacion diferencia diferencias evolucion evoluciono variaron vario tendencia tendencias asistencia asistencias ingreso ingresos entrada entradas llegada llegadas tardanza tardanzas tarde tardes dia dias fecha fechas periodo semanas semana mes meses hoy anterior anteriores respecto hubo hay tuvo mayor menor mas menos cuanto cuantos cantidad numero total promedio porcentaje porcentajes registrado registrados registradas registrada grafico grafica primaria secundaria nivel niveles'.split(' '));
 function classifyQuestion(question: string, from: string, to: string, schoolDay: string): AttendanceIntent {
   const words: string[] = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+|\d+/g) ?? [];
@@ -131,7 +131,8 @@ export interface SupervisionDependencies {
   exportReport(scope: SupervisionAccess, input: ReportInput, key: string): Promise<unknown>;
   download(scope: SupervisionAccess, id: string): Promise<{ fileName: string; mimeType: string; fileContent: string }>;
   gateSeries?(scope: SupervisionAccess, input: { from: string; to: string }): Promise<unknown>;
-  studentRanking?(scope: SupervisionAccess, input: {from:string; to:string; kind:'late'|'missing'}): Promise<Array<{name:string; count:number; year?:string}>>;
+  studentRanking?(scope: SupervisionAccess, input: {from:string; to:string; kind:'late'|'missing'}): Promise<Array<{name:string; count:number; year?:string; studentId?:string; yearId?:string}>>;
+  studentDetail?(scope: SupervisionAccess, input: {from:string; to:string; studentId:string; yearId:string; kind:'late'|'missing'}): Promise<Array<{day:string; section:string}>>;
   analyzeAttendance?(aggregate: ReturnType<typeof summarizeGateSeries>, intent: AttendanceIntent): Promise<string>;
   reportCalendar(scope: SupervisionAccess, input: ReportCalendarInput): Promise<unknown>;
   reportDay(scope: SupervisionAccess, input: ReportDayInput): Promise<unknown>;
@@ -278,8 +279,12 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
       const { schoolId } = schoolQuery.parse(query(request));
       const scope = await deps.authorize(request, schoolId);
       assertEnabled(scope, 'GATE');
-      const { from, to, question } = attendanceAiInput.parse(await readJson(request));
+      const { from, to, question, detail } = attendanceAiInput.parse(await readJson(request));
       if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 366 * 86400000) throw new ValidationError('Selecciona un rango válido de hasta un año hasta hoy.');
+      if (detail) {
+        if (!deps.studentDetail) throw new ValidationError('Detalle no disponible.');
+        return Response.json({detail:await deps.studentDetail(scope,{...detail,from,to})},{headers});
+      }
       const normalizedQuestion = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
       if (['comparar con periodo anterior','comparar con semana pasada','comparar con mes pasado'].includes(normalizedQuestion)) {
         if (!deps.gateSeries) throw new ValidationError('Comparación no disponible.');
@@ -321,7 +326,7 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
         const answer = kind === 'late'
           ? 'Estudiantes con más tardanzas registradas en Puerta.'
           : 'Estudiantes con más jornadas cerradas sin ingreso en Puerta; esto no determina faltas en aula.';
-        return Response.json({ answer, ranking }, { headers });
+        return Response.json({ answer, ranking, rankingKind:kind }, { headers });
       }
       const intent = classifyQuestion(question, from, to, scope.schoolDay);
       if (!deps.gateSeries || !deps.analyzeAttendance) throw new ValidationError('Análisis no disponible.');

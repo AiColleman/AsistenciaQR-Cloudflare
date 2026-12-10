@@ -5,9 +5,9 @@ import { ArrowUp, BarChart3, Sparkles, X } from 'lucide-react';
 
 type Counts = { day:string; entries:number; late:number };
 type Aggregate = { from:string; to:string; totals:{entries:number;late:number}; levels:{primary:number;secondary:number;other:number}; days:Counts[] };
-type Ranking = {name:string; count:number; year?:string};
+type Ranking = {name:string; count:number; year?:string; studentId?:string; yearId?:string};
 type Comparison = {current:{from:string;to:string;entries:number;late:number;days:number};previous:{from:string;to:string;entries:number;late:number;days:number}};
-type Message = { id:number; role:'user'|'assistant'; text:string; aggregate?:Aggregate; ranking?:Ranking[]; comparison?:Comparison; error?:boolean };
+type Message = { id:number; role:'user'|'assistant'; text:string; aggregate?:Aggregate; ranking?:Ranking[]; rankingKind?:'late'|'missing'; range?:{from:string;to:string}; comparison?:Comparison; error?:boolean; detail?:{day:string;section:string}[] };
 type Props = { schoolId:string; today:string; open:boolean; onClose:()=>void };
 const prompts = ['Comparar primaria y secundaria', 'Tendencia de tardanzas', 'Comparar con periodo anterior', '¿Qué estudiante tiene más tardanzas?', '¿Qué estudiante tiene más faltas?'];
 function weekStart(today:string) { const d=new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7); return d.toISOString().slice(0,10); }
@@ -36,10 +36,23 @@ export function AttendanceAssistant({schoolId,today,open,onClose}:Props) {
       });
       const body=await response.json();
       if(!response.ok) throw new Error(body?.error?.message || 'No se pudo generar la respuesta.');
-      if(!request.signal.aborted) setMessages(previous=>[...previous,{id:++nextId.current,role:'assistant',text:body.answer,aggregate:body.aggregate,ranking:body.ranking,comparison:body.comparison}]);
+      if(!request.signal.aborted) setMessages(previous=>[...previous,{id:++nextId.current,role:'assistant',text:body.answer,aggregate:body.aggregate,ranking:body.ranking,rankingKind:body.rankingKind,range:{from,to},comparison:body.comparison}]);
     } catch(error) {
       if(!request.signal.aborted) setMessages(previous=>[...previous,{id:++nextId.current,role:'assistant',text:error instanceof Error?error.message:'No se pudo completar la consulta.',error:true}]);
     } finally {if(!request.signal.aborted) setLoading(false);}
+  }
+  async function showDetail(message:Message, row:Ranking) {
+    if(loading || !message.range || !message.rankingKind || !row.studentId || !row.yearId) return;
+    const request=new AbortController(); controller.current=request; setLoading(true);
+    try {
+      const response=await fetch(`/api/v1/supervision/attendance-ai?${new URLSearchParams({schoolId})}`,{
+        method:'POST',credentials:'same-origin',cache:'no-store',signal:request.signal,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({...message.range,question:'Detalle',detail:{studentId:row.studentId,yearId:row.yearId,kind:message.rankingKind}}),
+      });
+      const body=await response.json(); if(!response.ok) throw new Error(body?.error?.message || 'No se pudo cargar el detalle.');
+      if(!request.signal.aborted) setMessages(previous=>[...previous,{id:++nextId.current,role:'assistant',text:`${row.name} · ${row.year ?? ''} · ${message.rankingKind==='late'?'Tardanzas':'Jornadas cerradas sin ingreso'} en Puerta`,detail:body.detail}]);
+    } catch(error) { if(!request.signal.aborted) setMessages(previous=>[...previous,{id:++nextId.current,role:'assistant',text:error instanceof Error?error.message:'No se pudo cargar el detalle.',error:true}]); }
+    finally {if(!request.signal.aborted) setLoading(false);}
   }
   return <aside hidden={!open} aria-label="Asistente IA" className={`${open ? 'flex' : 'hidden'} fixed inset-y-0 right-0 z-50 w-full max-w-[475px] flex-col border-l border-[#e8dbd6] bg-[#fffdfb] shadow-2xl`}>
     <header className="flex items-start justify-between border-b border-[#e8dbd6] px-7 py-6">
@@ -51,7 +64,8 @@ export function AttendanceAssistant({schoolId,today,open,onClose}:Props) {
       {messages.map(message=><div key={message.id} className={message.role==='user'?'ml-10 rounded-2xl bg-wine px-4 py-3 text-sm text-white':'mr-2 rounded-2xl bg-[#f7f2f0] px-4 py-4 text-sm leading-relaxed text-ink'}>
         {message.role==='assistant' && <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-wine">{message.error?'No se pudo responder':'Asistente'}</p>}
         <p className="whitespace-pre-wrap">{message.text}</p>
-        {message.ranking && (message.ranking.length?<ol className="mt-3 space-y-2">{message.ranking.map((row,index)=><li key={`${index}-${row.name}`} className="flex justify-between gap-3 border-t border-wine/10 pt-2"><span>{index+1}. {row.name}{row.year ? ` · ${row.year}`:''}</span><strong>{row.count}</strong></li>)}</ol>:<p className="mt-3">No hay registros que coincidan en el período.</p>)}
+        {message.ranking && (message.ranking.length?<ol className="mt-3 space-y-2">{message.ranking.map((row,index)=><li key={`${index}-${row.name}`} className="flex justify-between gap-3 border-t border-wine/10 pt-2"><span>{index+1}. {row.name}{row.year ? ` · ${row.year}`:''}</span>{row.studentId && row.yearId ? <button type="button" disabled={loading} onClick={()=>void showDetail(message,row)} className="font-semibold text-wine underline" aria-label={`Ver ${row.count} registros de ${row.name}`}>{row.count}</button> : <strong>{row.count}</strong>}</li>)}</ol>:<p className="mt-3">No hay registros que coincidan en el período.</p>)}
+        {message.detail && (message.detail.length?<ul className="mt-3 space-y-1 border-t border-wine/10 pt-2">{message.detail.map((row,index)=><li key={`${row.day}-${row.section}-${index}`}>{row.day} · Sección {row.section}</li>)}</ul>:<p className="mt-3">No se encontraron registros en este período.</p>)}
         {message.comparison && <div className="mt-3 space-y-2 text-xs"><p><strong>Período actual:</strong> {message.comparison.current.from} al {message.comparison.current.to} · {message.comparison.current.entries} ingresos · {message.comparison.current.late} tardanzas · {message.comparison.current.days} jornadas</p><p><strong>Período anterior:</strong> {message.comparison.previous.from} al {message.comparison.previous.to} · {message.comparison.previous.entries} ingresos · {message.comparison.previous.late} tardanzas · {message.comparison.previous.days} jornadas</p>{(!message.comparison.current.days || !message.comparison.previous.days) && <p>No hay jornadas registradas en uno de los períodos.</p>}</div>}
         {message.aggregate && <div className="mt-4 border-t border-wine/10 pt-3"><p className="font-semibold">{message.aggregate.totals.entries.toLocaleString('es-PE')} ingresos · {message.aggregate.totals.late.toLocaleString('es-PE')} tardanzas</p><p className="mt-1 text-xs text-ink-secondary">Primaria: {message.aggregate.levels.primary} · Secundaria: {message.aggregate.levels.secondary}. Son ingresos por jornada, no estudiantes únicos.</p>
           {message.aggregate.days.length>1 && <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-wine"><BarChart3 size={14} className="mr-1 inline"/>Ver ingresos por día</summary><div className="mt-2 space-y-1">{chartDays(message.aggregate.days).map(day=><div key={day.day} className="grid grid-cols-[5.3rem_1fr_3rem] items-center gap-2 text-xs"><span>{day.day}</span><span className="h-2 rounded bg-wine/10"><span className="block h-2 rounded bg-wine" style={{width:`${100*day.entries/Math.max(1,...chartDays(message.aggregate!.days).map(point=>point.entries))}%`}} /></span><span className="text-right">{day.entries}</span></div>)}</div>{message.aggregate.days.length>31&&<p className="mt-2 text-xs">Se muestran los últimos 31 días con datos.</p>}</details>}

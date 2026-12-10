@@ -106,9 +106,12 @@ export const supervisionHttp = createSupervisionHandlers({
   reportCalendar: (scope, input) => services().dashboard.reportCalendar(scope, input),
   reportDay: (scope, input) => services().dashboard.reportDay(scope, input),
   gateSeries: (scope, input) => services().dashboard.gateSeries(scope, input),
-  studentRanking: async (scope, input) => {
-    const { rows } = await services().pool.query<{ name:string; count:number; year:string }>(
-      `SELECT concat_ws(' ',s.given_names,s.family_names) AS name, ay.name AS year, count(*)::int AS count
+  studentRanking: (scope, input) => withFamilyTransaction(services().pool, async (client) => {
+    const current = await lockAccess(client, scope);
+    assertEnabled(current, 'GATE');
+    if (input.to > current.schoolDay) throw new ForbiddenError();
+    const { rows } = await client.query<{ name:string; count:number; year:string; studentId:string; yearId:string }>(
+      `SELECT concat_ws(' ',s.given_names,s.family_names) AS name, ay.name AS year, s.id AS "studentId", ay.id AS "yearId", count(*)::int AS count
        FROM app.gate_expected x
        JOIN app.gate_days d ON d.id=x.gate_day_id AND d.school_id=x.school_id
        JOIN app.students s ON s.id=x.student_id AND s.school_id=x.school_id
@@ -122,7 +125,25 @@ export const supervisionHttp = createSupervisionHandlers({
       [scope.schoolId,input.from,input.to,input.kind]
     );
     return rows;
-  },
+  }),
+  studentDetail: (scope, input) => withFamilyTransaction(services().pool, async (client) => {
+    const current = await lockAccess(client, scope);
+    assertEnabled(current, 'GATE');
+    if (input.to > current.schoolDay) throw new ForbiddenError();
+    const {rows}=await client.query<{day:string;section:string}>(
+      `SELECT d.school_day::text AS day, sec.name AS section
+       FROM app.gate_expected x
+       JOIN app.gate_days d ON d.id=x.gate_day_id AND d.school_id=x.school_id
+       JOIN app.sections sec ON sec.id=x.section_id AND sec.school_id=x.school_id
+       LEFT JOIN app.gate_entries e ON e.gate_day_id=d.id AND e.school_id=d.school_id AND e.student_id=x.student_id AND e.status='ACTIVE'
+       WHERE x.school_id=$1 AND d.school_day BETWEEN $2::date AND $3::date
+         AND x.student_id=$4 AND sec.academic_year_id=$5 AND x.exempt=FALSE
+         AND (($6='late' AND e.id IS NOT NULL AND e.punctuality='LATE') OR
+              ($6='missing' AND d.state='CLOSED' AND d.quality_status <> 'REQUIRES_REVIEW' AND e.id IS NULL))
+       ORDER BY d.school_day DESC, sec.name LIMIT 1000`,
+      [scope.schoolId,input.from,input.to,input.studentId,input.yearId,input.kind]);
+    return rows;
+  }),
   analyzeAttendance: async (aggregate, intent) => {
     const environment = getCloudflareEnv();
     if (environment?.AI_ANALYSIS_ENABLED !== 'true') throw new DependencyUnavailableError('El análisis con IA está pendiente de activación. Los gráficos siguen disponibles.');

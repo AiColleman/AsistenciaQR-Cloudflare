@@ -12,15 +12,29 @@ function setup() {
   const gateSeries = vi.fn(async (_scope: typeof scope, _range: { from:string; to:string }) => series);
   const analyzeAttendance = vi.fn(async (_aggregate: unknown, _intent: string) => 'Hay ocho ingresos.');
   const studentRanking = vi.fn(async () => [{ name: 'Estudiante sintético', count: 3 }]);
-  const handlers = createSupervisionHandlers({ authorize, gateSeries, analyzeAttendance, studentRanking } as unknown as SupervisionDependencies);
+  const studentDetail = vi.fn(async () => [{day:'2026-12-01', section:'1 A'}]);
+  const handlers = createSupervisionHandlers({ authorize, gateSeries, analyzeAttendance, studentRanking, studentDetail } as unknown as SupervisionDependencies);
   const request = (body: unknown) => new Request(`${origin}/api/v1/supervision/attendance-ai?schoolId=${schoolId}`, {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  return { authorize, gateSeries, analyzeAttendance, studentRanking, handlers, request };
+  return { authorize, gateSeries, analyzeAttendance, studentRanking, studentDetail, handlers, request };
 }
 const input = { from: '2026-12-01', to: '2026-12-08', question: '¿Cómo va la asistencia?' };
 
 describe('attendance AI HTTP boundary', () => {
+  it('returns scoped records explaining a ranking without sending personal data to AI', async () => {
+    const t=setup();
+    const detail={studentId:schoolId,yearId:schoolId,kind:'late'};
+    const response=await t.handlers.attendanceAi(t.request({...input,question:'Detalle',detail}));
+    expect(response.status).toBe(200);
+    expect((await response.json()).detail).toEqual([{day:'2026-12-01',section:'1 A'}]);
+    expect(t.studentDetail).toHaveBeenCalledWith(scope,{...detail,from:input.from,to:input.to});
+    expect(t.analyzeAttendance).not.toHaveBeenCalled();
+    t.authorize.mockRejectedValueOnce(new ForbiddenError());
+    expect((await t.handlers.attendanceAi(t.request({...input,question:'Detalle',detail}))).status).toBe(403);
+    expect(t.studentDetail).toHaveBeenCalledTimes(1);
+    expect((await t.handlers.attendanceAi(t.request({...input,question:'Detalle',detail:{...detail,studentId:'invalid'}}))).status).toBe(422);
+  });
   it('authorizes, queries trusted aggregates and never sends question or personal details to the model', async () => {
     const t = setup();
     const response = await t.handlers.attendanceAi(t.request(input));
