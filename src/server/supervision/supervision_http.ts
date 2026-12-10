@@ -131,6 +131,7 @@ export interface SupervisionDependencies {
   exportReport(scope: SupervisionAccess, input: ReportInput, key: string): Promise<unknown>;
   download(scope: SupervisionAccess, id: string): Promise<{ fileName: string; mimeType: string; fileContent: string }>;
   gateSeries?(scope: SupervisionAccess, input: { from: string; to: string }): Promise<unknown>;
+  studentRanking?(scope: SupervisionAccess, input: {from:string; to:string; kind:'late'|'missing'}): Promise<Array<{name:string; count:number; year?:string}>>;
   analyzeAttendance?(aggregate: ReturnType<typeof summarizeGateSeries>, intent: AttendanceIntent): Promise<string>;
   reportCalendar(scope: SupervisionAccess, input: ReportCalendarInput): Promise<unknown>;
   reportDay(scope: SupervisionAccess, input: ReportDayInput): Promise<unknown>;
@@ -279,6 +280,39 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
       assertEnabled(scope, 'GATE');
       const { from, to, question } = attendanceAiInput.parse(await readJson(request));
       if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 366 * 86400000) throw new ValidationError('Selecciona un rango válido de hasta un año hasta hoy.');
+      const normalizedQuestion = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+      if (normalizedQuestion === 'comparar con periodo anterior') {
+        if (!deps.gateSeries) throw new ValidationError('Comparación no disponible.');
+        const previousEnd = new Date(Date.parse(`${from}T00:00:00Z`) - 86400000);
+        const previousStart = new Date(previousEnd.getTime() - (Date.parse(to) - Date.parse(from)));
+        const prior = {from:previousStart.toISOString().slice(0,10),to:previousEnd.toISOString().slice(0,10)};
+        const [currentSeries,previousSeries] = await Promise.all([
+          deps.gateSeries(scope, {from,to}), deps.gateSeries(scope, prior),
+        ]);
+        const current=summarizeGateSeries(currentSeries as Parameters<typeof summarizeGateSeries>[0]);
+        const previous=summarizeGateSeries(previousSeries as Parameters<typeof summarizeGateSeries>[0]);
+        return Response.json({ answer: 'Comparación de registros de Puerta en períodos de igual duración.',
+          comparison:{current:{from,to,...current.totals,days:current.days.length},previous:{...prior,...previous.totals,days:previous.days.length}} }, {headers});
+      }
+      const rankingQuestion = normalizedQuestion.replace(/ (este mes|esta semana|hoy)$/, '');
+      const lateRanking = /^(que|cual|quien|cuales|mostrar|muestra|consultar) (estudiante|estudiantes|alumno|alumnos) (tiene|tienen|con) mas (tardanzas|tardanza)$/.test(rankingQuestion) || /^(cual es el|quien es el) (estudiante|alumno) mas (tardon|tardona)$/.test(rankingQuestion);
+      const missingRanking = /^(que|cual|quien|cuales|mostrar|muestra|consultar) (estudiante|estudiantes|alumno|alumnos) (tiene|tienen|con) mas (faltas|inasistencias)$/.test(rankingQuestion) || /^(cual es el|quien es el) (estudiante|alumno) mas (falton|faltona)$/.test(rankingQuestion);
+      if (lateRanking || missingRanking) {
+        if (normalizedQuestion.endsWith(' hoy') && (from !== scope.schoolDay || to !== scope.schoolDay)) throw new ValidationError('Para consultar hoy, selecciona el filtro diario de hoy.');
+        if (normalizedQuestion.endsWith(' este mes') && (from !== `${scope.schoolDay.slice(0,7)}-01` || to !== scope.schoolDay)) throw new ValidationError('Para consultar este mes, selecciona el filtro mensual.');
+        if (normalizedQuestion.endsWith(' esta semana')) {
+          const monday = new Date(`${scope.schoolDay}T00:00:00Z`);
+          monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay()+6)%7);
+          if (from !== monday.toISOString().slice(0,10) || to !== scope.schoolDay) throw new ValidationError('Para consultar esta semana, selecciona el filtro semanal.');
+        }
+        if (!deps.studentRanking) throw new ValidationError('Consulta por estudiante no disponible.');
+        const kind = lateRanking ? 'late' : 'missing';
+        const ranking = await deps.studentRanking(scope, { from, to, kind });
+        const answer = kind === 'late'
+          ? 'Estudiantes con más tardanzas registradas en Puerta.'
+          : 'Estudiantes con más jornadas cerradas sin ingreso en Puerta; esto no determina faltas en aula.';
+        return Response.json({ answer, ranking }, { headers });
+      }
       const intent = classifyQuestion(question, from, to, scope.schoolDay);
       if (!deps.gateSeries || !deps.analyzeAttendance) throw new ValidationError('Análisis no disponible.');
       const series = await deps.gateSeries(scope, { from, to }) as Parameters<typeof summarizeGateSeries>[0];

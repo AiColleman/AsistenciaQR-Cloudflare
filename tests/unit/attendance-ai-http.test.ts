@@ -9,13 +9,14 @@ const series = { from: '2026-12-01', to: '2026-12-08', days: [{ day: '2026-12-01
 
 function setup() {
   const authorize = vi.fn(async () => scope);
-  const gateSeries = vi.fn(async () => series);
+  const gateSeries = vi.fn(async (_scope: typeof scope, _range: { from:string; to:string }) => series);
   const analyzeAttendance = vi.fn(async (_aggregate: unknown, _intent: string) => 'Hay ocho ingresos.');
-  const handlers = createSupervisionHandlers({ authorize, gateSeries, analyzeAttendance } as unknown as SupervisionDependencies);
+  const studentRanking = vi.fn(async () => [{ name: 'Estudiante sintético', count: 3 }]);
+  const handlers = createSupervisionHandlers({ authorize, gateSeries, analyzeAttendance, studentRanking } as unknown as SupervisionDependencies);
   const request = (body: unknown) => new Request(`${origin}/api/v1/supervision/attendance-ai?schoolId=${schoolId}`, {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  return { authorize, gateSeries, analyzeAttendance, handlers, request };
+  return { authorize, gateSeries, analyzeAttendance, studentRanking, handlers, request };
 }
 const input = { from: '2026-12-01', to: '2026-12-08', question: '¿Cómo va la asistencia?' };
 
@@ -27,6 +28,30 @@ describe('attendance AI HTTP boundary', () => {
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(t.gateSeries).toHaveBeenCalledWith(scope, { from: input.from, to: input.to });
     expect(JSON.stringify(t.analyzeAttendance.mock.calls)).not.toMatch(/Cómo|Private|onTime/);
+  });
+  it('returns an authorized tardiness ranking without sharing student names with the model', async () => {
+    const t=setup();
+    const response=await t.handlers.attendanceAi(t.request({...input,question:'¿Qué estudiante tiene más tardanzas?'}));
+    expect(response.status).toBe(200);
+    expect((await response.json()).ranking).toEqual([{name:'Estudiante sintético',count:3}]);
+    expect(t.studentRanking).toHaveBeenCalledWith(scope,{from:input.from,to:input.to,kind:'late'});
+    expect((await t.handlers.attendanceAi(t.request({...input,question:'¿Qué estudiante tiene más tardanzas hoy?'}))).status).toBe(422);
+    expect(t.studentRanking).toHaveBeenCalledTimes(1);
+    expect(t.analyzeAttendance).not.toHaveBeenCalled();
+    t.authorize.mockRejectedValueOnce(new ForbiddenError());
+    expect((await t.handlers.attendanceAi(t.request({...input,question:'¿Qué estudiante tiene más faltas?'}))).status).toBe(403);
+    expect(t.studentRanking).toHaveBeenCalledTimes(1);
+  });
+  it('compares trusted aggregates with the immediately previous equal period without personal data', async () => {
+    const t=setup();
+    const response=await t.handlers.attendanceAi(t.request({...input,question:'Comparar con periodo anterior'}));
+    expect(response.status).toBe(200);
+    expect(t.gateSeries).toHaveBeenCalledTimes(2);
+    expect(t.gateSeries.mock.calls[1][1]).toEqual({from:'2026-11-23',to:'2026-11-30'});
+    expect(t.analyzeAttendance).not.toHaveBeenCalled();
+    const result=await response.json();
+    expect(result.comparison.current.entries).toBe(8);
+    expect(result.comparison.previous.entries).toBe(8);
   });
   it('rejects unsupported personal questions without invoking the model', async () => {
     const t = setup();

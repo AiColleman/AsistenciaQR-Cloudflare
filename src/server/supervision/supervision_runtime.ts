@@ -106,6 +106,23 @@ export const supervisionHttp = createSupervisionHandlers({
   reportCalendar: (scope, input) => services().dashboard.reportCalendar(scope, input),
   reportDay: (scope, input) => services().dashboard.reportDay(scope, input),
   gateSeries: (scope, input) => services().dashboard.gateSeries(scope, input),
+  studentRanking: async (scope, input) => {
+    const { rows } = await services().pool.query<{ name:string; count:number; year:string }>(
+      `SELECT concat_ws(' ',s.given_names,s.family_names) AS name, ay.name AS year, count(*)::int AS count
+       FROM app.gate_expected x
+       JOIN app.gate_days d ON d.id=x.gate_day_id AND d.school_id=x.school_id
+       JOIN app.students s ON s.id=x.student_id AND s.school_id=x.school_id
+       JOIN app.sections sec ON sec.id=x.section_id AND sec.school_id=x.school_id
+       JOIN app.academic_years ay ON ay.id=sec.academic_year_id AND ay.school_id=x.school_id
+       LEFT JOIN app.gate_entries e ON e.gate_day_id=d.id AND e.school_id=d.school_id AND e.student_id=x.student_id AND e.status='ACTIVE'
+       WHERE x.school_id=$1 AND d.school_day BETWEEN $2::date AND $3::date AND x.exempt=FALSE
+         AND (($4='late' AND e.id IS NOT NULL AND e.punctuality='LATE') OR
+              ($4='missing' AND d.state='CLOSED' AND d.quality_status <> 'REQUIRES_REVIEW' AND e.id IS NULL))
+       GROUP BY s.id,s.given_names,s.family_names,ay.id,ay.name ORDER BY count DESC,name ASC,ay.name ASC LIMIT 10`,
+      [scope.schoolId,input.from,input.to,input.kind]
+    );
+    return rows;
+  },
   analyzeAttendance: async (aggregate, intent) => {
     const environment = getCloudflareEnv();
     if (environment?.AI_ANALYSIS_ENABLED !== 'true') throw new DependencyUnavailableError('El análisis con IA está pendiente de activación. Los gráficos siguen disponibles.');
