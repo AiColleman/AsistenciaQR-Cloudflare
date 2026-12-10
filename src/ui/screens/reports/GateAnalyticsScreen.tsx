@@ -13,7 +13,6 @@ import {
 } from '@/ui/lib/workspace-api';
 import { AnimatedNumber } from '@/ui/components/AnimatedNumber';
 import { SectionDrawer } from '@/ui/components/SectionDrawer';
-import { AttendanceAiPanel } from './AttendanceAiPanel';
 
 interface GateAnalyticsScreenProps {
   school: WorkspaceSchool;
@@ -408,7 +407,6 @@ export function GateAnalyticsScreen({
 
   return (
     <div className="mx-auto max-w-[1160px] space-y-5 pb-12">
-      <AttendanceAiPanel key={school.id} schoolId={school.id} today={school.day} refreshToken={refreshToken} />
       {/* ====================================================================
           HEADER — SERENE EXECUTIVE BAR
          ==================================================================== */}

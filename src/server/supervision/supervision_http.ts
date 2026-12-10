@@ -281,17 +281,27 @@ export function createSupervisionHandlers(deps: SupervisionDependencies) {
       const { from, to, question } = attendanceAiInput.parse(await readJson(request));
       if (from > to || to > scope.schoolDay || Date.parse(to) - Date.parse(from) > 366 * 86400000) throw new ValidationError('Selecciona un rango válido de hasta un año hasta hoy.');
       const normalizedQuestion = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
-      if (normalizedQuestion === 'comparar con periodo anterior') {
+      if (['comparar con periodo anterior','comparar con semana pasada','comparar con mes pasado'].includes(normalizedQuestion)) {
         if (!deps.gateSeries) throw new ValidationError('Comparación no disponible.');
         const previousEnd = new Date(Date.parse(`${from}T00:00:00Z`) - 86400000);
-        const previousStart = new Date(previousEnd.getTime() - (Date.parse(to) - Date.parse(from)));
+        let previousStart = new Date(previousEnd.getTime() - (Date.parse(to) - Date.parse(from)));
+        if (normalizedQuestion === 'comparar con semana pasada') {
+          const monday = new Date(`${scope.schoolDay}T00:00:00Z`);
+          monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay()+6)%7);
+          if (from !== monday.toISOString().slice(0,10) || to !== scope.schoolDay) throw new ValidationError('Selecciona Esta semana para comparar con la semana pasada.');
+          previousStart = new Date(previousEnd.getTime() - 6*86400000);
+        }
+        if (normalizedQuestion === 'comparar con mes pasado') {
+          if (from !== `${scope.schoolDay.slice(0,7)}-01` || to !== scope.schoolDay) throw new ValidationError('Selecciona Este mes para comparar con el mes pasado.');
+          previousStart = new Date(Date.UTC(previousEnd.getUTCFullYear(),previousEnd.getUTCMonth(),1));
+        }
         const prior = {from:previousStart.toISOString().slice(0,10),to:previousEnd.toISOString().slice(0,10)};
         const [currentSeries,previousSeries] = await Promise.all([
           deps.gateSeries(scope, {from,to}), deps.gateSeries(scope, prior),
         ]);
         const current=summarizeGateSeries(currentSeries as Parameters<typeof summarizeGateSeries>[0]);
         const previous=summarizeGateSeries(previousSeries as Parameters<typeof summarizeGateSeries>[0]);
-        return Response.json({ answer: 'Comparación de registros de Puerta en períodos de igual duración.',
+        return Response.json({ answer: normalizedQuestion === 'comparar con periodo anterior' ? 'Comparación de registros de Puerta en períodos de igual duración.' : 'Comparación de registros de Puerta; revisa las fechas y jornadas de cada período.',
           comparison:{current:{from,to,...current.totals,days:current.days.length},previous:{...prior,...previous.totals,days:previous.days.length}} }, {headers});
       }
       const rankingQuestion = normalizedQuestion.replace(/ (este mes|esta semana|hoy)$/, '');

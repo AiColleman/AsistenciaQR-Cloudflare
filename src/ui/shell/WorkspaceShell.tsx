@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   User,
   UserCog,
   Users,
@@ -35,6 +36,7 @@ import { CommandPalette } from '@/ui/components/CommandPalette';
 import { AdminHomeScreen } from '@/ui/screens/AdminHomeScreen';
 import { GateScreen } from '@/ui/screens/GateScreen';
 import { ReportsScreen } from '@/ui/screens/ReportsScreen';
+import { AttendanceAssistant } from '@/ui/components/AttendanceAssistant';
 import { StudentsScreen, type StudentsTab } from '@/ui/screens/StudentsScreen';
 import { CalendarScreen } from '@/ui/screens/calendar/CalendarScreen';
 import { FamilyPortalWorkspace } from '@/ui/screens/family/FamilyPortalWorkspace';
@@ -200,6 +202,7 @@ export function WorkspaceShell() {
   const [pendingStudent, setPendingStudent] = useState<{ id: string } | null>(null);
   const [portalBadge, setPortalBadge] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -807,6 +810,13 @@ export function WorkspaceShell() {
           </AnimatePresence>
         </main>
       </div>
+
+      {role === 'ADMIN' && school.gateEnabled !== false && <>
+        {!assistantOpen && <button type="button" onClick={() => setAssistantOpen(true)}
+          className="fixed bottom-5 right-5 z-40 flex min-h-12 items-center gap-2 rounded-full bg-wine px-5 text-sm font-semibold text-white shadow-lg hover:bg-wine/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wine"
+          aria-label="Abrir Asistente IA"><Sparkles size={18} aria-hidden="true" />Asistente IA</button>}
+        <AttendanceAssistant key={school.id} schoolId={school.id} today={school.day} open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+      </>}
 
       {role === 'ADMIN' && (
         <CommandPalette

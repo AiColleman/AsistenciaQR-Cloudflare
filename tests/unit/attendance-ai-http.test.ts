@@ -52,6 +52,10 @@ describe('attendance AI HTTP boundary', () => {
     const result=await response.json();
     expect(result.comparison.current.entries).toBe(8);
     expect(result.comparison.previous.entries).toBe(8);
+    const calendar=await t.handlers.attendanceAi(t.request({...input,from:'2026-12-07',question:'Comparar con semana pasada'}));
+    expect(calendar.status).toBe(200);
+    expect(t.gateSeries.mock.calls.at(-1)?.[1]).toEqual({from:'2026-11-30',to:'2026-12-06'});
+    expect((await t.handlers.attendanceAi(t.request({...input,question:'Comparar con semana pasada'}))).status).toBe(422);
   });
   it('rejects unsupported personal questions without invoking the model', async () => {
     const t = setup();
