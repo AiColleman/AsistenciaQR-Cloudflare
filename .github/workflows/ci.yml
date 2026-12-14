@@ -63,7 +63,8 @@ jobs:
             tests/unit/photo-import-queue.test.ts \
             tests/unit/telegram-deadline.test.ts \
             tests/unit/cloudflare-static-headers.test.ts \
-            tests/unit/attendance-ai-gateway.test.ts
+            tests/unit/attendance-ai-gateway.test.ts \
+            tests/unit/worker-telemetry.test.ts
       - name: Build the Cloudflare Worker
         run: npm run build:vinext
       - name: Verify Worker package and public cache policy

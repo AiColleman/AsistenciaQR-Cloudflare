@@ -14,6 +14,15 @@ export default defineConfig({
     },
     observability: {
       enabled: true,
+      redactQueryString: true,
+      logs: {
+        enabled: true,
+        headSamplingRate: 0.25,
+      },
+      traces: {
+        enabled: true,
+        headSamplingRate: 0.05,
+      },
     },
     triggers: [
       triggers.scheduled({ schedule: "* * * * *" }),

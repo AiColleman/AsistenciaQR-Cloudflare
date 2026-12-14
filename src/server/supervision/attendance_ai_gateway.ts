@@ -1,5 +1,6 @@
 import { DependencyUnavailableError } from '../contracts/errors.js';
 import type { CloudflareAiRunOptions, CloudflareRuntimeEnv } from '../db/cloudflare_env.js';
+import { recordAiTelemetry } from '../operations/worker_telemetry.js';
 import type { summarizeGateSeries } from './attendance_ai_aggregate.js';
 import { buildAttendanceAiPrompt, type AttendanceIntent } from './attendance_ai_prompt.js';
 
@@ -65,6 +66,8 @@ export async function runAttendanceAiAnalysis(
     max_tokens: 250,
   };
 
+  const gatewayMode = gatewayOptions ? 'gateway' : 'direct';
+  const startedAt = Date.now();
   try {
     const output = gatewayOptions
       ? await ai.run(ATTENDANCE_AI_MODEL, payload, gatewayOptions)
@@ -74,8 +77,10 @@ export async function runAttendanceAiAnalysis(
     if (typeof answer !== 'string' || !answer.trim()) {
       throw new Error('empty response');
     }
+    recordAiTelemetry(environment, intent, 'ok', gatewayMode, Date.now() - startedAt);
     return answer.trim().slice(0, 4000);
   } catch {
+    recordAiTelemetry(environment, intent, 'error', gatewayMode, Date.now() - startedAt);
     throw new DependencyUnavailableError(
       'No se pudo generar el análisis. Es posible que la cuota de IA esté agotada; intenta más tarde.'
     );

@@ -26,10 +26,17 @@ const expectedTriggers = [
   { type: 'scheduled', schedule: '* * * * *' },
   { type: 'queue', name: 'asistenciaqr-cloudflare-reports', maxBatchSize: 5, maxBatchTimeout: 1, maxRetries: 3 },
 ];
+const expectedObservability = {
+  enabled: true,
+  redactQueryString: true,
+  logs: { enabled: true, headSamplingRate: 0.25 },
+  traces: { enabled: true, headSamplingRate: 0.05 },
+};
 const valid = config.settings?.accountId === '5e02a205ae572073a80da505fd3338c3' &&
   config.buildContext?.mode === 'production' && config.buildContext?.isPreview === false &&
   isDeepStrictEqual(readdirSync(`${root}/workers`), ['default']) && worker.name === 'asistencia-escolar-v3' &&
   worker.compatibilityDate === '2026-12-07' && isDeepStrictEqual(worker.compatibilityFlags, ['nodejs_compat', 'fetch_redirect_error']) &&
+  isDeepStrictEqual(worker.observability, expectedObservability) &&
   isDeepStrictEqual(worker.env, expectedEnv) && isDeepStrictEqual(worker.triggers, expectedTriggers) &&
   isDeepStrictEqual(worker.assets, { htmlHandling: 'none', notFoundHandling: 'none', runWorkerFirst: ['/*', '!/_next/static/*', '!/*/_next/static/*'] }) &&
   readFileSync('public/_headers').equals(readFileSync(`${root}/workers/default/assets/_headers`));

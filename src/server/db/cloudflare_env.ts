@@ -51,6 +51,16 @@ export interface CloudflareAiRunOptions {
   gateway?: CloudflareAiGatewayOptions;
 }
 
+export interface CloudflareAnalyticsEngineDataPoint {
+  blobs?: string[];
+  doubles?: number[];
+  indexes?: string[];
+}
+
+export interface CloudflareAnalyticsEngineDataset {
+  writeDataPoint(event?: CloudflareAnalyticsEngineDataPoint): void;
+}
+
 export interface CloudflareRuntimeEnv {
   AI?: {
     run(
@@ -61,6 +71,7 @@ export interface CloudflareRuntimeEnv {
   };
   AI_ANALYSIS_ENABLED?: string;
   AI_GATEWAY_ID?: string;
+  TELEMETRY?: CloudflareAnalyticsEngineDataset;
   HYPERDRIVE?: CloudflareHyperdriveBinding;
   ASSETS?: CloudflareAssetsFetcher;
   REPORTS_BUCKET?: CloudflareR2BucketBinding;
