@@ -33,4 +33,17 @@ describe('authenticated backup archive', () => {
     expect(() => createBackupArchive({ ...source, databaseDump: Buffer.alloc(0) }, key)).toThrow();
     expect(() => createBackupArchive({ ...source, objects: [source.objects[0], source.objects[0]] }, key)).toThrow();
   });
+
+  it('rejects oversized content and archives before decoding', () => {
+    const huge = Buffer.alloc(9 * 1024 * 1024);
+    expect(() => createBackupArchive({ databaseDump: huge, objects: [] }, key)).toThrow(/size/i);
+    expect(() => openBackupArchive(huge, key)).toThrow(/size/i);
+  });
+
+  it('rejects archives with excessive object counts', () => {
+    const objects = Array.from({ length: 1500 }, (_, index) => ({
+      bucket: 'photos', key: String(index), bytes: Buffer.alloc(0),
+    }));
+    expect(() => createBackupArchive({ databaseDump: Buffer.from('x'), objects }, key)).toThrow(/size/i);
+  });
 });

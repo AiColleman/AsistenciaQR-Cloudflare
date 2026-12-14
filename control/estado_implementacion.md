@@ -1,6 +1,10 @@
 # Estado de implementación
 
+2026-12-14 — T-OPS-07.2 pausada a pedido del propietario. La exportación PostgreSQL y el snapshot se ensayaron con datos sintéticos; el inventario R2 quedó recién escrito, sin prueba GREEN ni verificación independiente. No se han implementado ni activado respaldos automáticos; continuar según [bitácora](../odd/tasks/t-ops-07-cloudflare-backup.md).
+
 2026-12-14 — T-OPS-07, respaldo Cloudflare en curso: el servicio previo usa almacenamiento simulado y no acredita recuperación completa de Neon y R2. T-OPS-07.1 incorpora un archivo cifrado autenticado para datos sintéticos, aún sin integración ni activación. Prueba enfocada 4/4, typecheck y verificación independiente PASS. Procesamiento acotado, exportación real, objetos R2, retención y restauración aislada permanecen pendientes. [Bitácora](../odd/tasks/t-ops-07-cloudflare-backup.md).
+
+2026-12-14 — T-OPS-07.2 en curso: se añadieron límites de tamaño al archivo local y la prueba enfocada pasó 6/6. Verificación independiente detectó un límite de serialización incorrecto, corregido y verificado. Los límites no implementan fragmentación ni conectan Neon o R2. Pendientes snapshot coherente, copiado incremental y recuperación.
 
 2026-12-07 — Demo Cloudflare 7.3 preparada, aún sin activar: el propietario autorizó cf solo dentro de GitHub Actions. El paso de despliegue espera al CI y comprueba el paquete y los recursos de la demo; queda apagado por variable. Build y comprobaciones adversariales independientes PASS tras corregir el guard. Pendiente crear/configurar un token de despliegue dedicado, ejecutar el primer CD y verificar los 18 bindings, dominio, cola, cron e integraciones. El complemento no permite seleccionar Workers Scripts Write para crear el token. [Guía](../docs/cloudflare-cd.md) y [evidencia](../odd/tasks/cloudflare-demo.md).
 
