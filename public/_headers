@@ -1,5 +1,5 @@
-# Fingerprinted application CSS is immutable across releases.
-/_next/static/*.css
+# Fingerprinted application assets (JS chunks, manifests, CSS, media) are immutable across releases.
+/_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 
 # Unversioned public styles revalidate after a short browser cache window.
