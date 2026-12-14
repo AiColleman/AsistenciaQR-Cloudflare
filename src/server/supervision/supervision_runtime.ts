@@ -6,7 +6,7 @@ import { AuthenticationError, DependencyUnavailableError, ForbiddenError, NotFou
 import { CorrectionService } from '../corrections/correction_service.js';
 import { getAppPool } from '../db/pool.js';
 import { getCloudflareEnv } from '../db/cloudflare_env.js';
-import { buildAttendanceAiPrompt } from './attendance_ai_prompt.js';
+import { runAttendanceAiAnalysis } from './attendance_ai_gateway.js';
 import { runFamilyIdempotent, withFamilyTransaction } from '../families/family_transactions.js';
 import { computeCanonicalRequestHash } from '../operations/operation_service.js';
 import { buildExportDataSource } from '../reports/report_queue_consumer.js';
@@ -144,25 +144,7 @@ export const supervisionHttp = createSupervisionHandlers({
       [scope.schoolId,input.from,input.to,input.studentId,input.yearId,input.kind]);
     return rows;
   }),
-  analyzeAttendance: async (aggregate, intent) => {
-    const environment = getCloudflareEnv();
-    if (environment?.AI_ANALYSIS_ENABLED !== 'true') throw new DependencyUnavailableError('El análisis con IA está pendiente de activación. Los gráficos siguen disponibles.');
-    const ai = environment.AI;
-    if (!ai) throw new DependencyUnavailableError('El análisis con IA no está disponible en este momento.');
-    try {
-      const output = await ai.run('@cf/meta/llama-3.1-8b-instruct-fp8-fast', {
-        messages: [
-          { role: 'system', content: 'Responde brevemente en español usando solo los datos proporcionados. Los totales son registros por alumno y jornada, no alumnos únicos. No infieras faltas a partir de esperados menos ingresos: puede haber jornadas abiertas o exenciones. No infieras causas ni puntualidad de aula. Si faltan datos, dilo.' },
-          { role: 'user', content: buildAttendanceAiPrompt(aggregate, intent) },
-        ], max_tokens: 250,
-      });
-      const answer = typeof output === 'object' && output !== null && 'response' in output ? output.response : null;
-      if (typeof answer !== 'string' || !answer.trim()) throw new Error('empty response');
-      return answer.trim().slice(0, 4000);
-    } catch {
-      throw new DependencyUnavailableError('No se pudo generar el análisis. Es posible que la cuota de IA esté agotada; intenta más tarde.');
-    }
-  },
+  analyzeAttendance: (aggregate, intent) => runAttendanceAiAnalysis(getCloudflareEnv(), aggregate, intent),
   pending: (scope, day, sectionId) => services().dashboard.pending(scope, day, sectionId),
   incident: (scope, day, sectionId) => services().dashboard.incident(scope, day, sectionId),
   exportOptions: (scope, input) => services().dashboard.exportOptions(scope, input),

@@ -8,6 +8,7 @@ const expectedEnv = {
   ASSETS: { type: 'assets' },
   AI: { type: 'ai' },
   AI_ANALYSIS_ENABLED: { type: 'text', value: 'true' },
+  AI_GATEWAY_ID: { type: 'text', value: 'default' },
   HYPERDRIVE: { type: 'hyperdrive', id: '1f872b74bb1b422c8aaf50c9babbe0e7' },
   REPORTS_BUCKET: { type: 'r2', name: 'asistenciaqr-cloudflare-demo-reports' },
   PHOTOS_BUCKET: { type: 'r2', name: 'asistenciaqr-cloudflare-demo-photos' },

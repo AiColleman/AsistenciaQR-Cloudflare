@@ -40,8 +40,27 @@ export interface CloudflareQueueBinding<T = unknown> {
   sendBatch?(messages: Array<{ body: T }>): Promise<void>;
 }
 
+export interface CloudflareAiGatewayOptions {
+  id: string;
+  skipCache?: boolean;
+  cacheTtl?: number;
+  metadata?: Record<string, string | number | boolean>;
+}
+
+export interface CloudflareAiRunOptions {
+  gateway?: CloudflareAiGatewayOptions;
+}
+
 export interface CloudflareRuntimeEnv {
-  AI?: { run(model: string, input: { messages: Array<{ role: 'system' | 'user'; content: string }>; max_tokens: number }): Promise<unknown> };
+  AI?: {
+    run(
+      model: string,
+      input: { messages: Array<{ role: 'system' | 'user'; content: string }>; max_tokens: number },
+      options?: CloudflareAiRunOptions
+    ): Promise<unknown>;
+  };
+  AI_ANALYSIS_ENABLED?: string;
+  AI_GATEWAY_ID?: string;
   HYPERDRIVE?: CloudflareHyperdriveBinding;
   ASSETS?: CloudflareAssetsFetcher;
   REPORTS_BUCKET?: CloudflareR2BucketBinding;
