@@ -60,3 +60,6 @@ __pycache__/
 .cloudflare/
 .engram/
 next-env.d.ts
+
+playwright-report/
+test-results/

@@ -1,0 +1,530 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "AsistenciaQR — API REST (Cloudflare Workers)",
+    "version": "3.0.0",
+    "description": "Documentación interactiva (Swagger UI) de los endpoints reales de AsistenciaQR sobre Cloudflare Workers + Hyperdrive + Neon PostgreSQL + R2 + Workers AI.\n\n**Cómo probar rápido:**\n1. Inicia sesión en `/login` (o ejecuta `POST /api/v1/auth/login` aquí abajo).\n2. La cookie de sesión `HttpOnly` se envía automáticamente en cada solicitud.\n3. En solicitudes `POST` que requieren `Idempotency-Key`, si dejas `auto` o vacío se genera un UUID v4 automáticamente.\n\n**ID del colegio demo (`schoolId`):** `d9e88e80-832f-406d-90ec-0340b69b4416`"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Servidor actual (mismo dominio para cookie de sesión y protección CSRF)"
+    }
+  ],
+  "tags": [
+    { "name": "1. Autenticación", "description": "Inicio/cierre de sesión, verificación de sesión activa y recuperación" },
+    { "name": "2. Workspace e Inicio", "description": "Contexto inicial y resumen diario de Puerta (con fecha histórica opcional)" },
+    { "name": "3. Control de Puerta", "description": "Contexto operativo de portería e ingresos registrados" },
+    { "name": "4. Monitor de Aulas", "description": "Tablero de asistencia diaria por secciones" },
+    { "name": "5. Estudiantes y Carnés", "description": "Consulta, creación idempotente de estudiantes y credenciales QR" },
+    { "name": "6. Reportes e IA", "description": "Series diarias, calendario de reportes y asistente con Cloudflare Workers AI" },
+    { "name": "7. Estructura, Horarios y Auditoría", "description": "Años lectivos, niveles/turnos/grados/secciones, calendario, personal y auditoría" },
+    { "name": "8. Portal Familiar", "description": "Endpoints para cuentas con rol GUARDIAN (padres/apoderados)" }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["1. Autenticación"],
+        "summary": "Iniciar sesión (crea cookie de sesión HttpOnly)",
+        "description": "Autentica una cuenta y guarda la cookie segura en el navegador. Tras obtener `200 OK`, todos los demás endpoints de esta página usarán esa sesión automáticamente.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "example": "usuario@ejemplo.com" },
+                  "password": { "type": "string", "example": "TuContrasenaAqui" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "200 OK — Sesión iniciada y cookie guardada" },
+          "401": { "description": "401 Unauthorized — Credenciales inválidas" },
+          "429": { "description": "429 Too Many Requests — Límite de intentos alcanzado" }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "tags": ["1. Autenticación"],
+        "summary": "Consultar sesión actual",
+        "description": "Devuelve el `accountId`, roles activos, estado MFA y expiración de la sesión actual.",
+        "responses": {
+          "200": { "description": "200 OK — Datos de sesión activa" },
+          "401": { "description": "401 Unauthorized — Sin sesión iniciada" }
+        }
+      }
+    },
+    "/api/v1/auth/recovery": {
+      "post": {
+        "tags": ["1. Autenticación"],
+        "summary": "Solicitar recuperación de contraseña (encolado para Brevo)",
+        "description": "Encola una solicitud de recuperación. Siempre responde `202 Accepted` para no revelar si el correo existe.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "example": "demo.prueba@colegio-demo.test" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": { "description": "202 Accepted — Solicitud aceptada y encolada" },
+          "422": { "description": "422 Unprocessable Entity — Correo con formato inválido" }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": ["1. Autenticación"],
+        "summary": "Cerrar sesión actual",
+        "responses": {
+          "200": { "description": "200 OK — Sesión cerrada" }
+        }
+      }
+    },
+    "/api/v1/workspace": {
+      "get": {
+        "tags": ["2. Workspace e Inicio"],
+        "summary": "Cargar contexto del workspace del usuario",
+        "description": "Retorna el colegio asignado, fecha escolar actual (`day`), módulos habilitados (`gateEnabled`, `classEnabled`) y permisos.",
+        "responses": {
+          "200": { "description": "200 OK — Contexto de workspace cargado" },
+          "401": { "description": "401 Unauthorized — Requiere sesión activa" }
+        }
+      }
+    },
+    "/api/v1/supervision/dashboard": {
+      "get": {
+        "tags": ["2. Workspace e Inicio"],
+        "summary": "Resumen diario de Puerta (Inicio) — día actual o histórico",
+        "description": "Consulta los totales de ingresos, puntualidad y desglose por grado/sección. Si omites `schoolDay`, devuelve el día actual.",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "enum": ["GATE", "CLASS"], "default": "GATE" }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["day"], "default": "day" }
+          },
+          {
+            "name": "schoolDay",
+            "in": "query",
+            "required": false,
+            "description": "Fecha opcional YYYY-MM-DD (ej. 2026-12-14). Si se omite, devuelve hoy.",
+            "schema": { "type": "string", "example": "2026-12-14" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Resumen de jornada devuelto" },
+          "401": { "description": "401 Unauthorized" },
+          "403": { "description": "403 Forbidden — Canal desactivado o rol sin permiso" }
+        }
+      }
+    },
+    "/api/v1/gate/context": {
+      "get": {
+        "tags": ["3. Control de Puerta"],
+        "summary": "Estado operativo de Control de Puerta",
+        "description": "Devuelve los puntos de puerta, turnos configurados, horarios vigentes, jornada abierta/cerrada y conteos del día.",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Estado de consola de Puerta" },
+          "401": { "description": "401 Unauthorized" },
+          "403": { "description": "403 Forbidden" }
+        }
+      }
+    },
+    "/api/v1/gate/entries": {
+      "get": {
+        "tags": ["3. Control de Puerta"],
+        "summary": "Listar ingresos registrados en Puerta",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 10 }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Lista de ingresos de puerta" }
+        }
+      }
+    },
+    "/api/v1/classroom/board": {
+      "get": {
+        "tags": ["4. Monitor de Aulas"],
+        "summary": "Consultar pizarra de aulas del día",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["admin", "teacher"], "default": "admin" }
+          },
+          {
+            "name": "schoolDay",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "example": "2026-12-14" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Estado de sesiones por sección" }
+        }
+      }
+    },
+    "/api/v1/students": {
+      "get": {
+        "tags": ["5. Estudiantes y Carnés"],
+        "summary": "Listar o buscar estudiantes del colegio",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Búsqueda opcional por nombre o DNI",
+            "schema": { "type": "string", "example": "00000281" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 10 }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Página de estudiantes" }
+        }
+      },
+      "post": {
+        "tags": ["5. Estudiantes y Carnés"],
+        "summary": "Crear estudiante sintético (POST idempotente → 201 Created)",
+        "description": "Requiere sesión ADMIN con MFA verificado y cabecera `Idempotency-Key` (UUID v4; si pones `auto` Swagger genera uno automáticamente). **Usar siempre nombres y DNI ficticios (8 dígitos).**",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "UUID v4 único por operación. Deja 'auto' para generar uno automáticamente.",
+            "schema": { "type": "string", "default": "auto" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["givenNames", "familyNames", "documentType", "documentNumber"],
+                "properties": {
+                  "givenNames": { "type": "string", "example": "Estudiante Prueba" },
+                  "familyNames": { "type": "string", "example": "Swagger Demo" },
+                  "documentType": { "type": "string", "enum": ["DNI"], "default": "DNI" },
+                  "documentNumber": { "type": "string", "example": "99001122", "description": "8 dígitos ficticios únicos" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "201 Created — Estudiante creado correctamente" },
+          "409": { "description": "409 Conflict — Ya existe un estudiante con ese DNI" },
+          "422": { "description": "422 Unprocessable Entity — Validación fallida" }
+        }
+      }
+    },
+    "/api/v1/credentials": {
+      "get": {
+        "tags": ["5. Estudiantes y Carnés"],
+        "summary": "Listar credenciales QR emitidas",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 10 }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Lista de credenciales QR y estado de PDF" }
+        }
+      }
+    },
+    "/api/v1/supervision/gate-series": {
+      "get": {
+        "tags": ["6. Reportes e IA"],
+        "summary": "Serie diaria de ingresos de Puerta (gráficos)",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "example": "2026-12-01" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "example": "2026-12-14" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Serie temporal agregada de asistencia" },
+          "422": { "description": "422 Unprocessable Entity — Rango inválido (> 95 días o fecha futura)" }
+        }
+      }
+    },
+    "/api/v1/supervision/report-data": {
+      "get": {
+        "tags": ["6. Reportes e IA"],
+        "summary": "Calendario mensual de reportes (Puerta o Aula)",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "enum": ["GATE", "CLASS"], "default": "GATE" }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "example": "2026-12" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Resumen mensual por sección" }
+        }
+      }
+    },
+    "/api/v1/supervision/attendance-ai": {
+      "post": {
+        "tags": ["6. Reportes e IA"],
+        "summary": "Consultar asistente IA (Cloudflare Workers AI + AI Gateway)",
+        "description": "Envía únicamente totales agregados (cero PII) a Cloudflare Workers AI pasando por AI Gateway con caché de 1 hora.",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["from", "to", "question"],
+                "properties": {
+                  "from": { "type": "string", "example": "2026-12-01" },
+                  "to": { "type": "string", "example": "2026-12-14" },
+                  "question": { "type": "string", "example": "Resume la asistencia y tardanzas del periodo" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "200 OK — Análisis generado por Workers AI" },
+          "422": { "description": "422 Unprocessable Entity — Pregunta fuera de alcance o rango inválido" }
+        }
+      }
+    },
+    "/api/v1/academic-years": {
+      "get": {
+        "tags": ["7. Estructura, Horarios y Auditoría"],
+        "summary": "Listar años lectivos del colegio",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Lista de años académicos" }
+        }
+      }
+    },
+    "/api/v1/structure": {
+      "get": {
+        "tags": ["7. Estructura, Horarios y Auditoría"],
+        "summary": "Consultar niveles, turnos, grados o secciones",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "enum": ["LEVEL", "SHIFT", "GRADE", "SECTION"], "default": "SECTION" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 50 }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Elementos de estructura escolar" }
+        }
+      }
+    },
+    "/api/v1/calendar": {
+      "get": {
+        "tags": ["7. Estructura, Horarios y Auditoría"],
+        "summary": "Consultar calendario escolar y horarios (requiere ADMIN + MFA)",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "example": "2026-12" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Calendario lectivo y horarios vigentes" },
+          "403": { "description": "403 Forbidden — Requiere sesión ADMIN con MFA verificado" }
+        }
+      }
+    },
+    "/api/v1/staff": {
+      "get": {
+        "tags": ["7. Estructura, Horarios y Auditoría"],
+        "summary": "Listar directorio de personal del colegio",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Personal activo e invitaciones" }
+        }
+      }
+    },
+    "/api/v1/audit-events": {
+      "get": {
+        "tags": ["7. Estructura, Horarios y Auditoría"],
+        "summary": "Consultar bitácora de auditoría inmutable",
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "default": "d9e88e80-832f-406d-90ec-0340b69b4416" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "default": 20 }
+          }
+        ],
+        "responses": {
+          "200": { "description": "200 OK — Eventos de auditoría recientes" }
+        }
+      }
+    },
+    "/api/v1/portal/profile": {
+      "get": {
+        "tags": ["8. Portal Familiar"],
+        "summary": "Consultar perfil familiar y estudiantes vinculados (rol GUARDIAN)",
+        "responses": {
+          "200": { "description": "200 OK — Perfil del padre/apoderado e hijos vinculados" },
+          "401": { "description": "401 Unauthorized" },
+          "403": { "description": "403 Forbidden — Solo disponible para cuentas GUARDIAN" }
+        }
+      }
+    }
+  }
+}

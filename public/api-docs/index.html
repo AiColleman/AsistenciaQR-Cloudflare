@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swagger UI — AsistenciaQR API</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.18.2/swagger-ui.css" />
+  <style>
+    body {
+      margin: 0;
+      background: #faf6f2;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    .topbar-banner {
+      background: #4e1326;
+      color: #ffffff;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 3px solid #f38020;
+    }
+    .topbar-banner h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .topbar-banner p {
+      margin: 2px 0 0 0;
+      font-size: 13px;
+      color: #f3dce3;
+    }
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .topbar-actions a {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      text-decoration: none;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .topbar-actions a:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+    .quick-guide {
+      max-width: 1420px;
+      margin: 16px auto 0 auto;
+      padding: 12px 18px;
+      background: #ffffff;
+      border: 1px solid #e6d7d1;
+      border-left: 4px solid #7d223e;
+      border-radius: 10px;
+      font-size: 13.5px;
+      color: #2c1a20;
+      line-height: 1.5;
+    }
+    .quick-guide code {
+      background: #f5ebe6;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      color: #6b1d35;
+    }
+    .swagger-ui .topbar {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar-banner">
+    <div>
+      <h1>AsistenciaQR — Swagger UI (Pruebas de API REST)</h1>
+      <p>Cloudflare Workers · Hyperdrive + Neon PostgreSQL · R2 · Workers AI</p>
+    </div>
+    <div class="topbar-actions">
+      <a href="/login" target="_blank" rel="noopener">1. Abrir Login (recomendado con MFA)</a>
+      <a href="/workspace" target="_blank" rel="noopener">Abrir Sistema</a>
+      <a href="/api-docs/openapi.json" target="_blank" rel="noopener">Ver OpenAPI JSON</a>
+    </div>
+  </div>
+
+  <div class="quick-guide">
+    <strong>Guía rápida en 3 pasos:</strong>
+    (1) Inicia sesión en <a href="/login" target="_blank" rel="noopener" style="color:#7d223e;font-weight:600;">/login</a> en otra pestaña (o usa <code>POST /api/v1/auth/login</code> aquí abajo).
+    (2) Abre cualquier endpoint, haz clic en <strong>Try it out</strong> y luego en <strong>Execute</strong> para ver la respuesta <code>200 OK</code> / <code>201 Created</code>.
+    (3) En los <code>POST</code> con <code>Idempotency-Key</code>, deja <code>auto</code> y Swagger generará un UUID v4 válido automáticamente.
+  </div>
+
+  <div id="swagger-ui"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.18.2/swagger-ui-bundle.js"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      window.ui = SwaggerUIBundle({
+        url: '/api-docs/openapi.json',
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        docExpansion: 'list',
+        defaultModelsExpandDepth: 0,
+        tryItOutEnabled: true,
+        requestInterceptor: (req) => {
+          req.credentials = 'include';
+          const method = (req.method || 'GET').toUpperCase();
+          if (method !== 'GET' && method !== 'HEAD') {
+            req.headers = req.headers || {};
+            const existingKey = Object.keys(req.headers).find((k) => k.toLowerCase() === 'idempotency-key');
+            if (existingKey) {
+              const val = String(req.headers[existingKey] || '').trim();
+              if (!val || val.toLowerCase() === 'auto') {
+                req.headers[existingKey] = crypto.randomUUID();
+              }
+            }
+          }
+          return req;
+        },
+      });
+    });
+  </script>
+</body>
+</html>
