@@ -64,8 +64,10 @@ export class CalendarService {
       (SELECT count(*)::int FROM app.class_sessions c JOIN app.sections s ON s.id=c.section_id WHERE c.school_id=$1 AND c.school_day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR s.shift_id=$4)) AS "classSessions"`, [schoolId, from, to, shift])).rows[0];
     return { ...row, from, to } as { gateDays: number; gateEntries: number; classSessions: number; from: string; to: string };
   }
-  private canCommit(input: CalendarProposalInput, impact: { gateDays: number; classSessions: number }) {
-    return input.kind === 'CLASS_WINDOW' || (!impact.gateDays && (input.kind === 'SCHEDULE' || !impact.classSessions));
+  private canCommit(input: CalendarProposalInput, impact: { gateDays: number; gateEntries: number; classSessions: number }) {
+    if (input.kind === 'CLASS_WINDOW') return true;
+    if (input.kind === 'SCHEDULE') return !impact.gateEntries;
+    return !impact.gateDays && !impact.classSessions;
   }
   private async requireSupportedScope(db: Db, schoolId: string, yearId: string, input: CalendarProposalInput) {
     if (input.kind === 'CLASS_WINDOW') {
@@ -161,6 +163,22 @@ export class CalendarService {
         await client.query(`INSERT INTO app.classroom_windows(school_id,shift_id,effective_from,open_time,close_time,version)
           VALUES($1,$2,$3,$4,$5,$6)`, [schoolId, change.shiftId, change.effectiveFrom, change.openTime, change.closeTime, input.expectedRevision + 1]);
       } else {
+        // Lock any materialized gate days in the affected range and reset empty ones (0 entries) so they re-open under the new schedule.
+        const lockedDays = await client.query<{ id: string }>(
+          `SELECT id FROM app.gate_days WHERE school_id=$1 AND shift_id=$2 AND school_day BETWEEN $3 AND $4 ORDER BY id FOR UPDATE`,
+          [schoolId, change.shiftId, impact.from, impact.to],
+        );
+        const dayIds = lockedDays.rows.map(row => row.id);
+        if (dayIds.length > 0) {
+          const entries = await client.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM app.gate_entries WHERE gate_day_id = ANY($1::uuid[])`,
+            [dayIds],
+          );
+          if ((entries.rows[0]?.n ?? 0) > 0) {
+            throw new ConflictError('Ya existen jornadas o registros de asistencia. El cambio requiere revisión; no se modificó la asistencia. Escoge otra fecha.', 'ATTENDANCE_IMPACT_CONFLICT');
+          }
+          await client.query(`DELETE FROM app.gate_days WHERE id = ANY($1::uuid[])`, [dayIds]);
+        }
         // Keep predecessor rows and snapshot references; only their future effective interval closes.
         await client.query(`UPDATE app.schedules SET status='SUPERSEDED',version=version+1 WHERE school_id=$1 AND context='GATE' AND scope_id=$2 AND status='ACTIVE' AND effective_from=$3`, [schoolId, change.shiftId, change.effectiveFrom]);
         await client.query(`UPDATE app.schedules SET effective_to=$3::date-1,version=version+1 WHERE school_id=$1 AND context='GATE' AND scope_id=$2 AND status='ACTIVE' AND effective_from<$3 AND (effective_to IS NULL OR effective_to>=$3)`, [schoolId, change.shiftId, change.effectiveFrom]);

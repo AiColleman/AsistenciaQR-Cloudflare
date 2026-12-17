@@ -290,6 +290,11 @@ export function CalendarConfigurationDialog({ view, target, onClose, onSaved, on
               {classroomMode ? 'Se aplica a las listas que se inicien desde la fecha indicada.'
                 : `${preview.impact.gateDays} jornadas de puerta · ${preview.impact.gateEntries} ingresos · ${preview.impact.classSessions} sesiones de aula`}
             </p>
+            {preview.canCommit && preview.input.kind === 'SCHEDULE' && preview.impact.gateDays > 0 && preview.impact.gateEntries === 0 && (
+              <p className="mt-1 text-[13px] text-ink-secondary">
+                No hay ingresos registrados todavía; la jornada vacía se reiniciará con el nuevo horario.
+              </p>
+            )}
             {!preview.canCommit && <p className="mt-1 text-[13px] font-medium">Ya existen registros que impiden aplicar el cambio. Elige otra fecha o alcance.</p>}
           </section>
           {preview.canCommit && <label className="flex items-center gap-2 text-sm text-ink-secondary">

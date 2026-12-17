@@ -162,4 +162,64 @@ describe('ST04 persistent preview and atomic confirmation', () => {
     expect((await service.read(actor, school)).revision).toBe(revision);
     expect((await pool.query(`SELECT count(*)::int n FROM app.calendar_overrides WHERE school_id=$1 AND start_date='2026-05-28'`, [school])).rows[0].n).toBe(1);
   });
+
+  it('allows updating a gate schedule when materialized gate days have zero entries and resets those empty gate days', async () => {
+    const emptyGateDayId = randomUUID();
+    const before = await service.read(actor, school);
+    await pool.query(
+      `INSERT INTO app.gate_days(id,school_id,shift_id,school_day,state) VALUES($1,$2,$3,$4,'OPEN')`,
+      [emptyGateDayId, school, afternoonShift, before.schoolDay],
+    );
+    try {
+      const preview = await service.preview(actor, school, {
+        kind: 'SCHEDULE', shiftId: afternoonShift, effectiveFrom: before.schoolDay,
+        openTime: '13:15', lateFrom: '13:45', closeTime: '14:30', expectedRevision: before.revision,
+      });
+      expect(preview.impact).toMatchObject({ gateDays: 1, gateEntries: 0 });
+      expect(preview.canCommit).toBe(true);
+      await service.commit(actor, school, { proposalId: preview.id, expectedRevision: before.revision, confirmed: true });
+      expect((await pool.query(`SELECT 1 FROM app.gate_days WHERE id=$1`, [emptyGateDayId])).rowCount).toBe(0);
+      const after = await service.read(actor, school);
+      expect(after.shifts.find(item => item.id === afternoonShift)?.current)
+        .toMatchObject({ openTime: '13:15:00', lateFrom: '13:45:00', closeTime: '14:30:00' });
+    } finally {
+      await pool.query(`DELETE FROM app.gate_days WHERE id=$1`, [emptyGateDayId]);
+    }
+  });
+
+  it('blocks updating a gate schedule when a materialized gate day already has recorded gate entries', async () => {
+    const busyGateDayId = randomUUID(), gatePointId = randomUUID(), studentId = randomUUID();
+    const before = await service.read(actor, school);
+    await pool.query(
+      `INSERT INTO app.gate_points(id,school_id,code,name) VALUES($1,$2,'GP-SYNTH','Puerta Sintetica')`,
+      [gatePointId, school],
+    );
+    await pool.query(
+      `INSERT INTO app.students(id,school_id,code,given_names,family_names,document_number) VALUES($1,$2,'SYN-STU-1','Synthetic','Student','90000001')`,
+      [studentId, school],
+    );
+    await pool.query(
+      `INSERT INTO app.gate_days(id,school_id,shift_id,school_day,state) VALUES($1,$2,$3,$4,'OPEN')`,
+      [busyGateDayId, school, afternoonShift, before.schoolDay],
+    );
+    await pool.query(
+      `INSERT INTO app.gate_entries(school_id,gate_day_id,gate_point_id,student_id,observed_at,effective_arrival_at,actor_id)
+       VALUES($1,$2,$3,$4,$5,$5,$6)`,
+      [school, busyGateDayId, gatePointId, studentId, clock.now().toISOString(), actor],
+    );
+    try {
+      const preview = await service.preview(actor, school, {
+        kind: 'SCHEDULE', shiftId: afternoonShift, effectiveFrom: before.schoolDay,
+        openTime: '13:30', lateFrom: '14:00', closeTime: '14:45', expectedRevision: before.revision,
+      });
+      expect(preview.impact).toMatchObject({ gateDays: 1, gateEntries: 1 });
+      expect(preview.canCommit).toBe(false);
+      await expect(service.commit(actor, school, { proposalId: preview.id, expectedRevision: before.revision, confirmed: true }))
+        .rejects.toMatchObject({ code: 'ATTENDANCE_IMPACT_CONFLICT' });
+      expect((await pool.query(`SELECT 1 FROM app.gate_days WHERE id=$1`, [busyGateDayId])).rowCount).toBe(1);
+    } finally {
+      await pool.query(`DELETE FROM app.gate_entries WHERE gate_day_id=$1`, [busyGateDayId]);
+      await pool.query(`DELETE FROM app.gate_days WHERE id=$1`, [busyGateDayId]);
+    }
+  });
 });
