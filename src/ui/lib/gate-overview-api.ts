@@ -22,8 +22,8 @@ async function readDashboard<T>(schoolId: string, filters: Record<string, string
   return schema.parse(await response.json());
 }
 
-export function readGateOverview(schoolId: string, signal: AbortSignal) {
-  return readDashboard(schoolId, { view: 'day' }, GateDayOverviewSchema, signal);
+export function readGateOverview(schoolId: string, signal: AbortSignal, schoolDay?: string) {
+  return readDashboard(schoolId, schoolDay ? { view: 'day', schoolDay } : { view: 'day' }, GateDayOverviewSchema, signal);
 }
 
 export function readGatePending(schoolId: string, schoolDay: string, sectionId: string, signal: AbortSignal) {

@@ -3,10 +3,11 @@
 import { LoadingCaption } from '../components/LoadingState';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import Image from 'next/image';
-import { ArrowRight, CalendarDays, Check, ChevronDown, ClipboardCheck, Clock, ClockAlert, LogIn } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ClipboardCheck, Clock, ClockAlert, LogIn } from 'lucide-react';
 import type {
   GateDayOverview, GateOverviewSection, GatePendingStudents, GateShiftOverview,
 } from '@/server/contracts/dtos/gate_overview';
+import { HomeDatePicker } from '@/ui/components/HomeDatePicker';
 import { workspaceButton, workspacePrimary } from '@/ui/components/WorkspaceDialog';
 import { GateOverviewRequestError, readGateOverview, readGatePending, type AccessFailure } from '@/ui/lib/gate-overview-api';
 import type { WorkspaceSchool } from '@/ui/lib/workspace-api';
@@ -21,9 +22,6 @@ interface AdminHomeScreenProps {
 type Grade = { id: string; name: string; sections: GateOverviewSection[] };
 type PendingDetail = GatePendingStudents | 'error' | 'changed';
 
-const dateLabel = new Intl.DateTimeFormat('es-PE', {
-  weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-});
 const number = new Intl.NumberFormat('es-PE');
 const surface = 'rounded-[14px] border border-hairline bg-surface';
 const statusLabel: Record<GateShiftOverview['state'], string> = {
@@ -214,16 +212,23 @@ function GateGradeTable({ shift, schoolId, schoolDay, onAccessFailure, onRefresh
 
 export function AdminHomeScreen({ school, refreshToken, onNavigateModule, onAccessFailure }: AdminHomeScreenProps) {
   const [selectedId, setSelectedId] = useState<string>();
+  const [selectedDay, setSelectedDay] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: GateDayOverview }>();
   const enabled = school.gateEnabled !== false;
   const schoolId = school.id;
-  const requestKey = [schoolId, school.day, refreshToken, attempt, enabled].join(':');
+  const requestedDay = selectedDay && selectedDay !== school.day ? selectedDay : undefined;
+  const requestKey = [schoolId, school.day, requestedDay ?? '', refreshToken, attempt, enabled].join(':');
+
+  useEffect(() => {
+    setSelectedDay(undefined);
+    setSelectedId(undefined);
+  }, [schoolId, school.day]);
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    readGateOverview(schoolId, controller.signal).then(data => {
+    readGateOverview(schoolId, controller.signal, requestedDay).then(data => {
       if (!controller.signal.aborted) setResult({ key: requestKey, data });
     }).catch((cause: unknown) => {
       if (controller.signal.aborted) return;
@@ -231,22 +236,24 @@ export function AdminHomeScreen({ school, refreshToken, onNavigateModule, onAcce
       setResult({ key: requestKey });
     });
     return () => controller.abort();
-  }, [enabled, schoolId, requestKey, onAccessFailure]);
+  }, [enabled, schoolId, requestedDay, requestKey, onAccessFailure]);
 
   const current = enabled && result?.key === requestKey ? result : undefined;
   const overview = current?.data;
   const shift = overview?.shifts.find(item => item.id === selectedId) ?? (overview ? defaultShift(overview) : undefined);
-  const schoolDay = overview?.schoolDay ?? school.day;
+  const schoolDay = requestedDay ?? overview?.schoolDay ?? school.day;
   const retry = () => setAttempt(value => value + 1);
+  const handleDateChange = (nextDate: string) => {
+    setSelectedId(undefined);
+    setSelectedDay(nextDate === school.day ? undefined : nextDate);
+  };
   const needsReview = shift?.quality === 'REQUIRES_REVIEW' && shift.state !== 'CANCELLED';
   const open = shift?.state === 'OPEN' && !needsReview;
 
   return <div className="mx-auto w-full max-w-[1108px] space-y-5 pb-10">
-    <header className="flex flex-wrap items-center justify-between gap-2 pt-1">
+    <header className="flex flex-wrap items-center justify-between gap-3 pt-1">
       <h1 className="font-serif text-[36px] leading-tight tracking-[-0.025em] text-ink">Inicio</h1>
-      <time dateTime={schoolDay} className="inline-flex items-center gap-2 text-[13px] font-medium text-ink-secondary capitalize">
-        <CalendarDays size={16} className="text-wine" aria-hidden="true" />{dateLabel.format(new Date(schoolDay + 'T00:00:00Z'))}
-      </time>
+      <HomeDatePicker value={schoolDay} today={school.day} onChange={handleDateChange} />
     </header>
     <section className={surface + ' grid min-w-0 gap-5 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_278px] xl:items-center xl:gap-8'}
       aria-labelledby="gate-home-title" aria-busy={enabled && !current}>

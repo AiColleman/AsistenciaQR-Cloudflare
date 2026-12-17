@@ -569,9 +569,11 @@ export class StudentService {
     }
 
     let workExecuted = false;
+    let supersededR2Keys: string[] = [];
     try {
-      return await new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
+      const metadata = await new StudentTransactions(this.pool, this.clock, this.authService).run(actorId, schoolId, async client => {
         workExecuted = true;
+        supersededR2Keys = [];
         const student = (await client.query(`SELECT id,status,document_type,document_number FROM app.students WHERE school_id=$1 AND id=$2 FOR UPDATE`, [schoolId,studentId])).rows[0];
         if (!student) throw new NotFoundError('Estudiante no encontrado en la institución');
         if (student.status !== 'ACTIVE') throw new ConflictError('El estudiante está desactivado.', 'STUDENT_INACTIVE');
@@ -579,13 +581,18 @@ export class StudentService {
           throw new ConflictError('El documento cambió durante la carga. Vuelve a intentarlo.');
         }
 
-        // 1. Marcar cualquier fotografía previa como SUPERSEDED
-        await client.query(
+        // 1. Marcar cualquier fotografía previa como SUPERSEDED y recopilar claves R2 previas para limpiarlas tras el commit
+        const supersededRes = await client.query<{ r2_image_key: string | null; r2_thumbnail_key: string | null }>(
           `UPDATE app.student_photos
            SET status = 'SUPERSEDED'
-           WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'`,
+           WHERE school_id = $1 AND student_id = $2 AND status = 'ACTIVE'
+           RETURNING r2_image_key, r2_thumbnail_key`,
           [schoolId, studentId]
         );
+        for (const prev of supersededRes.rows) {
+          if (prev.r2_image_key) supersededR2Keys.push(prev.r2_image_key);
+          if (prev.r2_thumbnail_key) supersededR2Keys.push(prev.r2_thumbnail_key);
+        }
 
         // 2. Determinar siguiente número de versión para el estudiante
         const verRes = await client.query(
@@ -653,6 +660,15 @@ export class StudentService {
           createdAt: new Date(row.created_at).toISOString(),
         };
       }, context);
+
+      if (photosBucket && supersededR2Keys.length > 0) {
+        const keysToDelete = supersededR2Keys.filter(
+          (key) => key !== r2Keys?.r2ImageKey && key !== r2Keys?.r2ThumbnailKey
+        );
+        await deleteStudentPhotosFromR2(keysToDelete, photosBucket).catch(() => {});
+      }
+
+      return metadata;
     } catch (error) {
       if (r2Keys) {
         await deleteStudentPhotosFromR2([r2Keys.r2ImageKey, r2Keys.r2ThumbnailKey], photosBucket).catch(() => {});

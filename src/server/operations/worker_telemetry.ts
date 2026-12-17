@@ -36,8 +36,8 @@ export function classifyTelemetryRoute(pathname: string): WorkerRouteBucket {
   if (pathname === '/api/v1/gate/closed-arrivals') return 'gate.closed_arrival';
   if (
     /^\/api\/v1\/gate\/previews\/[^/]+/.test(pathname) ||
-    pathname === '/api/v1/gate/qr-preview' ||
-    pathname === '/api/v1/gate/manual-preview'
+    pathname === '/api/v1/gate/qr-previews' ||
+    pathname === '/api/v1/gate/manual-previews'
   ) {
     return 'gate.preview';
   }

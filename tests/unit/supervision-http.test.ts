@@ -316,4 +316,17 @@ describe('ST-23 HTTP boundary', () => {
     expect((await disabled.handlers.gateSeries(new Request(`${base}&from=2026-11-11&to=${day}`))).status).toBe(403);
     expect(disabled.gateSeries).not.toHaveBeenCalled();
   });
+
+  it('defaults Gate day overview to the current schoolDay and forwards explicit historical schoolDay', async () => {
+    const { gateOverview, handlers } = setup();
+    const base = `${origin}/api/v1/supervision/dashboard?schoolId=${schoolId}&channel=GATE&view=day`;
+
+    const currentRes = await handlers.dashboard(new Request(base));
+    expect(currentRes.status).toBe(200);
+    expect(gateOverview).toHaveBeenCalledWith(expect.objectContaining({ schoolId }), day);
+
+    const pastRes = await handlers.dashboard(new Request(`${base}&schoolDay=2026-11-20`));
+    expect(pastRes.status).toBe(200);
+    expect(gateOverview).toHaveBeenLastCalledWith(expect.objectContaining({ schoolId }), '2026-11-20');
+  });
 });

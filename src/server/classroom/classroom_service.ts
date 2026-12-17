@@ -425,56 +425,47 @@ export class ClassroomService {
             }
             sessionId = created.rows[0].id;
 
-            // Materializar snapshot del padrón esperado (class_roster)
-            const enrolled = await client.query(
-              `SELECT e.student_id, stu.code, stu.given_names, stu.family_names
+            // Materializar snapshot del padrón esperado (class_roster) en una sola consulta por lote
+            await client.query(
+              `INSERT INTO app.class_roster (
+                 session_id, school_id, student_id, enrollment_snapshot, exempt, exemption_reason, version
+               )
+               SELECT $1::uuid, $2::uuid, e.student_id,
+                      jsonb_build_object(
+                        'sectionId', $3::uuid::text,
+                        'gradeId', $4::text,
+                        'academicYearId', $5::text,
+                        'code', stu.code,
+                        'givenNames', stu.given_names,
+                        'familyNames', stu.family_names
+                      ),
+                      ex.found IS NOT NULL,
+                      ex.reason,
+                      1
                FROM app.enrollments e
                JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
-               WHERE e.school_id = $1
-                 AND e.section_id = $2
-                 AND e.academic_year_id = $4
+               LEFT JOIN LATERAL (
+                 SELECT TRUE AS found, NULLIF(reason, '') AS reason
+                 FROM app.exemptions
+                 WHERE school_id = $2::uuid
+                   AND student_id = e.student_id
+                   AND context IN ('CLASS', 'ALL')
+                   AND start_date <= $6::date
+                   AND end_date >= $6::date
+                   AND status = 'APPROVED'
+                 LIMIT 1
+               ) ex ON TRUE
+               WHERE e.school_id = $2::uuid
+                 AND e.section_id = $3::uuid
+                 AND e.academic_year_id = $7::uuid
                  AND e.status IN ('ACTIVE', 'TRANSFERRED')
                  AND stu.status = 'ACTIVE'
-                 AND e.valid_from <= $3
-                 AND (e.valid_to IS NULL OR e.valid_to >= $3)
-               ORDER BY stu.family_names ASC, stu.given_names ASC`,
-              [schoolId, secId, schoolDay, year.id]
+                 AND e.valid_from <= $6::date
+                 AND (e.valid_to IS NULL OR e.valid_to >= $6::date)
+               ORDER BY stu.family_names ASC, stu.given_names ASC
+               ON CONFLICT (session_id, student_id) DO NOTHING`,
+              [sessionId, schoolId, secId, sectionInfo.grade_id, sectionInfo.academic_year_id, schoolDay, year.id]
             );
-
-            for (const stu of enrolled.rows) {
-              // Comprobar exenciones vigentes de aula
-              const exRes = await client.query(
-                `SELECT reason FROM app.exemptions
-                 WHERE school_id = $1
-                   AND student_id = $2
-                   AND context IN ('CLASS', 'ALL')
-                   AND start_date <= $3
-                   AND end_date >= $3
-                   AND status = 'APPROVED'
-                 LIMIT 1`,
-                [schoolId, stu.student_id, schoolDay]
-              );
-
-              const exempt = exRes.rows.length > 0;
-              const exemptionReason = exRes.rows[0]?.reason || null;
-
-              const snapshot = {
-                sectionId: secId,
-                gradeId: sectionInfo.grade_id,
-                academicYearId: sectionInfo.academic_year_id,
-                code: stu.code,
-                givenNames: stu.given_names,
-                familyNames: stu.family_names,
-              };
-
-              await client.query(
-                `INSERT INTO app.class_roster (
-                   session_id, school_id, student_id, enrollment_snapshot, exempt, exemption_reason, version
-                 ) VALUES ($1, $2, $3, $4, $5, $6, 1)
-                 ON CONFLICT (session_id, student_id) DO NOTHING`,
-                [sessionId, schoolId, stu.student_id, JSON.stringify(snapshot), exempt, exemptionReason]
-              );
-            }
 
             await client.query('COMMIT');
           } catch (err) {
@@ -798,30 +789,27 @@ export class ClassroomService {
           exemptionsMap.set(row.student_id, row.reason || 'Exención aprobada');
         }
 
-        for (const stu of enrolledRes.rows) {
-          const isExempt = exemptionsMap.has(stu.student_id);
-          const exemptionReason = exemptionsMap.get(stu.student_id) || null;
+        const studentIds = enrolledRes.rows.map((stu) => stu.student_id);
+        const snapshots = enrolledRes.rows.map((stu) =>
+          JSON.stringify({
+            code: stu.code,
+            givenNames: stu.given_names,
+            familyNames: stu.family_names,
+            status: 'ACTIVE',
+          })
+        );
+        const exemptFlags = enrolledRes.rows.map((stu) => exemptionsMap.has(stu.student_id));
+        const exemptReasons = enrolledRes.rows.map((stu) => exemptionsMap.get(stu.student_id) || null);
 
-          await client.query(
-            `INSERT INTO app.class_roster (
-               session_id, school_id, student_id, enrollment_snapshot, exempt, exemption_reason, version
-             ) VALUES ($1, $2, $3, $4, $5, $6, 1)
-             ON CONFLICT (session_id, student_id) DO NOTHING`,
-            [
-              sessionId,
-              schoolId,
-              stu.student_id,
-              JSON.stringify({
-                code: stu.code,
-                givenNames: stu.given_names,
-                familyNames: stu.family_names,
-                status: 'ACTIVE',
-              }),
-              isExempt,
-              exemptionReason,
-            ]
-          );
-        }
+        await client.query(
+          `INSERT INTO app.class_roster (
+             session_id, school_id, student_id, enrollment_snapshot, exempt, exemption_reason, version
+           )
+           SELECT $1, $2, r.student_id, r.snapshot, r.exempt, r.reason, 1
+           FROM unnest($3::uuid[], $4::jsonb[], $5::boolean[], $6::text[]) AS r(student_id, snapshot, exempt, reason)
+           ON CONFLICT (session_id, student_id) DO NOTHING`,
+          [sessionId, schoolId, studentIds, snapshots, exemptFlags, exemptReasons]
+        );
       }
 
       // Conservar una referencia histórica existente sin asignar un horario nuevo de aula.
@@ -4948,65 +4936,57 @@ export class ClassroomService {
             try {
               await client.query('BEGIN');
               await this.lockRosterMaterialization(client, schoolId, schoolDay, academicYearId);
-              const exemptionsRes = await client.query(
-                `SELECT student_id, reason FROM app.exemptions
-                 WHERE school_id = $1 AND context IN ('CLASS', 'ALL') AND status = 'APPROVED'
-                   AND start_date <= $2 AND (end_date IS NULL OR end_date >= $2)`,
-                [schoolId, schoolDay]
-              );
-              const exemptionsMap = new Map<string, string>();
-              for (const row of exemptionsRes.rows) {
-                exemptionsMap.set(row.student_id, row.reason || 'Exención aprobada');
-              }
 
-              for (const secId of missingIds) {
-                const insertSessionRes = await client.query(
-                  `INSERT INTO app.class_sessions (
-                     school_id, section_id, school_day, state, quality_status,
-                     ownership_version, schedule_version_id, roster_version, version
-                   ) VALUES ($1, $2, $3, 'PLANNED', 'NORMAL', 0, NULL, 1, 1)
-                   ON CONFLICT (school_id, section_id, school_day) DO UPDATE
-                     SET roster_version=1,version=app.class_sessions.version+1
-                     WHERE app.class_sessions.state='PLANNED' AND app.class_sessions.roster_version=0
-                       AND app.class_sessions.owner_id IS NULL
-                   RETURNING id`,
-                  [schoolId, secId, schoolDay]
+              const insertSessionsRes = await client.query<{ id: string; section_id: string }>(
+                `INSERT INTO app.class_sessions (
+                   school_id, section_id, school_day, state, quality_status,
+                   ownership_version, schedule_version_id, roster_version, version
+                 )
+                 SELECT $1, sec_id, $2, 'PLANNED', 'NORMAL', 0, NULL, 1, 1
+                 FROM unnest($3::uuid[]) AS sec_id
+                 ON CONFLICT (school_id, section_id, school_day) DO UPDATE
+                   SET roster_version=1,version=app.class_sessions.version+1
+                   WHERE app.class_sessions.state='PLANNED' AND app.class_sessions.roster_version=0
+                     AND app.class_sessions.owner_id IS NULL
+                 RETURNING id, section_id`,
+                [schoolId, schoolDay, missingIds]
+              );
+
+              if (insertSessionsRes.rows.length > 0) {
+                const newSessionIds = insertSessionsRes.rows.map((row) => row.id);
+                const newSectionIds = insertSessionsRes.rows.map((row) => row.section_id);
+                await client.query(
+                  `INSERT INTO app.class_roster (
+                     session_id, school_id, student_id, enrollment_snapshot, exempt, exemption_reason, version
+                   )
+                   SELECT s.session_id, $1, e.student_id,
+                          jsonb_build_object(
+                            'code', stu.code,
+                            'givenNames', stu.given_names,
+                            'familyNames', stu.family_names,
+                            'status', 'ACTIVE'
+                          ),
+                          ex.found IS NOT NULL,
+                          CASE WHEN ex.found IS NOT NULL THEN COALESCE(NULLIF(ex.reason, ''), 'Exención aprobada') ELSE NULL END,
+                          1
+                   FROM unnest($2::uuid[], $3::uuid[]) AS s(session_id, section_id)
+                   JOIN app.enrollments e
+                     ON e.school_id = $1 AND e.section_id = s.section_id AND e.academic_year_id = $5
+                    AND e.status IN ('ACTIVE', 'TRANSFERRED')
+                    AND e.valid_from <= $4 AND (e.valid_to IS NULL OR e.valid_to >= $4)
+                   JOIN app.students stu
+                     ON stu.id = e.student_id AND stu.school_id = e.school_id AND stu.status = 'ACTIVE'
+                   LEFT JOIN LATERAL (
+                     SELECT TRUE AS found, reason
+                     FROM app.exemptions
+                     WHERE school_id = $1 AND student_id = e.student_id
+                       AND context IN ('CLASS', 'ALL') AND status = 'APPROVED'
+                       AND start_date <= $4 AND (end_date IS NULL OR end_date >= $4)
+                     LIMIT 1
+                   ) ex ON TRUE
+                   ON CONFLICT (session_id, student_id) DO NOTHING`,
+                  [schoolId, newSessionIds, newSectionIds, schoolDay, academicYearId]
                 );
-                if (insertSessionRes.rows.length > 0) {
-                  const newSessionId = insertSessionRes.rows[0].id;
-                  const enrolledRes = await client.query(
-                    `SELECT e.student_id, stu.code, stu.given_names, stu.family_names
-                     FROM app.enrollments e
-                     JOIN app.students stu ON stu.id = e.student_id AND stu.school_id = e.school_id
-                     WHERE e.school_id = $1 AND e.section_id = $2
-                       AND e.academic_year_id = $4
-                       AND e.status IN ('ACTIVE', 'TRANSFERRED') AND stu.status = 'ACTIVE'
-                       AND e.valid_from <= $3 AND (e.valid_to IS NULL OR e.valid_to >= $3)`,
-                    [schoolId, secId, schoolDay, academicYearId]
-                  );
-                  for (const stu of enrolledRes.rows) {
-                    const isExempt = exemptionsMap.has(stu.student_id);
-                    await client.query(
-                      `INSERT INTO app.class_roster (
-                         session_id, school_id, student_id, enrollment_snapshot, exempt, exemption_reason, version
-                       ) VALUES ($1, $2, $3, $4, $5, $6, 1)
-                       ON CONFLICT (session_id, student_id) DO NOTHING`,
-                      [
-                        newSessionId,
-                        schoolId,
-                        stu.student_id,
-                        JSON.stringify({
-                          code: stu.code,
-                          givenNames: stu.given_names,
-                          familyNames: stu.family_names,
-                          status: 'ACTIVE',
-                        }),
-                        isExempt,
-                        exemptionsMap.get(stu.student_id) || null,
-                      ]
-                    );
-                  }
-                }
               }
               await client.query('COMMIT');
             } catch (err) {

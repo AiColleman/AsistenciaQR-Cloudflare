@@ -607,12 +607,53 @@ export async function updateStudentRecord(
 export async function uploadStudentPhoto(
   schoolId: string,
   studentId: string,
-  file: File
+  file: File,
+  onProgress?: (percent: number, phase: 'uploading' | 'processing') => void
 ): Promise<{ photoId: string; url: string; expiresAt: string }> {
   const params = new URLSearchParams({ schoolId });
+  const endpoint = `/api/v1/students/${encodeURIComponent(studentId)}/photos?${params}`;
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch(`/api/v1/students/${encodeURIComponent(studentId)}/photos?${params}`, {
+
+  if (onProgress && typeof XMLHttpRequest !== 'undefined') {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', endpoint, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('Idempotency-Key', crypto.randomUUID());
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          const pct = Math.min(75, Math.max(5, Math.round((event.loaded / event.total) * 75)));
+          onProgress(pct, 'uploading');
+        }
+      };
+      xhr.upload.onload = () => {
+        onProgress(80, 'processing');
+      };
+      xhr.onload = () => {
+        let body: { photoId?: string; url?: string; expiresAt?: string; error?: { message?: string } } | null = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          body = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && body?.url && body?.photoId) {
+          onProgress(100, 'processing');
+          resolve(body as { photoId: string; url: string; expiresAt: string });
+        } else {
+          reject(new Error(body?.error?.message || 'La fotografía fue rechazada (JPG, PNG o WebP máx. 2 MB).'));
+        }
+      };
+      xhr.onerror = () => {
+        reject(new Error('No se pudo conectar con el servidor para subir la fotografía.'));
+      };
+      xhr.send(form);
+    });
+  }
+
+  const res = await fetch(endpoint, {
     method: 'POST',
     credentials: 'same-origin',
     headers: {
@@ -623,7 +664,7 @@ export async function uploadStudentPhoto(
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(body?.error?.message || 'La fotografía fue rechazada (JPG/PNG/WebP máx. 2 MB).');
+    throw new Error(body?.error?.message || 'La fotografía fue rechazada (JPG, PNG o WebP máx. 2 MB).');
   }
   return body as { photoId: string; url: string; expiresAt: string };
 }

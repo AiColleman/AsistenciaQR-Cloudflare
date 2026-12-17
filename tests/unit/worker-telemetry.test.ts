@@ -25,6 +25,8 @@ describe('Zero-PII Cloudflare Workers Analytics Engine telemetry', () => {
         '/api/v1/gate/previews/a7fba1d0-0eae-45fb-b48c-3f14c7669980/confirm'
       )
     ).toBe('gate.confirm');
+    expect(classifyTelemetryRoute('/api/v1/gate/qr-previews')).toBe('gate.preview');
+    expect(classifyTelemetryRoute('/api/v1/gate/manual-previews')).toBe('gate.preview');
     expect(
       classifyTelemetryRoute('/api/v1/students/5842f859-0d9c-4443-9e87-5e4b677bdd46/photo')
     ).toBe('students.api');

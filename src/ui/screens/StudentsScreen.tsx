@@ -54,6 +54,13 @@ export function StudentsScreen({
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<StudentRecord | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUploadState, setPhotoUploadState] = useState<{
+    percent: number;
+    phase: 'uploading' | 'processing';
+    elapsedMs: number;
+  } | null>(null);
+  const [photoSuccessNotice, setPhotoSuccessNotice] = useState<string | null>(null);
+  const skipPhotoFetchForRef = useRef<string | null>(null);
   const [drawerMode, setDrawerMode] = useState<'view' | 'create' | 'transfer' | 'edit' | 'deactivate'>('view');
   const [saving, setSaving] = useState(false);
   const [importYearId, setImportYearId] = useState<string>('');
@@ -85,6 +92,9 @@ export function StudentsScreen({
       const student = await fetchStudentRecord(school.id, studentId, request.signal);
       if (request.signal.aborted) return;
       setPhotoUrl(null);
+      setPhotoSuccessNotice(null);
+      setPhotoUploadState(null);
+      skipPhotoFetchForRef.current = null;
       setFormError(null);
       setSelected(student);
       setDrawerMode('view');
@@ -105,21 +115,27 @@ export function StudentsScreen({
   }, [drawerOpen]);
 
   // Load selected student's private photo
+  const selectedId = selected?.id ?? null;
+  const selectedHasPhoto = selected?.photoAvailable ?? false;
   useEffect(() => {
-    if (!selected || !selected.photoAvailable) {
+    if (!selectedId || !selectedHasPhoto) {
       setPhotoUrl(null);
       return;
     }
+    if (skipPhotoFetchForRef.current === selectedId) {
+      skipPhotoFetchForRef.current = null;
+      return;
+    }
     const controller = new AbortController();
-    fetchStudentPhoto(school.id, selected.id, controller.signal)
+    fetchStudentPhoto(school.id, selectedId, controller.signal)
       .then((res) => {
-        if (!controller.signal.aborted) setPhotoUrl(res?.url || null);
+        if (!controller.signal.aborted && res?.url) setPhotoUrl(res.url);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setPhotoUrl(null);
+        // Keep current preview if a background refresh fails transiently
       });
     return () => controller.abort();
-  }, [school.id, selected]);
+  }, [school.id, selectedId, selectedHasPhoto]);
 
   function openRosterAction(mode: 'create' | 'transfer', context: RosterActionContext) {
     detailRequest.current?.abort();
@@ -197,17 +213,59 @@ export function StudentsScreen({
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !selected) return;
-    setSaving(true);
+
+    const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const maxBytes = 2 * 1024 * 1024;
     setFormError(null);
+    setPhotoSuccessNotice(null);
+
+    if (!allowedTypes.has(file.type)) {
+      setFormError('Formato no compatible. Sube una fotografía en formato JPG, PNG o WebP (máx. 2 MB).');
+      e.target.value = '';
+      return;
+    }
+    if (file.size <= 0 || file.size > maxBytes) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+      setFormError(
+        `La fotografía pesa ${sizeMb} MB y supera el límite permitido de 2 MB. Reduce el tamaño o elige un archivo JPG, PNG o WebP de hasta 2 MB.`
+      );
+      e.target.value = '';
+      return;
+    }
+
+    const startedAt = Date.now();
+    setSaving(true);
+    setPhotoUploadState({ percent: 8, phase: 'uploading', elapsedMs: 0 });
+    const ticker = window.setInterval(() => {
+      const elapsedMs = Date.now() - startedAt;
+      setPhotoUploadState((prev) => {
+        if (!prev) return prev;
+        const nextPct =
+          prev.phase === 'processing' && prev.percent < 94
+            ? Math.min(94, prev.percent + 2)
+            : prev.percent;
+        return { ...prev, percent: nextPct, elapsedMs };
+      });
+    }, 100);
+
     try {
-      const res = await uploadStudentPhoto(school.id, selected.id, file);
+      const res = await uploadStudentPhoto(school.id, selected.id, file, (percent, phase) => {
+        setPhotoUploadState({ percent, phase, elapsedMs: Date.now() - startedAt });
+      });
+      const totalSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+      skipPhotoFetchForRef.current = selected.id;
       setPhotoUrl(res.url);
-      setSelected({ ...selected, photoAvailable: true });
+      if (!selected.photoAvailable) {
+        setSelected({ ...selected, photoAvailable: true });
+      }
+      setPhotoSuccessNotice(`Fotografía guardada en R2 en ${totalSeconds} s.`);
       setNotice('Fotografía actualizada correctamente.');
       setRosterRevision((revision) => revision + 1);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Error al subir fotografía.');
     } finally {
+      window.clearInterval(ticker);
+      setPhotoUploadState(null);
       setSaving(false);
       e.target.value = '';
     }
@@ -476,7 +534,13 @@ export function StudentsScreen({
                         <span>Editar datos</span>
                       </button>
 
-                      <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-wine/15 bg-white px-4 py-2.5 text-xs font-semibold text-ink hover:border-wine/40 hover:text-wine">
+                      <label
+                        className={`flex w-full items-center justify-center gap-2 rounded-xl border border-wine/15 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition-colors ${
+                          saving
+                            ? 'cursor-not-allowed opacity-60'
+                            : 'cursor-pointer hover:border-wine/40 hover:text-wine'
+                        }`}
+                      >
                         <Camera className="h-3.5 w-3.5" />
                         <span>
                           {saving
@@ -493,6 +557,51 @@ export function StudentsScreen({
                           className="hidden"
                         />
                       </label>
+
+                      <p className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-amber-950/85">
+                        <strong>Requisitos de imagen:</strong> formato <strong>JPG, PNG o WebP</strong> y peso máximo de{' '}
+                        <strong>2 MB</strong> (se ajusta automáticamente hasta 1600 × 1600 px).
+                      </p>
+
+                      {photoUploadState && (
+                        <div
+                          role="status"
+                          aria-live="polite"
+                          className="space-y-1.5 rounded-xl border border-wine/15 bg-wine-soft/50 px-3 py-2.5 text-[11.5px]"
+                        >
+                          <div className="flex items-center justify-between gap-2 font-semibold text-wine">
+                            <span>
+                              {photoUploadState.phase === 'uploading'
+                                ? 'Subiendo fotografía…'
+                                : 'Procesando y guardando en R2…'}
+                            </span>
+                            <span className="tabular-nums">
+                              {photoUploadState.percent}% · {(photoUploadState.elapsedMs / 1000).toFixed(1)} s
+                            </span>
+                          </div>
+                          <div
+                            role="progressbar"
+                            aria-valuenow={photoUploadState.percent}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            className="h-2 w-full overflow-hidden rounded-full bg-white/80"
+                          >
+                            <div
+                              className="h-full rounded-full bg-wine transition-all duration-150"
+                              style={{ width: `${photoUploadState.percent}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {photoSuccessNotice && !photoUploadState && (
+                        <div
+                          role="status"
+                          className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] font-medium text-emerald-900"
+                        >
+                          {photoSuccessNotice}
+                        </div>
+                      )}
 
                       {selected.active && (
                         <button
