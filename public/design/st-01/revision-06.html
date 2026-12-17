@@ -136,6 +136,12 @@
     @media(max-width:1000px) and (min-width:701px) { .welcome-title { white-space:normal; font-size:44px; } .activation { align-items:flex-start; flex-direction:column; gap:11px; } .activation-copy { max-width:none; } }
     @media(max-width:700px) { .access { padding-top:22px; padding-bottom:24px; } .access-content { padding:0 0 28px; } .welcome-title { font-size:clamp(35px,9.7vw,46px); } .welcome-copy { font-size:14px; line-height:1.75; margin-bottom:26px; } .activation { align-items:flex-start; flex-direction:column; gap:11px; } .activation-copy { max-width:none; } }
     @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important; animation:none!important; } }
+    @media(max-width:640px) {
+      button, .text-action, .btn-primary { min-height:44px; min-width:44px; display:inline-flex; align-items:center; justify-content:center; }
+      label, .field-label { font-size:13px; line-height:1.4; }
+      .access { padding:24px 20px 28px; }
+      .field { margin-bottom:18px; }
+    }
   </style>
 </head>
 <body>
