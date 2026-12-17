@@ -8,6 +8,8 @@ Separar `domain` (reglas puras), `application` (casos de uso), `infrastructure` 
 
 ## 2. C1 — contexto
 
+![C1 — Diagrama de Contexto del Sistema](c4-1-contexto.jpg)
+
 ```mermaid
 flowchart TD
   A[Administrador] --> S[Sistema de asistencia escolar]
@@ -23,6 +25,8 @@ Límite: sistema institucional único; estudiante presenta carnet, no usa cuenta
 
 ## 3. C2 — contenedores lógicos
 
+![C2 — Diagrama de Contenedores Lógicos](c4-2-contenedores.jpg)
+
 ```mermaid
 flowchart TD
   B[Web responsive en navegador] -->|HTTPS autenticado| API[Aplicación Node y API]
@@ -37,6 +41,8 @@ flowchart TD
 La aplicación y el worker pueden desplegarse desde el mismo código con procesos separados. Scheduler elegido debe poder ejecutar cierre por turno, detección de sesiones pendientes, exportación y respaldo sin navegador. Worker serverless, si se adopta, ejecuta lotes acotados y checkpoints; no continúa informalmente después de responder. El worker de eventos de asistencia de fase 1 actualiza proyecciones/incidencias; no llama a canales externos de asistencia.
 
 ## 4. C3 — componentes del backend
+
+![C3 — Diagrama de Componentes del Backend](c4-3-componentes.jpg)
 
 ```mermaid
 flowchart TD
